@@ -5,16 +5,20 @@ import flat/compiler/models
 /** Syntax-only constructor invocation. */
 data class extends PrimitiveExpressionSyntax {
     var PrimitiveExpressionSyntax[] arguments
+    var PrimitiveMixedNamedArgumentSyntax[] namedArguments
     var String[] typeArguments
 
     public construct(
         SourceRange range,
         visible String typeName,
         PrimitiveExpressionSyntax[] argumentValues,
-        String[] typeArgumentNames = String[]
+        String[] typeArgumentNames = String[],
+        visible Bool bareApplication = false,
+        PrimitiveMixedNamedArgumentSyntax[] named = PrimitiveMixedNamedArgumentSyntax[]
     ) {
         if (!range || !typeName || typeName.trim().count == 0 || !argumentValues ||
-            argumentValues.any({ !_ })) {
+            argumentValues.any({ !_ }) || !named || named.any({ !_ }) ||
+            named.any((argument) => named.filter({ _.name == argument.name }).count != 1)) {
             throw Exception("Primitive construction syntax requires type and arguments")
         }
         super(range)
@@ -24,8 +28,10 @@ data class extends PrimitiveExpressionSyntax {
         }
         typeArguments = String[]
         typeArguments.addAll(typeArgumentNames)
+        namedArguments = PrimitiveMixedNamedArgumentSyntax[]:addAll(named)
         arguments.addAll(argumentValues)
     }
+    public namedArgumentValues() -> PrimitiveMixedNamedArgumentSyntax[] => PrimitiveMixedNamedArgumentSyntax[]:addAll(namedArguments)
     public typeArgumentNames() -> String[] => String[]:addAll(typeArguments)
     public argumentValues() -> PrimitiveExpressionSyntax[] =>
         PrimitiveExpressionSyntax[]:addAll(arguments)

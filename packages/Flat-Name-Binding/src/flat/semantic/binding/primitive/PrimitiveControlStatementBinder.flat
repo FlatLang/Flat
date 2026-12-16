@@ -899,6 +899,20 @@ class {
         CallableSignature[] callables
     ) -> BoundExpression {
         let locals = PrimitiveNullableLocalFlow.expressionLocals(syntax, incomingLocals)
+        if (syntax.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class) ||
+            (syntax.class.isOfType(PrimitiveConstructionSyntax.class) &&
+                ((PrimitiveConstructionSyntax)syntax).namedArgumentValues().isNotEmpty)) {
+            return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
+        }
+        if (receiver && syntax.class.isOfType(PrimitiveConstructionSyntax.class)) {
+            let application = (PrimitiveConstructionSyntax)syntax
+            if (application.bareApplication && callables.any((candidate) => candidate.name == application.typeName &&
+                candidate.callableKind.value == "instance-method" && TypeConversions.classifyReceiver(receiver.semanticType, candidate.receiverType(), currentHierarchy).applicable)) {
+                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                    currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
+            }
+        }
         if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
             syntax.class.isOfType(PrimitiveMemberCallSyntax.class) &&
             ((PrimitiveMemberCallSyntax)syntax).memberName == "isOfType") {
@@ -1570,7 +1584,8 @@ class {
             let instance = owner.semanticType.kind() == "generic-instance" ?
                 (GenericInstanceSemanticType)owner.semanticType : null
             let ownerType = instance ? instance.declarationType.value() : owner.semanticType.value()
-            let candidates = owner.semanticType.kind() == "user-class" && currentHierarchy ?
+            let candidates = instance ? PrimitiveClassBinder.appliedInstanceCandidates(instance, value.memberName, callables, currentHierarchy) :
+                owner.semanticType.kind() == "user-class" && currentHierarchy ?
                 PrimitiveClassBinder.inheritedInstanceCandidates(owner.semanticType, value.memberName,
                     callables, currentHierarchy) : callables.filter((candidate) =>
                 candidate.callableKind.value == "instance-method" &&
@@ -1895,6 +1910,15 @@ class {
         BoundFieldUnit[] fields,
         BoundStatement[] conditionSetup = null
     ) -> BoundExpression {
+        if (syntax.class.isOfType(PrimitiveAssignmentConditionSyntax.class)) {
+            let assignment = ((PrimitiveAssignmentConditionSyntax)syntax).assignment
+            let local = locals.reverse().firstOrNull({ _.name == assignment.name })
+            if (!local || local.identity.symbolKind != "local" || !local.mutableStorage) throw Exception("Loop assignment requires a mutable local")
+            let setup = bindStatements([assignment], syntax.range.snapshot, locals, callables, receiver, fields)
+            let stored = BoundReferenceExpression(syntax.range, local.semanticType, local.name, local.identity)
+            let tested = conditionValue(stored, presenceOnly: true)
+            return BoundEvaluationExpression(syntax.range, SemanticTypes.boolType(), setup, tested)
+        }
         var BoundExpression expression = classExpression(syntax, receiver, fields, locals, callables)
         if (expression.class.isOfType(BoundDeclarationValueExpression.class)) {
             let declaration = (BoundDeclarationValueExpression)expression
@@ -1911,7 +1935,7 @@ class {
     }
 
     /** Oracle reference conditions test presence; never target-language truthiness. */
-    public conditionValue(BoundExpression input, BoundStatement[] conditionSetup = null) -> BoundExpression {
+    public conditionValue(BoundExpression input, BoundStatement[] conditionSetup = null, Bool presenceOnly = false) -> BoundExpression {
         var BoundExpression expression = input
         let type = expression.semanticType
         if (type.value() == SemanticTypes.boolType().value()) return expression
@@ -1927,6 +1951,7 @@ class {
             }
             let present = BoundBinaryExpression(expression.range, SemanticTypes.boolType(), "!=", compared,
                 BoundLiteralExpression(expression.range, SemanticTypes.nullType(), "null"))
+            if (presenceOnly) return present
             if (type.kind() == "nullable") {
                 let nullable = (NullableSemanticType)type
                 if (nullable.underlyingType.value() == SemanticTypes.boolType().value()) {

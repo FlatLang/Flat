@@ -15,7 +15,11 @@ class {
         visible Bool nativeArrayStorage = false,
         String[] callbackNamesValue = null,
         visible Bool nativeScalarStorage = false,
-        visible Bool omittedLambdaType = false
+        visible Bool omittedLambdaType = false,
+        visible Bool externalParameterName = false,
+        visible Bool mutablePromotedField = false,
+        /** Constructor input assigned to an existing instance field, not a declaration. */
+        visible Bool initializesExistingField = false
     ) {
         retainedCallbackParameterNames = String[]
         if (callbackNamesValue) {

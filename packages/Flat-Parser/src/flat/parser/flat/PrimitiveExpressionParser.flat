@@ -101,8 +101,10 @@ class {
         )
     }
 
+    static Int BINARY_LEVELS = 7
+
     parseLevel(Int level) -> PrimitiveExpressionSyntax {
-        if (level >= 6) return parseUnary()
+        if (level >= BINARY_LEVELS) return parseUnary()
         // Keep the local cursor: interpolation nodes share one containing token range,
         // which cannot be converted back into an expression-token cursor.
         let start = index
@@ -121,10 +123,11 @@ class {
         match level {
             0 => return ["||"]
             1 => return ["&&"]
-            2 => return ["==", "!="]
-            3 => return ["<", "<=", ">", ">="]
-            4 => return ["+", "-"]
-            5 => return ["*", "/", "%"]
+            2 => return ["&"]
+            3 => return ["==", "!="]
+            4 => return ["<", "<=", ">", ">="]
+            5 => return ["+", "-"]
+            6 => return ["*", "/", "%"]
         }
         return String[]
     }
@@ -149,7 +152,7 @@ class {
     binaryOnlyOperator(String value) -> Bool {
         if (value == "+" || value == "-") return false
         var Int level
-        while (level < 6) {
+        while (level < BINARY_LEVELS) {
             if (operatorsFor(level).contains(value)) return true
             level++
         }
@@ -397,7 +400,8 @@ class {
                 syntax("Expected constructor arguments", index)
             }
             let call = (PrimitiveCallSyntax)parseCall(start: tokenIndex, name: typeName)
-            return PrimitiveConstructionSyntax(call.range, typeName, call.argumentValues(), typeArguments)
+            return PrimitiveConstructionSyntax(call.range, typeName, call.argumentValues(), typeArguments,
+                named: call.namedArgumentValues())
         }
         if (token.type == Token.Type.IDENTIFIER) {
             if (index < tokens.count && tokens[index].value == "<") {
@@ -436,7 +440,7 @@ class {
                     let typeArguments = memberTypeArguments()
                     let call = (PrimitiveCallSyntax)parseCall(tokenIndex, token.value)
                     return parsePostfix(tokenIndex, PrimitiveConstructionSyntax(
-                        call.range, token.value, call.argumentValues(), typeArguments
+                        call.range, token.value, call.argumentValues(), typeArguments, bareApplication: true, named: call.namedArgumentValues()
                     ), true)
                 }
             }
@@ -737,7 +741,10 @@ class {
             else if (value == "}") depth--
             if (depth == 1 && (value == "return" || value == ";" ||
                 value == "let" || value == "var" || value == "if" ||
-                value == "for" || value == "while")) statementBody = true
+                value == "for" || value == "while" || (value == "external" &&
+                    cursor + 1 < tokens.count && (tokens[cursor + 1].value == "{" ||
+                        (cursor + 2 < tokens.count && tokens[cursor + 1].type == Token.Type.IDENTIFIER &&
+                            tokens[cursor + 2].value == "{"))))) statementBody = true
             if (depth > 0) cursor++
         }
         if (depth != 0) syntax("Expected closing implicit lambda brace", cursor)

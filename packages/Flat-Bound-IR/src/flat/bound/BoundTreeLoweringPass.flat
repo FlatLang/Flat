@@ -54,7 +54,7 @@ abstract class extends BoundFunctionLoweringPass {
 
     public lowerParameters(BoundFunctionParameter[] parameters) -> BoundFunctionParameter[] {
         return parameters.map((parameter) => BoundFunctionParameter(parameter.name, parameter.identity,
-            parameter.semanticType, lowerExpression(parameter.defaultValue)))
+            parameter.semanticType, lowerExpression(parameter.defaultValue), parameter.externalParameterName))
     }
 
     public lowerExpressions(BoundExpression[] expressions) -> BoundExpression[] {

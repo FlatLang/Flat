@@ -16,8 +16,10 @@ class {
         if (!functionUnit || body == null) {
             throw Exception("ES6 function fragment requires function and body")
         }
+        let plan = Es6NativeNamePlan(functionUnit)
+        if (plan.diagnostic) throw Exception(plan.diagnostic.message)
         let parameterNames = functionUnit.parameterValues()
-            .map({ Es6NameMangler.mangle(_.identity.value) })
+            .map((parameter) => plan.storageName(parameter.identity.value))
         let code = units.emitFunction(functionUnit.identity.value, parameterNames, body)
         return Es6ArtifactFragment(functionUnit.identity.value, ordinal, code)
     }

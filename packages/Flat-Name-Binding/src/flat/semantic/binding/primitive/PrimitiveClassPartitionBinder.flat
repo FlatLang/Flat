@@ -345,8 +345,15 @@ class {
                         parents.add(UserClassSemanticType(scope.resolve("Object", syntax.range)))
                     }
                     let genericParameters = PrimitiveClassParameters.bind(syntax, type.declarationIdentity)
+                    let templates = GenericInstanceSemanticType[]
+                    if (syntax.parentType && syntax.parentType.typeArguments().isNotEmpty) {
+                        let resolver = PrimitiveStructuralTypeResolver(syntaxes: syntaxes, classGenericParameters: genericParameters,
+                            declarationContext: scope, lookupRange: syntax.range)
+                        let parent = resolver.resolveReference(syntax.parentType)
+                        templates.add((GenericInstanceSemanticType)parent)
+                    }
                     contextHierarchy.add(TypeHierarchyDeclaration(type, "class", parents,
-                        genericParameters: genericParameters))
+                        genericParameters: genericParameters, genericParents: templates))
                     // Only the admitted canonical declaration owns universal-root authority.
                     // Unrelated lexical classes named Object remain ordinary declarations.
                     if (source.namespaceName == "flat" && syntax.name == "Object") {
@@ -429,6 +436,60 @@ class {
         return PrimitiveClassPartitionBindingResult(units)
     }
 
+    // Follow only unique forwarding edges; leave cycles and ambiguity to typed binding.
+    forwardingResult(PrimitiveFunctionSyntax origin, PrimitiveClassSyntax owner,
+        PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity snapshot) -> SemanticType {
+        var PrimitiveFunctionSyntax method = origin
+        var PrimitiveClassSyntax current = owner
+        let visited = PrimitiveFunctionSyntax[]
+        while (method.inferredReturnType) {
+            if (visited.contains(method) || current.genericParameterName || method.genericParameterNames().isNotEmpty) return null
+            visited.add(method)
+            let body = method.statements()
+            if (body.count != 1 || !body.first.class.isOfType(PrimitiveReturnSyntax.class)) return null
+            let statement = (Object)body.first
+            PrimitiveReturnSyntax returned = (PrimitiveReturnSyntax)statement
+            PrimitiveExpressionSyntax expression = returned.value
+            if (!expression) return null
+            var String name
+            var Int arity
+            var Bool staticOnly = method.staticMethod
+            if (expression.class.isOfType(PrimitiveCallSyntax.class)) {
+                let call = (PrimitiveCallSyntax)expression
+                name = call.name
+                if (method.parameterValues().any({ _.name == name }) || current.fieldValues().any({ _.name == name })) return null
+                arity = call.argumentValues().count + call.namedArgumentValues().count
+            } else if (expression.class.isOfType(PrimitiveMemberCallSyntax.class)) {
+                let member = (PrimitiveMemberCallSyntax)expression
+                if (!member.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) return null
+                let qualifier = ((PrimitiveReferenceSyntax)member.receiver).name
+                if (method.parameterValues().any({ _.name == qualifier }) || current.fieldValues().any({ _.name == qualifier })) return null
+                if (signatureContext) {
+                    let scope = signatureContext.scopeFor(signatureContext.classIdentity(current)).scopeForSnapshot(method.range.snapshot)
+                    let matches = scope.visibleCandidates(qualifier)
+                    if (matches.count != 1) return null
+                    current = scope.classFor(matches.first)
+                } else current = syntaxes.firstOrNull({ _.name == qualifier })
+                if (!current || current.genericParameterName) return null
+                name = member.memberName
+                arity = member.argumentValues().count + member.namedArgumentValues().count
+                staticOnly = true
+            } else return null
+            let candidates = PrimitiveFunctionSyntax[]
+            for (candidate in current.methodValues()) {
+                if (candidate.name != name || (staticOnly && !candidate.staticMethod)) continue
+                let parameters = candidate.parameterValues()
+                if (parameters.count >= arity && parameters.filter((param) => param.defaultValue == null).count <= arity) candidates.add(candidate)
+            }
+            if (candidates.count != 1 || candidates.first.genericParameterNames().isNotEmpty) return null
+            method = candidates.first
+        }
+        return signatureType(method.returnTypeName, syntaxes, snapshot, GenericParameterSemanticType[],
+            GenericParameterSemanticType[], current, method.range,
+            nativeArrayStorage: method.nativeArrayReturnModifierRange != null,
+            nativeScalarStorage: method.nativeReturnModifierRange != null && method.nativeArrayReturnModifierRange == null)
+    }
+
     seedLocalCallResult(
         PrimitiveCallSyntax seedCall,
         PrimitiveClassSyntax syntax,
@@ -438,7 +499,7 @@ class {
     ) -> SemanticType {
         var SemanticType agreed
         PrimitiveFunctionSyntax[] seedTargets = syntax.methodValues().filter((candidate) => candidate.name == seedCall.name &&
-            candidate.parameterValues().count == seedCall.argumentValues().count)
+            candidate.parameterValues().count == seedCall.argumentValues().count + seedCall.namedArgumentValues().count)
         SemanticType[] returnCandidates = SemanticType[]
         for (target in seedTargets) {
             // Generic results must be instantiated by typed call selection, not
@@ -552,6 +613,26 @@ class {
         CallableSignature[] signatures, BoundFieldUnit[] fields, String[] boundNames,
         FunctionSemanticType callbackContext = null
     ) -> Bool {
+        if (expression.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class)) {
+            let write = (PrimitiveIndexedAssignmentValueSyntax)expression
+            return awaitInExpression(write.target, syntax, method, syntaxes, signatures, fields, boundNames) ||
+                awaitInExpression(write.value, syntax, method, syntaxes, signatures, fields, boundNames)
+        }
+        if (expression.class.isOfType(PrimitiveArrayAccessSyntax.class)) {
+            let access = (PrimitiveArrayAccessSyntax)expression
+            return awaitInExpression(access.receiver, syntax, method, syntaxes, signatures, fields, boundNames) ||
+                awaitInExpression(access.index, syntax, method, syntaxes, signatures, fields, boundNames)
+        }
+        if (expression.class.isOfType(PrimitiveConstructionSyntax.class)) {
+            let construction = (PrimitiveConstructionSyntax)expression
+            for (argument in construction.argumentValues()) {
+                if (awaitInExpression(argument, syntax, method, syntaxes, signatures, fields, boundNames)) return true
+            }
+            for (argument in construction.namedArgumentValues()) {
+                if (awaitInExpression(argument.value, syntax, method, syntaxes, signatures, fields, boundNames)) return true
+            }
+            return false
+        }
         if (expression.class.isOfType(PrimitiveLambdaSyntax.class)) {
             let lambda = (PrimitiveLambdaSyntax)expression
             if (lambda.body && awaitInExpression(lambda.body, syntax, method, syntaxes,
@@ -789,7 +870,7 @@ class {
                 // Parent edges identify source declarations, not expression types.
                 // In particular String/Bool/numeric spellings resolve to builtin
                 // value types in the structural resolver, never hierarchy nodes.
-                if (!syntax.parentName.contains("<")) {
+                if (!syntax.parentType || syntax.parentType.typeArguments().isEmpty) {
                     let parentSyntax = syntaxes.firstOrNull({ _.name == syntax.parentName })
                     if (!scope && !parentSyntax) throw Exception("Unknown hierarchy parent '#{syntax.parentName}'")
                     let parentIdentity = scope ? scope.resolve(syntax.parentName, syntax.range) : DeclarationIdentity(
@@ -797,7 +878,7 @@ class {
                         "class", parentSyntax.name)
                     directParents.add(UserClassSemanticType(parentIdentity))
                 } else {
-                    let parent = concreteResolver.resolve(syntax.parentName)
+                    let parent = concreteResolver.resolveReference(syntax.parentType)
                     let instance = (GenericInstanceSemanticType)parent
                     directParents.add(instance.declarationType)
                     concreteParents.add(instance)
@@ -867,7 +948,7 @@ class {
         return PrimitiveClassSyntax(syntax.range, syntax.name, syntax.genericParameterName,
             syntax.parentName, fields, syntax.constructorValue, methods,
             syntax.implementedTypeNames(), syntax.abstractClass,
-            syntax.arrayOverrideValues(), syntax.constructorValues(), syntax.parentType, syntax.extensionModifierRange, syntax.genericParameters())
+            syntax.arrayOverrideValues(), syntax.constructorValues(), syntax.parentType, syntax.extensionModifierRange, syntax.genericParameters(), syntax.enclosingPath, syntax.nestedClasses(), syntax.nestedPublicRange, syntax.nestedStaticRange)
     }
 
     publishTraitStorage(PrimitiveClassSyntax syntax, String implementedName,
@@ -1151,7 +1232,8 @@ class {
             syntax.range, syntax.name, syntax.genericParameterName, "Object",
             syntax.fieldValues(), syntax.constructorValue, syntax.methodValues(),
             syntax.implementedTypeNames(), syntax.abstractClass,
-            syntax.arrayOverrideValues(), syntax.constructorValues(), parameterValues: syntax.genericParameters()
+            syntax.arrayOverrideValues(), syntax.constructorValues(), parameterValues: syntax.genericParameters(), enclosingPath: syntax.enclosingPath, nestedValues: syntax.nestedClasses(),
+            nestedPublicRange: syntax.nestedPublicRange, nestedStaticRange: syntax.nestedStaticRange
         )
     }
 
@@ -1223,39 +1305,9 @@ class {
                             parameterIndex++
                         }
                     }
-                    if (inferredMethodReturn.kind() == "unknown" && inferredSyntax.value &&
-                        inferredSyntax.value.class.isOfType(PrimitiveMemberCallSyntax.class)) {
-                        let call = (PrimitiveMemberCallSyntax)inferredSyntax.value
-                        if (call.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
-                            let name = ((PrimitiveReferenceSyntax)call.receiver).name
-                            let context = signatureContext ? signatureContext.scopeForSnapshot(method.range.snapshot) : null
-                            var DeclarationIdentity targetIdentity
-                            var PrimitiveClassSyntax targetOwner
-                            if (context) {
-                                let visible = context.visibleCandidates(name)
-                                if (visible.count == 1 &&
-                                    !method.parameterValues().any((parameter) => parameter.name == name) &&
-                                    !syntax.fieldValues().any((field) => field.name == name)) {
-                                    targetIdentity = visible.first
-                                    targetOwner = context.classFor(targetIdentity)
-                                }
-                            } else targetOwner = syntaxes.firstOrNull((candidate) => candidate.name == name)
-                            if (targetOwner && !targetOwner.genericParameterName) {
-                                let targets = targetOwner.methodValues().filter((candidate) => candidate.staticMethod &&
-                                    candidate.name == call.memberName && !candidate.inferredReturnType &&
-                                    candidate.genericParameterNames().isEmpty &&
-                                    candidate.parameterValues().count == call.argumentValues().count)
-                                // A single declared contract can seed its result before its body settles.
-                                // Overloaded or contextual calls must still wait for typed selection.
-                                if (targets.count == 1) {
-                                    let target = targets.first
-                                    inferredMethodReturn = signatureType(target.returnTypeName, syntaxes, snapshot,
-                                        GenericParameterSemanticType[], GenericParameterSemanticType[], targetOwner, target.range,
-                                        nativeArrayStorage: target.nativeArrayReturnModifierRange != null,
-                                        nativeScalarStorage: target.nativeReturnModifierRange != null && target.nativeArrayReturnModifierRange == null)
-                                }
-                            }
-                        }
+                    if (inferredMethodReturn.kind() == "unknown") {
+                        let forwarded = forwardingResult(method, syntax, syntaxes, snapshot)
+                        if (forwarded) inferredMethodReturn = forwarded
                     }
                     if (inferredMethodReturn.kind() == "unknown" && inferredSyntax.value &&
                         inferredSyntax.value.class.isOfType(PrimitiveMemberAssignmentValueSyntax.class)) {
@@ -1274,9 +1326,12 @@ class {
                     }
                     if (inferredMethodReturn.kind() == "unknown" && inferredSyntax.value &&
                         inferredSyntax.value.class.isOfType(PrimitiveCallSyntax.class)) {
-                        let seedResult = seedLocalCallResult((PrimitiveCallSyntax)inferredSyntax.value,
-                            syntax, syntaxes, snapshot, classGeneric)
-                        if (seedResult) inferredMethodReturn = seedResult
+                        let localCall = (PrimitiveCallSyntax)inferredSyntax.value
+                        if (!method.parameterValues().any({ _.name == localCall.name }) &&
+                            !syntax.fieldValues().any({ _.name == localCall.name })) {
+                            let seedResult = seedLocalCallResult(localCall, syntax, syntaxes, snapshot, classGeneric)
+                            if (seedResult) inferredMethodReturn = seedResult
+                        }
                     }
                     if (inferredMethodReturn.kind() == "unknown" && inferredSyntax.value) {
                         let inferredResolver = PrimitiveStructuralTypeResolver(
@@ -1571,7 +1626,8 @@ class {
                 result.add(BoundFieldUnit(
                     parameter.name, PrimitiveFieldIdentity.create(ownerIdentity, parameter.name, parameter.range),
                     parameterType, parameterRange,
-                    parameter.visibleParameter, nativeArrayStorage: parameter.nativeArrayStorage, ownerIdentity: ownerIdentity))
+                    parameter.visibleParameter, mutableField: parameter.mutablePromotedField,
+                    nativeArrayStorage: parameter.nativeArrayStorage, ownerIdentity: ownerIdentity))
                 ordinal++
             }
         }

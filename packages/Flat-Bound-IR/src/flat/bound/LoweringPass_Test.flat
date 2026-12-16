@@ -1308,6 +1308,26 @@ testable class {
         expect(success.loweredFunction.statements().map({ _.unitKind() })).toBe(["return"])
     }
 
+    test `pipeline rejects renamed native parameters`() {
+        let fixture = BoundIR_TestFixture()
+        let type = SemanticTypes.intType()
+        let parameter = BoundFunctionParameter("slot", fixture.symbol("parameter", "slot", 2),
+            type, BoundLiteralExpression(fixture.range(), type, "4"), externalParameterName: true)
+        let input = BoundFunctionUnit(fixture.declaration("function", "run", 1), "run",
+            SemanticTypes.unitType(), BoundStatement[], fixture.range(), [parameter])
+        let result = BoundFunctionLoweringPipeline([
+            RegisteredLoweringPass(0, CoreLanguageLoweringPass()),
+            RegisteredLoweringPass(1, InvalidParameterNameLoweringPass_TestFixture())
+        ]).lower(input)
+        expect(result.succeeded).toBe(false)
+        expect(result.failedPassName).toBe("invalid-parameter-name")
+        let preserved = result.loweredFunction.parameterValues().first
+        expect(preserved.identity).toBe(parameter.identity)
+        expect(preserved.externalParameterName).toBe(true)
+        expect(preserved.name).toBe("slot")
+        expect(preserved.defaultValue).toBe(parameter.defaultValue)
+    }
+
     test `pipeline rejects pass output that violates identity ownership`() {
         let fixture = BoundIR_TestFixture()
         let function = BoundFunctionUnit(

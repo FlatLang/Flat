@@ -4,6 +4,19 @@ import flat/semantic/types
 import flat/bound
 
 testable class {
+    test `independent fragment uses the reserved parameter spelling without capturing ordinary storage`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let type = SemanticTypes.intType()
+        let ordinary = BoundFunctionParameter("other", fixture.symbol("parameter", "other", 1), type)
+        let reserved = Es6NameMangler.mangle(ordinary.identity.value)
+        let parameter = BoundFunctionParameter(reserved, fixture.symbol("parameter", reserved, 2),
+            type, externalParameterName: true)
+        let unit = BoundFunctionUnit(fixture.declaration("function", "run", 3), "run", type,
+            BoundStatement[], fixture.range(), [parameter, ordinary])
+        let fragment = Es6FragmentEmitter().emitFunction(unit, "return " + reserved + ";\n", 0)
+        expect(fragment.code.contains("(" + reserved + ", " + reserved + "_)")).toBe(true)
+    }
+
     test `emits independent fragments from stable bound unit identities`() {
         let fixture = Es6BoundWriter_TestFixture()
         let unitType = SemanticTypes.unitType()

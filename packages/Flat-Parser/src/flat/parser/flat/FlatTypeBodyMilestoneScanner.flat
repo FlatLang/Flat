@@ -75,7 +75,9 @@ class {
         }
 
         if (pendingHeaderTokens.count >= maxRetainedHeaderTokens) {
-            reject("Type-body member opening brace requires one bounded lookahead token beyond configured header capacity")
+            reject("Type-body member opening brace requires one bounded lookahead token beyond configured header capacity" +
+                " (#maxRetainedHeaderTokens) in #{snapshot.source.value}: tokens #{pendingHeaderIndexes.first}..#tokenIndex" +
+                " at #{token.location.lineNumber}:#{token.location.column}")
         }
 
         if (isSymbol(token, "{")) {

@@ -11,6 +11,38 @@ import flat/semantic/types
 import flat/bound
 
 testable class {
+    async test `bit masks execute with signed and unsigned results`() {
+        let stream = Lexer().lex("class Masks { mask(Int bits, Int n) => bits & n - 1\nunsigned(UInt bits, UInt mask) => bits & mask }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mask-execute"), "one")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let emission = Es6UnitOrchestrator().emitType(unit, 0)
+        if (!emission.emitted) throw Exception(emission.diagnostic.message)
+        let signed = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "mask" }).identity.value)
+        let unsignedName = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "unsigned" }).identity.value)
+        let root = File(".flat-es6-mask-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        let destination = File(root, "mask.js")
+        Es6ArtifactCommitter().commit(destination, emission.fragment.code + "const m = new " + Es6NameMangler.mangle(unit.identity.value) +
+            "(); console.log(m." + signed + "(-5,8), m." + unsignedName + "(4294967295,2147483648));\n")
+        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        expect(response.stdout.join("")).toBe("3 2147483648\n")
+        Es6ArtifactFiles.remove(root)
+    }
+
+    async test `wide mask refuses lossy target emission`() {
+        let stream = Lexer().lex("class Wide { mask(Long bits, Int n) => (Int)(bits & (n - 1)) }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:wide-mask"), "one")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let emission = Es6UnitOrchestrator().emitType(unit, 0)
+        expect(emission.emitted).toBe(false)
+        expect(emission.diagnostic.code).toBe("es6.wide-bitwise-and")
+    }
+
     async test `condition guards distinguish generic presence and Bool values`() {
         let source = "class Guards<E> { visible var Int calls; " +
             "check(func() -> E map) -> Bool { if (let value = map()) { return true; } return false; } " +

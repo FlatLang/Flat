@@ -32,7 +32,7 @@ class {
             var Int ordinal
             for (parameter in constructor.parameterValues()) {
                 let identity = SymbolIdentity(helperIdentity, "parameter", ordinal++)
-                parameters.add(BoundFunctionParameter(parameter.name, identity, parameter.semanticType))
+                parameters.add(BoundFunctionParameter(parameter.name, identity, parameter.semanticType, externalParameterName: parameter.externalParameterName))
                 rewrite.bind(parameter.identity, BoundReferenceExpression(constructor.range,
                     parameter.semanticType, parameter.name, identity))
             }

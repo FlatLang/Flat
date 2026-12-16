@@ -71,6 +71,14 @@ class {
         return best
     }
 
+    /** Direct applied edges with the receiver's actual type arguments substituted. */
+    public appliedParents(GenericInstanceSemanticType receiver) -> SemanticType[] {
+        requireValid()
+        let declaration = find(receiver.declarationType)
+        if (!declaration || declaration.genericArity != receiver.typeArguments().count) return SemanticType[]
+        return declaration.instantiatedParents(receiver)
+    }
+
     public genericDistance(GenericInstanceSemanticType source, GenericInstanceSemanticType target) -> Int {
         requireValid()
         if (!source || !target) throw Exception("Generic distance requires source and target")

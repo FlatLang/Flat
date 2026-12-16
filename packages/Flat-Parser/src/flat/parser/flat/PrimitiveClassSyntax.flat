@@ -99,7 +99,8 @@ data class {
                     canonicalField.staticField, canonicalField.mutableField,
                     canonicalField.nativeArrayStorage || field.nativeArrayStorage,
                     (canonicalField.nativeScalarStorage || field.nativeScalarStorage) &&
-                        !canonicalField.nativeArrayStorage && !field.nativeArrayStorage
+                        !canonicalField.nativeArrayStorage && !field.nativeArrayStorage,
+                    canonicalField.dataEqualsIgnoreRange, canonicalField.dataToStringIgnoreRange
                 )
             } else fields.add(field)
         }

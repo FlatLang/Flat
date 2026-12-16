@@ -5,6 +5,15 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `qualified generic field releases before following declaration`() {
+        let islands = collect("var Future.CompletableFuture<Bool> workerProgress = Future.create<Bool>()\nvar Bool started\npublic run() {}")
+        var NonBracedMemberHeaderSyntaxIsland worker
+        worker = (NonBracedMemberHeaderSyntaxIsland)islands.first
+        expect(worker.name).toBe("workerProgress")
+        expect(worker.range.end.lineNumber).toBe(1)
+        expect(islands.count).toBe(4)
+    }
+
     async test `preserves nested generic type header`() {
         let source = "class HashMapIterator<K, V> implements Iterator<Pair<K, V>> { }"
         let islands = collect(source)

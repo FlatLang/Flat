@@ -4,6 +4,19 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `rejects incomplete masks and malformed generic named arguments`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-expression"), "one")
+        let sources = ["bits &", "Box<T>(item: x, item: y)", "Box<T>(item: x, y)"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure
+            try { PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure).toNotBe(null)
+        }
+    }
+
     async test `implicit callback can start with throw`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:throw-callback"), "one")
         let stream = Lexer().lex("{ throw TestException(\"hey there\") }")
@@ -17,6 +30,15 @@ testable class {
         expect(transfer.value.range.start.column).toBe(9)
     }
 
+    async test `implicit callback retains opaque statement body`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:opaque-callback"), "one")
+        let stream = Lexer().lex("{ external { console.log(1); } }")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let callback = (PrimitiveLambdaSyntax)parsed
+        expect(callback.statementValues().count).toBe(1)
+        expect(callback.statementValues().first.class.isOfType(PrimitiveExternalStatementSyntax.class)).toBe(true)
+    }
 
     async test `generic lambda parameter owns its type commas and full source range`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Airship-pair"), "one")
@@ -87,6 +109,23 @@ testable class {
         expect(parameters.first.omittedLambdaType).toBe(true)
         expect(parameters.last.omittedLambdaType).toBe(false)
         expect(callback.statementValues().first.statementKind()).toBe("return")
+    }
+
+    async test `bitwise and groups between equality and logical and`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bit-mask"), "one")
+        let stream = Lexer().lex("a && b & c & d == e + f")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let logical = (PrimitiveBinarySyntax)parsed
+        expect(logical.operator).toBe("&&")
+        let mask = (PrimitiveBinarySyntax)logical.right
+        expect(mask.operator).toBe("&")
+        expect(((PrimitiveBinarySyntax)mask.left).operator).toBe("&")
+        let equality = (PrimitiveBinarySyntax)mask.right
+        expect(equality.operator).toBe("==")
+        expect(((PrimitiveBinarySyntax)equality.right).operator).toBe("+")
+        expect(mask.range.start.column).toBe(6)
+        expect(mask.range.end.column).toBe(24)
     }
 
     async test `indexed assignment retains its target operand and range`() {
@@ -1146,6 +1185,33 @@ testable class {
 
         expect(call.memberName).toBe("join")
         expect(call.receiver.expressionKind()).toBe("construction")
+    }
+
+    async test `implicit callback separates consecutive call statements`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:resolve-event"), "one")
+        let stream = Lexer().lex("{ pending.remove(future)\n_resolve(_data) }")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let callback = (PrimitiveLambdaSyntax)parsed
+        expect(callback.statementValues().count).toBe(2)
+    }
+
+    async test `accepts named arguments on bare generic construction`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:named-construction"), "one")
+        let stream = Lexer().lex("PendingChannelSend<Type>(value: value, future: completion)")
+        stream.emit("start")
+        let syntax = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let construction = (PrimitiveConstructionSyntax)syntax
+        expect(construction.bareApplication).toBe(true)
+        expect(construction.typeArgumentNames()).toBe(["Type"])
+        let explicit = Lexer().lex("new PendingChannelSend<Type>(value: value)")
+        explicit.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(explicit.consumeAll<Token>("data"), snapshot)
+        let created = (PrimitiveConstructionSyntax)parsed
+        expect(created.bareApplication).toBe(false)
+        expect(created.namedArgumentValues().first.name).toBe("value")
+        expect(construction.namedArgumentValues().map({ _.name })).toBe(["value", "future"])
+        expect(construction.namedArgumentValues().last.value.expressionKind()).toBe("reference")
     }
 
     test `parses generic array allocation`() {

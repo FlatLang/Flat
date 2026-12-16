@@ -414,13 +414,19 @@ class {
             return ((PrimitiveReferenceSyntax)syntax).name == name
         }
         if (syntax.class.isOfType(PrimitiveConstructionSyntax.class)) {
-            return ((PrimitiveConstructionSyntax)syntax).argumentValues().any({ referencesName(_, name) })
+            let construction = (PrimitiveConstructionSyntax)syntax
+            return construction.argumentValues().any({ referencesName(_, name) }) ||
+                construction.namedArgumentValues().any({ referencesName(_.value, name) })
         }
         if (syntax.class.isOfType(PrimitiveArrayConstructionSyntax.class)) {
             return referencesName(((PrimitiveArrayConstructionSyntax)syntax).size, name)
         }
         if (syntax.class.isOfType(PrimitiveArraySyntax.class)) {
             return ((PrimitiveArraySyntax)syntax).elementValues().any({ referencesName(_, name) })
+        }
+        if (syntax.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class)) {
+            let write = (PrimitiveIndexedAssignmentValueSyntax)syntax
+            return referencesName(write.target, name) || referencesName(write.value, name)
         }
         if (syntax.class.isOfType(PrimitiveArrayAccessSyntax.class)) {
             let access = (PrimitiveArrayAccessSyntax)syntax
@@ -924,6 +930,11 @@ class {
                 candidate.ownerType.declarationIdentity.name == value.typeName
             ).map((candidate) => typeArguments.isEmpty ? candidate :
                 candidate.instantiateConstructor(typeArguments.map({ namedType(_) })))
+            if (value.namedArgumentValues().isNotEmpty) {
+                let inputs = value.argumentValues().map({ bindSyntax(_, locals, callables) })
+                for (argument in value.namedArgumentValues()) inputs.add(bindSyntax(argument.value, locals, callables))
+                return PrimitiveNamedConstruction.bind(value, candidates, inputs)
+            }
             if (candidates.isEmpty && value.typeName == "Array" &&
                 typeArguments.count == 1 && value.argumentValues().count == 1) {
                 let size = bindSyntax(value.argumentValues().first, locals, callables)

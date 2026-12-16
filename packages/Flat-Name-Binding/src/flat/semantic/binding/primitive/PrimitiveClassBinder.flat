@@ -332,7 +332,7 @@ class {
                 fields.add(BoundFieldUnit(
                     parameter.name, PrimitiveFieldIdentity.create(typeIdentity, parameter.name, parameter.range),
                     nullableConstructorFieldType(parameter),
-                    parameter.range, parameter.visibleParameter,
+                    parameter.range, parameter.visibleParameter, mutableField: parameter.mutablePromotedField,
                     nativeArrayStorage: parameter.nativeArrayStorage, ownerIdentity: typeIdentity))
                 fieldIndex++
             }
@@ -500,11 +500,11 @@ class {
         let receiver = receiver(syntax.range, typeIdentity, type)
         let statements = BoundStatement[]
         for (parameterSyntax in syntax.parameterValues().filter((parameter) =>
-            parameter.visibleParameter || parameter.privateParameter
+            parameter.visibleParameter || parameter.privateParameter || parameter.initializesExistingField
         )) {
             let parameter = parameters.firstOrNull({ _.name == parameterSyntax.name })
             let field = fields.firstOrNull({ _.name == parameterSyntax.name })
-            if (!parameter || !field) {
+            if (!parameter || !field || field.staticField) {
                 throw Exception(
                     "Constructor-backed field '#{parameterSyntax.name}' requires its declared field"
                 )
@@ -526,7 +526,7 @@ class {
                 parameterSyntax.range,
                 target,
                 value,
-                TypeConversions.classify(value.semanticType, field.semanticType)
+                TypeConversions.classify(value.semanticType, field.semanticType, hierarchy: typeHierarchy)
             ))
         }
         for (field in fields) {
@@ -846,6 +846,23 @@ class {
     awaitSameOwnerExpression(PrimitiveExpressionSyntax value, UserClassSemanticType type,
         String[] shadowed) -> Bool {
         if (!value) return false
+        if (value.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class)) {
+            let write = (PrimitiveIndexedAssignmentValueSyntax)value
+            return awaitSameOwnerExpression(write.target, type, shadowed) ||
+                awaitSameOwnerExpression(write.value, type, shadowed)
+        }
+        if (value.class.isOfType(PrimitiveArrayAccessSyntax.class)) {
+            let access = (PrimitiveArrayAccessSyntax)value
+            return awaitSameOwnerExpression(access.receiver, type, shadowed) ||
+                awaitSameOwnerExpression(access.index, type, shadowed)
+        }
+        if (value.class.isOfType(PrimitiveConstructionSyntax.class)) {
+            let construction = (PrimitiveConstructionSyntax)value
+            return construction.argumentValues().any({ awaitSameOwnerExpression(_, type, shadowed) }) ||
+                construction.namedArgumentValues().any({ awaitSameOwnerExpression(_.value, type, shadowed) })
+        }
+        if (value.class.isOfType(PrimitiveAssignmentConditionSyntax.class))
+            return awaitSameOwnerExpression(((PrimitiveAssignmentConditionSyntax)value).assignment.value, type, shadowed)
         if (value.class.isOfType(PrimitiveCallSyntax.class)) {
             let call = (PrimitiveCallSyntax)value
             let candidates = constructors.filter((candidate) => candidate.ownerType &&
@@ -1366,7 +1383,7 @@ class {
                 }
             }
             result.add(BoundFunctionParameter(
-                value.name, SymbolIdentity(owner, "parameter", index), type, defaultValue
+                value.name, SymbolIdentity(owner, "parameter", index), type, defaultValue, value.externalParameterName
             ))
             index++
         }
@@ -2354,11 +2371,7 @@ class {
                 ? boundType : owner.semanticType
             let receiverInstance = candidateReceiverType.kind() == "generic-instance" ?
                 (GenericInstanceSemanticType)candidateReceiverType : null
-            let candidates = receiverInstance ? constructors.filter((candidate) =>
-                candidate.callableKind.value == "instance-method" &&
-                candidate.ownerType.value() == receiverInstance.declarationType.value() &&
-                candidate.name == value.memberName
-            ).map({ _.instantiateReceiver(receiverInstance) }) :
+            let candidates = receiverInstance ? appliedInstanceCandidates(receiverInstance, value.memberName, constructors, typeHierarchy) :
                 candidateReceiverType.kind() == "user-class" && typeHierarchy ?
                 inheritedInstanceCandidates(candidateReceiverType, value.memberName, constructors, typeHierarchy) :
                 constructors.filter((candidate) => candidate.callableKind.value == "instance-method" &&
@@ -2931,6 +2944,10 @@ class {
         if (syntax.class.isOfType(PrimitiveConstructionSyntax.class)) {
             let value = (PrimitiveConstructionSyntax)syntax
             let typeArguments = value.typeArgumentNames()
+            if (value.bareApplication && receiver && implicitInstanceCandidates(value.typeName, receiver).isNotEmpty) {
+                if (value.namedArgumentValues().isNotEmpty) throw Exception("Named arguments to applied instance methods require method argument binding")
+                return bindAppliedInstance(value, receiver, fields, locals)
+            }
             let arguments = BoundExpression[]
             for (argument in value.argumentValues()) {
                 if (argument.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
@@ -2972,6 +2989,10 @@ class {
                 }
                 return candidate
             })
+            if (value.namedArgumentValues().isNotEmpty) {
+                for (argument in value.namedArgumentValues()) arguments.add(expression(argument.value, receiver, fields, locals))
+                return PrimitiveNamedConstruction.bind(value, candidates, arguments, typeHierarchy)
+            }
             if (candidates.isEmpty && value.typeName == "Array" &&
                 typeArguments.count == 1 && arguments.count == 1) {
                 if (arguments.first.semanticType.value() != SemanticTypes.intType().value()) {
@@ -3401,7 +3422,9 @@ class {
             }
             if (access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let receiverName = ((PrimitiveReferenceSyntax)access.receiver).name
-                if (receiverName == "this") return member(access, receiver, fields)
+                if (receiverName == "this" && fields.any({ _.name == access.memberName })) {
+                    return member(access, receiver, fields)
+                }
                 if (access.memberName == "class") {
                     let local = locals.reverse().firstOrNull({ _.name == receiverName })
                     if (!local) {
@@ -3658,6 +3681,22 @@ class {
 
     /** Preserve published ancestor callable ownership; nearest declarations hide
      * only the same parameter contract, not unrelated inherited overloads. */
+    public static appliedInstanceCandidates(GenericInstanceSemanticType receiver, String name,
+        CallableSignature[] callables, TypeHierarchyComponent hierarchy) -> CallableSignature[] {
+        let own = callables.filter((candidate) => candidate.callableKind.value == "instance-method" &&
+            candidate.ownerType.value() == receiver.declarationType.value() && candidate.name == name
+        ).map((candidate) => candidate.ownerGenericDeclaration ? candidate.instantiateReceiver(receiver) : candidate)
+        if (!hierarchy) return own
+        let result = CallableSignature[]:addAll(own)
+        for (parent in hierarchy.appliedParents(receiver)) {
+            for (candidate in appliedInstanceCandidates((GenericInstanceSemanticType)parent, name, callables, hierarchy)) {
+                if (!own.any((method) => method.parameterTypes().map({ _.value() }) == candidate.parameterTypes().map({ _.value() })) &&
+                    !result.any((method) => method.identity.value == candidate.identity.value && method.receiverType().value() == candidate.receiverType().value())) result.add(candidate)
+            }
+        }
+        return result
+    }
+
     public static inheritedInstanceCandidates(SemanticType receiver, String name,
         CallableSignature[] callables, TypeHierarchyComponent hierarchy) -> CallableSignature[] {
         let result = CallableSignature[]
@@ -3950,6 +3989,54 @@ class {
             index++
         }
         throw Exception("Resolved named static call has no bound invocation")
+    }
+
+    bindAppliedInstance(PrimitiveConstructionSyntax value, BoundReferenceExpression receiver,
+        BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
+        let types = value.typeArgumentNames().map({ typeOf(_) })
+        let inputs = value.argumentValues()
+        let candidates = implicitInstanceCandidates(value.typeName, receiver).filter((candidate) =>
+            candidate.genericParameters().count == types.count && callbackArgumentShape(candidate, inputs))
+        let checks = CallCheckResult[]
+        let calls = BoundExpression[]
+        var String failure
+        for (candidate in candidates) {
+            try {
+                let parameters = candidate.genericParameters()
+                let substitution = GenericSubstitution(parameters, types)
+                var Int i
+                for (parameter in parameters) {
+                    if (parameter.constraint && !TypeConversions.classify(types[i], substitution.apply(parameter.constraint), hierarchy: typeHierarchy).applicable) throw Exception("Explicit type argument violates method constraint")
+                    i++
+                }
+                let target = CallableSignature(candidate.identity, candidate.name, candidate.callableKind,
+                    candidate.parameterTypes().map({ substitution.apply(_) }), substitution.apply(candidate.returnType), candidate.ownerType,
+                    candidate.optionalParameterCount, candidate.parameterNames(), ownerGenericDeclaration: candidate.ownerGenericDeclaration,
+                    ownerInstance: candidate.ownerInstance, asyncFunction: candidate.asyncFunction, externalName: candidate.externalName,
+                    dispatchIdentity: candidate.dispatchIdentity)
+                let arguments = BoundExpression[]
+                i = 0
+                for (input in inputs) {
+                    arguments.add(expression(input, receiver, fields, locals, target.parameterTypes()[i],
+                        originalCallbackContract: scopedTypeResolver ? scopedTypeResolver.defaultCallbackContract(candidate, i) : null))
+                    i++
+                }
+                let check = CallTypeChecker.check(target, receiver.semanticType, arguments.map({ _.semanticType }), value.range, typeHierarchy)
+                if (check.valid) {
+                    calls.add(BoundCallExpression(value.range, check.semanticType, check.target, receiver, arguments, check.argumentConversions(),
+                        receiverConversion: TypeConversions.classifyReceiver(receiver.semanticType, check.target.receiverType(), typeHierarchy)))
+                    checks.add(check)
+                }
+            } catch (Exception error) { if (!failure) failure = error.message }
+        }
+        let resolution = OverloadResolver.resolveChecked(value.typeName, candidates, checks, value.range)
+        if (!resolution.resolved) throw Exception(resolution.diagnostic.message + (failure ? ": " + failure : ""))
+        var Int index
+        while (index < checks.count) {
+            if (checks[index].target.identity.value == resolution.selected.identity.value) return calls[index]
+            index++
+        }
+        throw Exception("Resolved generic call has no bound invocation")
     }
 
     implicitInstanceCandidates(String name, BoundReferenceExpression receiver) -> CallableSignature[] {

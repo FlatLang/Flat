@@ -100,6 +100,52 @@ testable class {
             "if(!caught || events.join(',')!=='2,0') throw new Error('finally');console.log('ok');\n")
     }
 
+    async test `external undefined spelling cannot shadow default argument checks`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let type = SemanticTypes.intType()
+        let reference = fixture.reference("parameter", "undefined", 1, type)
+        let parameter = BoundFunctionParameter("undefined", reference.symbolIdentity, type,
+            BoundLiteralExpression(fixture.range(), type, "4"), externalParameterName: true)
+        let unit = BoundFunctionUnit(fixture.declaration("function", "run", 2), "run", type,
+            [BoundReturnStatement(fixture.range(), type, reference, TypeConversions.classify(type, type))],
+            fixture.range(), [parameter])
+        let result = Es6UnitOrchestrator().emitFunction(unit, 0)
+        if (!result.emitted) throw Exception(result.diagnostic.message)
+        let name = Es6NameMangler.mangle(unit.identity.value)
+        executeStorage(result.fragment.code + "if (" + name + "(7)!==7 || " + name +
+            "()!==4) throw Error('default'); console.log('ok');\n")
+    }
+
+    test `external parameter names must be legal strict ES6 bindings`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let type = SemanticTypes.intType()
+        let names = ["class", "arguments", "eval", "bad-name", "1slot"]
+        for (name in names) {
+            let parameter = BoundFunctionParameter(name, fixture.symbol("parameter", "slot", 1),
+                type, externalParameterName: true)
+            let unit = BoundFunctionUnit(fixture.declaration("function", "run", 2), "run",
+                SemanticTypes.unitType(), BoundStatement[], fixture.range(), [parameter])
+            let result = Es6UnitOrchestrator().emitFunction(unit, 0)
+            expect(result.emitted).toBe(false)
+            expect(result.diagnostic.code).toBe("es6.invalid-parameter-name")
+            expect(result.diagnostic.range).toBe(unit.range)
+        }
+    }
+
+    test `declared parameter spelling conflicts with distinct same scope storage`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let type = SemanticTypes.intType()
+        let parameter = fixture.reference("parameter", "slot", 40, type)
+        let local = fixture.reference("local", "slot", 41, type)
+        let unit = BoundFunctionUnit(fixture.declaration("function", "collision", 42), "collision", SemanticTypes.unitType(), [
+            BoundLocalDeclarationStatement(fixture.range(), local),
+            nativeStorage(fixture, "slot=2;", [local])
+        ], fixture.range(), [BoundFunctionParameter("slot", parameter.symbolIdentity, type, externalParameterName: true)])
+        let result = Es6UnitOrchestrator().emitFunction(unit, 0)
+        expect(result.emitted).toBe(false)
+        expect(result.diagnostic.code).toBe("es6.native-storage-collision")
+    }
+
     test `native storage diagnoses real flattened collisions before returning code`() {
         let fixture = Es6BoundWriter_TestFixture()
         let type = SemanticTypes.intType()
@@ -187,7 +233,7 @@ testable class {
             nativeStorage(fixture, "value+=1;", [outer]),
             BoundLocalDeclarationStatement(fixture.range(), local, lambda, TypeConversions.classify(functionType, functionType)),
             BoundReturnStatement(fixture.range(), functionType, local, TypeConversions.classify(functionType, functionType))
-        ], fixture.range(), [BoundFunctionParameter("value", outer.symbolIdentity, type, BoundLiteralExpression(fixture.range(), type, "4"))])
+        ], fixture.range(), [BoundFunctionParameter("value", outer.symbolIdentity, type, BoundLiteralExpression(fixture.range(), type, "4"), externalParameterName: true)])
         let emitted = Es6UnitOrchestrator().emitFunction(unit, 0)
         expect(emitted.emitted).toBe(true)
         expect(emitted.fragment.code.contains("get value()")).toBe(true)

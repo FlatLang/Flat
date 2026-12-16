@@ -4,6 +4,46 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `while owns its named store and keeps indexed values distinct`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:while-store"), "one")
+        let stream = Lexer().lex("while (ready = poll()) { break }\nwhile (flags[i] = poll()) { break }")
+        stream.emit("start")
+        let statements = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 30).statements()
+        let loopObject = statements.first
+        let loop = (PrimitiveWhileSyntax)loopObject
+        let condition = loop.condition
+        let store = (PrimitiveAssignmentConditionSyntax)condition
+        expect(store.assignment.name).toBe("ready")
+        expect(store.range.startTokenIndex).toBe(32)
+        expect(store.assignment.value.range.startTokenIndex).toBe(34)
+        let indexedObject = statements.last
+        let indexed = (PrimitiveWhileSyntax)indexedObject
+        let indexedCondition = indexed.condition
+        expect(indexedCondition.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class)).toBe(true)
+        let bad = Lexer().lex("while (ready = ) {}")
+        bad.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(bad.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure).toNotBe(null)
+    }
+
+    async test `applied locals separate after a continued mask expression`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:continued-mask"), "one")
+        let stream = Lexer().lex("let x = bits &\nmask()\nListNode<E> node = ListNode(x)\nvisit<E>(node)")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(parsed.statements().map({ _.statementKind() })).toBe(["local-declaration", "local-declaration", "expression"])
+    }
+
+    async test `bare generic callback call starts after local initializer`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-on"), "one")
+        let stream = Lexer().lex("let results = Array<DataType>()\non<DataType>(eventType, { results.add(_data) })\nwaitFor(closeEvent)")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(parsed.statements().map({ _.statementKind() })).toBe(["local-declaration", "expression", "expression"])
+    }
+
     async test `return if throw arm preserves the throw and operand source ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Airship-throw-arm"), "one")
         let stream = Lexer().lex("return if (valid) { path } else {\nthrow InvalidLocation(path)\n}")

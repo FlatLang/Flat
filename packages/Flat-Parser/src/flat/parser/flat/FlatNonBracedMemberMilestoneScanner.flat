@@ -65,6 +65,9 @@ class {
         retain(token, tokenIndex)
         if (expressionBodyOpen || incompleteNestedParentheses()) return SyntaxIsland[]
 
+        // A dotted field type is not a dotted expression. Prove the complete
+        // declaration before a following modifier, without widening expression grammar.
+        if (qualifiedFieldBeforeModifier()) return publishFirst(retained.count - 1)
         // A grammar-proven braced header remains pending until its opening
         // brace arrives; it must not be published as a bodyless declaration.
         if (FlatClassBodyMatcher().classifyPendingBraced(retained)) return SyntaxIsland[]
@@ -251,6 +254,24 @@ class {
         return islands
     }
 
+    qualifiedFieldBeforeModifier() -> Bool {
+        let end = retained.count - 1
+        if (end < 5 || retained.first.value != "var" || retained[2].value != "." ||
+            retained[end].location.lineNumber <= retained[end - 1].location.lineNumber ||
+            (retained[end].value != "var" && retained[end].value != "visible" && retained[end].value != "public")) return false
+        var Int assign = 3
+        while (assign < end && retained[assign].value != "=") assign++
+        if (retained[assign - 1].type != Token.Type.IDENTIFIER) return false
+        try {
+            PrimitiveFunctionParser().parseTypeTokens(retained.skip(1).take(assign - 2), snapshot)
+            if (assign < end) {
+                if (assign + 1 >= end) return false
+                PrimitiveExpressionParser().parse(retained.skip(assign + 1).take(end - assign - 1), snapshot)
+            }
+        } catch (ParseFailure error) { return false }
+        return true
+    }
+
     continuesMember(Int count) -> Bool => false {
         if (count >= retained.count) return false
         if (isSymbol(retained[count], "->")) return true
@@ -306,6 +327,7 @@ class {
         var Bool hasBracket
         var Bool hasParenthesis
         for (token in tokens) {
+            if (token.value == "=" && !hasParenthesis) return "field"
             if (token.value == "[") hasBracket = true
             if (token.value == "(") hasParenthesis = true
         }
@@ -343,6 +365,11 @@ class {
 
         var Int nameSearchEnd = findTopLevelArrow(tokens)
         if (nameSearchEnd < 0) nameSearchEnd = tokens.count
+        if (memberKind == "field") {
+            var Int cursor
+            while (cursor < nameSearchEnd && !isSymbol(tokens[cursor], "=")) cursor++
+            nameSearchEnd = cursor
+        }
         var Int index = nameSearchEnd - 1
         while (index >= 0) {
             if (tokens[index].type == Token.Type.IDENTIFIER) return tokens[index].value

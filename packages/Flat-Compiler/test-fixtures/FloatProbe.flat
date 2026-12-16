@@ -1,0 +1,15 @@
+package probes
+
+import flat/primitive/number
+
+class FloatProbe {
+    public static main() {
+        let parsed = Float.parseFloat("12.5")
+        let value = Float(parsed)
+        let fixed = value.toFixed(2)
+        external js {
+            console.log(#{parsed});
+            console.log(#{fixed.chars.data});
+        }
+    }
+}

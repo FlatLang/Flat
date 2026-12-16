@@ -7,6 +7,44 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `receiver parameter must initialize existing instance storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:receiver-param"), "one")
+        let stream = Lexer().lex("class Storage { Int value; construct(this Int value) {} }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        expect(unit.fieldUnits().count).toBe(1)
+        let ctor = unit.functionUnits().firstOrNull({ _.constructorFunction })
+        let writes = constructorBody(unit, ctor)
+        expect(writes.count).toBe(1)
+        let statement = writes.first
+        let write = (BoundMemberAssignmentStatement)statement
+        expect(write.target.memberIdentity.value).toBe(unit.fieldUnits().first.identity.value)
+    }
+
+    async test `promoted constructor fields retain declared mutability`() {
+        let stream = Lexer().lex("class ListNode<E> { public construct(public var E data, public var ListNode<E> next = null) {} }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mutable-constructor"), "one")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let context = PrimitiveSourceBindingContext("list", snapshot, [syntax])
+        var Bool rejected
+        try { PrimitiveClassPartitionBinder().bindContexts([context]) }
+        catch (PrimitiveContextBindingException error) {
+            expect(error.diagnostic.code).toBe("binding.parameter-null-default")
+            rejected = true
+        }
+        expect(rejected).toBe(true)
+        let valid = Lexer().lex("class ListNode<E> { public construct(public var E data, public var ListNode<E>? next = null) {} }")
+        valid.emit("start")
+        let validSyntax = PrimitiveClassParser().parse(valid.consumeAll<Token>("data"), snapshot)
+        let validContext = PrimitiveSourceBindingContext("list", snapshot, [validSyntax])
+        let unit = PrimitiveClassPartitionBinder().bindContexts([validContext]).typeUnits().first
+        expect(unit.fieldUnits().map({ _.name })).toBe(["data", "next"])
+        expect(unit.fieldUnits().map({ _.visibleField })).toBe([true, true])
+        expect(unit.fieldUnits().map({ _.mutableField })).toBe([true, true])
+    }
+
     async test `binds distinct positional field types`() {
         let stream = Lexer().lex("class Duo<K, V> { K key; V value; }")
         stream.emit("start")

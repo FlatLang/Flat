@@ -55,6 +55,165 @@ testable class {
         Es6ArtifactFiles.remove(root)
     }
 
+    async test `bare applied method invokes callback with explicit scalar type`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-event"), "one")
+        let stream = Lexer().lex("class Stream { var Int calls; public on<T>(T item, action(T data) -> Int) -> Int { calls++; return action(item); } public run() -> Int { let base = 7\non<Int>(base, { _data + 1 })\nlet result = on<Int>(base, { _data + 2 })\nreturn result + calls * 100; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let context = PrimitiveSourceBindingContext("events", snapshot, [syntax])
+        let unit = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first
+        let method = unit.functionUnits().firstOrNull({ _.name == "run" })
+        let root = File(".flat-es6-bare-method-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        let destination = File(root, "on.js")
+        Es6ArtifactCommitter().commit(destination, Es6UnitOrchestrator().emitType(unit, 0).fragment.code +
+            "console.log(new " + Es6NameMangler.mangle(unit.identity.value) + "()." + Es6NameMangler.mangle(method.identity.value) + "());\n")
+        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        expect(response.stdout.join("")).toBe("209\n")
+        Es6ArtifactFiles.remove(root)
+    }
+
+    async test `loop assigns each resolved result before testing presence`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:awaited-loop"), "one")
+        let source = "class Pump { public async next() -> Object? { return null; } public record(Object? result) { external { observed.push(result); } } public async drain() -> Int { var Object? result; var Int count = 0; while (result = next()) { record(result); count++; } record(result); return count; } }"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let drain = unit.functionUnits().firstOrNull({ _.name == "drain" })
+        let nextMethod = unit.functionUnits().firstOrNull({ _.name == "next" })
+        let root = File(".flat-es6-loop-assignment-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        let destination = File(root, "loop.js")
+        Es6ArtifactCommitter().commit(destination, Es6UnitOrchestrator().emitType(unit, 0).fragment.code +
+            "const observed=[], inputs=[0,false,'',null], p=new " + Es6NameMangler.mangle(unit.identity.value) + "();let calls=0;p." + Es6NameMangler.mangle(nextMethod.identity.value) + "=async()=>{if(calls===4)throw Error('past end');return inputs[calls++]};p." + Es6NameMangler.mangle(drain.identity.value) + "().then(n=>console.log(JSON.stringify([n,calls,observed])));\n")
+        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        expect(response.stdout.join("")).toBe("[3,4,[0,false,\"\",null]]\n")
+        Es6ArtifactFiles.remove(root)
+    }
+
+    async test `constructor field inputs and arrow write execute together`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:ctor-storage"), "one")
+        let stream = Lexer().lex("class Storage { Int existing; construct(this Int existing, public var Int promoted) => this.promoted = existing + promoted\npublic read() -> Int { return this.existing * 10 + this.promoted; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let method = unit.functionUnits().firstOrNull({ _.name == "read" })
+        let root = File(".flat-es6-constructor-inputs-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        let destination = File(root, "constructor.js")
+        Es6ArtifactCommitter().commit(destination, Es6UnitOrchestrator().emitType(unit, 0).fragment.code +
+            "console.log(new " + Es6NameMangler.mangle(unit.identity.value) + "(4,3)." + Es6NameMangler.mangle(method.identity.value) + "());\n")
+        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        expect(response.stdout.join("")).toBe("47\n")
+        Es6ArtifactFiles.remove(root)
+    }
+
+    async test `parameter spelling and raw reads share declared storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-param-execution"), "one")
+        let source = "class Probe { public static annotated(native external_name Object obj) -> Object { external { console.log(typeof obj); } return obj; } " +
+            "public static ordinary(Object obj) -> Object { external { console.log(Object.entries(obj)[0][1]); } return obj; } " +
+            "public static stable(external_name Object obj) -> Object { return obj; } }"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let methods = unit.functionUnits().filter({ _.staticFunction })
+        let names = methods.map({ Es6NameMangler.mangle(_.identity.value) })
+        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        expect(methods[0].parameterValues().first.identity.value == methods[1].parameterValues().first.identity.value).toBe(false)
+        expect(code.contains(names[2] + "(obj)")).toBe(true)
+        let root = File(".flat-es6-parameter-name-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        let destination = File(root, "names.js")
+        Es6ArtifactCommitter().commit(destination, code + "const C=" + Es6NameMangler.mangle(unit.identity.value) + ", o={key:73};console.log(C." + names[0] + "(o)===o,C." + names[1] + "(o)===o,C." + names[2] + "(o)===o);\n")
+        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        expect(response.stdout.join("")).toBe("object\n73\ntrue true true\n")
+        Es6ArtifactFiles.remove(root)
+    }
+
+    async test `generic block getter runs once per property read`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-block-getter"), "one")
+        let stream = Lexer().lex("class Cursor<K,V> { visible var Int calls; visible Cursor<K,V> stepNext { get { calls++; return this; } } public read() -> Cursor<K,V> { return this.stepNext; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let context = PrimitiveSourceBindingContext("app", snapshot, [syntax])
+        let unit = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first
+        let getter = unit.functionUnits().firstOrNull({ _.name == "stepNext" })
+        let read = unit.functionUnits().firstOrNull({ _.name == "read" })
+        let result = (GenericInstanceSemanticType)getter.returnType
+        expect(result.typeArguments().map({ _.value() })).toBe([GenericParameterSemanticType(unit.identity,"K",0).value(), GenericParameterSemanticType(unit.identity,"V",1).value()])
+        let root = File(".flat-es6-generic-getter-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        let destination = File(root, "getter.js")
+        let readName = Es6NameMangler.mangle(read.identity.value)
+        let calls = Es6NameMangler.mangle(unit.fieldUnits().first.identity.value)
+        Es6ArtifactCommitter().commit(destination, Es6UnitOrchestrator().emitType(unit, 0).fragment.code +
+            "const c = new " + Es6NameMangler.mangle(unit.identity.value) + "(); console.log(c." + calls + ",c." + readName + "()===c,c." + readName + "()===c,c." + calls + ");\n")
+        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        expect(response.stdout.join("")).toBe("0 true true 2\n")
+        Es6ArtifactFiles.remove(root)
+    }
+
+    async test `named generic construction evaluates supplied arguments in source order`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:named-generic"), "one")
+        let stream = Lexer().lex("class Map<K,V> { mark(Int n) -> Int { external { trace.push(n); } return n; } make(K key,V item) -> Iter<Int,Int> { return Iter<Int,Int>(second: mark(7), first: mark(8)); } class Iter<K,V> { construct(visible K first,visible V second) {} } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let context = PrimitiveSourceBindingContext("app", snapshot, [syntax])
+        let scope = PrimitiveResolvedDeclarationContext(context, [context])
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        expect(scope.visibleCandidates("Iter").isEmpty).toBe(true)
+        let outer = units.firstOrNull({ _.identity.name == "Map" })
+        let nested = units.firstOrNull({ _.identity.name == "Iter" })
+        expect(scope.qualifiedName(nested.identity)).toBe("app/Map/Iter")
+        let method = outer.functionUnits().firstOrNull({ _.name == "make" })
+        let code = Es6UnitOrchestrator().emitType(outer, 0).fragment.code + Es6UnitOrchestrator().emitType(nested, 1).fragment.code
+        let root = File(".flat-es6-named-generic-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        let destination = File(root, "nested.js")
+        let names = nested.fieldUnits().map({ Es6NameMangler.mangle(_.identity.value) })
+        Es6ArtifactCommitter().commit(destination, code + "const trace=[]; const it = new " + Es6NameMangler.mangle(outer.identity.value) +
+            "()." + Es6NameMangler.mangle(method.identity.value) + "(7,'value'); console.log(it." + names[0] + ",it." + names[1] + ", trace.join(''));\n")
+        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        expect(response.stdout.join("")).toBe("8 7 78\n")
+        Es6ArtifactFiles.remove(root)
+    }
+
+    async test `owner constructs nested generic with reversed arguments`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nested-execute"), "one")
+        let stream = Lexer().lex("class Map<K,V> { make(K key,V item) -> Iter<V,K> { return Iter<V,K>(item,key); } class Iter<K,V> { construct(visible K first,visible V second) {} } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let context = PrimitiveSourceBindingContext("app", snapshot, [syntax])
+        let scope = PrimitiveResolvedDeclarationContext(context, [context])
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        expect(scope.visibleCandidates("Iter").isEmpty).toBe(true)
+        let outer = units.firstOrNull({ _.identity.name == "Map" })
+        let nested = units.firstOrNull({ _.identity.name == "Iter" })
+        expect(scope.qualifiedName(nested.identity)).toBe("app/Map/Iter")
+        let method = outer.functionUnits().firstOrNull({ _.name == "make" })
+        let resultType = (GenericInstanceSemanticType)method.returnType
+        expect(resultType.typeArguments().map({ _.value() })).toBe([GenericParameterSemanticType(outer.identity,"V",1).value(), GenericParameterSemanticType(outer.identity,"K",0).value()])
+        let code = Es6UnitOrchestrator().emitType(outer, 0).fragment.code + Es6UnitOrchestrator().emitType(nested, 1).fragment.code
+        let root = File(".flat-es6-nested-generic-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        let destination = File(root, "nested.js")
+        let names = nested.fieldUnits().map({ Es6NameMangler.mangle(_.identity.value) })
+        Es6ArtifactCommitter().commit(destination, code + "const it = new " + Es6NameMangler.mangle(outer.identity.value) +
+            "()." + Es6NameMangler.mangle(method.identity.value) + "(7,'value'); console.log(it." + names[0] + ",it." + names[1] + ");\n")
+        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        expect(response.stdout.join("")).toBe("value 7\n")
+        Es6ArtifactFiles.remove(root)
+    }
+
     tokens() -> Token[] {
         return [
             token("class", false), token("Box", false), token("<", true), token("T", false),

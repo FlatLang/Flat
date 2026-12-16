@@ -5494,6 +5494,67 @@ testable class {
         expect(failure.contains("cannot return")).toBe(true)
     }
 
+    async test `indexed write waits for inferred operand and returns converted storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:indexed-inferred"), "one")
+        let stream = Lexer().lex("class Buffer { put(Int[] items) => items[0] = next()\n next() => 'A'\n }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let method = unit.functionUnits().firstOrNull({ _.name == "put" })
+        expect(method.returnType.value()).toBe(SemanticTypes.intType().value())
+        Object statement = method.statements().first
+        let returned = (BoundReturnStatement)statement
+        let invocation = (BoundFunctionInvocationExpression)returned.value
+        expect(invocation.argumentValues().count).toBe(3)
+        expect(invocation.argumentValues().last.semanticType.value()).toBe(SemanticTypes.intType().value())
+    }
+
+    async test `named nested construction evaluates in source order and passes in parameter order`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nested-named"), "one")
+        let stream = Lexer().lex("class Owner { public static class Pair<T> { construct(visible T first, visible Bool flag) {} } " +
+            "static make() { let pair = Pair<Int>(flag: true, first: 42); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [syntax])]).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Owner" })
+        let pair = units.firstOrNull({ _.identity.name == "Pair" })
+        Object statement = owner.functionUnits().firstOrNull({ _.name == "make" }).statements().first
+        let local = (BoundLocalDeclarationStatement)statement
+        let evaluation = (BoundEvaluationExpression)local.initializer
+        let call = (BoundCallExpression)evaluation.value
+        expect(call.target.ownerType.declarationIdentity.value).toBe(pair.identity.value)
+        Object firstSetup = evaluation.setup().first
+        let first = (BoundLocalDeclarationStatement)firstSetup
+        expect(first.initializer.semanticType.value()).toBe(SemanticTypes.boolType().value())
+        expect(call.argumentValues().first.semanticType.value()).toBe(SemanticTypes.intType().value())
+        Object lastArgument = call.argumentValues().last
+        expect(((BoundReferenceExpression)lastArgument).symbolIdentity.value).toBe(first.local.symbolIdentity.value)
+    }
+
+    async test `Future executor binds nested callback names generic input and async boundary`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:future-signature"), "one")
+        let stream = Lexer().lex("class Future<T> { public static fromResolve<TType>(async func(resolve(TType value), reject(Int error))) -> Future<TType> { return null; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let type = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let method = type.functionUnits().firstOrNull({ _.name == "fromResolve" })
+        let parameters = method.parameterValues()
+        let callback = (FunctionSemanticType)parameters[0].semanticType
+        expect(callback.asyncFunction).toBe(true)
+        expect(callback.parameterNames()).toBe(["resolve", "reject"])
+        let nested = callback.parameterTypes()
+        Object resolveSource = nested[0]
+        Object rejectSource = nested[1]
+        FunctionSemanticType resolvedInput = (FunctionSemanticType)resolveSource
+        FunctionSemanticType rejectedInput = (FunctionSemanticType)rejectSource
+        expect(resolvedInput.asyncFunction).toBe(false)
+        expect(resolvedInput.parameterNames()).toBe(["value"])
+        let result = (GenericInstanceSemanticType)method.returnType
+        expect(resolvedInput.parameterTypes().first.value()).toBe(result.typeArguments().first.value())
+        expect(rejectedInput.parameterNames()).toBe(["error"])
+        expect(rejectedInput.parameterTypes().first.value()).toBe(SemanticTypes.intType().value())
+    }
+
     async test `binds canonical mapParallel signature and defaults`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:map-parallel-signature"), "one")
         let stream = Lexer().lex(
@@ -5797,6 +5858,24 @@ testable class {
         expect(types.count).toBe(1)
     }
 
+    async test `substitutes both receiver arguments in field reads`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:ordered-member-use"), "one")
+        let sources = ["class Duo<K, V> { construct(visible K key, visible V item) {} }",
+            "class Use { pick(Duo<Int, Bool> pair) -> Bool { let first = pair.key; let second = pair.item; return second; } }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+        }
+        let types = PrimitiveClassPartitionBinder().bind(syntaxes, snapshot).typeUnits()
+        let statements = types.last.functionUnits().firstOrNull({ _.name == "pick" }).statements()
+        Object first = statements.first
+        Object second = statements[1]
+        expect(((BoundLocalDeclarationStatement)first).initializer.semanticType.value()).toBe(SemanticTypes.intType().value())
+        expect(((BoundLocalDeclarationStatement)second).initializer.semanticType.value()).toBe(SemanticTypes.boolType().value())
+    }
+
     async test `binds generic field through scoped local initializer`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-field-local"), "one")
         let sources = ["class Box<E> { construct(visible E item) {} }",
@@ -6086,6 +6165,36 @@ testable class {
         let type = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
         let constructor = type.functionUnits().first
         expect(constructor.parameterValues().first.semanticType.kind()).toBe("array")
+    }
+
+    async test `publishes local and qualified forwarding chains independent of source order`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = ["class Reader { static accept(Int i) -> Int => i\n static use(Wrapper w) -> Int => accept(w.read())\n }",
+            "class Wrapper { read() => forward()\n static forward() => Leaf.number()\n }",
+            "class Leaf { static number() -> Int => 42\n }"]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forward:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let method = units.firstOrNull((unit) => unit.identity.name == "Wrapper").functionUnits().firstOrNull({ _.name == "read" })
+            expect(method.returnType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
+    async test `cyclic forwarding does not publish a concrete result to typed consumers`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forward-cycle"), "one")
+        let stream = Lexer().lex("class Loop { static left() => right()\n static right() => left()\n static take(Int n) -> Int => n\n static use() -> Int => take(left())\n }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        var Exception failure
+        try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [syntax])]) }
+        catch (Exception error) { failure = error }
+        expect(failure ? failure.message : "cycle accepted").toBe("Cyclic inferred method return in 'Loop'")
     }
 
     async test `publishes inferred indexed storage accessors to consumers`() {

@@ -220,7 +220,8 @@ class {
     }
 
     public resolveParameter(PrimitiveFunctionParameterSyntax parameter) -> SemanticType {
-        return resolveStorage(parameter.typeName, parameter.nativeArrayStorage, parameter.nativeScalarStorage)
+        return withCallbackNames(resolveStorage(parameter.typeName, parameter.nativeArrayStorage, parameter.nativeScalarStorage),
+            parameter.callbackParameterNames())
     }
 
     public resolveStorage(String name, Bool nativeArrayStorage = false, Bool nativeScalarStorage = false) -> SemanticType {
@@ -328,6 +329,8 @@ class {
         if (name == "Bool") return SemanticTypes.boolType()
         if (name == "Byte") return SemanticTypes.byteType()
         if (name == "Short") return SemanticTypes.shortType()
+        if (name == "UInt") return SemanticTypes.unsignedIntType()
+        if (name == "ULong") return SemanticTypes.unsignedLongType()
         if (name == "Int") return SemanticTypes.intType()
         if (name == "Long") return SemanticTypes.longType()
         if (name == "Float") return SemanticTypes.floatType()
@@ -405,7 +408,10 @@ class {
         let body = name.substring(open + 1, close)
         let names = String[]
         for (part in splitTypes(body)) {
-            let space = part.lastIndexOf(" ", defaultReturnValue: -1)
+            // A nested callback may contain spaces for its own parameter names.
+            // Only a trailing name outside the nested signature names this input.
+            let lastSpace = part.lastIndexOf(" ", defaultReturnValue: -1)
+            let space = lastSpace > part.lastIndexOf(")", defaultReturnValue: -1) ? lastSpace : -1
             parameters.add(resolve(space < 0 ? part : part.substring(0, space)))
             names.add(space < 0 ? "" : part.substring(space + 1))
         }
