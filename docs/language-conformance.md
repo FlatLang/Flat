@@ -221,6 +221,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: constructor materializes array literals before nullable lift alongside native storage
 - README: Braced indexer following stored fields
 - README: Expression-bodied indexed assignment
+- README: Array statement boundaries
+- parse: PrimitiveControlStatementParser: indexed member writes start new statements after calls
+- parse: PrimitiveControlStatementParser: bare array locals start new statements after initializers
+- parse: PrimitiveControlStatementParser: indexed reads and incomplete array locals are not statement starters
 - README: Nested empty array construction
 - Web: docs/data-structures/lists: let myNumbers = myLetters.map(x => ((Int)x.chars[0] - 'A') + 1)
 - Java: ArrayBracketOverload.decodeStatement

@@ -4,6 +4,48 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `indexed member writes start new statements after calls`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:member-write"), "one")
+        let stream = Lexer().lex("memory.write(artifact)\nidentity.chars[0] = 'z'\nsnapshot.code.chars[indices[0]] += 1")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.map({ _.statementKind() })).toBe(["expression", "array-assignment", "array-assignment"])
+        expect(parsed[1].range.startTokenIndex).toBe(26)
+        expect(parsed[1].range.endTokenIndex).toBe(parsed.last.range.startTokenIndex)
+        let last = parsed.last
+        let write = (PrimitiveArrayAssignmentSyntax)last
+        expect(write.assignmentOperator).toBe("+=")
+    }
+
+    async test `bare array locals start new statements after initializers`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-local"), "one")
+        let stream = Lexer().lex("let real = make()\nString[] numericNames = [\"Byte\"]\nString[][] rows = [numericNames]")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.count).toBe(3)
+        let second = parsed[1]
+        let names = (PrimitiveLocalDeclarationSyntax)second
+        expect(names.range.startTokenIndex).toBe(26)
+        expect(names.declaredTypeName).toBe("String[]")
+        expect(names.name).toBe("numericNames")
+        let third = parsed.last
+        let rows = (PrimitiveLocalDeclarationSyntax)third
+        expect(rows.declaredTypeName).toBe("String[][]")
+    }
+
+    async test `indexed reads and incomplete array locals are not statement starters`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-boundary"), "one")
+        let sources = ["read()\nidentity.chars[0]", "read()\nString[] names"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure
+            try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure.diagnostic.range.startTokenIndex).toBe(23)
+            expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+        }
+    }
     async test `inline return owns nested multiline arguments but not the following local`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline"), "one")
         let stream = Lexer().lex("if (!item.safe) return make(item.id,\n next(values[\n 0]))\nlet result = other()")

@@ -496,16 +496,17 @@ class {
         let next = tokens[tokenIndex + 1].value
         if (tokens[tokenIndex + 1].type == Token.Type.IDENTIFIER && tokenIndex + 2 < tokens.count &&
             tokens[tokenIndex + 2].value == "=") return true
-        if (next == "[" && tokenIndex + 2 < tokens.count) {
-            var Int close = tokenIndex + 2
-            while (close < tokens.count && tokens[close].value != "]") close++
-            return close + 1 < tokens.count && assignmentOperator(tokens[close + 1].value)
-        }
-        // Bare calls and member paths can both end in type arguments followed by a call.
+        // Calls and indexed writes can start with a bare name or a member path.
         var Int cursor = tokenIndex + 1
         while (cursor + 1 < tokens.count && tokens[cursor].value == "." &&
             tokens[cursor + 1].type == Token.Type.IDENTIFIER) cursor += 2
         if (cursor >= tokens.count) return false
+        if (tokens[cursor].value == "[") {
+            if (cursor + 1 < tokens.count && tokens[cursor + 1].value == "]") {
+                return next == "[" && initializedLocalSuffix(cursor)
+            }
+            return indexedWrite(cursor)
+        }
         if (tokens[cursor].value == "(") return true
         if (tokens[cursor].value == "<") {
             var Int depth
@@ -516,12 +517,7 @@ class {
                 else if (part == ";" || part == "{" || part == "}") return false
                 if (depth == 0) {
                     if (cursor < tokens.count && tokens[cursor].value == "(") return true
-                    if (next == ".") return false
-                    while (cursor + 1 < tokens.count && tokens[cursor].value == "[" &&
-                        tokens[cursor + 1].value == "]") cursor += 2
-                    if (cursor < tokens.count && tokens[cursor].value == "?") cursor++
-                    return cursor + 1 < tokens.count && tokens[cursor].type == Token.Type.IDENTIFIER &&
-                        tokens[cursor + 1].value == "="
+                    return next != "." && initializedLocalSuffix(cursor)
                 }
             }
             return false
@@ -529,6 +525,31 @@ class {
         if (next == ".") return assignmentOperator(tokens[cursor].value)
         return next == "=" || next == "+=" || next == "-=" || next == "*=" ||
             next == "/=" || next == "%=" || next == "++" || next == "--"
+    }
+
+    initializedLocalSuffix(Int start) -> Bool {
+        var Int cursor = start
+        while (cursor + 1 < tokens.count && tokens[cursor].value == "[" &&
+            tokens[cursor + 1].value == "]") cursor += 2
+        if (cursor < tokens.count && tokens[cursor].value == "?") cursor++
+        return cursor + 1 < tokens.count && tokens[cursor].type == Token.Type.IDENTIFIER &&
+            tokens[cursor + 1].value == "="
+    }
+
+    // Only the operator after the matching bracket distinguishes a write from a read.
+    indexedWrite(Int start) -> Bool {
+        var Int cursor = start
+        var Int depth
+        while (cursor < tokens.count) {
+            let token = tokens[cursor++]
+            if (token.type != Token.Type.SYMBOL) continue
+            if (token.value == "[") depth++
+            else if (token.value == "]") {
+                depth--
+                if (depth == 0) return cursor < tokens.count && assignmentOperator(tokens[cursor].value)
+            } else if (token.value == ";" || token.value == "}") return false
+        }
+        return false
     }
 
     assignmentOperator(String value) -> Bool =>

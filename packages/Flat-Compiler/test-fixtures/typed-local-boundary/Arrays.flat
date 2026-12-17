@@ -1,0 +1,20 @@
+package probe
+class Buffer {
+    visible Char[] chars
+    construct(Char[] values) { chars = values; }
+    public check() {
+        let before = chars[0] == 'a'
+        external js { console.log(#{before}); }
+    }
+}
+class Main {
+    public static main() {
+        let identity = Buffer(['a'])
+        identity.check()
+        identity.chars[0] = 'z'
+        let changed = identity.chars[0] == 'z'
+        String[] numericNames = ["Byte", "Int"]
+        let selected = numericNames[1] == "Int"
+        external js { console.log(#{changed}, #{selected}); }
+    }
+}
