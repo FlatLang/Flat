@@ -77,17 +77,42 @@ class Main {
     }
 }
 '''
-        for value in ('7', '+'):
-            with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp:
+        # Unary + is valid; the missing operand is at the end of the expression.
+        self.check_following_block(source, 'return 7', 'return +', '42 7', (7, 26, 26))
+
+    def test_external_receiver_before_next_method(self):
+        source = '''package probe
+class Result {
+    construct(visible Int code) {}
+}
+class Main {
+    static previous() -> Int {
+        let external = Result(41)
+        return external.code
+    }
+    static next() -> Int {
+        return previous() + 1
+    }
+    public static main() {
+        let answer = next()
+        external js { console.log(#{answer}); }
+    }
+}
+'''
+        self.check_following_block(source, 'previous() + 1', 'previous() + *', '42', (11, 29, 30))
+
+    def check_following_block(self, source, valid, invalid, expected, error_span):
+        for operand in (valid, invalid):
+            with self.subTest(operand=operand), tempfile.TemporaryDirectory() as tmp:
                 src = Path(tmp) / 'Main.flat'
-                src.write_text(source.replace('return 7', 'return ' + value))
-                output = Path(tmp) / 'main.js'
+                src.write_text(source.replace(valid, operand))
+                output = src.with_suffix('.js')
                 result = subprocess.run(['node', COMPILER, src, '-target', 'es6', '-main', 'probe/Main',
                                          '-o', output], cwd=tmp, timeout=60, text=True, capture_output=True)
                 log = result.stdout + result.stderr
-                if value == '7':
+                if operand == valid:
                     self.assertEqual(result.returncode, 0, log[-900:])
-                    self.assertEqual(subprocess.check_output(['node', output], text=True, timeout=10), '42 7\n')
+                    self.assertEqual(subprocess.check_output(['node', output], text=True, timeout=10), expected + '\n')
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(output.exists())
@@ -96,8 +121,7 @@ class Main {
                     record, = report['records']
                     self.assertEqual(record['code'], 'invalid-expression-syntax')
                     span = record['range']
-                    # Unary + is valid; the missing operand is at the end of the expression.
-                    self.assertEqual((span['startLine'], span['startColumn'], span['endColumn']), (7, 26, 26))
+                    self.assertEqual((span['startLine'], span['startColumn'], span['endColumn']), error_span)
 
     def test_external_member_suppression(self):
         self.assertEqual(self.compile_probe('''(() => {

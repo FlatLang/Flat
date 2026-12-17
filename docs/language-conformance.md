@@ -474,6 +474,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Java: annotations/ExternalNameAnnotation.decodeStatement
 - Java: ExternalCodeBlock.decodeStatement
 - lex: IncrementalExternalSplit: external local cannot consume a later else block
+- lex: IncrementalExternalSplit: external receiver leaves the next test body visible at every split
 - lex: IncrementalExternalSplit: external comments cannot close a block or open a quote
 - driver: FlatEs6SourceCompiler: source eager constructor waits for later declaration and metadata
 - parse: PrimitiveExternalStatementParser: parses target and source range
