@@ -232,6 +232,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - lex: Lexer: preserves interpolated strings as one source ranged token
 - emit: Es6ExpressionEmitter: quoted source lexemes encode physical controls without reescaping source escapes
 - node: Es6ReceiverOverloadExecution: List shaped multiline margin executes exact payload and once ordered interpolation
+- driver: CompilerPackage: public package API executes unchanged production Char behavior
+- driver: Compiler: package linker compiles and executes unchanged Char switch and repeat
 - Open: If an awaited interpolation throws, do earlier conversions run exactly once and later segments remain unevaluated?
 
 ## Nullability, guards and conditional values

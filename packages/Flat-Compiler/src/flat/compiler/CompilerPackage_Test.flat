@@ -604,11 +604,12 @@ testable class {
 
     async test `public package API executes unchanged production Char behavior`() {
         let sources = realSources()
-        let sink = MemoryCompilerArtifactSink()
+        let sink = MemoryCompilerArtifactSink(1, 33554432)
         let session = Compiler().compilePackage(
             MemoryCompilerSourceProvider(sources), sink, "core/characters.js"
         )
         let summary = session.completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
         expect(summary.sourceCount).toBe(sources.count)
         expect(summary.artifactCount).toBe(1)
         expect(summary.diagnosticCount).toBe(0)
@@ -621,7 +622,8 @@ testable class {
         expect(sink.artifacts().first.identity).toBe("core/characters.js")
 
         // Derive invocation names from unchanged source identities, not generated text.
-        let source = sources.first
+        let source = sources.firstOrNull({ _.identity == "flat/primitive/number/Char.flat" })
+        let stringData = Compiler_Test().coreStringDataPath(sources)
         let stream = Lexer().lexInterpolated(source.text)
         stream.emit("start")
         let snapshot = SourceSnapshotIdentity(SourceIdentity(source.identity), "compiler-input")
@@ -658,7 +660,7 @@ testable class {
             "console.log(" + className + "." + whitespaceName + "(' '));\n" +
             "console.log(" + className + "." + whitespaceName + "('\\t'));\n" +
             "console.log(" + className + "." + whitespaceName + "('x'));\n" +
-            "console.log(" + className + "." + repeatName + "('a', 3));\n")
+            "console.log(" + className + "." + repeatName + "('a', 3)" + stringData + ");\n")
         let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
         Es6ArtifactFiles.remove(root)
         if (response.exitCode != 0) throw Exception(response.stderr.join(""))

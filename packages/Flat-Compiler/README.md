@@ -264,6 +264,14 @@ workload test remains the original semantic fail-first experiment from round17;
 re-run it against the settled Binder/backend changes, retaining the new result
 rather than treating historical failure or success as acceptance.
 
+## Char execution coverage
+
+The full Core probe checks that mutating a boxed `Char` changes both its numeric
+result and the declared `String` returned by `toString()`. The package API test
+selects Char by source identity, checks space, tab and non-whitespace, and reads
+`repeat` through the declared String field and ES6 backing field. Only the test
+sink reserves one artifact up to 32 MiB, matching the other Core probes.
+
 ## Contextual async callback defaults
 
 `Compiler_Test` links a bounded Core fixture and executes `Value.read()` under

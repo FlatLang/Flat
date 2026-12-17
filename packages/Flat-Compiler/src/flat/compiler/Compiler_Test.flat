@@ -2727,6 +2727,16 @@ testable class {
         expect(message).toBe(null)
     }
 
+    // Observe declared String results through the base field and target overlay identities.
+    public async coreStringDataPath(CompilerSource[] sources) -> String {
+        let stringType = fixtureClass(sources.firstOrNull({ _.identity == "flat/String.flat" }), "String")
+        let arrayType = fixtureClass(sources.firstOrNull({ _.identity == "flat/datastruct/list/StringCharArray.flat" }), "StringCharArray")
+        let overlay = fixtureClass(sources.firstOrNull({ _.identity == "flat/datastruct/list/StringCharArray.js.flat" }), "StringCharArray", "js")
+        let chars = fieldStorageName(fixtureOwner(stringType), stringType.fieldValues().firstOrNull({ _.name == "chars" }))
+        let data = fieldStorageName(fixtureOwner(arrayType), overlay.fieldValues().firstOrNull({ _.name == "data" }))
+        return "." + chars + "." + data
+    }
+
     async test `package linker compiles and executes unchanged Char switch and repeat`() {
         let identity = "flat/primitive/number/Char.flat"
         let source = Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/Char.flat"))
@@ -2746,11 +2756,7 @@ testable class {
                 )
             ])
         let code = FlatEs6PackageLinker().link(sources)
-        let stringType = fixtureClass(sources.firstOrNull({ _.identity == "flat/String.flat" }), "String")
-        let arrayType = fixtureClass(sources.firstOrNull({ _.identity == "flat/datastruct/list/StringCharArray.flat" }), "StringCharArray")
-        let overlay = fixtureClass(sources.firstOrNull({ _.identity == "flat/datastruct/list/StringCharArray.js.flat" }), "StringCharArray", "js")
-        let chars = fieldStorageName(fixtureOwner(stringType), stringType.fieldValues().firstOrNull({ _.name == "chars" }))
-        let data = fieldStorageName(fixtureOwner(arrayType), overlay.fieldValues().firstOrNull({ _.name == "data" }))
+        let stringData = coreStringDataPath(sources)
         let stream = Lexer().lexInterpolated(source)
         stream.emit("start")
         let tokens = stream.consumeAll<Token>("data")
@@ -2779,7 +2785,7 @@ testable class {
             destination,
             code + "console.log(" + className + "." + whitespaceName + "(32));\n" +
                 "console.log(" + className + "." + whitespaceName + "(120));\n" +
-                "console.log(" + className + "." + repeatName + "('a', 3)." + chars + "." + data + ");\n"
+                "console.log(" + className + "." + repeatName + "('a', 3)" + stringData + ");\n"
         )
         let response = System.execute(
             ["node", destination.normalizedLocation], silent: true, shell: false
