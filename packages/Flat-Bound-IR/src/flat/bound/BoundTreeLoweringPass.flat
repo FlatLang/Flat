@@ -22,7 +22,7 @@ abstract class extends BoundFunctionLoweringPass {
             lowerParameters(input.parameterValues()), input.staticFunction, input.mainFunction,
             input.constructorFunction, input.dispatchIdentity,
             parent ? BoundParentConstructorCall(parent.target, lowerExpressions(parent.argumentValues()),
-                parent.argumentConversions(), parent.range) : null,
+                parent.argumentConversions(), parent.range, parent.parameterSlots()) : null,
             delegation ? BoundConstructorDelegation(delegation.target,
                 lowerExpressions(delegation.argumentValues()), delegation.argumentConversions(), delegation.range, delegation.parameterSlots()) : null,
             input.asyncFunction, input.externalName, input.abstractFunction, input.lazyProperty,
@@ -48,7 +48,7 @@ abstract class extends BoundFunctionLoweringPass {
         let parent = plan.parentCall
         return BoundConstructorPlan(plan.entry, plan.fieldInitializer,
             lowerStatements(plan.preBaseStatements()), parent ? BoundParentConstructorCall(parent.target,
-                lowerExpressions(parent.argumentValues()), parent.argumentConversions(), parent.range) : null,
+                lowerExpressions(parent.argumentValues()), parent.argumentConversions(), parent.range, parent.parameterSlots()) : null,
             calls, plan.delegationPath(), plan.range)
     }
 

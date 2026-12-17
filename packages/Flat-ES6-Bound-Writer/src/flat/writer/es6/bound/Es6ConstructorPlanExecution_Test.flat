@@ -9,6 +9,18 @@ import flat/time/Time
 
 /** Generated normalized allocation protocol tests, independent of producer scheduling. */
 testable class {
+    test `parent operands are captured in source order before filling default holes`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let type = SemanticTypes.intType()
+        let first = BoundNativeCallExpression(fixture.range(), type, "firstEffect", BoundExpression[])
+        let second = BoundNativeCallExpression(fixture.range(), type, "secondEffect", BoundExpression[])
+        let expressions = Es6ExpressionOrchestrator()
+        let result = expressions.emitArguments([first, second], [2, 0])
+        expect(result.emitted).toBe(true)
+        expect(result.setup.indexOf("firstEffect") < result.setup.indexOf("secondEffect")).toBe(true)
+        expect(result.code.contains("void 0")).toBe(true)
+    }
+
     async test `normalized allocation keeps parent overload defaults fields and continuation scopes once`() {
         let fixture = Es6BoundWriter_TestFixture()
         let range = fixture.range()

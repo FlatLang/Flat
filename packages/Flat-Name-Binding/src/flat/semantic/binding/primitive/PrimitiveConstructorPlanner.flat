@@ -84,7 +84,7 @@ class {
                         let call = current.parentConstructorCall
                         let baseArguments = rewrite.lowerExpressions(call.argumentValues())
                         baseCall = BoundParentConstructorCall(call.target, baseArguments,
-                            call.argumentConversions(), entry.range)
+                            call.argumentConversions(), entry.range, call.parameterSlots())
                     }
                     break
                 }

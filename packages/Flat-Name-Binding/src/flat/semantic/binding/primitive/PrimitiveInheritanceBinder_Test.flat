@@ -32,6 +32,21 @@ testable class {
         expect(constructors.first.statements().isEmpty).toBe(true)
     }
 
+    async test `named parent call selects overload and keeps source ordered slots`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-labels"), "one")
+        let parentStream = Lexer().lex("class Parent { construct(Int n, Int flag) {} construct(Int n, Bool flag) {} }")
+        parentStream.emit("start")
+        let parent = PrimitiveClassParser().parse(parentStream.consumeAll<Token>("data"), snapshot)
+        let childStream = Lexer().lex("class Child extends Parent { construct() => super(flag: true, n: 2) }")
+        childStream.emit("start")
+        let child = PrimitiveClassParser().parse(childStream.consumeAll<Token>("data"), snapshot, 100)
+        let bound = PrimitiveInheritanceBinder().bind(parent, child, snapshot).childType
+        let constructor = bound.functionUnits().firstOrNull({ _.constructorFunction })
+        let call = constructor.constructorPlan.parentCall
+        expect(call.parameterSlots()).toBe([1, 0])
+        expect(call.target.parameterTypes().last.value()).toBe(SemanticTypes.boolType().value())
+    }
+
     async test `derived parent selection uses arguments rather than first overload`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-overload-selection"), "one")
         let parentStream = Lexer().lex("class Parent { public construct(Int value) {} public construct(Bool value) {} }")

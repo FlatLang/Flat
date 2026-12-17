@@ -5,6 +5,24 @@ import flat/semantic/types
 
 /** Missing semantic parent evidence is attributable without guessing an initializer. */
 testable class {
+    test `parent argument slots survive lowering and reject missing required parameters`() {
+        let fixture = BoundIR_TestFixture()
+        let owner = UserClassSemanticType(fixture.declaration("class", "Parent", 980))
+        let type = SemanticTypes.intType()
+        let target = CallableSignature(fixture.symbol("constructor", "Parent", 981), "Parent",
+            CallableKind("constructor"), [type, type, type], owner, owner, 2)
+        let argument = BoundLiteralExpression(fixture.range(), type, "1")
+        let conversion = TypeConversions.classify(type, type)
+        let call = BoundParentConstructorCall(target, [argument, argument], [conversion, conversion], fixture.range(), [2, 0])
+        let unit = BoundFunctionUnit(fixture.declaration("constructor", "Child", 982), "Child",
+            SemanticTypes.unitType(), BoundStatement[], fixture.range(), constructorFunction: true, parentConstructorCall: call)
+        call.parameterSlots().removeLast()
+        expect(CoreLanguageLoweringPass().lower(unit).parentConstructorCall.parameterSlots()).toBe([2, 0])
+        var Bool rejected
+        try { BoundParentConstructorCall(target, [argument], [conversion], fixture.range(), [2]) }
+        catch (Exception error) { rejected = true }
+        expect(rejected).toBe(true)
+    }
     test `derived missing constructor evidence identifies owner parent and source range`() {
         let fixture = BoundIR_TestFixture()
         let identity = fixture.declaration("class", "Derived", 901)

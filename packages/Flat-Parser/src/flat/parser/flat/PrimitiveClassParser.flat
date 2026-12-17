@@ -691,58 +691,28 @@ class {
                 index = end
                 return PrimitiveConstructorSyntax(range(start, end), parameters, body)
             }
-            if (index < tokens.count && tokens[index].value == "this") {
-                let delegationStart = index
-                index++
-                require("(")
-                var Int depth = 1
-                while (index < tokens.count && depth > 0) {
-                    if (tokens[index].value == "(") depth++
-                    else if (tokens[index].value == ")") depth--
-                    index++
-                }
-                if (depth != 0) syntax("Expected closing delegated constructor parenthesis", index)
-                let parsed = PrimitiveExpressionParser().parse(
-                    tokens.skip(delegationStart).take(index - delegationStart), snapshot, tokenIndexOffset + delegationStart)
-                let call = (PrimitiveCallSyntax)parsed
-                let edge = PrimitiveConstructorDelegationSyntax(range(delegationStart, index), call.argumentValues(), call.namedArgumentValues())
-                return PrimitiveConstructorSyntax(
-                    range(start, index), parameters,
-                    [edge]
-                )
-            }
-            require("super")
+            // Both delegation forms use ordinary call argument grammar and ranges.
+            let delegationStart = index
+            let sameOwner = index < tokens.count && tokens[index].value == "this"
+            if (sameOwner) index++
+            else require("super")
             require("(")
-            let arguments = PrimitiveExpressionSyntax[]
-            if (index < tokens.count && tokens[index].value != ")") {
-                while (true) {
-                    let argumentStart = index
-                    var Int parenthesisDepth
-                    while (index < tokens.count) {
-                        let value = tokens[index].value
-                        if (value == "(") parenthesisDepth++
-                        else if (value == ")") {
-                            if (parenthesisDepth == 0) break
-                            parenthesisDepth--
-                        } else if (value == "," && parenthesisDepth == 0) break
-                        index++
-                    }
-                    if (argumentStart == index) syntax("Expected parent constructor argument", index)
-                    arguments.add(PrimitiveExpressionParser().parse(
-                        tokens.skip(argumentStart).take(index - argumentStart), snapshot,
-                        argumentStart + tokenIndexOffset
-                    ))
-                    if (index >= tokens.count || tokens[index].value == ")") break
-                    require(",")
-                    if (index >= tokens.count || tokens[index].value == ")") {
-                        syntax("Expected parent constructor argument", index)
-                    }
-                }
+            var Int depth = 1
+            while (index < tokens.count && depth > 0) {
+                if (tokens[index].value == "(") depth++
+                else if (tokens[index].value == ")") depth--
+                index++
             }
-            require(")")
-            return PrimitiveConstructorSyntax(
-                range(start, index), parameters, PrimitiveStatementSyntax[], arguments
-            )
+            if (depth != 0) syntax("Expected closing delegated constructor parenthesis", index)
+            let parsed = PrimitiveExpressionParser().parse(
+                tokens.skip(delegationStart).take(index - delegationStart), snapshot, tokenIndexOffset + delegationStart)
+            let call = (PrimitiveCallSyntax)parsed
+            if (sameOwner) {
+                let edge = PrimitiveConstructorDelegationSyntax(range(delegationStart, index), call.argumentValues(), call.namedArgumentValues())
+                return PrimitiveConstructorSyntax(range(start, index), parameters, [edge])
+            }
+            return PrimitiveConstructorSyntax(range(start, index), parameters, PrimitiveStatementSyntax[],
+                call.argumentValues(), parentNamed: call.namedArgumentValues())
         }
         if (index >= tokens.count || tokens[index].value != "{") {
             return PrimitiveConstructorSyntax(

@@ -156,7 +156,7 @@ class {
         var String parentSetup = ""
         if (functionUnit.parentConstructorCall) {
             let emitted = statements.expressions.emitArguments(
-                functionUnit.parentConstructorCall.argumentValues()
+                functionUnit.parentConstructorCall.argumentValues(), functionUnit.parentConstructorCall.parameterSlots()
             )
             if (!emitted.emitted) return emitted
             parentArguments = emitted.code
@@ -195,7 +195,7 @@ class {
         if (!delegation.emitted) return delegation
         let parentCall = functionUnit.parentConstructorCall
         let parentArgumentValues = parentCall.argumentValues()
-        let parentArguments = statements.expressions.emitArguments(parentArgumentValues)
+        let parentArguments = statements.expressions.emitArguments(parentArgumentValues, parentCall.parameterSlots())
         if (!parentArguments.emitted) return parentArguments
         let parameters = parameterNames(functionUnit)
         return Es6CodeResult(code: units.emitConstructor(

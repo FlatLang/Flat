@@ -46,7 +46,7 @@ class {
                     arguments[index], conversions[index]))
                 index++
             }
-            let emitted = expressions.emitArguments(converted)
+            let emitted = expressions.emitArguments(converted, parent.parameterSlots())
             if (!emitted.emitted) return emitted
             let parentOwner = Es6NameMangler.mangle(parent.target.ownerType.declarationIdentity.value)
             let helper = allocationName(parent.target.identity.declaration)

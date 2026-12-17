@@ -8,16 +8,19 @@ data class {
     var PrimitiveStatementSyntax[] body
     var PrimitiveExpressionSyntax[] parentArguments
 
+    var PrimitiveMixedNamedArgumentSyntax[] parentLabels
+
     public construct(
         visible SourceRange range,
         PrimitiveFunctionParameterSyntax[] parameterValues,
         PrimitiveStatementSyntax[] statements,
         PrimitiveExpressionSyntax[] parentArgumentValues = PrimitiveExpressionSyntax[],
-        visible Bool implicitDefault = false
+        visible Bool implicitDefault = false,
+        PrimitiveMixedNamedArgumentSyntax[] parentNamed = PrimitiveMixedNamedArgumentSyntax[]
     ) {
         if (!range || !parameterValues || parameterValues.any({ !_ }) ||
             !statements || statements.any({ !_ }) || !parentArgumentValues ||
-            parentArgumentValues.any({ !_ })) {
+            parentArgumentValues.any({ !_ }) || !parentNamed || parentNamed.any({ !_ })) {
             throw Exception("Primitive constructor syntax requires range signature and body")
         }
         parameters = PrimitiveFunctionParameterSyntax[]
@@ -26,6 +29,8 @@ data class {
         body.addAll(statements)
         parentArguments = PrimitiveExpressionSyntax[]
         parentArguments.addAll(parentArgumentValues)
+        parentLabels = PrimitiveMixedNamedArgumentSyntax[]
+        parentLabels.addAll(parentNamed)
     }
 
     // Positional operands fill a prefix, ending before the first required label.
@@ -42,6 +47,8 @@ data class {
         PrimitiveFunctionParameterSyntax[]:addAll(parameters)
     public statements() -> PrimitiveStatementSyntax[] =>
         PrimitiveStatementSyntax[]:addAll(body)
+    public parentNamedArgumentValues() -> PrimitiveMixedNamedArgumentSyntax[] =>
+        PrimitiveMixedNamedArgumentSyntax[]:addAll(parentLabels)
     public parentArgumentValues() -> PrimitiveExpressionSyntax[] =>
         PrimitiveExpressionSyntax[]:addAll(parentArguments)
 }

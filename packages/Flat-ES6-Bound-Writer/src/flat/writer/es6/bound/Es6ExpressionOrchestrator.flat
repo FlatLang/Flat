@@ -409,7 +409,28 @@ class {
         return Es6CodeResult(code: calls.emitNativeCall(expression.nativeName, arguments.code))
     }
 
-    public emitArguments(BoundExpression[] values) -> Es6CodeResult {
+    public emitArguments(BoundExpression[] values, Int[] parameterSlots = null) -> Es6CodeResult {
+        // Capture converted operands before permuting them. Omitted trailing defaults
+        // need no padding; interior holes trigger the parent's normal default path.
+        if (parameterSlots) {
+            var Int prefix
+            while (prefix < parameterSlots.count && parameterSlots[prefix] == prefix) prefix++
+            if (prefix < parameterSlots.count) {
+                let slots = String[]
+                var String setup = ""
+                var Int index
+                for (value in values) {
+                    let emitted = emit(value)
+                    if (!emitted.emitted) return emitted
+                    let name = freshTemporary()
+                    setup += emitted.setup + "const " + name + " = " + emitted.code + ";\n"
+                    let slot = parameterSlots[index++]
+                    while (slots.count <= slot) slots.add("void 0")
+                    slots[slot] = name
+                }
+                return Es6CodeResult(code: calls.joinArguments(slots), setup: setup)
+            }
+        }
         let scan = Es6EvaluationScan()
         for (value in values) scan.lowerExpression(value)
         let plan = Es6EvaluationPlan(this)

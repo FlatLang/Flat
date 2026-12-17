@@ -35,6 +35,34 @@ testable class {
         }
     }
 
+    async test `parent call preserves labels ranges and nested commas`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-labels"), "one")
+        let stream = Lexer().lex("class Child extends Parent { construct() => super(1, maxSources: 64,\n values: [2, 3]) }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
+        let constructor = parsed.constructorValue
+        expect(constructor.parentArgumentValues().count).toBe(1)
+        let labels = constructor.parentNamedArgumentValues()
+        expect(labels.map({ _.name })).toBe(["maxSources", "values"])
+        expect(labels.first.range.startTokenIndex).toBe(33)
+        expect(labels.first.value.range.startTokenIndex).toBe(35)
+        expect(labels.last.range.start.lineNumber).toBe(2)
+        labels.removeLast()
+        expect(constructor.parentNamedArgumentValues().count).toBe(2)
+    }
+
+    async test `duplicate parent label reports the second name`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-duplicate"), "one")
+        let stream = Lexer().lex("class Child extends Parent { construct() => super(a: 1, a: 2) }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        // Class diagnostics remap the compact argument index to the original trivia-inclusive stream.
+        expect(failure.diagnostic.range.startTokenIndex).toBe(44)
+    }
+
     async test `array getters retain declared types and following members`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-property"), "one")
         let stream = Lexer().lex("class Group { override Node[] children => Array():addAll([Node(), Node()])\n Node[] stored; public next() -> Int => 1 }")
