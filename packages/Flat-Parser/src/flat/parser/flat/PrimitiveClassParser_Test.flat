@@ -4,6 +4,34 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `semicolonless fields end before later line bare methods`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-method"), "one")
+        let stream = Lexer().lex("class Box { visible var Bool failed\n check(Bool flag) { failed = flag }\n Int count =\n seed()\n read() -> Int => count }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        expect(parsed.fieldValues().map({ _.name })).toBe(["failed", "count"])
+        expect(parsed.methodValues().map({ _.name })).toBe(["check", "read"])
+        expect(parsed.fieldValues().first.range.endTokenIndex).toBe(17)
+        expect(parsed.methodValues().first.range.startTokenIndex).toBe(17)
+        expect(parsed.fieldValues().last.initializer.range.endTokenIndex).toBe(parsed.methodValues().last.range.startTokenIndex)
+        expect(parsed.methodValues().last.range.start.lineNumber).toBe(5)
+    }
+
+    async test `same line methods and incomplete calls do not terminate fields`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-field-method"), "one")
+        let suffixes = [" check() {}", "\n check()", "\n check("]
+        for (suffix in suffixes) {
+            let stream = Lexer().lex("class Box { Bool failed" + suffix + " }")
+            stream.emit("start")
+            let tokens = stream.consumeAll<Token>("data")
+            var ParseFailure failure = null
+            try { PrimitiveClassParser().parse(tokens, snapshot, 10) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure).toNotBe(null)
+            expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+            expect(tokens[failure.diagnostic.range.startTokenIndex - 10].value).toBe("check")
+        }
+    }
     async test `let getter separates adjacent members without publishing storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:let-getter"), "one")
         let stream = Lexer().lex("class Box { visible Int first => 1\n let Node[] items => [Node()]\n let Int size => 1 }")

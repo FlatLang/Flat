@@ -519,7 +519,7 @@ class {
                 index = typeEnd
                 let fieldName = tokens[index++].value
                 var PrimitiveExpressionSyntax initializer
-                var Bool followingField = fieldHeaderAt(index, fieldStart)
+                var Bool followingMember = bareMemberHeaderAt(index, fieldStart)
                 if (index < tokens.count && tokens[index].value == "=") {
                     index++
                     let initializerStart = index
@@ -528,8 +528,8 @@ class {
                         let value = tokens[index].value
                         if (value == "(" || value == "[") initializerDepth++
                         else if (value == ")" || value == "]") initializerDepth--
-                        if (initializerDepth == 0 && fieldHeaderAt(index, initializerStart)) {
-                            followingField = true
+                        if (initializerDepth == 0 && bareMemberHeaderAt(index, initializerStart)) {
+                            followingMember = true
                             break
                         }
                         if (initializerDepth == 0 && (value == ";" || fieldBoundary(index) ||
@@ -543,7 +543,7 @@ class {
                     )
                 }
                 if (index < tokens.count && tokens[index].value == ";") index++
-                else if (!followingField && (index >= tokens.count || (!fieldBoundary(index) &&
+                else if (!followingMember && (index >= tokens.count || (!fieldBoundary(index) &&
                     !(tokens[index].value == "this" && index + 1 < tokens.count && tokens[index + 1].value == "[")))) require(";")
                 if (fields.any({ _.name == fieldName })) syntax("Duplicate field '#fieldName'", fieldStart)
                 fields.add(PrimitiveFieldSyntax(
@@ -958,7 +958,7 @@ class {
         while (cursor < tokens.count) {
             let value = tokens[cursor].value
             if (parenthesisDepth == 0 && bracketDepth == 0 &&
-                (methodHeaderAt(cursor, expressionStart) || fieldHeaderAt(cursor, expressionStart))) return -1
+                bareMemberHeaderAt(cursor, expressionStart)) return -1
             if (value == "(") parenthesisDepth++
             else if (value == ")") parenthesisDepth--
             else if (value == "[") bracketDepth++
@@ -1069,6 +1069,9 @@ class {
         return "<unknown>"
     }
 
+    bareMemberHeaderAt(Int cursor, Int expressionStart) -> Bool =>
+        methodHeaderAt(cursor, expressionStart) || fieldHeaderAt(cursor, expressionStart)
+
     methodHeaderAt(Int cursor, Int expressionStart) -> Bool {
         if (cursor <= expressionStart || cursor + 1 >= tokens.count ||
             tokens[cursor].type != Token.Type.IDENTIFIER || tokens[cursor + 1].value != "(" ||
@@ -1125,7 +1128,7 @@ class {
             while (cursor < tokens.count) {
                 let value = tokens[cursor].value
                 if (parenthesisDepth == 0 && bracketDepth == 0 &&
-                    (methodHeaderAt(cursor, expressionStart) || fieldHeaderAt(cursor, expressionStart))) break
+                    bareMemberHeaderAt(cursor, expressionStart)) break
                 if (value == "(") parenthesisDepth++
                 else if (value == ")") parenthesisDepth--
                 else if (value == "[") bracketDepth++
