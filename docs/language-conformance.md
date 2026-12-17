@@ -119,6 +119,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Callbacks, lambdas and references
 
 - README: Throw at the start of an implicit callback
+- README: Callback boundaries inside braced members
 - README: Implicit lambda statement bodies
 - README: Applied types in explicit lambda parameters
 - Web: posts/first-class-functions: HOW FIRST-CLASS FUNCTIONS WORK
