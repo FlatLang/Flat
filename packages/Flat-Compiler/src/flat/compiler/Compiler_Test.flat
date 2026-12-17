@@ -49,6 +49,39 @@ testable class {
         expect(sink.artifacts().count).toBe(1)
     }
 
+    async test `package linker executes a nested replacement on an inherited generic receiver`() {
+        var String reference = ""
+        reference += '#'
+        reference += "{value}"
+        let values = [
+            CompilerSource("probe/Future.js.flat", "package probe\nclass Future<A,B> { " +
+                "public static class CompletableFuture<V> extends Future<Bool,V> { " +
+                "public complete(V value) -> Int { return 42; } } }"),
+            CompilerSource("probe/Main.flat", "package probe\nclass Main { public static main() { " +
+                "let value = Future.run(); external js { console.log(#reference); } } }"),
+            CompilerSource("probe/Future.flat", "package probe\nclass Future<A,B> { " +
+                "public marker(A first, B second) -> B { return second; } " +
+                "public static class CompletableFuture<V> extends Future<Bool,V> { " +
+                "construct() => super() public complete(V value) -> Int { return 0; } } " +
+                "public static run() -> Int { let child = CompletableFuture<Int>(); " +
+                "return child.complete(child.marker(true,17)); } }")
+        ]
+        let sink = MemoryCompilerArtifactSink()
+        let summary = CompilerEngine(maxActiveSources: 2).compilePackage(
+            MemoryCompilerSourceProvider(values), sink, "program.js", "probe/Main").completion.get()
+        expect(summary.diagnosticCount).toBe(0)
+        expect(summary.artifactCount).toBe(1)
+        let root = File(".flat-nested-overlay-execution-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "program.js")
+            Es6ArtifactFiles.write(output, sink.artifacts().first.code)
+            let response = System.execute(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("42\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `ES6 target overlay wins after shared JS overlay independent of provider order`() {
         let values = [
             CompilerSource("app/Main.es6.flat", "package app\nclass Main { public static main() { external js { console.log('es6'); } } }"),
