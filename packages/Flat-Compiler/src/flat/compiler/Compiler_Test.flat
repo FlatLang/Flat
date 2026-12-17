@@ -1615,14 +1615,14 @@ testable class {
         Es6ArtifactFiles.remove(root)
     }
 
-    async fixtureClass(CompilerSource source, String name) -> PrimitiveClassSyntax {
+    async fixtureClass(CompilerSource source, String name, String target = null) -> PrimitiveClassSyntax {
         let snapshot = SourceSnapshotIdentity(SourceIdentity(source.identity), "compiler-input")
         let stream = Lexer().lexInterpolated(source.text)
         stream.emit("start")
         // Partition the complete small fixture to preserve source offsets across sibling classes.
         let partition = FlatSourceTypePartitioner().partition(
-            stream.consumeAll<Token>("data"), snapshot
-        ).firstOrNull({ _.name == name })
+            stream.consumeAll<Token>("data"), snapshot, target
+        ).firstOrNull((part) => !part.name || part.name == name)
         return PrimitiveClassParser().parse(partition.tokenValues(), snapshot, partition.startTokenIndex, name)
     }
 
@@ -2140,6 +2140,11 @@ testable class {
         Es6ArtifactFiles.remove(root)
     }
 
+    fixtureOwner(PrimitiveClassSyntax syntax) -> DeclarationIdentity {
+        return DeclarationIdentity(SyntaxIslandIdentity(syntax.range.snapshot, "class", syntax.range.startTokenIndex),
+            "class", syntax.name)
+    }
+
     async test `executes contextual async callback with captured default`() {
         let identity = "memory:contextual-async-default"
         let source = "class Value { static async apply<Out, In>(In value, async callback(In value, Int index) -> Out) -> Out { return callback(value, 2); } static async apply(Int value, async callback(Bool value, Int index) -> Int) -> Int { return 0; } static async read(Int offset = 2, async next(Int value) -> Int = lambda(Int value) => value + offset) -> Int { return Value.apply(40, { next(_) + _ }); } }"
@@ -2161,13 +2166,15 @@ testable class {
         expect(callbackSources.count <= 64).toBe(true)
         expect(callbackSources.filter((value) => value.identity == "flat/primitive/number/Int.flat").count).toBe(1)
         let code = FlatEs6PackageLinker().link(callbackSources)
+        let intSyntax = fixtureClass(callbackSources.firstOrNull({ _.identity == "flat/primitive/number/Int.flat" }), "Int")
+        let valueName = constructorStorageName(fixtureOwner(intSyntax), intSyntax, "value")
         let root = File(".flat-compiler-contextual-async-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         try {
         let destination = File(root, "program.js")
-        Es6ArtifactCommitter().commit(destination, code + "(async () => { console.log(await " +
+        Es6ArtifactCommitter().commit(destination, code + "(async () => { console.log((await " +
             Es6NameMangler.mangle(typeIdentity.value) + "." +
-            Es6NameMangler.mangle(methodIdentity.value) + "()); })().catch(error => { console.error(error); process.exitCode = 1; });\n")
+            Es6NameMangler.mangle(methodIdentity.value) + "())." + valueName + "); })().catch(error => { console.error(error); process.exitCode = 1; });\n")
         let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
         if (response.exitCode != 0) throw Exception(response.stderr.join(""))
         expect(response.stdout.join("")).toBe("44\n")
@@ -2627,7 +2634,7 @@ testable class {
     async test `package linker compiles and executes unchanged Char switch and repeat`() {
         let identity = "flat/primitive/number/Char.flat"
         let source = Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/Char.flat"))
-        let code = FlatEs6PackageLinker().link(realCoreExecutionSources([
+        let sources = realCoreExecutionSources([
                 CompilerSource(identity, source),
                 CompilerSource(
                     "flat/primitive/number/Number.flat",
@@ -2641,7 +2648,13 @@ testable class {
                     "flat/primitive/Primitive.flat",
                     Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/Primitive.flat"))
                 )
-            ]))
+            ])
+        let code = FlatEs6PackageLinker().link(sources)
+        let stringType = fixtureClass(sources.firstOrNull({ _.identity == "flat/String.flat" }), "String")
+        let arrayType = fixtureClass(sources.firstOrNull({ _.identity == "flat/datastruct/list/StringCharArray.flat" }), "StringCharArray")
+        let overlay = fixtureClass(sources.firstOrNull({ _.identity == "flat/datastruct/list/StringCharArray.js.flat" }), "StringCharArray", "js")
+        let chars = fieldStorageName(fixtureOwner(stringType), stringType.fieldValues().firstOrNull({ _.name == "chars" }))
+        let data = fieldStorageName(fixtureOwner(arrayType), overlay.fieldValues().firstOrNull({ _.name == "data" }))
         let stream = Lexer().lexInterpolated(source)
         stream.emit("start")
         let tokens = stream.consumeAll<Token>("data")
@@ -2670,7 +2683,7 @@ testable class {
             destination,
             code + "console.log(" + className + "." + whitespaceName + "(32));\n" +
                 "console.log(" + className + "." + whitespaceName + "(120));\n" +
-                "console.log(" + className + "." + repeatName + "('a', 3));\n"
+                "console.log(" + className + "." + repeatName + "('a', 3)." + chars + "." + data + ");\n"
         )
         let response = System.execute(
             ["node", destination.normalizedLocation], silent: true, shell: false
