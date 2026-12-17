@@ -220,6 +220,33 @@ testable class PrimitiveOpaqueCodeBinder_Test {
         expect(segments[3].value.semanticType.kind()).toBe("null")
     }
 
+    test `external constructor calls respect local shadowing`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-create"), "one")
+        let owner = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Box")
+        let type = UserClassSemanticType(owner)
+        let method = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "constructor", 1), "constructor", "Box")
+        let signature = CallableSignature(SymbolIdentity(method, "constructor"), "Box",
+            CallableKind("constructor"), [SemanticTypes.intType()], type, type)
+        var String code = "return "
+        code += '#'
+        code += "{Box(3)};"
+        let syntax = PrimitiveControlStatementParser().parse([
+            token("external", Token.Type.IDENTIFIER, 1), token("{", Token.Type.SYMBOL, 10),
+            token(code, Token.Type.CODE, 12), token("}", Token.Type.SYMBOL, 40)
+        ], snapshot)
+        let bound = PrimitiveControlStatementBinder().bind(syntax, snapshot, callables: [signature]).statements()
+        Object source = bound.first
+        let statement = (BoundExternalStatement)source
+        Object value = statement.segmentValues()[1].value
+        let call = (BoundCallExpression)value
+        expect(call.target.identity.value).toBe(signature.identity.value)
+        let shadow = LocalBinding("Box", SymbolIdentity(owner, "local"), SemanticTypes.intType())
+        var Exception failure
+        try { PrimitiveControlStatementBinder().bind(syntax, snapshot, [shadow], callables: [signature]) }
+        catch (Exception error) { failure = error }
+        expect(failure.message.contains("Unknown external interpolation function")).toBe(true)
+    }
+
     test `resolves declared static call interpolation without a local owner value`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-static"), "one")
         let owner = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Char")

@@ -294,6 +294,14 @@ class PrimitiveOpaqueCodeBinder {
         if (syntax.class.isOfType(PrimitiveCallSyntax.class)) {
             let call = (PrimitiveCallSyntax)syntax
             let function = locals.reverse().firstOrNull({ _.name == call.name })
+            if (!function && !suppressAwait && !fields.any({ _.name == call.name }) &&
+                callables.any((candidate) => candidate.callableKind.value == "constructor" && candidate.name == call.name)) {
+                let construction = PrimitiveConstructionSyntax(call.range, call.name, call.argumentValues(),
+                    named: call.namedArgumentValues())
+                return PrimitiveClassBinder().bindScopedExpression(construction, receiver, fields, locals,
+                    callables, typeResolver: currentTypeResolver, availableFields: currentAvailableFields,
+                    hierarchy: currentHierarchy)
+            }
             if (!function || function.semanticType.kind() != "function") {
                 throw Exception("Unknown external interpolation function '#{call.name}'")
             }
