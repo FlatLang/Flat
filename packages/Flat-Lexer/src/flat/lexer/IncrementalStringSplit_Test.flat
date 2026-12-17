@@ -1,6 +1,15 @@
 package flat/lexer
 
 testable class {
+    async test `escaped open interpolation stays literal before a bracket at every split`() {
+        var String source = "\"literal "
+        source += '\\'
+        source += '#'
+        source += "{open\""
+        IncrementalLexerChecks().verifyEverySplit(source + "\nlet label = \"[label [\"")
+        IncrementalLexerChecks().verifyIncompleteEof(source.substring(0, source.count - 1), "string")
+    }
+
     async test `nested conditional interpolation stays inside one string at every split`() {
         var String source = "\"prefix "
         source += '#'

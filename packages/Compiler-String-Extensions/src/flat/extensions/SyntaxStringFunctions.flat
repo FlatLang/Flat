@@ -346,16 +346,16 @@ extension class {
 
     private findEndingStringChar(String this, Char c, Int start, Int direction = 1) =>
         findEndingChar(c, start, direction, (str, char, i, dir) => {
-            i += dir
-
-            // Skip complete adjacent holes, including braces inside nested quoted operands.
+            // Skip escapes before checking for a hole: an escaped backslash may
+            // immediately precede a live marker, while an escaped hash is literal.
+            i = defaultCharacterCheck(str, char, i, dir)
             while (dir > 0 && i + 1 < str.count && str[i] == '#' && str[i + 1] == '{') {
                 let close = str.findEndingMatch(i + 1, '{', '}')
                 if (close < 0) return -1
                 i = close + 1
             }
 
-            return defaultCharacterCheck(str, char, i - dir, dir)
+            return i
         })
 
     public findEndingMatch(String this, Int index, Char start, Char end, Int direction = 1, Char escapeChar = '\0') =>

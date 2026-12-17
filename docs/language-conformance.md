@@ -296,6 +296,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Strings and interpolation
 
+- README: Escaped interpolation markers
+- lex: IncrementalStringSplit: escaped open interpolation stays literal before a bracket at every split
 - README: Nested conditional interpolation
 - lex: IncrementalStringSplit: nested conditional interpolation stays inside one string at every split
 - README: Computed String results in external JS

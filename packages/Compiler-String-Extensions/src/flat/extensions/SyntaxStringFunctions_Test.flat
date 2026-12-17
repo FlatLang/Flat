@@ -3,6 +3,21 @@ package flat/extensions
 import flat/extensions/SyntaxStringFunctions
 
 testable class {
+    test `escaped interpolation markers cannot consume a later quote or bracket`() {
+        var String source = "\"literal "
+        source += '\\'
+        source += '#'
+        source += "{not a hole\""
+        expect((source + " next(\"[\") }").findEndingQuote(0)).toBe(source.count - 1)
+        expect(source.substring(0, source.count - 1).findEndingQuote(0)).toBe(-1)
+        var String even = "\"two "
+        even += '\\'
+        even += '\\'
+        even += '#'
+        even += "{\"nested\"}\""
+        expect(even.findEndingQuote(0)).toBe(even.count - 1)
+    }
+
     test `nested string interpolation does not end the outer quote`() {
         var String source = "\"prefix "
         source += '#'
