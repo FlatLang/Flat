@@ -334,6 +334,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveControlStatementParser: safe reads and incomplete safe paths do not start calls
 - bind: primitive/PrimitiveClassBinder: safe unit calls preserve the selected effect without nullable unit
 - ir: BoundIR: safe unit statements lower to one receiver and a guarded invocation
+- README: Safe calls after fallback locals
+- parse: PrimitiveControlStatementParser: safe receiver calls separate from fallback locals and each other
+- parse: PrimitiveControlStatementParser: incomplete safe receiver path cannot end a fallback local
 - README: Multiline null fallback
 - parse: PrimitiveControlStatementParser: multiline fallback owns the next call and projection but not the following statement
 - README: Typed declaration in an if guard

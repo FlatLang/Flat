@@ -101,6 +101,35 @@ testable class {
         }
     }
 
+    async test `safe receiver calls separate from fallback locals and each other`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:safe-boundary"), "one")
+        let stream = Lexer().lex("let source = get() ?: child.mainSource\nsource?.defaultExports\n.filter({ !_.staticImport }).forEach({ add(_) })\nsource?.finish()")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.map({ _.statementKind() })).toBe(["local-declaration", "expression", "expression"])
+        let second = parsed[1]
+        expect(second.range.start.lineNumber).toBe(2)
+        expect(second.range.startTokenIndex).toBe(parsed.first.range.endTokenIndex)
+        expect(second.range.endTokenIndex).toBe(parsed.last.range.startTokenIndex)
+        let statement = (PrimitiveExpressionStatementSyntax)second
+        let call = (PrimitiveMemberCallSyntax)statement.expression
+        expect(call.memberName).toBe("forEach")
+        let filter = (PrimitiveMemberCallSyntax)call.receiver
+        let exports = (PrimitiveMemberAccessSyntax)filter.receiver
+        expect(exports.safeAccess).toBe(true)
+    }
+
+    async test `incomplete safe receiver path cannot end a fallback local`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:safe-incomplete"), "one")
+        let stream = Lexer().lex("let source = get() ?: child.mainSource\nsource?.")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+    }
+
     async test `indexed field chains ending in calls separate from decrement and each other`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:indexed-chain"), "one")
         let stream = Lexer().lex("i--\nprovider.gates[indices[i]].release.complete(true)\nprovider.gates[i].settled.get()")
