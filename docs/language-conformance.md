@@ -233,6 +233,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Locals, assignments and loops
 
+- README: Multiline inline control bodies
+- parse: PrimitiveControlStatementParser: inline return owns nested multiline arguments but not the following local
+- parse: PrimitiveControlStatementParser: inline call identifies a mismatched closer on its continuation line
 - README: Adjacent typed locals
 - README: Named assignment in a while condition
 - Java: WhileLoop.decodeStatement

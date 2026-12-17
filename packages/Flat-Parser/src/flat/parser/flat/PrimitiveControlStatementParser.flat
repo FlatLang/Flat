@@ -403,13 +403,23 @@ class {
     parseBody() -> PrimitiveStatementSyntax[] {
         if (index >= tokens.count || tokens[index].value != "{") {
             let statementStart = index
-            let line = tokens[index].location.lineNumber
-            var Int braceDepth
-            while (index < tokens.count && tokens[index].location.lineNumber == line) {
-                let value = tokens[index].value
-                if (value == "}" && braceDepth == 0) break
-                if (value == "{") braceDepth++
-                else if (value == "}") braceDepth--
+            // Newlines only end an inline body outside grouped expressions.
+            // PrimitiveStatementParser validates delimiter kinds and reports mismatches.
+            var Int depth
+            var Int line
+            while (index < tokens.count) {
+                let token = tokens[index]
+                if (depth == 0 && index > statementStart && token.location.lineNumber > line) break
+                line = token.location.lineNumber
+                if (token.type == Token.Type.SYMBOL) {
+                    let value = token.value
+                    if (value == "}" && depth == 0) break
+                    if (value == "(" || value == "[" || value == "{") depth++
+                    else if (value == ")" || value == "]" || value == "}") {
+                        if (depth == 0) { index++; break }
+                        depth--
+                    }
+                }
                 index++
             }
             let parsed = PrimitiveStatementParser().parse(

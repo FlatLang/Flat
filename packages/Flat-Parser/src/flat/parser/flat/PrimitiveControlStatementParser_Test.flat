@@ -4,6 +4,32 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `inline return owns nested multiline arguments but not the following local`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline"), "one")
+        let stream = Lexer().lex("if (!item.safe) return make(item.id,\n next(values[\n 0]))\nlet result = other()")
+        stream.emit("start")
+        let statements = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 30).statements()
+        expect(statements.map({ _.statementKind() })).toBe(["if", "local-declaration"])
+        let first = statements.first
+        let branch = (PrimitiveIfSyntax)first
+        expect(branch.thenValues().map({ _.statementKind() })).toBe(["return"])
+        expect(branch.thenValues().first.range.startTokenIndex).toBe(37)
+        expect(branch.range.endTokenIndex).toBe(statements.last.range.startTokenIndex)
+        expect(statements.last.range.start.lineNumber).toBe(4)
+    }
+
+    async test `inline call identifies a mismatched closer on its continuation line`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline-error"), "one")
+        let stream = Lexer().lex("if (ready) return make(1,\n 2]")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 30) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-statement-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(40)
+        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+    }
+
     async test `dotted generic calls start separate statements after calls`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:visitor"), "one")
         let stream = Lexer().lex("a()\nx.on<T>()\nx.events.on<List<T>>(f())")
