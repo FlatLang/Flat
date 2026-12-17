@@ -291,17 +291,12 @@ class {
                     let end = fallbackEnd >= 0 ? fallbackEnd : declarationEnd(propertyStart)
                     let expressionEnd = fallbackEnd >= 0
                         ? fallbackExpressionEnd(expressionStart) : end
-                    let value = PrimitiveExpressionParser().parse(
-                        tokens.skip(expressionStart).take(expressionEnd - expressionStart),
-                        snapshot, expressionStart + tokenIndexOffset
-                    )
+                    let body = propertyBody(expressionStart, expressionEnd)
                     methods.add(PrimitiveFunctionSyntax(
                         range(propertyStart, end), propertyName,
-                        PrimitiveFunctionParameterSyntax[], returnType,
-                        [PrimitiveReturnSyntax(
-                            range(expressionStart, expressionEnd), value
-                        )],
+                        PrimitiveFunctionParameterSyntax[], returnType, body,
                         staticMethod: staticProperty, lazyProperty: lazyProperty,
+                        propertyGetter: true,
                         nativeReturnModifierRange: nativePropertyRange,
                         nativeArrayReturnModifierRange: nativeArrayPropertyRange
                     ))
@@ -915,6 +910,31 @@ class {
         if (cursor >= tokens.count || tokens[cursor].type != Token.Type.IDENTIFIER) {
             syntax("Abstract method requires return type", cursor)
         }
+    }
+
+    /** A throwing arrow may also declare a terminal call. Keep both source
+     * ranges: only overlay merging may replace the complete accessor body. */
+    propertyBody(Int start, Int end) -> PrimitiveStatementSyntax[] {
+        if (start >= end) syntax("Expected property body", start)
+        let body = PrimitiveStatementSyntax[]
+        var Int valueStart = start
+        if (tokens[start].value == "throw") {
+            var Int operandEnd = end
+            if (end >= start + 5 && tokens[end - 3].type == Token.Type.IDENTIFIER &&
+                tokens[end - 2].value == "(" && tokens[end - 1].value == ")" &&
+                tokens[end - 4].value == ")") operandEnd = end - 3
+            let thrown = PrimitiveStatementParser().parse(tokens.skip(start).take(operandEnd - start),
+                snapshot, tokenIndexOffset + start).statements()
+            if (thrown.count != 1 || !thrown.first.class.isOfType(PrimitiveThrowSyntax.class))
+                syntax("Expected one throwing accessor", start)
+            body.add(thrown.first)
+            if (operandEnd == end) return body
+            valueStart = operandEnd
+        }
+        let value = PrimitiveExpressionParser().parse(tokens.skip(valueStart).take(end - valueStart),
+            snapshot, tokenIndexOffset + valueStart)
+        body.add(PrimitiveReturnSyntax(range(valueStart, end), value, arrowFallback: valueStart != start))
+        return body
     }
 
     fallbackExpressionEnd(Int expressionStart) -> Int {

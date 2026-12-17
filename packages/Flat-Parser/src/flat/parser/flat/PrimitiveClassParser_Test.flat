@@ -4,6 +4,40 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `throwing getter retains its fallback call until overlay selection`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:clock"), "one")
+        let stream = Lexer().lex("class Clock { visible static Long ticks => throw Failure(detail()) readTicks() public next() {} }")
+        stream.emit("start")
+        let base = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
+        let getter = base.methodValues().first
+        expect(getter.statements().map({ _.statementKind() })).toBe(["throw", "return"])
+        expect(getter.statements().first.range.startTokenIndex).toBe(28)
+        expect(getter.statements().last.range.startTokenIndex).toBe(35)
+        expect(base.methodValues().last.name).toBe("next")
+        let other = SourceSnapshotIdentity(SourceIdentity("memory:overlay"), "one")
+        let replacement = Lexer().lex("class Clock { visible static Long ticks { get { return 1; } } }")
+        replacement.emit("start")
+        let overlay = PrimitiveClassParser().parse(replacement.consumeAll<Token>("data"), other)
+        let merged = base.mergedWith(overlay)
+        expect(merged.methodValues().count).toBe(2)
+        expect(merged.methodValues().first.range.snapshot).toBe(other)
+        expect(merged.methodValues().first.statements().count).toBe(1)
+        expect(getter.statements().count).toBe(2)
+    }
+
+    async test `throwing getter rejects missing operand and malformed trailing calls`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-clock"), "one")
+        let bodies = ["throw", "throw Failure() readTicks(", "throw Failure() stray", "throw Failure() readTicks() extra()"]
+        for (body in bodies) {
+            let stream = Lexer().lex("class Clock { visible static Long ticks => " + body + " }")
+            stream.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure.diagnostic.range.startTokenIndex >= 28).toBe(true)
+        }
+    }
+
     async test `static block getter retains static dispatch and body`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:getter"), "one")
         let stream = Lexer().lex("class Clock { visible static Long ticks { get { return 1; } } }")
