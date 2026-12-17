@@ -577,9 +577,10 @@ class {
                     callables.any({ _.name == value.target.memberName + "=" })) {
                     if (value.target.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                         let name = ((PrimitiveReferenceSyntax)value.target.receiver).name
-                        if (!scopeLocals.any({ _.name == name }) && name != "this" && name != "super") {
+                        if (name != "this" && name != "super" && !scopeLocals.any({ _.name == name }) &&
+                            !referenceField(name, receiver, fields)) {
                             let setterName = value.target.memberName + "="
-                            let context = currentTypeResolver.declarationContext
+                            let context = currentTypeResolver ? currentTypeResolver.declarationContext : null
                             let declaration = context && context.visibleCandidates(name).isNotEmpty ?
                                 context.resolve(name, value.target.range) : null
                             let candidates = callables.filter((candidate) =>
@@ -937,7 +938,7 @@ class {
         var BoundExpression target = qualified ? null : (owner ?: receiver)
         var CallableSignature[] candidates = qualified ?: (target ?
             instanceCandidates(target.semanticType, setterName, callables) : CallableSignature[])
-        if (candidates.isEmpty && !owner && currentTypeResolver.receiverType) {
+        if (candidates.isEmpty && !owner && currentTypeResolver && currentTypeResolver.receiverType) {
             candidates = callables.filter((candidate) => candidate.callableKind.value == "static-method" &&
                 candidate.name == setterName && candidate.ownerType.value() == currentTypeResolver.receiverType.value())
             target = null
@@ -956,6 +957,14 @@ class {
             owner, name, callables, currentHierarchy)
         return callables.filter((candidate) => candidate.callableKind.value == "instance-method" &&
             candidate.ownerType.value() == owner.value() && candidate.name == name)
+    }
+
+    // A field used as a value also hides a type qualifier in a setter call.
+    referenceField(String name, BoundReferenceExpression receiver, BoundFieldUnit[] fields) -> BoundFieldUnit {
+        let field = fields.firstOrNull({ _.name == name })
+        if (field || !receiver) return field
+        return currentAvailableFields.firstOrNull((candidate) => candidate.name == name &&
+            candidate.canonicalOwner().name == receiver.symbolIdentity.declaration.name)
     }
 
     classExpression(
@@ -1042,12 +1051,7 @@ class {
             if (local) return BoundReferenceExpression(
                 value.range, local.semanticType, local.name, local.identity
             )
-            var BoundFieldUnit field = fields.firstOrNull({ _.name == value.name })
-            if (!field && receiver) field = currentAvailableFields.firstOrNull((candidate) =>
-                candidate.name == value.name &&
-                candidate.canonicalOwner().name ==
-                    receiver.symbolIdentity.declaration.name
-            )
+            let field = referenceField(value.name, receiver, fields)
             if (field) {
                 if (field.staticField) return BoundReferenceExpression(value.range, field.semanticType,
                     field.name, field.identity, staticOwner: field.canonicalOwner(), fieldOwnerIdentity: field.canonicalOwner())

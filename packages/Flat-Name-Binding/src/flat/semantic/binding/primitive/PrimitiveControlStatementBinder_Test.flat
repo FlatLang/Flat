@@ -7,6 +7,48 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `setter lookup without a resolver respects value shadowing and requires a lexical owner`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:setter-shadowing"), "one")
+        let stream = Lexer().lex("Logger.level = 7")
+        stream.emit("start")
+        let syntax = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let range = syntax.statements().first.range
+        let logger = UserClassSemanticType(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 10), "class", "Logger"))
+        let box = UserClassSemanticType(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 20), "class", "Box"))
+        let shared = CallableSignature(SymbolIdentity(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "static-method", 11),
+            "static-method", "level="), "static-method"), "level=", CallableKind("static-method"),
+            [SemanticTypes.intType()], SemanticTypes.unitType(), logger)
+        let instance = CallableSignature(SymbolIdentity(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "instance-method", 21),
+            "instance-method", "level="), "instance-method"), "level=", CallableKind("instance-method"),
+            [SemanticTypes.intType()], SemanticTypes.unitType(), box)
+        let setters = [shared, instance]
+        let local = LocalBinding("Logger", SymbolIdentity(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "local", 30),
+            "local", "Logger"), "local"), box)
+        let field = BoundFieldUnit("Logger", SymbolIdentity(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "field", 31),
+            "field", "Logger"), "field"), box, range, staticField: true, ownerIdentity: box.declarationIdentity)
+        let binder = PrimitiveControlStatementBinder()
+        let direct = binder.bind(syntax, snapshot, callables: setters).statements().first
+        let localWrite = binder.bind(syntax, snapshot, [local], setters).statements().first
+        let fieldWrite = binder.bind(syntax, snapshot, callables: setters, fields: [field]).statements().first
+        let writes = [direct, localWrite, fieldWrite]
+        let expected = [shared, instance, instance]
+        var Int index
+        for (statement in writes) {
+            let write = (BoundExpressionStatement)statement
+            Object expression = write.expression
+            let call = (BoundCallExpression)expression
+            expect(call.target.identity.value).toBe(expected[index].identity.value)
+            index++
+        }
+        let bare = Lexer().lex("level = 7")
+        bare.emit("start")
+        let assignment = PrimitiveControlStatementParser().parse(bare.consumeAll<Token>("data"), snapshot)
+        var Bool rejected
+        try { binder.bind(assignment, snapshot, callables: setters) }
+        catch (Exception error) { rejected = error.message.contains("Unknown local 'level'") }
+        expect(rejected).toBe(true)
+    }
+
     async test `native Bool bridge and Flat read share the declared local`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:native-bool"), "one")
         var String source = "native Bool valid\nexternal js { "
