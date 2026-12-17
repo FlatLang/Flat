@@ -354,6 +354,21 @@ testable class {
         expect(assignment.target.memberName).toBe("count")
         expect(assignment.target.receiver.expressionKind()).toBe("reference")
     }
+    async test `safe unit calls preserve the selected effect without nullable unit`() {
+        let stream = Lexer().lex("class Box { cancel() {} static run(Box? box) { box?.cancel(); } }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:safe-effect"), "one")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let bound = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let method = bound.functionUnits().firstOrNull({ _.name == "run" })
+        Object statementObject = method.statements().first
+        let statement = (BoundExpressionStatement)statementObject
+        Object expressionObject = statement.expression
+        let call = (BoundCallExpression)expressionObject
+        expect(call.safeAccess).toBe(true)
+        expect(call.semanticType.kind()).toBe("unit")
+        expect(call.target.name).toBe("cancel")
+    }
     async test `safe field access publishes nullable selected field`() {
         let stream = Lexer().lex("class Box { visible Int count; static run(Box value) -> Int { return value?.count ?: 0; } }")
         stream.emit("start")

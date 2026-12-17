@@ -515,9 +515,19 @@ class {
         if (PrimitiveStatementParser.bareLocal(tokens, tokenIndex, tokens.count)) return true
         // Calls and indexed writes can start with a bare name or a member path.
         var Int cursor = tokenIndex + 1
-        while (cursor + 1 < tokens.count && tokens[cursor].value == "." &&
-            tokens[cursor + 1].type == Token.Type.IDENTIFIER) cursor += 2
+        var Bool safePath
+        while (cursor + 1 < tokens.count) {
+            if (tokens[cursor].value == "?" && tokens[cursor + 1].value == ".") {
+                safePath = true
+                cursor++
+            } else if (tokens[cursor].value == "?.") safePath = true
+            else if (tokens[cursor].value != ".") break
+            if (cursor + 1 >= tokens.count || tokens[cursor + 1].type != Token.Type.IDENTIFIER) return false
+            cursor += 2
+        }
         if (cursor >= tokens.count) return false
+        // Safe navigation can start a call, not a local declaration or write.
+        if (safePath && tokens[cursor].value != "<") return tokens[cursor].value == "("
         if (tokens[cursor].value == "[") {
             if (cursor + 1 < tokens.count && tokens[cursor + 1].value == "]") {
                 return next == "[" && initializedLocalSuffix(cursor)
@@ -534,7 +544,7 @@ class {
                 else if (part == ";" || part == "{" || part == "}") return false
                 if (depth == 0) {
                     if (cursor < tokens.count && tokens[cursor].value == "(") return true
-                    return initializedLocalSuffix(cursor)
+                    return !safePath && initializedLocalSuffix(cursor)
                 }
             }
             return false

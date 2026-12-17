@@ -4,6 +4,34 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `consecutive safe calls keep distinct statement ranges`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:safe-statements"), "one")
+        let stream = Lexer().lex("frontMatter?.cancel()\ntopLevelTypes?.cancel()\nfinished = true")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.count).toBe(3)
+        let second = parsed[1]
+        let statement = (PrimitiveExpressionStatementSyntax)second
+        expect(((PrimitiveMemberCallSyntax)statement.expression).safeAccess).toBe(true)
+        expect(parsed.first.range.endTokenIndex).toBe(statement.range.startTokenIndex)
+        expect(statement.range.start.lineNumber).toBe(2)
+        expect(statement.range.endTokenIndex).toBe(parsed.last.range.startTokenIndex)
+    }
+
+    async test `safe reads and incomplete safe paths do not start calls`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:safe-read"), "one")
+        let sources = ["read()\nitem?.name", "read()\nitem?."]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure
+            try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+            expect(failure.diagnostic.range.startTokenIndex).toBe(23)
+            expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+        }
+    }
     async test `multiline fallback owns the next call and projection but not the following statement`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:fallback"), "one")
         let stream = Lexer().lex("let result = current ?:\n    make()\n    .trim()\nnext()")

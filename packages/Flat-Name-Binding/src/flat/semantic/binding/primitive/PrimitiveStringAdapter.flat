@@ -227,7 +227,7 @@ class {
 
     static resolvedCall(CallCheckResult checked, BoundExpression receiver,
         BoundExpression[] arguments, Bool safeAccess, SourceRange range, TypeHierarchyComponent hierarchy) -> BoundCallExpression {
-        let resultType = safeAccess && checked.semanticType.kind() != "nullable" ?
+        let resultType = safeAccess && checked.semanticType.kind() != "unit" && checked.semanticType.kind() != "nullable" ?
             NullableSemanticType(checked.semanticType) : checked.semanticType
         let receiverType = receiver && safeAccess && receiver.semanticType.kind() == "nullable" ?
             ((NullableSemanticType)receiver.semanticType).underlyingType : receiver ? receiver.semanticType : null

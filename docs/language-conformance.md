@@ -327,6 +327,11 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Nullability, guards and conditional values
 
+- README: Consecutive safe call statements
+- parse: PrimitiveControlStatementParser: consecutive safe calls keep distinct statement ranges
+- parse: PrimitiveControlStatementParser: safe reads and incomplete safe paths do not start calls
+- bind: primitive/PrimitiveClassBinder: safe unit calls preserve the selected effect without nullable unit
+- ir: BoundIR: safe unit statements lower to one receiver and a guarded invocation
 - README: Multiline null fallback
 - parse: PrimitiveControlStatementParser: multiline fallback owns the next call and projection but not the following statement
 - README: Typed declaration in an if guard

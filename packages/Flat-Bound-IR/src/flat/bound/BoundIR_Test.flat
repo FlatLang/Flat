@@ -571,6 +571,30 @@ testable class {
         expect(assigned.target.symbolIdentity).toBe(right.symbolIdentity)
         expect(loweredWrapper.captureValues()).toBe([left, right])
     }
+    test `safe unit statements lower to one receiver and a guarded invocation`() {
+        let fixture = BoundIR_TestFixture()
+        let owner = UserClassSemanticType(fixture.declaration("class", "Box", 1))
+        let receiver = BoundReferenceExpression(fixture.range(), NullableSemanticType(owner), "box", fixture.symbol("local", "box", 2))
+        let target = CallableSignature(fixture.symbol("instance-method", "cancel", 3), "cancel",
+            CallableKind("instance-method"), SemanticType[], SemanticTypes.unitType(), owner)
+        let call = BoundCallExpression(fixture.range(), target.returnType, target, receiver,
+            BoundExpression[], TypeConversion[], safeAccess: true)
+        let output = BoundStatement[]
+        CollectionControlLoweringPass().lowerStatement(BoundExpressionStatement(fixture.range(), call), output)
+        expect(output.count).toBe(2)
+        Object setupObject = output.first
+        let setup = (BoundLocalDeclarationStatement)setupObject
+        expect(setup.initializer).toBe(receiver)
+        Object guardObject = output.last
+        let guard = (BoundIfStatement)guardObject
+        Object effectObject = guard.thenValues().first
+        let effect = (BoundExpressionStatement)effectObject
+        Object invocationObject = effect.expression
+        let invocation = (BoundCallExpression)invocationObject
+        expect(invocation.safeAccess).toBe(false)
+        expect(invocation.target).toBe(target)
+        expect(guard.elseValues().count).toBe(0)
+    }
     test `safe call lowering retains argument local capture`() {
         let fixture = BoundIR_TestFixture()
         let owner = fixture.declaration("class", "Box", 1)

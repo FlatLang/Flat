@@ -11,6 +11,8 @@ import flat/semantic/types
  * required parameters and may omit only the optional suffix. Each published
  * conversion must be applicable and connect the operand type to its selected
  * parameter type. Preserve that evidence rather than resolving it in a writer.
+ * A safe unit call is an effect statement: absence skips the invocation.
+ * Only value-producing safe calls require a nullable result.
  * Receiver conversion evidence belongs only to a present instance receiver.
  */
 data class extends BoundExpression {
@@ -30,8 +32,8 @@ data class extends BoundExpression {
     ) {
         if (!range || !semanticType || !target || !argumentValues || !argumentConversions ||
             argumentValues.count != argumentConversions.count ||
-            (!safeAccess && target.returnType.value() != semanticType.value()) ||
-            (safeAccess && (semanticType.kind() != "nullable" ||
+            ((!safeAccess || target.returnType.kind() == "unit") && target.returnType.value() != semanticType.value()) ||
+            (safeAccess && target.returnType.kind() != "unit" && (semanticType.kind() != "nullable" ||
                 (target.returnType.value() != semanticType.value() &&
                     target.returnType.value() != ((NullableSemanticType)semanticType).underlyingType.value())))) {
             throw Exception("Bound call requires target, result type, and aligned arguments/conversions")

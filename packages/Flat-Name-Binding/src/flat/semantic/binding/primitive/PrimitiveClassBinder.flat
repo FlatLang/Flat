@@ -1827,7 +1827,7 @@ class {
             let candidates = constructors.filter((candidate) =>
                 candidate.callableKind.value == "instance-method" && candidate.name == call.memberName)
             return PrimitiveStringAdapter.call(call.memberName, candidates, owner, arguments,
-                declarationContext, constructors, typeHierarchy, safeAccess: true)
+                declarationContext, constructors, typeHierarchy, safeAccess: true, callRange: call.range)
         }
         if (requiredType && syntax.class.isOfType(PrimitiveLambdaSyntax.class)) {
             let bound = bindCallback(
