@@ -1,6 +1,16 @@
 package flat/lexer
 
 testable class {
+    async test `nested conditional interpolation stays inside one string at every split`() {
+        var String source = "\"prefix "
+        source += '#'
+        source += "{flag ? \"inner "
+        source += '#'
+        source += "{value}\" : \"\"} suffix\""
+        IncrementalLexerChecks().verifyEverySplit(source + " next")
+        IncrementalLexerChecks().verifyIncompleteEof(source.substring(0, source.count - 1), "string")
+    }
+
     async test `incremental lexer matches whole input at every string split`() {
         IncrementalLexerChecks().verifyEverySplit("let value = \"hello \\\"flat\\\"\" + 'x'")
         IncrementalLexerChecks().verifyEverySplit("|

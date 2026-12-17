@@ -274,6 +274,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Strings and interpolation
 
+- README: Nested conditional interpolation
+- lex: IncrementalStringSplit: nested conditional interpolation stays inside one string at every split
 - README: Computed String results in external JS
 - bind: primitive/PrimitiveOpaqueCodeBinder: computed text selects canonical backing without unboxing other declarations
 - node: Es6RepresentationExecution via execute: computed String backing renders native text once for both storage forms

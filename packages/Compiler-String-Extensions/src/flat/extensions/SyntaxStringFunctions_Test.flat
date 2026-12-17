@@ -3,6 +3,16 @@ package flat/extensions
 import flat/extensions/SyntaxStringFunctions
 
 testable class {
+    test `nested string interpolation does not end the outer quote`() {
+        var String source = "\"prefix "
+        source += '#'
+        source += "{flag ? \"inner "
+        source += '#'
+        source += "{value}\" : \"\"} suffix\""
+        expect(source.findEndingQuote(0)).toBe(source.count - 1)
+        expect(source.substring(0, source.count - 1).findEndingQuote(0)).toBe(-1)
+    }
+
     test `classifies unsigned decimal literals without accepting malformed values`() {
         expect("0.5".isUnsignedFloat()).toBe(true)
         expect("234.141".isUnsignedFloat()).toBe(true)
