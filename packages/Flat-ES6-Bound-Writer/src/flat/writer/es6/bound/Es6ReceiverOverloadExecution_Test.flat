@@ -578,6 +578,29 @@ testable class {
         expect(response.stdout.join("")).toBe("true false\n")
     }
 
+    async test `nested multiline cast calls execute only the selected arm`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:cast-choice"), "one")
+        let stream = Lexer().lex("class Choice { var Int calls; construct() { calls = 0; } " +
+            "public mark(Int n) -> Int { calls += 1; return n; } " +
+            "public pick(Int n) -> Int { calls = 0; let selected = n == 1\n ? (Int)mark(1)\n : n == 2\n ? (Int)mark(2)\n : mark(3)\n return selected * 10 + calls; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let owner = Es6NameMangler.mangle(unit.identity.value)
+        let pick = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "pick" }).identity.value)
+        let root = File(".flat-es6-cast-choice-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let destination = File(root, "choice.js")
+            Es6ArtifactCommitter().commit(destination, code + "const c=new " + owner +
+                "();console.log([1,2,0].map(n=>c." + pick + "(n)).join(','));\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("11,21,31\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `let array getter reads current receiver state under Node`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:read-only-array"), "one")
         let stream = Lexer().lex("class Box { var Int[] current; construct() { current = [1]; } let Int[] items => current " +

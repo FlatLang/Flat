@@ -585,7 +585,7 @@ class {
         while (index < tokens.count) {
             let value = tokens[index].value
             if (braceDepth == 0 && parenthesisDepth == 0 && bracketDepth == 0 && (value == ";" || value == "}" ||
-                (tokens[index].location.lineNumber > line && index > start &&
+                (index > start && tokens[index].location.lineNumber > tokens[index - 1].endLineNumber &&
                     !expressionContinuation(tokens[index - 1].value) &&
                     (controlStart(index) || statementStart(index))))) break
             if (value == "{") braceDepth++
