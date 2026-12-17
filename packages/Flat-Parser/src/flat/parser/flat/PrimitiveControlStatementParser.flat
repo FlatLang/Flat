@@ -539,7 +539,8 @@ class {
             }
             return false
         }
-        if (next == ".") return assignmentOperator(tokens[cursor].value)
+        if (next == ".") return assignmentOperator(tokens[cursor].value) ||
+            tokens[cursor].value == "++" || tokens[cursor].value == "--"
         return next == "=" || next == "+=" || next == "-=" || next == "*=" ||
             next == "/=" || next == "%=" || next == "++" || next == "--"
     }

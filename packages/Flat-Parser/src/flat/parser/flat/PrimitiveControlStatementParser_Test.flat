@@ -187,6 +187,19 @@ testable class {
         expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
         expect(failure.diagnostic.range.startTokenIndex).toBe(23)
     }
+    async test `member updates separate from preceding locals and following updates`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:member-update"), "one")
+        let stream = Lexer().lex("let gate = get()\ngate.entryCount++\ngate.entryCount--\nactive++")
+        stream.emit("start")
+        let statements = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(statements.count).toBe(4)
+        let statement = statements[1]
+        let update = (PrimitiveExpressionStatementSyntax)statement
+        expect(update.expression.expressionKind()).toBe("postfix-update")
+        expect(update.range.start.lineNumber).toBe(2)
+        expect(update.range.endTokenIndex).toBe(statements[2].range.startTokenIndex)
+    }
+
     async test `inline assignment keeps conditional arms before else and the next return`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline-choice"), "one")
         let stream = Lexer().lex("if (active) result = published\n ? make(1)\n : fallback\nelse result = other\nreturn result")

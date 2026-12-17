@@ -133,6 +133,8 @@ class {
             }
             if (value.class.isOfType(PrimitiveConstructionSyntax.class) || value.class.isOfType(PrimitiveCallSyntax.class) ||
                 value.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
+                (value.class.isOfType(PrimitivePostfixUpdateSyntax.class) &&
+                    ((PrimitivePostfixUpdateSyntax)value).operand.class.isOfType(PrimitiveMemberAccessSyntax.class)) ||
                 value.class.isOfType(PrimitiveMemberCallSyntax.class)) {
                 return PrimitiveExpressionStatementSyntax(range(start, end), value)
             }
