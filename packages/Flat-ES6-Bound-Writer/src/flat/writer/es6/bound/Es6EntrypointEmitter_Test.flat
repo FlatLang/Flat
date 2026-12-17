@@ -105,6 +105,28 @@ testable class {
         expect(emitter.emit(owner(nativeMain), nativeMain, constructor).diagnostic.code).toBe("es6.entrypoint-adapter")
     }
 
+    test `declared array argv requires matching storage constructor evidence`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let array = UserClassSemanticType(fixture.declaration("class", "Array", 50))
+        let parameter = GenericParameterSemanticType(array.declarationIdentity, "E", 0)
+        let declaration = GenericDeclaration(array.declarationIdentity, [parameter], array)
+        let constructor = CallableSignature(fixture.symbol("constructor", "Array", 51), "Array",
+            CallableKind("constructor"), [ArraySemanticType(parameter), SemanticTypes.intType()],
+            array, array, ownerGenericDeclaration: declaration)
+        let strings = constructor.instantiateConstructor([SemanticTypes.stringType()])
+        let integers = constructor.instantiateConstructor([SemanticTypes.intType()])
+        let main = mainUnit([strings.returnType])
+        let emitter = Es6EntrypointEmitter()
+        expect(emitter.emit(owner(main), main).emitted).toBe(false)
+        expect(emitter.emit(owner(main), main, arrayConstructor: integers).emitted).toBe(false)
+        let nativeMain = mainUnit([ArraySemanticType(SemanticTypes.stringType())])
+        expect(emitter.emit(owner(nativeMain), nativeMain, arrayConstructor: strings).emitted).toBe(false)
+        let valid = emitter.emit(owner(main), main, arrayConstructor: strings)
+        expect(valid.emitted).toBe(true)
+        expect(valid.code.contains("new " + Es6NameMangler.mangle(array.declarationIdentity.value) +
+            "(__flatArgs, __flatArgs.length)")).toBe(true)
+    }
+
     async test `wrapper argv uses selected overloaded factory once per argument and propagates failure`() {
         let fixture = Es6BoundWriter_TestFixture()
         let wrapperIdentity = fixture.declaration("class", "String", 45)
