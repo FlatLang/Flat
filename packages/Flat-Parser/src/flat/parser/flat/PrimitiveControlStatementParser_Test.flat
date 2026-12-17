@@ -4,6 +4,26 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `dotted generic calls start separate statements after calls`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:visitor"), "one")
+        let stream = Lexer().lex("a()\nx.on<T>()\nx.events.on<List<T>>(f())")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.map({ _.statementKind() })).toBe(["expression", "expression", "expression"])
+        expect(parsed.first.range.endTokenIndex).toBe(23)
+        expect(parsed[1].range.startTokenIndex).toBe(23)
+        expect(parsed[1].range.endTokenIndex).toBe(31)
+        expect(parsed.last.range.start.lineNumber).toBe(3)
+    }
+
+    async test `dotted comparisons and continued generic operands stay in their initializer`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:comparison"), "one")
+        let stream = Lexer().lex("let ok = x.value < limit &&\nx.on<T>()")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(parsed.statements().map({ _.statementKind() })).toBe(["local-declaration"])
+    }
+
     async test `while owns its named store and keeps indexed values distinct`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:while-store"), "one")
         let stream = Lexer().lex("while (ready = poll()) { break }\nwhile (flags[i] = poll()) { break }")
