@@ -313,6 +313,30 @@ testable class {
             expect(failure.diagnostic.range.start.lineNumber).toBe(2)
         }
     }
+    async test `inline return keeps trailing logical operators but stops at the next return`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline-logical"), "one")
+        let stream = Lexer().lex("if (active) return check() ||\n values[i] == 1 &&\n ready()\nreturn false")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.map({ _.statementKind() })).toBe(["if", "return"])
+        let first = parsed.first
+        let branch = (PrimitiveIfSyntax)first
+        expect(branch.thenValues().first.range.end.lineNumber).toBe(3)
+        expect(branch.range.endTokenIndex).toBe(parsed.last.range.startTokenIndex)
+        expect(parsed.last.range.start.lineNumber).toBe(4)
+    }
+
+    async test `inline logical return reports a missing right operand`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline-missing"), "one")
+        let stream = Lexer().lex("if (active) return ready ||\n; next()")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(27)
+    }
+
     async test `inline return owns nested multiline arguments but not the following local`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline"), "one")
         let stream = Lexer().lex("if (!item.safe) return make(item.id,\n next(values[\n 0]))\nlet result = other()")

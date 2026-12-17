@@ -465,10 +465,12 @@ class {
             while (index < tokens.count) {
                 let token = tokens[index]
                 if (depth == 0 && index > statementStart && token.location.lineNumber > line) {
-                    let previous = tokens[index - 1].value
+                    let prior = tokens[index - 1]
+                    let previous = prior.value
+                    let logical = prior.type == Token.Type.SYMBOL && (previous == "||" || previous == "&&")
                     let separator = pendingChoices > 0 && token.value == ":"
                     if (previous == ";") break
-                    if (!separator && token.value != "?" && token.value != "?:" &&
+                    if (!logical && !separator && token.value != "?" && token.value != "?:" &&
                         previous != "?" && previous != ":" && previous != "?:") break
                 }
                 line = token.location.lineNumber
