@@ -84,6 +84,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Applied constructor parameter types
 - README: Named-only constructor parameters
 - parse: PrimitiveClassParser: constructor colon follows the full type and preserves defaults
+- parse: PrimitiveClassParser: compact nullable constructor labels retain defaults and source indexes
+- parse: PrimitiveClassParser: compact nullable constructor labels reject repeated nullable suffixes
+- driver: CompilerPackage: compact nullable constructor labels execute defaults and reject positional input
 - parse: PrimitiveClassParser: constructor colon requires a name at the next token
 - bind: primitive/PrimitiveClassBinder: delegating constructor cannot pass a named parameter positionally
 - type: OverloadResolver: constructor labels restrict positional applicability before ranking

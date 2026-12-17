@@ -780,9 +780,16 @@ class {
                 let typeStart = index
                 let typeEnd = fieldTypeEnd(typeStart)
                 if (typeEnd <= typeStart) syntax("Expected parameter type", typeStart)
-                let typeName = PrimitiveFunctionParser().parseTypeTokens(tokens.skip(typeStart).take(typeEnd - typeStart), snapshot, tokenIndexOffset + typeStart)
+                var String typeName = PrimitiveFunctionParser().parseTypeTokens(tokens.skip(typeStart).take(typeEnd - typeStart), snapshot, tokenIndexOffset + typeStart)
                 index = typeEnd
-                let requiresName = index < tokens.count && tokens[index].value == ":"
+                // The lexer keeps ?: intact for fallback expressions. At this boundary
+                // it denotes both a nullable suffix and a required argument label.
+                let compactLabel = index < tokens.count && tokens[index].value == "?:"
+                if (compactLabel) {
+                    if (typeName.endsWith("?")) syntax("Repeated nullable type suffix", index)
+                    typeName += "?"
+                }
+                let requiresName = compactLabel || (index < tokens.count && tokens[index].value == ":")
                 if (requiresName) index++
                 let name = identifier("Expected parameter name")
                 if (result.any({ _.name == name })) syntax("Duplicate parameter '#name'", start)
