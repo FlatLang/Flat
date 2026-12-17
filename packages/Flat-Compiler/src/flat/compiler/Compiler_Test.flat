@@ -1554,24 +1554,27 @@ testable class {
 
     async test `package linker forwards parent constructor message in dependency slice`() {
         let identity = "flat/exception/Exceptions.flat"
-        let code = FlatEs6PackageLinker().link([
-            CompilerSource(
-                identity,
-                Es6ArtifactFiles.read(File("test-fixtures/reduced-flat-core-exception.flat"))
-            )
-        ])
-        expect(code.indexOf("super") >= 0).toBe(true)
-        expect(code.indexOf("extends ") >= 0).toBe(true)
-        let childNameStart = code.lastIndexOf("class ") + 6
-        let childNameEnd = code.indexOf(" ", start: childNameStart)
-        let childName = code.substring(childNameStart, childNameEnd)
+        let source = CompilerSource(identity,
+            Es6ArtifactFiles.read(File("test-fixtures/reduced-flat-core-exception.flat")))
+        let code = FlatEs6PackageLinker().link([source])
+        let parent = fixtureClass(source, "ParentException")
+        let child = fixtureClass(source, "ChildException")
+        let parentName = Es6NameMangler.mangle(fixtureOwner(parent).value)
+        let childName = Es6NameMangler.mangle(fixtureOwner(child).value)
+        let message = fieldStorageName(fixtureOwner(parent), parent.fieldValues().firstOrNull({ _.name == "message" }))
+        // Normalized super calls delegate allocation to the selected parent constructor.
+        let entry = DeclarationIdentity(SyntaxIslandIdentity(parent.range.snapshot, "constructor",
+            parent.constructorValue.range.startTokenIndex), "constructor", parent.name)
+        let allocation = parentName + "." + Es6ConstructorPlanEmitter.allocationName(entry)
+        expect(code.indexOf("class " + childName + " extends " + parentName) >= 0).toBe(true)
+        expect(code.indexOf("= " + allocation + "(") >= 0).toBe(true)
         let root = File(".flat-compiler-exception-slice-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "program.js")
         Es6ArtifactCommitter().commit(
             destination,
             code + "let value = new " + childName + "('forwarded');\n" +
-                "console.log(value[Object.keys(value)[0]]);\n"
+                "console.log(value." + message + ");\n"
         )
         let response = System.execute(
             ["node", destination.normalizedLocation], silent: true, shell: false
