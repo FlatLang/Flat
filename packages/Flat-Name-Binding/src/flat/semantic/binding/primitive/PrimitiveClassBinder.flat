@@ -3372,8 +3372,8 @@ class {
                     let ownerIdentity = declarationContext && declarationContext.visibleCandidates(ownerName).isNotEmpty
                         ? declarationContext.resolve(ownerName, access.range) : null
                     if (access.memberName == "class") {
-                        return BoundTypeMetadataExpression(access.range, declaredClassType(ownerName),
-                            declaredClassType("Class"))
+                        return PrimitiveRootMetadata.bind(access.range, declaredClassType(ownerName),
+                            declaredClassType("Class"), declarationContext, constructors, typeHierarchy)
                     }
                     let staticField = publishedFields.firstOrNull((candidate) =>
                         candidate.staticField && candidate.name == access.memberName &&

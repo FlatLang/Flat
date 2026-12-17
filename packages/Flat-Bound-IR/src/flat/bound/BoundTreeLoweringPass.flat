@@ -322,6 +322,13 @@ abstract class extends BoundFunctionLoweringPass {
             BoundClassNameExpression value = (BoundClassNameExpression)castSource42
             return BoundClassNameExpression(value.range, lowerExpression(value.receiver))
         }
+        if (expression.class.isOfType(BoundTypeMetadataExpression.class)) {
+            let metadata = (BoundTypeMetadataExpression)expression
+            if (!metadata.initializer) return metadata
+            let lowered = lowerExpression(metadata.initializer)
+            return BoundTypeMetadataExpression(metadata.range, metadata.referencedType,
+                metadata.semanticType, metadata.interfaceType, (BoundCallExpression)lowered)
+        }
         if (expression.class.isOfType(BoundTypeTestExpression.class)) {
             Object castSource43 = expression
             BoundTypeTestExpression value = (BoundTypeTestExpression)castSource43
@@ -372,8 +379,7 @@ abstract class extends BoundFunctionLoweringPass {
         }
         if (expression.class.isOfType(BoundLiteralExpression.class) ||
             expression.class.isOfType(BoundReferenceExpression.class) ||
-            expression.class.isOfType(BoundFunctionValue.class) ||
-            expression.class.isOfType(BoundTypeMetadataExpression.class)) return expression
+            expression.class.isOfType(BoundFunctionValue.class)) return expression
         throw Exception("Unsupported bound expression in recursive lowering: #{expression.expressionKind()}")
     }
 }

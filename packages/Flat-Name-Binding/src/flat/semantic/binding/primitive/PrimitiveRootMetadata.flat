@@ -1,0 +1,56 @@
+package flat/semantic/binding/primitive
+
+import flat/bound
+import flat/compiler/models
+import flat/semantic/types
+
+/** The fieldless language root terminates the metadata parent chain. Resolve
+ * the declaration ABI here, not from names or object shapes at runtime. */
+class {
+    public static bind(SourceRange range, UserClassSemanticType owner, UserClassSemanticType metadata,
+        PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
+        TypeHierarchyComponent hierarchy) -> BoundTypeMetadataExpression {
+        if (!context || !hierarchy || !hierarchy.isRootClass(owner) ||
+            context.qualifiedName(owner.declarationIdentity) != "flat/Object" ||
+            context.qualifiedName(metadata.declarationIdentity) != "flat/meta/Class")
+            return BoundTypeMetadataExpression(range, owner, metadata)
+        let targets = callables.filter((candidate) => candidate.callableKind.value == "constructor" &&
+            candidate.ownerType.value() == metadata.value() &&
+            candidate.parameterNames().join(",") == "location,isInterface,extension,interfaces,fields,functions")
+        if (targets.isEmpty) return BoundTypeMetadataExpression(range, owner, metadata)
+        if (targets.count != 1) throw Exception("Ambiguous root metadata constructor")
+        let target = targets.first
+        let parameters = target.parameterTypes()
+        let location = PrimitiveStringAdapter.wrap(BoundLiteralExpression(range, SemanticTypes.stringType(),
+            "\"flat/Object\""), parameters.first, context, callables, hierarchy)
+        let flag = BoundLiteralExpression(range, SemanticTypes.boolType(), "false")
+        // The root has no extension. This ABI sentinel is not a source-level
+        // null conversion; the declared extension slot is read through ?. .
+        let parent = BoundLiteralExpression(range, metadata, "null")
+        let interfaces = emptyCollection(range, parameters[3], metadata, context, callables)
+        let fields = context.candidates("flat/meta/Field")
+        if (fields.count != 1 || parameters[4].kind() != "nullable")
+            throw Exception("Root metadata requires declared field storage")
+        let storage = ((NullableSemanticType)parameters[4]).underlyingType
+        let members = emptyCollection(range, storage, UserClassSemanticType(fields.first), context, callables)
+        let arguments = [location, flag, parent, interfaces, members]
+        let checked = CallTypeChecker.check(target, null, arguments.map({ _.semanticType }), range, hierarchy)
+        if (!checked.valid) throw Exception(checked.diagnostic.message)
+        let init = BoundCallExpression(range, metadata, checked.target, arguments, checked.argumentConversions())
+        return BoundTypeMetadataExpression(range, owner, metadata, false, init)
+    }
+
+    static emptyCollection(SourceRange range, SemanticType type, UserClassSemanticType element,
+        PrimitiveResolvedDeclarationContext context, CallableSignature[] callables) -> BoundCallExpression {
+        if (type.kind() != "generic-instance") throw Exception("Expected declared metadata array")
+        let instance = (GenericInstanceSemanticType)type
+        if (context.qualifiedName(instance.declarationType.declarationIdentity) != "flat/datastruct/list/Array" ||
+            instance.typeArguments().count != 1 || instance.typeArguments().first.value() != element.value())
+            throw Exception("Invalid declared metadata array element")
+        let targets = callables.filter((candidate) => candidate.callableKind.value == "constructor" &&
+            candidate.ownerType.value() == instance.declarationType.value() && candidate.parameterTypes().isEmpty)
+        if (targets.count != 1) throw Exception("Expected one empty metadata array constructor")
+        let target = targets.first.instantiateConstructor(instance.typeArguments())
+        return BoundCallExpression(range, type, target, BoundExpression[], TypeConversion[])
+    }
+}

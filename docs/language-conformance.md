@@ -41,6 +41,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Classes, inheritance, traits and interfaces
 
 - README: Abstract methods with implicit Unit
+- README: Root class metadata
+- ir: BoundIR: root metadata rejects an initializer owned by another declaration
+- node: Es6RepresentationExecution via execute: declared metadata constructs once per owner without replacing type tokens
+- driver: CompilerPackage: Airship Flat runtime builds a real package executable and Node runs its production dependency
 - README: Abstract data bases
 - README: Nested class names in lexical scope
 - README: Same-owner nested class overlays
@@ -207,6 +211,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Lists, arrays and indexers
 
+- README: Nullable declared array arguments
+- bind: primitive/PrimitiveClassPartitionBinder: constructor materializes array literals before nullable lift alongside native storage
 - README: Braced indexer following stored fields
 - README: Expression-bodied indexed assignment
 - README: Nested empty array construction

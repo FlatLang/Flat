@@ -4,6 +4,19 @@ import flat/compiler/models
 import flat/semantic/types
 
 testable class {
+    test `root metadata rejects an initializer owned by another declaration`() {
+        let fixture = BoundIR_TestFixture()
+        let root = UserClassSemanticType(fixture.declaration("class", "Root", 50))
+        let meta = UserClassSemanticType(fixture.declaration("class", "Meta", 51))
+        let target = CallableSignature(fixture.symbol("constructor", "Root", 52), "Root",
+            CallableKind("constructor"), SemanticType[], root, root)
+        let init = BoundCallExpression(fixture.range(), root, target, BoundExpression[], TypeConversion[])
+        var Bool rejected
+        try { BoundTypeMetadataExpression(fixture.range(), root, meta, false, init) }
+        catch (Exception error) { rejected = error.message.contains("metadata constructor") }
+        expect(rejected).toBe(true)
+    }
+
     test `external storage binding accepts canonical local and rejects computed values`() {
         let fixture = BoundIR_TestFixture()
         let local = BoundReferenceExpression(fixture.range(), ArraySemanticType(SemanticTypes.charType()),

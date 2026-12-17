@@ -9,6 +9,24 @@ import flat/time/Time
 
 /** Backend representation and evaluation-order regressions. Execution is deferred to the suite. */
 testable class {
+    async test `declared metadata constructs once per owner without replacing type tokens`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let root = UserClassSemanticType(fixture.declaration("class", "Root", 70))
+        let meta = UserClassSemanticType(fixture.declaration("class", "Meta", 71))
+        let target = CallableSignature(fixture.symbol("constructor", "Meta", 72), "Meta",
+            CallableKind("constructor"), SemanticType[], meta, meta)
+        let init = BoundCallExpression(fixture.range(), meta, target, BoundExpression[], TypeConversion[])
+        let value = BoundTypeMetadataExpression(fixture.range(), root, meta, false, init)
+        let lowered = BoundTreeLoweringPass().lowerExpression(value)
+        let writer = Es6ExpressionOrchestrator()
+        let read = writer.emit(lowered).code
+        let token = writer.emit(BoundTypeMetadataExpression(fixture.range(), root)).code
+        let name = Es6NameMangler.mangle(meta.declarationIdentity.value)
+        execute("let calls = 0; class " + name + " { constructor() { calls++; } } class " + token + " {}\n" +
+            "const a = " + read + "; const b = " + read + "; if (calls !== 1 || a !== b || !(a instanceof " +
+            name + ") || a === " + token + ") throw Error('metadata'); console.log('ok');\n")
+    }
+
     test `invalid reduced intrinsic input returns diagnostics before syntax emission`() {
         let fixture = Es6BoundWriter_TestFixture()
         let receiver = BoundLiteralExpression(fixture.range(),

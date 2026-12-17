@@ -956,7 +956,8 @@ class {
         }
         if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
             syntax.class.isOfType(PrimitiveMemberCallSyntax.class) &&
-            ((PrimitiveMemberCallSyntax)syntax).memberName == "isOfType") {
+            (((PrimitiveMemberCallSyntax)syntax).memberName == "isOfType" ||
+             ((PrimitiveMemberCallSyntax)syntax).safeAccess)) {
             return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
                 callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
                 currentAvailableFields, currentHierarchy)
