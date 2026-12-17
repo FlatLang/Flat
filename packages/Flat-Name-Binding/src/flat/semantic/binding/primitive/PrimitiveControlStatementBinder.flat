@@ -575,6 +575,25 @@ class {
                 let value = (PrimitiveMemberAssignmentSyntax)statement
                 if (value.assignmentOperator == "=" && !value.target.safeAccess &&
                     callables.any({ _.name == value.target.memberName + "=" })) {
+                    if (value.target.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                        let name = ((PrimitiveReferenceSyntax)value.target.receiver).name
+                        if (!scopeLocals.any({ _.name == name }) && name != "this" && name != "super") {
+                            let setterName = value.target.memberName + "="
+                            let context = currentTypeResolver.declarationContext
+                            let declaration = context && context.visibleCandidates(name).isNotEmpty ?
+                                context.resolve(name, value.target.range) : null
+                            let candidates = callables.filter((candidate) =>
+                                candidate.callableKind.value == "static-method" &&
+                                candidate.name == setterName &&
+                                (declaration ? candidate.ownerType.declarationIdentity.value == declaration.value :
+                                    !context && candidate.ownerType.declarationIdentity.name == name))
+                            if (candidates.isNotEmpty) {
+                                result.add(propertyWrite(value.range, null, value.target.memberName, value.value,
+                                    receiver, fields, scopeLocals, callables, candidates))
+                                continue
+                            }
+                        }
+                    }
                     let owner = classExpression(value.target.receiver, receiver, fields, scopeLocals, callables)
                     let setter = propertyWrite(value.range, owner, value.target.memberName, value.value,
                         receiver, fields, scopeLocals, callables)
@@ -626,8 +645,8 @@ class {
                                 UserClassSemanticType(candidate.canonicalOwner()).value() ==
                                     currentTypeResolver.receiverType.value()))
                     )
-                    if (!field && receiver && value.assignmentOperator == "=") {
-                        let setter = propertyWrite(value.range, receiver, value.name, value.value,
+                    if (!field && value.assignmentOperator == "=") {
+                        let setter = propertyWrite(value.range, null, value.name, value.value,
                             receiver, fields, scopeLocals, callables)
                         if (setter) {
                             result.add(setter)
@@ -912,13 +931,21 @@ class {
     // Block setters use a non-identifier suffix so ordinary methods cannot intercept writes.
     propertyWrite(SourceRange range, BoundExpression owner, String name, PrimitiveExpressionSyntax operand,
         BoundReferenceExpression receiver, BoundFieldUnit[] fields, LocalBinding[] locals,
-        CallableSignature[] callables) -> BoundExpressionStatement {
+        CallableSignature[] callables, CallableSignature[] qualified = null) -> BoundExpressionStatement {
         let setterName = name + "="
-        let candidates = instanceCandidates(owner.semanticType, setterName, callables)
+        // A missing owner denotes an unqualified write unless a type was resolved above.
+        var BoundExpression target = qualified ? null : (owner ?: receiver)
+        var CallableSignature[] candidates = qualified ?: (target ?
+            instanceCandidates(target.semanticType, setterName, callables) : CallableSignature[])
+        if (candidates.isEmpty && !owner && currentTypeResolver.receiverType) {
+            candidates = callables.filter((candidate) => candidate.callableKind.value == "static-method" &&
+                candidate.name == setterName && candidate.ownerType.value() == currentTypeResolver.receiverType.value())
+            target = null
+        }
         if (candidates.isEmpty) return null
         let argument = classExpression(operand, receiver, fields, locals, callables)
         return BoundExpressionStatement(range, PrimitiveStringAdapter.call(setterName, candidates,
-            owner, [argument], currentTypeResolver ? currentTypeResolver.declarationContext : null,
+            target, [argument], currentTypeResolver ? currentTypeResolver.declarationContext : null,
             callables, currentHierarchy, callRange: range))
     }
 

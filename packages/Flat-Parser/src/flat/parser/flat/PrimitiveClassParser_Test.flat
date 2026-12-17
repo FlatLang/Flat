@@ -462,7 +462,7 @@ testable class {
         try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10) }
         catch (ParseFailure error) { failure = error }
         expect(failure.diagnostic.code).toBe("invalid-class-syntax")
-        expect(failure.diagnostic.range.startTokenIndex).toBe(24)
+        expect(failure.diagnostic.range.startTokenIndex).toBe(38)
         expect(failure.diagnostic.range.start.column).toBe(1)
     }
 

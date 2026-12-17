@@ -121,6 +121,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - emit: Es6UnitOrchestrator: static block guard precedes dependency and body calls
 - driver: CompilerPackage: static blocks run dependencies before effects once across cycles and propagate failure
 - README: Mutable block property
+- parse: PrimitiveClassParser: mutable static block property publishes two static methods and no storage
+- parse: PrimitiveClassParser: mutable static block property requires a setter after get
+- bind: primitive/PrimitiveClassBinder: static property writes use the lexical setter unless shadowed
+- driver: CompilerPackage: static block property executes both setter effects and rejects invalid writes
 - parse: PrimitiveClassParser: static block getter retains static dispatch and body
 - parse: PrimitiveClassParser: static block getter requires a closed accessor
 - type: CallTypeChecker: static getter evidence rejects method inputs
