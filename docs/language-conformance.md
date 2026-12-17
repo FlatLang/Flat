@@ -138,9 +138,12 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Calls, labels, defaults and overloads
 
+- README: Contextual `named`
 - README: Bare positional generic instance call
 - Java: MethodCall.decodeStatement
 - Java: MethodCallArgumentList.validate
+- parse: PrimitiveExpressionParser: named is an ordinary receiver or callee without a separate target
+- parse: PrimitiveExpressionParser: parses named calls and rejects duplicate or malformed names
 - parse: PrimitiveControlStatementParser: bare generic callback call starts after local initializer
 - type: OverloadResolver: exact arity outranks otherwise identical defaulted overload
 - ir: BoundIR: selected call snapshots checked arguments and preserves widening through lowering

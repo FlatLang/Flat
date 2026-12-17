@@ -375,7 +375,10 @@ class {
             index++
             return PrimitiveRichCollectionSyntax(range(tokenIndex, index), kind, canonical)
         }
-        if (token.value == "named") return parseNamedCall(tokenIndex)
+        // Only a separate target introduces the explicit `named target(...)` form.
+        if (token.value == "named" && index < tokens.count && tokens[index].type == Token.Type.IDENTIFIER) {
+            return parseNamedCall(tokenIndex)
+        }
         if (token.value == "lambda") return parseLambda(tokenIndex)
         if (token.value == "ref") return parseFunctionReference(tokenIndex)
         if (token.value == "new") {
@@ -627,9 +630,6 @@ class {
     }
 
     parseNamedCall(Int start) -> PrimitiveExpressionSyntax {
-        if (index >= tokens.count || tokens[index].type != Token.Type.IDENTIFIER) {
-            syntax("Expected named call target", index)
-        }
         let name = tokens[index++].value
         if (index >= tokens.count || tokens[index].value != "(") syntax("Expected named arguments", index)
         index++

@@ -1884,6 +1884,25 @@ testable class {
         expect(rejected).toBe(2)
     }
 
+    async test `named is an ordinary receiver or callee without a separate target`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:contextual-named"), "one")
+        let stream = Lexer().lex("named.callParameters()")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
+        let call = (PrimitiveMemberCallSyntax)parsed
+        expect(call.memberName).toBe("callParameters")
+        expect(((PrimitiveReferenceSyntax)call.receiver).name).toBe("named")
+        expect(call.receiver.range.startTokenIndex).toBe(20)
+        expect(call.receiver.range.endTokenIndex).toBe(21)
+        expect(call.range.endTokenIndex).toBe(25)
+        let direct = Lexer().lex("named(value: named)")
+        direct.emit("start")
+        let result = PrimitiveExpressionParser().parse(direct.consumeAll<Token>("data"), snapshot)
+        let ordinary = (PrimitiveCallSyntax)result
+        expect(ordinary.name).toBe("named")
+        expect(ordinary.namedArgumentValues().first.value.expressionKind()).toBe("reference")
+    }
+
     test `parses named calls and rejects duplicate or malformed names`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:named-call"), "revision:one"
