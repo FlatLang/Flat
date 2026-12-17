@@ -1137,7 +1137,7 @@ class {
                 for (caseValue in value.caseValues()) cases.add(PrimitiveSwitchCaseSyntax(caseValue.range,
                     caseValue.label, normalizeReturnConditionals(caseValue.statementValues()),
                     caseValue.defaultCase, caseValue.fallsThrough))
-                result.add(PrimitiveSwitchSyntax(value.range, value.value, cases))
+                result.add(PrimitiveSwitchSyntax(value.range, value.value, cases, value.localName))
             } else if (statement.class.isOfType(PrimitiveTrySyntax.class)) {
                 let value = (PrimitiveTrySyntax)statement
                 let catches = PrimitiveCatchSyntax[]

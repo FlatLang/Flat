@@ -434,6 +434,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveControlStatementParser: partial return if keeps branch returns and unmatched continuation
 - parse: PrimitiveControlStatementParser: partial return if rejects empty and dangling arms
 - parse: PrimitiveExpressionParser: else if value requires a final else
+- parse: PrimitiveControlStatementParser: local match owns only its arms and preserves expression calls
+- parse: PrimitiveControlStatementParser: local match rejects a missing result at the closing brace
+- bind: primitive/PrimitiveControlStatementBinder: local match arms initialize one inferred symbol and reject incompatible results
+- driver: CompilerPackage: local match executes selector once and only the chosen result
 - README: Arrow return match
 - README: Qualified member labels in match arms
 - README: Chained-label statement match

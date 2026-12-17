@@ -55,6 +55,12 @@ class {
 
     parseStatement() -> PrimitiveStatementSyntax {
         let word = tokens[index].value
+        if (word == "let" && index + 4 < tokens.count && tokens[index + 1].type == Token.Type.IDENTIFIER &&
+            tokens[index + 2].value == "=" && tokens[index + 3].value == "match" && matchBodyFollows(index + 4)) {
+            let result = parseSwitch(localName: tokens[index + 1].value)
+            if (index < tokens.count && tokens[index].value == ";") index++
+            return result
+        }
         if (startsReturnMatch()) {
             let result = parseSwitch(true)
             if (index < tokens.count && tokens[index].value == ";") index++
@@ -88,11 +94,15 @@ class {
     startsReturnMatch() -> Bool {
         if (index + 2 >= tokens.count || tokens[index].value != "return" ||
             tokens[index + 1].value != "match") return false
-        var Int cursor = index + 2
+        return matchBodyFollows(index + 2)
+    }
+
+    matchBodyFollows(Int start) -> Bool {
+        var Int cursor = start
         while (cursor < tokens.count) {
             let word = tokens[cursor].value
             if (word == "{") return true
-            if (word == ";" || word == "}" || (cursor > index + 2 &&
+            if (word == ";" || word == "}" || (cursor > start &&
                 tokens[cursor].location.lineNumber > tokens[cursor - 1].location.lineNumber &&
                 (controlStart(cursor) || statementStart(cursor)))) return false
             cursor++
@@ -100,9 +110,10 @@ class {
         return false
     }
 
-    parseSwitch(Bool returnsValue = false) -> PrimitiveStatementSyntax {
+    parseSwitch(Bool returnsValue = false, String localName = null) -> PrimitiveStatementSyntax {
         let start = index++
-        if (returnsValue) index++
+        if (localName) index += 3
+        else if (returnsValue) index++
         let valueStart = index
         while (index < tokens.count && tokens[index].value != "{") index++
         if (index == valueStart || index >= tokens.count) {
@@ -140,7 +151,7 @@ class {
             }
             index++
             if (index < tokens.count && tokens[index].value == "{") {
-                if (returnsValue) syntax("Return match requires an arrow expression or throw", index)
+                if (returnsValue || localName) syntax("Value match requires an arrow expression or throw", index)
                 index++
                 let statements = PrimitiveStatementSyntax[]
                 while (index < tokens.count && tokens[index].value != "}" && tokens[index].value != "fallthrough") {
@@ -162,7 +173,7 @@ class {
             }
             let bodyStart = index
             index = switchArmBodyEnd(bodyStart)
-            if (returnsValue) {
+            if (returnsValue || localName) {
                 var Int end = index
                 if (end > bodyStart && tokens[end - 1].value == ";") end--
                 let results = PrimitiveStatementSyntax[]
@@ -177,6 +188,7 @@ class {
                     let expression = PrimitiveExpressionParser().parse(
                         tokens.skip(operand).take(end - operand), snapshot, operand + tokenIndexOffset)
                     if (throwing) results.add(PrimitiveThrowSyntax(range(bodyStart, end), expression))
+                    else if (localName) results.add(PrimitiveExpressionStatementSyntax(range(bodyStart, end), expression))
                     else results.add(PrimitiveReturnSyntax(range(bodyStart, end), expression))
                 }
                 cases.add(PrimitiveSwitchCaseSyntax(range(caseStart, index), label, results, defaultCase, results.isEmpty))
@@ -201,7 +213,7 @@ class {
         if (index >= tokens.count) syntax("Expected closing switch brace", start)
         index++
         if (cases.isEmpty) syntax("Switch requires at least one case", index - 1)
-        return PrimitiveSwitchSyntax(range(start, index), value, cases)
+        return PrimitiveSwitchSyntax(range(start, index), value, cases, localName)
     }
 
     // Only an outer arrow introduces another case; arrows and closing braces

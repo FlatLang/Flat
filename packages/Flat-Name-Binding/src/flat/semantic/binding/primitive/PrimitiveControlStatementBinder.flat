@@ -178,7 +178,9 @@ class {
                         caseValue.defaultCase, caseValue.fallsThrough
                     ))
                 }
-                result.add(BoundSwitchStatement(value.range, switchedExpression, cases))
+                if (value.localName) {
+                    initializeMatchLocal(value, switchedExpression, cases, scopeLocals, result)
+                } else result.add(BoundSwitchStatement(value.range, switchedExpression, cases))
             } else if (statement.class.isOfType(PrimitiveForSyntax.class)) {
                 let value = (PrimitiveForSyntax)statement
                 if (scopeLocals.any({ _.name == value.initializer.name })) {
@@ -889,6 +891,50 @@ class {
             }
         }
         return result
+    }
+
+    // Infer across this switch only. Bind all arms before publishing the local so
+    // neither the selector nor an initializer can observe the new declaration.
+    initializeMatchLocal(PrimitiveSwitchSyntax syntax, BoundExpression selector, BoundSwitchCase[] cases,
+        LocalBinding[] locals, BoundStatement[] result) {
+        let name = syntax.localName
+        let existing = locals.reverse().firstOrNull({ _.name == name })
+        if (existing && existing.identity.symbolKind != "field") throw Exception("Duplicate local '#name'")
+        var SemanticType storage
+        for (arm in cases) {
+            let body = arm.statementValues()
+            if (body.isEmpty || !body.first.class.isOfType(BoundExpressionStatement.class)) continue
+            let expression = ((BoundExpressionStatement)body.first).expression
+            if (expression.semanticType.value() == SemanticTypes.unitType().value()) throw Exception("Match requires a value")
+            if (!storage) storage = expression.semanticType
+            else {
+                let joined = TypeOperations.conditional(SemanticTypes.boolType(), storage,
+                    expression.semanticType, expression.range, currentHierarchy)
+                if (!joined.valid) throw PrimitiveContextBindingException(BindingDiagnostic(
+                    joined.diagnostic.code, joined.diagnostic.message,
+                    SyntaxIslandIdentity(syntax.range.snapshot, "match", syntax.range.startTokenIndex), expression.range))
+                storage = joined.semanticType
+            }
+        }
+        if (!storage) throw Exception("Match local requires a result arm")
+        let identity = SymbolIdentity(DeclarationIdentity(SyntaxIslandIdentity(syntax.range.snapshot,
+            "local", syntax.range.startTokenIndex), "local", name), "local")
+        let local = BoundReferenceExpression(syntax.range, storage, name, identity)
+        // A miss leaves the declaration uninitialized. Preserve throws and grouped labels.
+        let stores = BoundSwitchCase[]
+        for (arm in cases) {
+            let body = arm.statementValues()
+            if (body.isNotEmpty && body.first.class.isOfType(BoundExpressionStatement.class)) {
+                let expression = ((BoundExpressionStatement)body.first).expression
+                let conversion = TypeConversions.classify(expression.semanticType, storage, hierarchy: currentHierarchy)
+                if (!conversion.applicable || !conversion.implicit) throw Exception("Incompatible match result")
+                stores.add(BoundSwitchCase(arm.range, arm.label,
+                    [BoundAssignmentStatement(expression.range, local, expression, conversion)], arm.defaultCase))
+            } else stores.add(arm)
+        }
+        result.add(BoundLocalDeclarationStatement(syntax.range, local))
+        result.add(BoundSwitchStatement(syntax.range, selector, stores))
+        locals.add(LocalBinding(name, identity, storage, mutableStorage: false))
     }
 
     bindStructuredNamedCall(
