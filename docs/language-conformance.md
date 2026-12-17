@@ -433,6 +433,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Parameter `external_name`
 - README: External statement interpolation
 - README: External callback projections
+- bind: primitive/PrimitiveClassBinder: member callback infers named inputs but checks explicit types
+- parse: PrimitiveExternalStatementParser: external projection preserves the arrow parameter and trailing member
+- parse: PrimitiveExternalStatementParser: external arrow without a body reports the closing parenthesis
 - parse: PrimitiveExternalStatementParser: external holes balance lambdas and quoted braces
 - parse: PrimitiveExternalStatementParser: external holes require their own closing brace
 - driver: CompilerPackage: external projection executes an implicit callback and rejects a missing member

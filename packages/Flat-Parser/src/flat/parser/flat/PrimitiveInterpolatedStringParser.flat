@@ -294,7 +294,7 @@ class {
             } else {
                 let pair = cursor + 1 < source.count ? source.substring(cursor, cursor + 2) : ""
                 let pairs = [
-                    "==", "!=", "<=", ">=", "&&", "||",
+                    "=>", "==", "!=", "<=", ">=", "&&", "||",
                     "++", "--", "+=", "-=", "*=", "/="
                 ]
                 if (pairs.contains(pair)) {

@@ -17,10 +17,14 @@ class CancellationException { construct() {} }
 class Main {
     var Bool completed = false
     Bool fixed = false
-    public run() { let stream = Main(); external { ''' + body + ''' } }
+    public run() { let stream = Main(); let options = Option(false); external { ''' + body + ''' } }
     public static main() { let item = Main(); item.run(); }
     public static format(String value) -> String { return value }
     public async emit(Int value) -> Int { return value + 1 }
+}
+class Option {
+    construct(visible Bool data) {}
+    public map(func(Option)->Bool select) -> Option { return Option(select(this)) }
 }
 ''')
             output = Path(tmp) / 'probe.js'
@@ -36,6 +40,26 @@ class Main {
                             if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
             self.assertEqual(result.returncode, 0, log[-1200:])
             return subprocess.check_output(['node', output], cwd=tmp, timeout=10, text=True)
+
+    def test_arrow_in_external_projection(self):
+        self.assertEqual(self.compile_probe('''const value = #{options.map((option) => option.data == false).data};
+            #{completed = options.map(option => !option.data).data};
+            console.log(value, #{completed});'''), 'true true\n')
+
+        self.compile_probe('console.log(#{options.map((Int option) => option.data).data});',
+                           "No overload of 'map'")
+
+    def test_invalid_external_arrow(self):
+        for arrow, marked in [('=>', ')'), ('= >', '=')]:
+            with self.subTest(arrow=arrow):
+                line = '    #{options.map((option) ' + arrow + ')};'
+                report = self.compile_probe('\n' + line, 'invalid-expression-syntax')
+                record, = report['records']
+                span = record['range']
+                column = line.rindex(marked) + 1
+                self.assertEqual((span['startLine'], span['startColumn'], span['endColumn']),
+                                 (7, column, column + 1))
+                self.assertEqual(span['endTokenIndex'], span['startTokenIndex'] + 1)
 
     def test_external_member_suppression(self):
         self.assertEqual(self.compile_probe('''(() => {

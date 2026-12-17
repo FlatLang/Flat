@@ -1606,7 +1606,8 @@ class {
                 name = "_#{names[parameterIndex]}"
             }
             if (parameters.any({ _.name == name })) return fallbackResult
-            if (declared.isNotEmpty && typeOf(declared[parameterIndex].typeName).value() != type.value()) return fallbackResult
+            if (declared.isNotEmpty && !declared[parameterIndex].omittedLambdaType &&
+                typeOf(declared[parameterIndex].typeName).value() != type.value()) return fallbackResult
             let identity = SymbolIdentity(DeclarationIdentity(
                 SyntaxIslandIdentity(syntax.range.snapshot, "lambda", syntax.range.startTokenIndex),
                 "lambda-parameter", name), "lambda-parameter", parameterIndex)

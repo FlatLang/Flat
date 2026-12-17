@@ -7,6 +7,23 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `member callback infers named inputs but checks explicit types`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-member"), "one")
+        let inputs = ["item", "Int item"]
+        for (input in inputs) {
+            let stream = Lexer().lex("class Box { public code() -> Int => 7\n map(func(Box)->Int select) -> Int { return select(this); } " +
+                "read() -> Int { return this.map((" + input + ") => item.code()); } }")
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var Bool rejected
+            try { PrimitiveClassBinder().bind(syntax, snapshot) }
+            catch (Exception error) {
+                if (!error.message.contains("No overload of 'map'")) throw error
+                rejected = true
+            }
+            expect(rejected).toBe(input == "Int item")
+        }
+    }
     async test `explicit await retains the selected async call and rejects sync contexts`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:explicit-await"), "one")
         let header = "class Box { async get() -> Int { return 7; } get(Int n) -> Int { return n; } "

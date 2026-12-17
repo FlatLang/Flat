@@ -7,6 +7,40 @@ import flat/lexer/Lexer
 
 /** Focused external-block syntax coverage isolated from ordinary Flat test syntax. */
 testable class {
+    test `external projection preserves the arrow parameter and trailing member`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:arrow"), "one")
+        var String code = ""
+        code += '#'
+        code += "{options.map((option) => option.chars.data).data};"
+        let range = SourceRange(snapshot, 9, 10, Location(lineNumber: 1, column: 12),
+            Location(lineNumber: 1, column: 12 + code.count))
+        let segments = PrimitiveExternalCodeSegmentParser().parse(token(code, Token.Type.CODE, 12), range, 9)
+        PrimitiveMemberAccessSyntax access = (PrimitiveMemberAccessSyntax)segments.first.expression
+        PrimitiveMemberCallSyntax call = (PrimitiveMemberCallSyntax)access.receiver
+        let argument = call.argumentValues().first
+        PrimitiveLambdaSyntax lambda = (PrimitiveLambdaSyntax)argument
+        expect(access.memberName).toBe("data")
+        expect(lambda.parameterValues().first.name).toBe("option")
+        expect(lambda.body.range.start.column).toBe(38)
+        expect(lambda.body.range.startTokenIndex).toBe(9)
+        expect(segments.last.text).toBe(";")
+    }
+
+    test `external arrow without a body reports the closing parenthesis`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-body"), "one")
+        var String code = ""
+        code += '#'
+        code += "{options.map((option) =>)}"
+        let range = SourceRange(snapshot, 9, 10, Location(lineNumber: 1, column: 12),
+            Location(lineNumber: 1, column: 12 + code.count))
+        var ParseFailure failure
+        try { PrimitiveExternalCodeSegmentParser().parse(token(code, Token.Type.CODE, 12), range, 9) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.start.column).toBe(12 + code.count - 2)
+        expect(failure.diagnostic.range.startTokenIndex).toBe(9)
+    }
+
     test `external holes balance lambdas and quoted braces`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nested"), "one")
         var String code = ""
