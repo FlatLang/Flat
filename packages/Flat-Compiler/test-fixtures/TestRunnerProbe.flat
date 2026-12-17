@@ -15,7 +15,13 @@ testable class Cases {
 }
 
 testable class More {
-    test next() { external js { console.log('next'); } }
+    static Int limit = 42
+    test next() {
+        let value = read()
+        external js { if (#{value} !== 42) throw Error('field'); console.log('next'); }
+    }
+    read() -> Int => limit
+    test `after helper`() { external js { console.log('helper'); } }
 }
 
 testable class Broken {

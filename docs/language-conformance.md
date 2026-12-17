@@ -486,6 +486,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: TestSuiteAnnotationParser: can match empty test suite
 - parse: PrimitiveClassParser: throwing getter retains its fallback call until overlay selection
 - parse: PrimitiveClassParser: throwing getter rejects missing operand and malformed trailing calls
+- parse: PrimitiveClassParser: later line tests separate stored fields and arrow helpers
+- parse: PrimitiveClassParser: test calls remain expressions and invalid test headers fail locally
 - parse: PrimitiveClassParser: ordered async cases retain labels
 - parse: PrimitiveClassParser: suite retains ordered references through source partitioning
 - parse: PrimitiveClassParser: invalid suite and case declarations fail locally
@@ -493,7 +495,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - node: Es6ExceptionExecution: typed catch admits subclasses and rethrows unrelated values by identity
 - bind: primitive/PrimitiveOpaqueCodeBinder: external constructor calls respect local shadowing
 - driver: Compiler: generated test result formats missing empty and multiline stacks without losing messages
-- driver: Compiler: generated test suite awaits cases reports three results and propagates exceptions
+- driver: Compiler: generated test suite awaits cases reports four results and propagates exceptions
 - parse: AnnotationParser: does not parse invalid annotation
 - Open: Does a missing or incompatible overlay diagnose the unresolved terminal call in the base getter at its original source range?
 - Open: Are async test methods inherited through traits discovered once and failures propagated by a generated suite?

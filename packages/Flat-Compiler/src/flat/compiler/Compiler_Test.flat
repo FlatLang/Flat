@@ -2001,8 +2001,8 @@ testable class {
         } finally { Es6ArtifactFiles.remove(root) }
     }
 
-    async test `generated test suite awaits cases reports three results and propagates exceptions`() {
-        assertTestProbe("TestRunnerProbe", "probe/Main", "body\n1 true\n2 false\nnext\n3 true\npropagated\n")
+    async test `generated test suite awaits cases reports four results and propagates exceptions`() {
+        assertTestProbe("TestRunnerProbe", "probe/Main", "body\n1 true\n2 false\nnext\n3 true\nhelper\n4 true\npropagated\n")
     }
 
     async test `generated test result formats missing empty and multiline stacks without losing messages`() {

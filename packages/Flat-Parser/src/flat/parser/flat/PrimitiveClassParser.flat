@@ -184,8 +184,7 @@ class {
             }
             let asyncFirst = tokens[index].value == "async" && index + 1 < tokens.count &&
                 tokens[index + 1].value == "test"
-            if ((asyncFirst || tokens[index].value == "test") && index + 1 < tokens.count &&
-                tokens[index + 1].value != "(") {
+            if (testHeaderAt(index)) {
                 if (!testableRange) syntax("Test requires a testable class", index)
                 let marker = index
                 index++
@@ -1069,7 +1068,14 @@ class {
         return "<unknown>"
     }
 
+    // A call or method named test is not a case declaration.
+    testHeaderAt(Int cursor) -> Bool => cursor + 1 < tokens.count &&
+        ((tokens[cursor].value == "test" && tokens[cursor + 1].type == Token.Type.IDENTIFIER) ||
+            (tokens[cursor].value == "async" && tokens[cursor + 1].value == "test"))
+
     bareMemberHeaderAt(Int cursor, Int expressionStart) -> Bool =>
+        (cursor > expressionStart && testHeaderAt(cursor) &&
+            tokens[cursor].location.lineNumber > tokens[cursor - 1].endLineNumber) ||
         methodHeaderAt(cursor, expressionStart) || fieldHeaderAt(cursor, expressionStart)
 
     methodHeaderAt(Int cursor, Int expressionStart) -> Bool {

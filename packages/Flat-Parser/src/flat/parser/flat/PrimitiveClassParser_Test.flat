@@ -362,6 +362,41 @@ testable class {
         expect(failure.diagnostic.range.endTokenIndex).toBe(41 + closing)
     }
 
+    async test `later line tests separate stored fields and arrow helpers`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:case-boundary"), "one")
+        let tick = "`"
+        let source = "testable class Cases { static Long limit = 42\n test " + tick + "first case" + tick +
+            "() {}\n read() -> Long => limit\n test async second() {}\n Bool ready\n async test third() {} }"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        expect(parsed.tests().map({ _.description })).toBe(["first case", "second", "third"])
+        expect(parsed.fieldValues().first.range.endTokenIndex).toBe(19)
+        expect(parsed.methodValues()[1].range.end.lineNumber).toBe(3)
+        expect(parsed.methodValues()[2].asyncMethod).toBe(true)
+        expect(parsed.methodValues().last.asyncMethod).toBe(true)
+    }
+
+    async test `test calls remain expressions and invalid test headers fail locally`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:test-call"), "one")
+        let stream = Lexer().lex("class Box { Int value = 1 +\n test()\n test() -> Int => 2 }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(parsed.fieldValues().first.initializer.range.end.lineNumber).toBe(2)
+        expect(parsed.tests().count).toBe(0)
+        let sources = ["class Box { Int value = 1\n test bad() {} }",
+            "testable class Box { Int value = 1\n test bad(Int n) {} }"]
+        for (source in sources) {
+            let invalid = Lexer().lex(source)
+            invalid.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveClassParser().parse(invalid.consumeAll<Token>("data"), snapshot) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+            expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+        }
+    }
+
     async test `ordered async cases retain labels`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:cases"), "one")
         let tick = "`"
