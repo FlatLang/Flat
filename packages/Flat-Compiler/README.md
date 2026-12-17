@@ -264,6 +264,14 @@ workload test remains the original semantic fail-first experiment from round17;
 re-run it against the settled Binder/backend changes, retaining the new result
 rather than treating historical failure or success as acceptance.
 
+## Contextual async callback defaults
+
+`Compiler_Test` links a bounded Core fixture and executes `Value.read()` under
+Node. The default callback captures the preceding offset (`2`), adds it to `40`,
+and the contextual callback adds the supplied index (`2`). The test reads the
+awaited boxed `Int` through its canonical storage field and expects `44`, not a
+host-specific rendering of the wrapper.
+
 ## Explicit nullable Core boundary slice (SOURCE-READY, UNVALIDATED)
 
 The user explicitly chose strict nonnullable assignment and authorized correcting

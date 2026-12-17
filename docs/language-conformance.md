@@ -160,6 +160,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: postfix dollar rejects literals duplicate suffix and missing operand
 - ir: BoundIR: selected call await suppression and receiver conversion survive lowering
 - node: Es6AsyncExecution: async form lowers to deterministic Promise runtime execution
+- driver: Compiler: executes contextual async callback with captured default
 - Open: Does source `$` on a member reference inside an async callback actually suppress awaiting and preserve rejection identity?
 
 ## Lists, arrays and indexers
