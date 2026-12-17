@@ -319,6 +319,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: invalid suite and case declarations fail locally
 - bind: primitive/PrimitiveClassPartitionBinder: suite rejects a non testable member before publishing its runner
 - node: Es6ExceptionExecution: typed catch admits subclasses and rethrows unrelated values by identity
+- bind: primitive/PrimitiveOpaqueCodeBinder: external constructor calls respect local shadowing
+- driver: Compiler: generated test result formats missing empty and multiline stacks without losing messages
 - driver: Compiler: generated test suite awaits cases reports three results and propagates exceptions
 - parse: AnnotationParser: does not parse invalid annotation
 - Open: Does a missing or incompatible overlay diagnose the unresolved terminal call in the base getter at its original source range?

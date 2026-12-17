@@ -1982,6 +1982,18 @@ testable class {
     }
 
     async test `generated test suite awaits cases reports three results and propagates exceptions`() {
+        assertTestProbe("TestRunnerProbe", "probe/Main", "body\n1 true\n2 false\nnext\n3 true\npropagated\n")
+    }
+
+    async test `generated test result formats missing empty and multiline stacks without losing messages`() {
+        let failure = "Group: \"case\" => Failure"
+        let reason = failure + ": reason\n"
+        let stack = "first\nsecond\n"
+        assertTestProbe("TestResultProbe", "probe/TestResultProbe",
+            reason + reason + reason + stack + failure + "\n" + stack + reason + "Group: \"case\" => Success\n")
+    }
+
+    async assertTestProbe(String fixture, String mainClass, String expected) {
         let sources = realCoreExecutionSources()
         // Supply the implementation first to exercise source selection, not input order.
         let paths = ["Test/src/flat/test/TestCase.flat", "Test/src/flat/test/TestResult.flat",
@@ -1990,18 +2002,18 @@ testable class {
         for (path in paths) {
             sources.add(CompilerSource(path, Es6ArtifactFiles.read(File("../" + path))))
         }
-        sources.add(CompilerSource("probe/TestRunnerProbe.flat",
-            Es6ArtifactFiles.read(File("test-fixtures/TestRunnerProbe.flat"))))
+        sources.add(CompilerSource("probe/" + fixture + ".flat",
+            Es6ArtifactFiles.read(File("test-fixtures/" + fixture + ".flat"))))
         let code = FlatEs6PackageLinker().linkSources(MemoryCompilerSourceProvider(sources),
-            sources.map({ _.identity }), mainClass: "probe/Main")
-        let root = File(".flat-compiler-test-runner-#{Time.currentTimeMillis}")
+            sources.map({ _.identity }), mainClass: mainClass)
+        let root = File(".flat-compiler-#{fixture}-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         try {
             let destination = File(root, "program.js")
             Es6ArtifactCommitter().commit(destination, code)
             let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
             if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-            expect(response.stdout.join("")).toBe("body\n1 true\n2 false\nnext\n3 true\npropagated\n")
+            expect(response.stdout.join("")).toBe(expected)
         } finally { Es6ArtifactFiles.remove(root) }
     }
 

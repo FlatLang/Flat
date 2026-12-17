@@ -1,0 +1,33 @@
+package probe
+
+import flat/test
+import flat/time/Timer
+import flat/exception
+
+class TestResultProbe {
+    public static main() {
+        let timer = Timer()
+        let sample = TestCase("Group", "method", "case")
+        let error = TestException("original")
+        let result = TestResult(false, timer, sample, "reason", error)
+        external js { #{error}.error.stack = undefined; }
+        let missing = result.toString()
+        external js { #{error}.error.stack = ''; }
+        let empty = result.toString()
+        external js { #{error}.error.stack = 'first\nsecond'; }
+        let present = result.toString()
+        let stackOnly = TestResult(false, timer, sample, null, error).toString()
+        let messageOnly = TestResult(false, timer, sample, "reason", null).toString()
+        let success = TestResult(true, timer, sample, "reason", error).toString()
+        let stored = result.exception
+        external js {
+            if (#{stored} !== #{error}) throw Error('exception identity');
+            console.log(#{missing.chars.data});
+            console.log(#{empty.chars.data});
+            console.log(#{present.chars.data});
+            console.log(#{stackOnly.chars.data});
+            console.log(#{messageOnly.chars.data});
+            console.log(#{success.chars.data});
+        }
+    }
+}

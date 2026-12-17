@@ -16,16 +16,20 @@ class TestResult {
         
         var output = "#{testCase} => Failure"
 
-        if (message) output += ": #{message}"
+        if (message) output += ": " + (message ?: "")
         
         if (exception) {
+            var String? stack = null
             var native native_array Char[] stackData
 
             external js {
                 #{stackData} = #{exception}.error?.stack?.toString();
+                if (#{stackData}) {
+                    #{stack} = #{String(stackData)};
+                }
             }
 
-            if (stackData) output += "\n#{String(stackData)}"
+            if (stack) output += "\n" + (stack ?: "")
         }
 
         return output
