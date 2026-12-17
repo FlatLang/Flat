@@ -12,6 +12,42 @@ import flat/semantic/binding/primitive/PrimitiveDefaultImport
 
 /** Public package API acceptance, separate from direct linker feature tests. */
 testable class {
+    async test `external projection executes an implicit callback and rejects a missing member`() {
+        assertExternalCallback()
+    }
+
+    public async assertExternalCallback() {
+        var String marker = ""
+        marker += '#'
+        marker += '{'
+        let source = "package app\nclass Item { construct(visible Int code) {} " +
+            "map(func(Item)->Int select) -> Item { return Item(select(this)); } } " +
+            "class Main { public static main() { let item = Item(7); " +
+            "external js { console.log(" + marker + "item.map({ _.code + 2 }).code}); } } }"
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
+            CompilerSource("app/Main.flat", source)]), sink, "callback.js", mainClass: "app/Main").completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+        expect(summary.succeeded).toBe(true)
+        let root = File(".flat-external-callback-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "callback.js")
+            Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
+            let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("9\n")
+            expect(response.stderr.join("")).toBe("")
+        } finally { Es6ArtifactFiles.remove(root) }
+        let rejected = MemoryCompilerArtifactSink()
+        let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
+            CompilerSource("app/Main.flat", source.replace("_.code", "_.missing"))]),
+            rejected, "invalid.js", mainClass: "app/Main").completion.get()
+        expect(failure.succeeded).toBe(false)
+        expect(failure.diagnosticCount > 0).toBe(true)
+        expect(rejected.artifacts().count).toBe(0)
+    }
+
     async test `production Core workload syntax retains typed mixed array declaration`() {
         assertProductionWorkloadSyntax()
     }

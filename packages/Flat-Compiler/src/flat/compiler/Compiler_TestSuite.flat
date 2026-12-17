@@ -86,6 +86,8 @@ class {
             } else if ((args.count == 1 || (args.count == 2 &&
                 (args.first == "test.js" || args.first.endsWith("/test.js")))) && args.last == "--external-backing") {
                 Console.writeLine("External backing consumer diagnostic; full suite remains required")
+                CompilerPackage_Test().assertExternalCallback()
+                Console.writeLine("External callback projection and rejection passed")
                 CompilerPackage_Test.assertExternalBackingExecution()
                 external js { process.removeListener('beforeExit', #{completionGuard}); }
                 Console.writeLine("External backing execution: successful (7 9 0 2 3 2 3, independent receivers, empty stderr)")

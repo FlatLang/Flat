@@ -350,6 +350,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 - README: Parameter `external_name`
 - README: External statement interpolation
+- README: External callback projections
+- parse: PrimitiveExternalStatementParser: external holes balance lambdas and quoted braces
+- parse: PrimitiveExternalStatementParser: external holes require their own closing brace
+- driver: CompilerPackage: external projection executes an implicit callback and rejects a missing member
 - Web: posts/target-specific-code: WHEN DO YOU NEED TO WRITE TARGET SPECIFIC CODE?
 - Web: posts/automated-api-importing: WORKING WITH EXTERNAL APIS
 - Java: annotations/TargetAnnotation.targetMatches
