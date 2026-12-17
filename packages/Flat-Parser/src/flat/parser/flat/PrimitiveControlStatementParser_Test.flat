@@ -4,6 +4,32 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `bare typed locals retain separate ranges and absent initializers`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bare-locals"), "one")
+        let stream = Lexer().lex("start()\nInt batches\nBool complete\nreturn complete")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.map({ _.statementKind() })).toBe(["expression", "local-declaration", "local-declaration", "return"])
+        let second = parsed[1]
+        let local = (PrimitiveLocalDeclarationSyntax)second
+        expect(local.declaredTypeName).toBe("Int")
+        expect(local.name).toBe("batches")
+        expect(local.initializer == null).toBe(true)
+        expect(local.range.startTokenIndex).toBe(23)
+        expect(local.range.endTokenIndex).toBe(25)
+        expect(parsed[2].range.endTokenIndex).toBe(27)
+    }
+
+    async test `bare local requires a name on the type line`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-name"), "one")
+        let stream = Lexer().lex("start()\nInt\nbatches")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(23)
+    }
     async test `inline assignment keeps conditional arms before else and the next return`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline-choice"), "one")
         let stream = Lexer().lex("if (active) result = published\n ? make(1)\n : fallback\nelse result = other\nreturn result")

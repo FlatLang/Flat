@@ -64,12 +64,21 @@ class {
         return PrimitiveStatementSyntaxResult(statements)
     }
 
+    // A bare declaration without '=' needs a complete, same-line type/name pair.
+    public static bareLocal(Token[] values, Int start, Int end) -> Bool {
+        if (start + 1 >= end || values[start].type != Token.Type.IDENTIFIER ||
+            values[start + 1].type != Token.Type.IDENTIFIER) return false
+        let after = start + 2
+        if (after < end && values[after].value == "=") return true
+        let name = values[start + 1]
+        if (name.location.lineNumber != values[start].endLineNumber) return false
+        return after == end || values[after].value == ";" || values[after].value == "}" ||
+            values[after].location.lineNumber > name.endLineNumber
+    }
+
     parseStatement(Int start, Int end) -> PrimitiveStatementSyntax {
         let first = tokens[start].value
         if (first == "let" || first == "var" || directSuffixLocal(start, end) ||
-            (start + 2 < end && tokens[start].type == Token.Type.IDENTIFIER &&
-                tokens[start + 1].type == Token.Type.IDENTIFIER &&
-                tokens[start + 2].value == "=") ||
             first == "native_array" || (first == "native" && start + 1 < end &&
                 tokens[start + 1].value == "var")) {
             return parseLocal(start, end)
@@ -92,6 +101,7 @@ class {
         if (first == "native") return PrimitiveExpressionStatementSyntax(
             range(start, end), expression(start, end)
         )
+        if (first != "continue" && bareLocal(tokens, start, end)) return parseLocal(start, end)
         var Int assignmentCursor = start
         var Int assignmentDepth
         while (assignmentCursor < end) {
