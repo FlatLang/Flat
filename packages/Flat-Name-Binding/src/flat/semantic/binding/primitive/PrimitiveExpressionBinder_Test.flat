@@ -912,6 +912,23 @@ testable class {
         expect(lambda.captureValues().map({ _.symbolIdentity.value })).toBe([captured.identity.value])
     }
 
+    test `single name arrow requires a matching callback contract`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:arrow-contract"), "one")
+        let syntax = PrimitiveExpressionParser().parse([
+            token("item", Token.Type.IDENTIFIER, 1), token("=>", Token.Type.SYMBOL, 6),
+            token("item", Token.Type.IDENTIFIER, 9)
+        ], snapshot)
+        let expected = FunctionSemanticType([SemanticTypes.boolType()], SemanticTypes.boolType())
+        let result = PrimitiveExpressionBinder().bind(syntax, requiredType: expected)
+        expect(result.succeeded).toBe(true)
+        let callback = (BoundLambdaExpression)result.expression
+        expect(callback.parameterValues().first.semanticType.value()).toBe(SemanticTypes.boolType().value())
+        expect(PrimitiveExpressionBinder().bind(syntax).diagnostic.message).toBe(
+            "Lambda parameter 'item' requires a contextual function type")
+        expect(PrimitiveExpressionBinder().bind(syntax, requiredType:
+            FunctionSemanticType(SemanticType[], SemanticTypes.boolType())).succeeded).toBe(false)
+    }
+
     test `contextually types async lambda parameters and captures`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:contextual-lambda"), "one")
         let syntax = PrimitiveExpressionParser().parse([

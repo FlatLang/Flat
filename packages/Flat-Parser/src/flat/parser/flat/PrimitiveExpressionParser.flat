@@ -77,6 +77,15 @@ class {
     }
 
     parseConditional(Bool beforeSeparator = false) -> PrimitiveExpressionSyntax {
+        // Only an expression head can introduce a bare parameter, not the last operand of a binary expression.
+        if (index + 1 < tokens.count && tokens[index].type == Token.Type.IDENTIFIER &&
+            tokens[index + 1].value == "=>") {
+            let parameter = PrimitiveFunctionParameterSyntax(range(index, index + 1), null,
+                tokens[index].value, omittedLambdaType: true)
+            let start = index
+            index += 2
+            return parseLambdaBody(start, [parameter], true, beforeSeparator)
+        }
         let enclosing = expectsConditionalSeparator
         expectsConditionalSeparator = beforeSeparator
         let start = index
@@ -758,8 +767,13 @@ class {
         index++
         if (index >= tokens.count || tokens[index].value != "=>") syntax("Expected lambda arrow", index)
         index++
-        if (allowOmittedType && index < tokens.count && tokens[index].value == "{") return parseBracedLambda(start, parameters)
-        let body = parseConditional()
+        return parseLambdaBody(start, parameters, allowOmittedType, expectsConditionalSeparator)
+    }
+
+    parseLambdaBody(Int start, PrimitiveFunctionParameterSyntax[] parameters,
+        Bool allowBlock, Bool beforeSeparator) -> PrimitiveExpressionSyntax {
+        if (allowBlock && index < tokens.count && tokens[index].value == "{") return parseBracedLambda(start, parameters)
+        let body = parseConditional(beforeSeparator)
         return PrimitiveLambdaSyntax(range(start, index), parameters, body)
     }
 

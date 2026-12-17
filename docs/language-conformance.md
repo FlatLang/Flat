@@ -182,14 +182,20 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Throw at the start of an implicit callback
 - README: Callback boundaries inside braced members
 - README: Implicit lambda statement bodies
+- README: Single-name arrow callbacks
 - README: Applied types in explicit lambda parameters
 - Web: posts/first-class-functions: HOW FIRST-CLASS FUNCTIONS WORK
 - Java: lambda/LambdaExpression.decodeStatement
 - parse: PrimitiveClassParser: constructor callback preserves inputs and default boundaries
 - parse: PrimitiveClassParser: constructor callback missing return type points to equals
+- parse: PrimitiveExpressionParser: single name arrow owns one generic member argument
+- parse: PrimitiveExpressionParser: single name arrow keeps a braced return body
+- parse: PrimitiveExpressionParser: single name arrow rejects missing bodies and nonparameter heads
 - parse: PrimitiveExpressionParser: implicit callback can start with throw
+- bind: primitive/PrimitiveExpressionBinder: single name arrow requires a matching callback contract
 - bind: primitive/PrimitiveFunctionBinder: standalone contextual callback repeated default sites retain distinct captured identities
 - ir: BoundIR: fallback lowers to an expression local conditional inside its original lambda
+- node: Es6ReceiverOverloadExecution: single name arrow receives contextual input under Node
 - node: Es6LambdaExecution: capturing lambda and function reference execute under Node
 - Open: Does an escaping callback with an applied parameter capture a distinct mutable local on each loop iteration?
 

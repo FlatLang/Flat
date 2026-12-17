@@ -1083,10 +1083,14 @@ class {
                 if (parameters.any({ _.name == parameter.name })) {
                     throw Exception("Duplicate lambda parameter '#{parameter.name}'")
                 }
-                let type = parameter.typeName && parameter.typeName.contains("<")
-                    ? PrimitiveStructuralTypeResolver(callables: callables, declarationContext: currentDeclarationContext,
+                var SemanticType type
+                if (parameter.omittedLambdaType) {
+                    if (!expected) throw Exception("Lambda parameter '#{parameter.name}' requires a contextual function type")
+                    type = expected.parameterTypes()[parameterIndex]
+                } else if (parameter.typeName.contains("<")) {
+                    type = PrimitiveStructuralTypeResolver(callables: callables, declarationContext: currentDeclarationContext,
                         lookupRange: parameter.range).resolveParameter(parameter)
-                    : namedType(parameter.typeName)
+                } else type = namedType(parameter.typeName)
                 if (expected && type.value() != expected.parameterTypes()[parameterIndex].value()) {
                     throw Exception("Lambda parameter type does not match expected function")
                 }

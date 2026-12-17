@@ -519,6 +519,27 @@ testable class {
         expect(response.stdout.join("")).toBe("3 99\n")
     }
 
+    async test `single name arrow receives contextual input under Node`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:single-name-arrow"), "one")
+        let stream = Lexer().lex("class Value { public static apply<T>(T input, callback(T item) -> Int, Int bias) -> Int { return callback(input) + bias; } " +
+            "public run() -> Int { return Value.apply<Int>(39, item => item + 1, 2); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let owner = Es6NameMangler.mangle(unit.identity.value)
+        let run = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "run" }).identity.value)
+        let root = File(".flat-es6-single-name-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let destination = File(root, "arrow.js")
+            Es6ArtifactCommitter().commit(destination, code + "console.log(new " + owner + "()." + run + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("42\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `explicit generic prefix callback execution`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:explicit-prefix-execute"), "one")
         let stream = Lexer().lex("class Value { static async all<Out, In>(In value, async callback(In value) -> Out, Int limit, async after(Int count)) -> Out { return callback(value); } static async run(Int input) -> Bool { return Value.all<Bool>(input, { _ == 1 }, 2, {}); } }")
