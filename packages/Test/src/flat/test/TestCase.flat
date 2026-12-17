@@ -10,7 +10,7 @@ class TestCase {
     public construct(
         visible String className,
         visible String functionName,
-        visible String description = null
+        visible String? description = null
     ) {}
 
     public equals(TestCase other) => id == other.id
