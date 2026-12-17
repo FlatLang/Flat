@@ -67,6 +67,48 @@ testable class {
         }
     }
 
+    async test `real Future overlay replaces nested methods but not the owner or super constructor`() {
+        let declarations = PrimitiveClassSyntax[]
+        let names = ["Future.flat", "Future.js.flat"]
+        for (fileName in names) {
+            let reader = FileReader(File("../Future/src/flat/future/#fileName"))
+            let source = reader.readString()
+            reader.close()
+            let snapshot = SourceSnapshotIdentity(SourceIdentity(fileName), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let part = FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot).first
+            // Keep the original header and nested declaration, skipping unrelated outer
+            // bodies (including assignment interpolations). Offset the retained suffix
+            // so its token indexes and lexer locations still address the actual file.
+            let tokens = part.tokenValues()
+            let startLine = fileName == "Future.flat" ? 51 : 96
+            let selected = tokens.filter((token) => token.location.lineNumber == 3 || token.location.lineNumber >= startLine)
+            let offset = part.startTokenIndex + tokens.count - selected.count
+            declarations.add(PrimitiveClassParser().parse(selected, snapshot, offset, "Future"))
+        }
+        let canonical = declarations.first.nestedClasses().first
+        let overlay = declarations.last.nestedClasses().first
+        expect(canonical.range.start.lineNumber).toBe(51)
+        expect(overlay.range.start.lineNumber).toBe(96)
+        let merged = declarations.first.mergedWith(declarations.last)
+        expect(merged.nestedClasses().count).toBe(1)
+        let child = merged.nestedClasses().first
+        expect(child.declarationPath()).toBe("Future/CompletableFuture")
+        expect(child.range).toBe(canonical.range)
+        expect(child.parentType.range).toBe(canonical.parentType.range)
+        expect(child.genericParameters().first.range).toBe(canonical.genericParameters().first.range)
+        expect(child.nestedPublicRange).toBe(canonical.nestedPublicRange)
+        expect(child.nestedStaticRange).toBe(canonical.nestedStaticRange)
+        expect(child.constructorValues().count).toBe(1)
+        expect(child.constructorValue.range).toBe(canonical.constructorValue.range)
+        expect(child.constructorValue.implicitDefault).toBe(false)
+        expect(child.methodValues().map({ _.name })).toBe(["complete", "error"])
+        expect(child.methodValues().first.range).toBe(overlay.methodValues().first.range)
+        expect(child.methodValues().last.range).toBe(overlay.methodValues().last.range)
+        expect(canonical.methodValues().first.range.snapshot.source.value).toBe("Future.flat")
+    }
+
     async test `partition scanner syntax failures keep original snapshot through cleanup`() {
         let sources = ["package flat/", "class Example", "class Example { public broken(",
             "class Good {} class", "class Example { public read() { return 1"]

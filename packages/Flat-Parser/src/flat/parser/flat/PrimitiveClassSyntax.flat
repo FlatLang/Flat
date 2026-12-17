@@ -72,11 +72,46 @@ data class {
         else constructors.addAll(constructorValues)
     }
 
+    sameType(PrimitiveTypeReferenceSyntax left, PrimitiveTypeReferenceSyntax right) -> Bool {
+        if (!left || !right) return !left && !right
+        if (left.name != right.name || left.arrayDimensions != right.arrayDimensions ||
+            left.nullableType != right.nullableType) return false
+        let first = left.typeArguments()
+        let second = right.typeArguments()
+        if (first.count != second.count) return false
+        var Int index
+        while (index < first.count) {
+            if (!sameType(first[index], second[index])) return false
+            index++
+        }
+        return true
+    }
+
+    /** Nested overlays repeat a declaration header, not a new inheritance edge. */
     public mergedWith(PrimitiveClassSyntax overlay) -> PrimitiveClassSyntax {
-        if (overlay && overlay.nestedClasses().isNotEmpty) throw Exception("Nested type overlays require explicit declaration merging")
-        if (!overlay || overlay.name != name || overlay.parentName != null ||
-            overlay.implementedTypeNames().isNotEmpty) {
+        if (!overlay || overlay.name != name || overlay.enclosingPath != enclosingPath) {
+            throw Exception("Class overlay merge requires same-name syntax under the same owner")
+        }
+        if (enclosingPath) {
+            if (parentName != overlay.parentName || !sameType(parentType, overlay.parentType) ||
+                parameters.map({ _.name }) != overlay.genericParameters().map({ _.name }) ||
+                implementedTypeNames() != overlay.implementedTypeNames() ||
+                abstractClass != overlay.abstractClass ||
+                (nestedPublicRange == null) != (overlay.nestedPublicRange == null) ||
+                (nestedStaticRange == null) != (overlay.nestedStaticRange == null)) {
+                throw Exception("Incompatible nested class overlay '#{declarationPath()}'")
+            }
+        } else if (overlay.parentName != null || overlay.implementedTypeNames().isNotEmpty) {
             throw Exception("Class overlay merge requires same-name syntax")
+        }
+        let mergedChildren = nestedClasses()
+        for (child in overlay.nestedClasses()) {
+            var Int index = 0
+            while (index < mergedChildren.count && mergedChildren[index].name != child.name) index++
+            if (index == mergedChildren.count || child.enclosingPath != declarationPath()) {
+                throw Exception("Unmatched nested class overlay '#{child.declarationPath()}'")
+            }
+            mergedChildren[index] = mergedChildren[index].mergedWith(child)
         }
         let fields = fieldValues()
         for (field in overlay.fieldValues()) {
@@ -161,7 +196,7 @@ data class {
             fields, mergedConstructors.first, methods, implementedTypeNames(), abstractClass,
             overlay.arrayOverrideValues().isNotEmpty ?
                 overlay.arrayOverrideValues() : arrayOverrideValues(),
-            mergedConstructors, parentType, extensionModifierRange, parameters, enclosingPath, children, nestedPublicRange, nestedStaticRange
+            mergedConstructors, parentType, extensionModifierRange, parameters, enclosingPath, mergedChildren, nestedPublicRange, nestedStaticRange
         )
     }
 

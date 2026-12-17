@@ -166,6 +166,36 @@ testable class {
         expect(merged.fieldValues()[1].dataToStringIgnoreRange).toBe(fields[1].dataToStringIgnoreRange)
     }
 
+    async test `nested overlays require the same owner and declaration shape`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nested-overlay"), "one")
+        let stream = Lexer().lex("class Box { class First {} public static class Item<T> extends Base<List<T[]>> {} }")
+        stream.emit("start")
+        let base = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let headers = ["public static class Other<T> extends Base<List<T[]>>",
+            "public static class Item<U> extends Base<List<T[]>>",
+            "public class Item<T> extends Base<List<T[]>>",
+            "static class Item<T> extends Base<List<T[]>>",
+            "public static class Item<T> extends Base<List<T>>",
+            "public static class Item<T> extends Different<List<T[]>>",
+            "public static class Item<T> extends Base<List<T[]>> implements Extra"]
+        for (header in headers) {
+            let target = Lexer().lex("class Box { #header {} }")
+            target.emit("start")
+            let overlay = PrimitiveClassParser().parse(target.consumeAll<Token>("data"), snapshot)
+            var Bool rejected = false
+            try { base.mergedWith(overlay) }
+            catch (Exception error) { rejected = error.message.contains("Box/") }
+            expect(rejected).toBe(true)
+        }
+        let other = Lexer().lex("class Other { class First {} }")
+        other.emit("start")
+        let foreign = PrimitiveClassParser().parse(other.consumeAll<Token>("data"), snapshot)
+        var Bool wrongOwner
+        try { base.nestedClasses().first.mergedWith(foreign.nestedClasses().first) }
+        catch (Exception error) { wrongOwner = true }
+        expect(wrongOwner).toBe(true)
+    }
+
     async test `public static nested Future keeps its declaration and parent type`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Future.flat"), "one")
         let stream = Lexer().lex("class Future<T> { public static class CompletableFuture<TType> extends Future<TType> { construct() => super() } }")
