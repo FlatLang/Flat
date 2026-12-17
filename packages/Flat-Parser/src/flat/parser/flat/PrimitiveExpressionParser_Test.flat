@@ -2058,6 +2058,31 @@ testable class {
         expect(rejected).toBe(2)
     }
 
+    async test `range distinguishes ordinary arguments from a single canonical operand`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:range-call"), "one")
+        let stream = Lexer().lex("record(range(ordinal, ordinal + 1))")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        let outer = (PrimitiveCallSyntax)parsed
+        let argument = outer.argumentValues().first
+        let call = (PrimitiveCallSyntax)argument
+        expect(call.name).toBe("range")
+        expect(call.range.startTokenIndex).toBe(12)
+        expect(call.range.endTokenIndex).toBe(20)
+        expect(call.argumentValues().count).toBe(2)
+        expect(call.argumentValues().last.expressionKind()).toBe("binary")
+        let nested = Lexer().lex("range(pair(1, 2))")
+        nested.emit("start")
+        let canonical = PrimitiveExpressionParser().parse(nested.consumeAll<Token>("data"), snapshot)
+        expect(canonical.expressionKind()).toBe("range")
+        let malformed = Lexer().lex("range(1,)")
+        malformed.emit("start")
+        var String diagnostic
+        try { PrimitiveExpressionParser().parse(malformed.consumeAll<Token>("data"), snapshot) }
+        catch (Exception error) { diagnostic = error.message }
+        expect(diagnostic.contains("token 4")).toBe(true)
+    }
+
     test `parses range safe access and match canonical forms`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:rich-collection"), "revision:one"

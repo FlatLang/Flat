@@ -172,6 +172,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Calls, labels, defaults and overloads
 
+- README: Contextual `range` calls
+- parse: PrimitiveExpressionParser: range distinguishes ordinary arguments from a single canonical operand
+- parse: PrimitiveExpressionParser: parses range safe access and match canonical forms
 - README: Mixed argument shorthand
 - Java: MethodCall.decodeArguments
 - parse: PrimitiveExpressionParser: bare references after a label supply their own names and ranges

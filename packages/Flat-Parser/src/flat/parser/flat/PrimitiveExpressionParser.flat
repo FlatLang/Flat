@@ -375,7 +375,17 @@ class {
             index++
             return PrimitiveRichCollectionSyntax(range(tokenIndex, index), "async", canonical)
         }
-        if ((token.value == "range" || token.value == "safe" || token.value == "match") &&
+        // Only the single positional form is the canonical range expression.
+        // Let ordinary argument parsing own nesting, labels and comma diagnostics.
+        if (token.value == "range" && index < tokens.count && tokens[index].value == "(") {
+            let call = (PrimitiveCallSyntax)parseCall(tokenIndex, token.value)
+            let arguments = call.argumentValues()
+            if (arguments.count == 1 && call.namedArgumentValues().isEmpty) {
+                return PrimitiveRichCollectionSyntax(call.range, "range", arguments.first)
+            }
+            return parsePostfix(tokenIndex, call, true)
+        }
+        if ((token.value == "safe" || token.value == "match") &&
             index < tokens.count && tokens[index].value == "(") {
             let kind = token.value == "safe" ? "safe-access" : token.value
             index++
