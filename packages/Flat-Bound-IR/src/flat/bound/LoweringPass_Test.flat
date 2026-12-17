@@ -3,6 +3,28 @@ package flat/bound
 import flat/semantic/types
 
 testable class {
+    test `external statement segments lower their operands without moving them outside the hole`() {
+        let fixture = BoundIR_TestFixture()
+        let range = fixture.range(3, 4)
+        let type = SemanticTypes.objectType()
+        let call = BoundNativeCallExpression(range, type, "foreign.read", BoundExpression[])
+        let raised = BoundThrowStatement(range, BoundExternalExpression(range, type, "external", call))
+        let opaque = BoundExternalStatement(range, "es6", [
+            BoundExternalCodeSegment(range, "before;"),
+            BoundExternalCodeSegment(range, "", statement: raised)
+        ])
+        let result = ExternalNativeLoweringPass().lowerStatements([opaque])
+        expect(result.count).toBe(1)
+        let pieces = ((BoundExternalStatement)result.first).segmentValues()
+        expect(pieces.first.text).toBe("before;")
+        expect(pieces.last.statement.range).toBe(range)
+        expect(((BoundThrowStatement)pieces.last.statement).value.expressionKind()).toBe(call.expressionKind())
+        var Bool rejected
+        try { BoundExternalCodeSegment(range, "", statement: BoundContinueStatement(range)) }
+        catch (Exception error) { rejected = true }
+        expect(rejected).toBe(true)
+    }
+
     test `lambda declaration contract remains separate from concrete return through every lowering pass`() {
         let fixture = BoundIR_TestFixture()
         let intType = SemanticTypes.intType()

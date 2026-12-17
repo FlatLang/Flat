@@ -67,6 +67,16 @@ abstract class extends BoundFunctionLoweringPass {
         return output
     }
 
+    /** A hole owns exactly one store or throw. Never hoist setup into the enclosing function. */
+    public lowerExternalSegment(BoundExternalCodeSegment segment) -> BoundExternalCodeSegment {
+        if (!segment.statement) return BoundExternalCodeSegment(segment.range, segment.text,
+            lowerExpression(segment.value), segment.rendering)
+        let output = BoundStatement[]
+        lowerStatement(segment.statement, output)
+        if (output.count != 1) throw Exception("External statement lowering must preserve one insertion point")
+        return BoundExternalCodeSegment(segment.range, "", statement: output.first)
+    }
+
     public lowerStatement(BoundStatement statement, BoundStatement[] output) {
         if (statement.class.isOfType(BoundIfStatement.class)) {
             Object castSource1 = statement
@@ -120,9 +130,7 @@ abstract class extends BoundFunctionLoweringPass {
         } else if (statement.class.isOfType(BoundExternalStatement.class)) {
             Object castSource9 = statement
             BoundExternalStatement value = (BoundExternalStatement)castSource9
-            output.add(BoundExternalStatement(value.range, value.target, value.segmentValues().map((segment) =>
-                BoundExternalCodeSegment(segment.range, segment.text, lowerExpression(segment.value), segment.rendering)
-            ), value.nameBindingValues().map((binding) =>
+            output.add(BoundExternalStatement(value.range, value.target, value.segmentValues().map({ lowerExternalSegment(_) }), value.nameBindingValues().map((binding) =>
                 BoundExternalNameBinding(binding.sourceName, lowerExpression(binding.value)))))
         } else if (statement.class.isOfType(BoundExpressionStatement.class)) {
             Object castSource10 = statement

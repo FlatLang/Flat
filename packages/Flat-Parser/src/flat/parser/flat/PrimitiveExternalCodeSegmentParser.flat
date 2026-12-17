@@ -2,7 +2,7 @@ package flat/parser/flat
 
 import flat/compiler/models
 
-/** Parses one opaque CODE token into immutable literal and dotted-path segments. */
+/** Parses one opaque CODE token into immutable literal and typed interpolation segments. */
 class {
     public parse(Token code, SourceRange statementRange, Int codeTokenIndex) -> PrimitiveExternalCodeSegmentSyntax[] {
         if (!code || code.type != Token.Type.CODE || !statementRange || codeTokenIndex < 0) {
@@ -43,13 +43,29 @@ class {
                 let expressionRange = range(
                     code, statementRange, codeTokenIndex, pathStart, cursor
                 )
-                let path = tryPath(expressionText)
+                var String[] path = expressionText == "throw" ? String[] : tryPath(expressionText)
                 var PrimitiveExpressionSyntax expression
+                var PrimitiveStatementSyntax statement
                 if (path.isEmpty) {
-                    expression = PrimitiveInterpolatedStringParser().expressionSyntax(
-                        expressionText, expressionRange, codeTokenIndex,
-                        location(code, pathStart)
-                    )
+                    // Only tokenize this hole. Preserve leading whitespace for operand locations.
+                    let parser = PrimitiveInterpolatedStringParser()
+                    let source = code.value.substring(pathStart, cursor)
+                    var Token[] parts = parser.expressionTokens(source, expressionRange.start)
+                    if (suppressAwait) parts = parts.take(parts.count - 1)
+                    let throwing = parts.first.value == "throw"
+                    let storing = parts.count > 1 && parts.first.type == Token.Type.IDENTIFIER && parts[1].value == "="
+                    if (throwing || storing) {
+                        let start = throwing ? 1 : 2
+                        if (parts.count <= start || suppressAwait) {
+                            throw ParseFailure.atTokens("invalid-external-statement", "Expected statement operand",
+                                statementRange.snapshot, parts, parts.count, codeTokenIndex, expressionRange)
+                        }
+                        let operand = parser.parseOperand(parts.skip(start), expressionRange, codeTokenIndex)
+                        let span = SourceRange(statementRange.snapshot, codeTokenIndex, codeTokenIndex + 1,
+                            parts.first.location, operand.range.end)
+                        if (throwing) statement = PrimitiveThrowSyntax(span, operand)
+                        else statement = PrimitiveAssignmentSyntax(span, parts.first.value, operand)
+                    } else expression = parser.parseOperand(parts, expressionRange, codeTokenIndex)
                 }
                 if (suppressAwait && (!expression ||
                     !expression.class.isOfType(PrimitiveCallSyntax.class))) {
@@ -58,7 +74,7 @@ class {
                 cursor++
                 segments.add(PrimitiveExternalCodeSegmentSyntax(
                     range(code, statementRange, codeTokenIndex, interpolationStart, cursor),
-                    "", path, expression, suppressAwait
+                    "", path, expression, suppressAwait, statement
                 ))
                 literalStart = cursor
             } else cursor++

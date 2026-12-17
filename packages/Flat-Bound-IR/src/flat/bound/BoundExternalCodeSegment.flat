@@ -2,19 +2,25 @@ package flat/bound
 
 import flat/compiler/models
 
-/** One immutable literal or semantically resolved value segment in external code. */
+/** One immutable literal, resolved value or checked statement segment in external code. */
 data class {
     public construct(
         visible SourceRange range,
         visible String text,
         visible BoundExpression value = null,
-        visible String rendering = null
+        visible String rendering = null,
+        visible BoundStatement statement = null
     ) {
-        if (!range || text == null || (text.count > 0 && value) ||
-            (text.count == 0 && !value) || (value && !rendering)) {
-            throw Exception("Bound external segment requires literal text or rendered value")
+        if (statement && !statement.class.isOfType(BoundMemberAssignmentStatement.class) &&
+            !statement.class.isOfType(BoundThrowStatement.class)) {
+            throw Exception("Unsupported external statement interpolation")
+        }
+        if (!range || text == null || (text.count > 0 && (value || statement)) ||
+            (text.count == 0 && !value && !statement) || (value && !rendering) ||
+            (statement && (value || rendering))) {
+            throw Exception("Bound external segment requires one literal, rendered value or statement")
         }
     }
 
-    public interpolated() => value != null
+    public interpolated() => value != null || statement != null
 }

@@ -178,7 +178,10 @@ class {
         if (parts.isNotEmpty && parts.all({ identifier(_) })) {
             return PrimitiveInterpolationPathSyntax(sourceRange, parts)
         }
-        let tokens = expressionTokens(source, start)
+        return parseOperand(expressionTokens(source, start), sourceRange, tokenIndex)
+    }
+
+    public parseOperand(Token[] tokens, SourceRange sourceRange, Int tokenIndex) -> PrimitiveExpressionSyntax {
         try {
             return PrimitiveExpressionParser().parse(
                 tokens, sourceRange.snapshot, tokenIndex, sourceRange
@@ -200,7 +203,7 @@ class {
         }
     }
 
-    expressionTokens(String source, Location start) -> Token[] {
+    public expressionTokens(String source, Location start) -> Token[] {
         let tokens = Token[]
         var Int cursor
         var Int line = start.lineNumber

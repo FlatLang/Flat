@@ -41,7 +41,8 @@ class extends BoundTreeLoweringPass {
             let value = (BoundExternalStatement)statement
             for (binding in value.nameBindingValues()) lowerExpression(binding.value)
             for (segment in value.segmentValues()) {
-                if (segment.value) lowerExpression(segment.value)
+                if (segment.statement) lowerStatement(segment.statement, BoundStatement[])
+                else if (segment.value) lowerExpression(segment.value)
                 else if (segment.text.contains("this") || segment.text.contains("super") ||
                     segment.text.contains("return") || segment.text.contains("await") ||
                     segment.text.contains("break") || segment.text.contains("continue") ||
