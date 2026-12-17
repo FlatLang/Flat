@@ -388,7 +388,10 @@ class {
         if (token.value == "named" && index < tokens.count && tokens[index].type == Token.Type.IDENTIFIER) {
             return parseNamedCall(tokenIndex)
         }
-        if (token.value == "lambda") return parseLambda(tokenIndex)
+        if (token.value == "lambda" && index < tokens.count && tokens[index].value == "(") {
+            index++
+            return parseLambdaParameters(tokenIndex, false)
+        }
         if (token.value == "ref") return parseFunctionReference(tokenIndex)
         if (token.value == "new") {
             if (index >= tokens.count || tokens[index].type != Token.Type.IDENTIFIER) {
@@ -692,12 +695,6 @@ class {
         return PrimitiveLambdaSyntax(range(start, index), parameters,
             PrimitiveLiteralSyntax(range(start, index), Token.Type.NULL, "null"),
             statementValues: statements, explicitAsync: explicitAsync)
-    }
-
-    parseLambda(Int start) -> PrimitiveExpressionSyntax {
-        if (index >= tokens.count || tokens[index].value != "(") syntax("Expected lambda parameters", index)
-        index++
-        return parseLambdaParameters(start, false)
     }
 
     parseLambdaParameters(Int start, Bool allowOmittedType) -> PrimitiveExpressionSyntax {

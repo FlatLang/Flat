@@ -4,6 +4,29 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `lambda argument is a reference beside an explicit lambda`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lambda-reference"), "one")
+        let stream = Lexer().lex("use(lambda, lambda(Int n) => n)")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
+        let call = (PrimitiveCallSyntax)parsed
+        let argument = call.argumentValues().first
+        expect(argument.expressionKind()).toBe("reference")
+        expect(argument.range.startTokenIndex).toBe(22)
+        expect(argument.range.endTokenIndex).toBe(23)
+        expect(call.argumentValues().last.expressionKind()).toBe("lambda")
+    }
+
+    async test `explicit lambda still requires an arrow after parameters`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lambda-arrow"), "one")
+        let stream = Lexer().lex("lambda(Int n) n")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(25)
+    }
     async test `single name arrow owns one generic member argument`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:single-name"), "one")
         let stream = Lexer().lex("bus.on<Int>(1, item => log.write(item), 2)")
