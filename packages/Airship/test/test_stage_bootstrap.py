@@ -1076,9 +1076,63 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(source.read_text(), 'source')
 
     def test_manifests_compare_hashes_not_stage_paths(self):
-        bootstrap.compare_products({"x": "a"}, {"x": "a"})
-        with self.assertRaises(ValueError):
-            bootstrap.compare_products({"x": "a"}, {"x": "b"})
+        complete = dict.fromkeys(bootstrap.PRODUCTS, 'a' * 64)
+        bootstrap.compare_products(complete, dict(reversed(list(complete.items()))))
+        for invalid in ({}, {'x': 'a'}, dict.fromkeys(bootstrap.PRODUCTS, ''),
+                        {**complete, 'unexpected': 'b' * 64}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                bootstrap.compare_products(invalid, invalid)
+        for name in bootstrap.PRODUCTS:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                bootstrap.compare_products(complete, {**complete, name: 'b' * 64})
+
+    def test_main_rechecks_retained_products_before_passing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            repo = root / 'repo'
+            (repo / 'packages').mkdir(parents=True)
+            tool = repo / 'packages/input'
+            tool.write_text('input')
+            sha = bootstrap.digest(tool)
+            seeds = {'git': (tool, sha)}
+            review = {'seeds_sha256': sha, 'source_revision': 'seed', 'provenance': 'test'}
+
+            def produce(number, repo, output, *args, **kwargs):
+                products = {}
+                stage = output / f'stage{number}'
+                for key, name in zip(('compiler', 'airship', 'driver'), bootstrap.PRODUCTS):
+                    path = stage / 'workspace' / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text('java output' if not number else key)
+                    products[key] = path
+                    products[key + '_hash'] = bootstrap.digest(path)
+                (stage / 'manifest.json').write_text('{}')
+                if number == 2 and mutation:
+                    prior = output / 'stage1/workspace' / bootstrap.PRODUCTS[2]
+                    if mutation == 'overwrite':
+                        prior.write_text('changed after promotion')
+                    else:
+                        products['driver'].unlink()
+                        os.link(prior, products['driver'])
+                return products
+
+            for mutation in ('', 'overwrite', 'hardlink'):
+                output = root / ('output-' + mutation)
+                argv = ['stage_bootstrap.py', '--repo', str(repo), '--output', str(output),
+                        '--seeds', str(tool), '--review', str(tool), '--review-sha256', sha]
+                with self.subTest(mutation=mutation), mock.patch.object(sys, 'argv', argv), \
+                        mock.patch.object(bootstrap, 'load_reviewed_bundle', return_value=({}, review, seeds)), \
+                        mock.patch.object(bootstrap, 'source_provenance', return_value={'baseline_revision': 'rev', 'dirty': False}), \
+                        mock.patch.object(bootstrap, 'source_revision', return_value='rev'), \
+                        mock.patch.object(bootstrap, 'capture_origin', return_value='git@github.com:FlatLang/Flat.git'), \
+                        mock.patch.object(bootstrap, 'stage', side_effect=produce):
+                    if mutation:
+                        with self.assertRaisesRegex(ValueError, 'product'):
+                            bootstrap.main()
+                    else:
+                        bootstrap.main()
+                    receipt = json.loads((output / 'acceptance.json').read_text())
+                    self.assertEqual(receipt['status'], 'failed' if mutation else 'passed')
 
 
 class GuardTests(unittest.TestCase):

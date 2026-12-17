@@ -588,13 +588,18 @@ def artifacts(root):
     for name in PRODUCTS:
         path = root / name
         if (not path.is_file() or path.is_symlink() or path.resolve() != root.resolve() / name
-                or not path.stat().st_size):
+                or path.stat().st_nlink != 1 or not path.stat().st_size):
             raise ValueError(f"Missing fresh stage product: {path}")
         result[name] = digest(path)
     return result
 
 
 def compare_products(first, second):
+    for products in (first, second):
+        if (not isinstance(products, dict) or set(products) != set(PRODUCTS)
+                or any(not isinstance(value, str) or not re.fullmatch('[0-9a-f]{64}', value)
+                       for value in products.values())):
+            raise ValueError('Expected complete stage product SHA-256 manifest')
     if first != second:
         raise ValueError("Stage1/2 artifact hashes differ; reproducible self-host gate failed")
 
@@ -1383,11 +1388,9 @@ def main():
     write_json(output / 'acceptance.json', receipt)
     try:
         previous = None
-        stages = []
         for number in range(3):
             previous = stage(number, repo, output, sources, seeds, previous, budget=budget,
                              command_seconds=command_seconds, origin=provenance['source_origin'])
-            stages.append(previous)
             receipt['stages'].append({
                 'stage': number, 'manifest': f'stage{number}/manifest.json',
                 'manifest_sha256': digest(output / f'stage{number}/manifest.json'),
@@ -1395,8 +1398,17 @@ def main():
                 'products': {PRODUCTS[0]: previous['compiler_hash'], PRODUCTS[1]: previous['airship_hash'],
                              PRODUCTS[2]: previous['driver_hash']}})
             write_json(output / 'acceptance.json', receipt)
-        compare_products({key: value for key, value in stages[1].items() if key.endswith('_hash')},
-                         {key: value for key, value in stages[2].items() if key.endswith('_hash')})
+        # Later stages must not have changed or aliased earlier outputs.
+        stages = receipt['stages']
+        for entry in stages:
+            directory = output / f"stage{entry['stage']}"
+            if directory.resolve() != directory or (directory / 'workspace').is_symlink():
+                raise ValueError('Noncanonical stage product workspace')
+            if artifacts(directory / 'workspace') != entry['products']:
+                raise ValueError('Retained stage products changed after generation')
+            if digest(directory / 'manifest.json') != entry['manifest_sha256']:
+                raise ValueError('Retained stage manifest changed after generation')
+        compare_products(stages[1]['products'], stages[2]['products'])
         if capture_origin(repo, seeds['git'][0]) != provenance['source_origin']:
             raise ValueError('Source local origin changed during acceptance')
         if source_revision(repo, seeds['git'][0]) != revision:
