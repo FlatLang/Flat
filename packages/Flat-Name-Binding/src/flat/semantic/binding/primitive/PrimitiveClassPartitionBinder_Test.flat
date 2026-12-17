@@ -10,6 +10,19 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `suite rejects a non testable member before publishing its runner`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:runner"), "one")
+        let stream = Lexer().lex("class Ordinary {} [TestSuite [Ordinary]] class Suite {}")
+        stream.emit("start")
+        let partitions = FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")
+        let classes = PrimitiveClassSyntax[]
+        for (part in partitions) classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        var Exception failure
+        try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("demo", snapshot, classes)]) }
+        catch (Exception error) { failure = error }
+        expect(failure.message.contains("binding.not-testable")).toBe(true)
+    }
+
     async test `map quoted generic branch infers canonical reference result`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:map-reference-join"), "one")
         let operatorStream = Lexer().lex("trait PlusOperator<In, Out> { public plus(In another) -> Out }")

@@ -1,0 +1,72 @@
+package flat/semantic/binding/primitive
+
+import flat/parser/flat
+import flat/compiler/models
+
+/** Elaborate source-owned runner declarations before ordinary signature binding.
+ * Only the test invocation is caught: a failing observer must never be retried.
+ */
+class {
+    public expand(PrimitiveClassSyntax owner, PrimitiveResolvedDeclarationContext scope) -> PrimitiveClassSyntax {
+        let members = owner.suiteMembers()
+        if (!owner.testableRange && members.isEmpty) return owner
+        let origin = owner.testableRange ?: members.first.range
+        let methods = owner.methodValues()
+        if (methods.any({ _.name == "runTests" })) scope.fail("binding.runner-conflict", owner.name, origin)
+        let body = PrimitiveStatementSyntax[]
+        if (owner.testableRange) {
+            for (item in owner.tests()) appendCase(body, owner.name, item)
+        } else {
+            for (member in members) {
+                let identity = scope.resolve(member.name, member.range)
+                let target = scope.classFor(identity)
+                if (!target || !target.testableRange || target.tests().isEmpty)
+                    scope.fail("binding.not-testable", member.name, member.range, [identity])
+                body.add(PrimitiveExpressionStatementSyntax(member.range, PrimitiveMemberCallSyntax(
+                    member.range, PrimitiveConstructionSyntax(member.range, member.name, PrimitiveExpressionSyntax[]),
+                    "runTests", [PrimitiveReferenceSyntax(member.range, "onResult")])))
+            }
+        }
+        if (body.isEmpty) scope.fail("binding.empty-tests", owner.name, origin)
+        methods.add(PrimitiveFunctionSyntax(origin, "runTests", [
+            PrimitiveFunctionParameterSyntax(origin, "func(flat/test/TestResult)", "onResult", callbackNamesValue: [""])
+        ], "Unit", body, asyncMethod: true))
+        return PrimitiveClassSyntax(owner.range, owner.name, owner.genericParameterName, owner.parentName,
+            owner.fieldValues(), owner.constructorValue, methods, owner.implementedTypeNames(), owner.abstractClass,
+            owner.arrayOverrideValues(), owner.constructorValues(), owner.parentType, owner.extensionModifierRange,
+            owner.genericParameters(), owner.enclosingPath, owner.nestedClasses(), owner.nestedPublicRange,
+            owner.nestedStaticRange, owner.testableRange, owner.tests(), members)
+    }
+
+    appendCase(PrimitiveStatementSyntax[] body, String owner, PrimitiveTestSyntax item) {
+        let origin = item.range
+        let timer = "timer" + origin.startTokenIndex
+        let result = "result" + origin.startTokenIndex
+        let timerRef = PrimitiveReferenceSyntax(origin, timer)
+        let caseValue = PrimitiveConstructionSyntax(origin, "flat/test/TestCase", [
+            PrimitiveLiteralSyntax(origin, Token.Type.STRING, owner.toJson()),
+            PrimitiveLiteralSyntax(origin, Token.Type.STRING, item.methodName.toJson()),
+            PrimitiveLiteralSyntax(origin, Token.Type.STRING, item.description.toJson())
+        ])
+        body.add(PrimitiveLocalDeclarationSyntax(origin, false, timer,
+            PrimitiveConstructionSyntax(origin, "flat/time/Timer", PrimitiveExpressionSyntax[])))
+        body.add(PrimitiveLocalDeclarationSyntax(origin, true, result, declaredTypeName: "flat/test/TestResult"))
+        body.add(PrimitiveExpressionStatementSyntax(origin, PrimitiveMemberCallSyntax(origin, timerRef, "start", PrimitiveExpressionSyntax[])))
+        let error = PrimitiveReferenceSyntax(origin, "failure")
+        let failure = PrimitiveConstructionSyntax(origin, "flat/test/TestResult", [
+            PrimitiveLiteralSyntax(origin, Token.Type.BOOL, "false"), timerRef, caseValue,
+            PrimitiveMemberAccessSyntax(origin, error, "message"), error
+        ])
+        let success = PrimitiveConstructionSyntax(origin, "flat/test/TestResult", [
+            PrimitiveLiteralSyntax(origin, Token.Type.BOOL, "true"), timerRef, caseValue,
+            PrimitiveLiteralSyntax(origin, Token.Type.NULL, "null"), PrimitiveLiteralSyntax(origin, Token.Type.NULL, "null")
+        ])
+        let invocation = PrimitiveExpressionStatementSyntax(origin, PrimitiveMemberCallSyntax(origin,
+            PrimitiveReferenceSyntax(origin, "this"), item.methodName, PrimitiveExpressionSyntax[]))
+        let stop = PrimitiveExpressionStatementSyntax(origin, PrimitiveMemberCallSyntax(origin, timerRef, "stop", PrimitiveExpressionSyntax[]))
+        body.add(PrimitiveTrySyntax(origin, [invocation, PrimitiveAssignmentSyntax(origin, result, success)], [
+            PrimitiveCatchSyntax(origin, "flat/test/TestException", "failure", [PrimitiveAssignmentSyntax(origin, result, failure)])
+        ], [stop]))
+        body.add(PrimitiveExpressionStatementSyntax(origin, PrimitiveCallSyntax(origin, "onResult", [PrimitiveReferenceSyntax(origin, result)])))
+    }
+}
