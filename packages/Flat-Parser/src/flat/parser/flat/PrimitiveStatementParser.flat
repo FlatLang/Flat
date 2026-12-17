@@ -301,6 +301,12 @@ class {
 
     parseReturn(Int start, Int end) -> PrimitiveStatementSyntax {
         if (end - start == 1) return PrimitiveReturnSyntax(range(start, end))
+        if (tokens[start + 1].value == "if" && tokens[end - 1].value == "}") {
+            let branch = PrimitiveExpressionParser().partialReturn(
+                tokens.skip(start).take(end - start), snapshot, start + tokenIndexOffset
+            )
+            if (branch) return branch
+        }
         return PrimitiveReturnSyntax(range(start, end), expression(start + 1, end))
     }
 

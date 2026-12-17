@@ -402,6 +402,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Match, labels and fallthrough
 
 - README: Match after an indexed initializer
+- README: Partial return if
+- parse: PrimitiveControlStatementParser: partial return if keeps branch returns and unmatched continuation
+- parse: PrimitiveControlStatementParser: partial return if rejects empty and dangling arms
+- parse: PrimitiveExpressionParser: else if value requires a final else
 - README: Arrow return match
 - README: Qualified member labels in match arms
 - README: Chained-label statement match

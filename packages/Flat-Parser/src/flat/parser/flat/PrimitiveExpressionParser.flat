@@ -18,19 +18,7 @@ class {
         Int sourceTokenIndexOffset = 0,
         SourceRange expressionContainingRange = null
     ) -> PrimitiveExpressionSyntax {
-        if (!tokenValues || tokenValues.isEmpty || !sourceSnapshot) {
-            throw Exception("Primitive expression parsing requires tokens and snapshot")
-        }
-        sourceSlice = tokenValues
-        tokens = tokenValues.filter({
-            let type = _.type
-            return type != Token.Type.WHITESPACE && type != Token.Type.COMMENT
-        })
-        snapshot = sourceSnapshot
-        tokenIndexOffset = sourceTokenIndexOffset
-        containingRange = expressionContainingRange
-        index = 0
-        expectsConditionalSeparator = false
+        initialize(tokenValues, sourceSnapshot, sourceTokenIndexOffset, expressionContainingRange)
         var Token suffix
         if (tokens.count > 0 && tokens.last.value == "$") {
             suffix = tokens.last
@@ -63,6 +51,52 @@ class {
             } else syntax("Postfix $ requires an identifier or call", tokens.count)
         }
         return expression
+    }
+
+    initialize(Token[] tokenValues, SourceSnapshotIdentity sourceSnapshot, Int offset, SourceRange enclosing) {
+        if (!tokenValues || tokenValues.isEmpty || !sourceSnapshot) {
+            throw Exception("Primitive expression parsing requires tokens and snapshot")
+        }
+        sourceSlice = tokenValues
+        tokens = tokenValues.filter({
+            let type = _.type
+            return type != Token.Type.WHITESPACE && type != Token.Type.COMMENT
+        })
+        snapshot = sourceSnapshot
+        tokenIndexOffset = offset
+        containingRange = enclosing
+        index = 0
+        expectsConditionalSeparator = false
+    }
+
+    // Only a direct return may fall through. A terminal else (or a suffix)
+    // leaves the whole expression, including its postfixes, to ordinary parsing.
+    public partialReturn(Token[] values, SourceSnapshotIdentity sourceSnapshot, Int offset) -> PrimitiveIfSyntax {
+        initialize(values, sourceSnapshot, offset, null)
+        index = 1 // return
+        return partialBranch(0)
+    }
+
+    partialBranch(Int start) -> PrimitiveIfSyntax {
+        requireIfToken("if")
+        requireIfToken("(")
+        let condition = parseConditional()
+        requireIfToken(")")
+        let value = parseIfBranch()
+        let alternatives = PrimitiveStatementSyntax[]
+        if (index < tokens.count) {
+            if (tokens[index].value != "else" || index + 1 >= tokens.count || tokens[index + 1].value != "if") return null
+            index++
+            let nested = partialBranch(index)
+            if (!nested) return null
+            alternatives.add(nested)
+        }
+        let results = PrimitiveStatementSyntax[]
+        if (value.class.isOfType(PrimitiveThrowArmSyntax.class)) {
+            let arm = (PrimitiveThrowArmSyntax)value
+            results.add(PrimitiveThrowSyntax(arm.range, arm.operand))
+        } else results.add(PrimitiveReturnSyntax(value.range, value))
+        return PrimitiveIfSyntax(range(start, index), condition, results, alternatives)
     }
 
     safeMemberOperator() -> Bool => index < tokens.count &&

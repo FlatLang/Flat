@@ -527,6 +527,42 @@ testable class {
         expect(failure.diagnostic.range.start.column).toBe(17)
     }
 
+    async test `partial return if keeps branch returns and unmatched continuation`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:partial-return"), "one")
+        let stream = Lexer().lex("return if (a) { x } else if (b) { y }\nreturn z")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.map({ _.statementKind() })).toBe(["if", "return"])
+        let first = parsed.first
+        let branch = (PrimitiveIfSyntax)first
+        expect(branch.range.startTokenIndex).toBe(20)
+        expect(branch.range.endTokenIndex).toBe(36)
+        let thenStatement = branch.thenValues().first
+        let result = (PrimitiveReturnSyntax)thenStatement
+        expect(result.value.range.startTokenIndex).toBe(26)
+        let alternative = branch.elseValues().first
+        let nested = (PrimitiveIfSyntax)alternative
+        expect(nested.range.startTokenIndex).toBe(29)
+        expect(nested.thenValues().first.statementKind()).toBe("return")
+        expect(nested.elseValues().count).toBe(0)
+        expect(parsed.last.range.startTokenIndex).toBe(36)
+    }
+
+    async test `partial return if rejects empty and dangling arms`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:partial-invalid"), "one")
+        let sources = ["return if (a) { }", "return if (a) { x } else", "return if (a) { throw }"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure).toNotBe(null)
+            expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+            expect(failure.diagnostic.range.startTokenIndex >= 26).toBe(true)
+        }
+    }
+
     async test `multiline return keeps else if inside its value expression`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Airship-return"), "one")
         let stream = Lexer().lex("return if (dir || link) {\n1\n} else if (file) {\n2\n} else {\n3\n}")
