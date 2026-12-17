@@ -371,22 +371,10 @@ class PrimitiveOpaqueCodeBinder {
             )
         }
         if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
-            let access = (PrimitiveMemberAccessSyntax)syntax
-            let projectedReceiver = bindExpression(
-                access.receiver, locals, receiver, fields, callables
-            )
-            if (projectedReceiver.semanticType.kind() == "array") {
-                if (access.memberName == "data") {
-                    return BoundNativeArrayDataExpression(
-                        access.range, projectedReceiver
-                    )
-                }
-                if (access.memberName == "count") {
-                    return BoundArrayLengthExpression(
-                        access.range, projectedReceiver
-                    )
-                }
-            }
+            // Bind the whole projection once, including indexed receivers and array intrinsics.
+            return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
+                callables, typeResolver: currentTypeResolver,
+                availableFields: currentAvailableFields, hierarchy: currentHierarchy)
         }
         if (syntax.class.isOfType(PrimitiveReferenceSyntax.class)) {
             let reference = (PrimitiveReferenceSyntax)syntax

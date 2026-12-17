@@ -7,6 +7,40 @@ import flat/semantic/types
 
 /** Focused binding coverage for selected opaque statements and interpolation. */
 testable class PrimitiveOpaqueCodeBinder_Test {
+    test `indexed interpolation selects only the element owner instance field`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-index"), "one")
+        let range = SourceRange(snapshot, 3, 4, Location(lineNumber: 2, column: 5), Location(lineNumber: 2, column: 30))
+        let item = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Item")
+        let other = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 1), "class", "Other")
+        let items = LocalBinding("items", SymbolIdentity(other, "parameter", 0), ArraySemanticType(UserClassSemanticType(item)))
+        let field = BoundFieldUnit("score", SymbolIdentity(item, "field", 0), SemanticTypes.intType(), range, visibleField: true)
+        let unrelated = BoundFieldUnit("score", SymbolIdentity(other, "field", 0), SemanticTypes.boolType(), range, visibleField: true)
+        var String code = ""
+        code += '#'
+        code += "{items[1].score}"
+        let segments = PrimitiveExternalCodeSegmentParser().parse(Token(value: code, type: Token.Type.CODE,
+            location: range.start), range, 3)
+        let syntax = PrimitiveExternalStatementSyntax(range, "js", code, segments)
+        let result = PrimitiveOpaqueCodeBinder().bind(syntax, [items], availableFields: [unrelated, field])
+        Object source = result.segmentValues().first.value
+        BoundMemberAccessExpression access = (BoundMemberAccessExpression)source
+        expect(access.range).toBe(segments.first.expression.range)
+        expect(access.memberIdentity.value).toBe(field.identity.value)
+        expect(access.semanticType.value()).toBe(field.semanticType.value())
+        expect(access.receiver.expressionKind()).toBe("array-access")
+        expect(access.receiver.semanticType.value()).toBe(UserClassSemanticType(item).value())
+        let shared = BoundFieldUnit("score", SymbolIdentity(item, "field", 1), SemanticTypes.intType(), range, staticField: true)
+        var Bool rejected
+        try { PrimitiveOpaqueCodeBinder().bind(syntax, [items], availableFields: [unrelated, shared]) }
+        catch (Exception error) { rejected = error.message.contains("Unknown member 'score'") }
+        expect(rejected).toBe(true)
+        let hidden = BoundFieldUnit("score", field.identity, field.semanticType, range)
+        rejected = false
+        try { PrimitiveOpaqueCodeBinder().bind(syntax, [items], availableFields: [hidden]) }
+        catch (Exception error) { rejected = error.message.contains("Field 'score' is not visible") }
+        expect(rejected).toBe(true)
+    }
+
     test `statement holes select mutable receiver storage and reject a shadowing local`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-store"), "one")
         let range = SourceRange(snapshot, 3, 4, Location(lineNumber: 14, column: 19), Location(lineNumber: 14, column: 35))
