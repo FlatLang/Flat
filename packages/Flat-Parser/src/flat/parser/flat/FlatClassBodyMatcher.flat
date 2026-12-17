@@ -63,7 +63,8 @@ class {
     }
 
     public classifyPendingBraced(Token[] headerTokens) -> PendingBracedMemberClassification {
-        if (headerTokens.isEmpty) return null
+        // The synthetic return type must not complete a dangling qualification.
+        if (headerTokens.isEmpty || headerTokens.last.value == ".") return null
         if (genericFunctionHeader(headerTokens)) {
             return PendingBracedMemberClassification(
                 PendingBracedMemberClassification.FUNCTION,

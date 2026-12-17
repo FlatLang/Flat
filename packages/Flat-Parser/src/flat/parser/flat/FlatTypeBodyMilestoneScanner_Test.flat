@@ -5,6 +5,37 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `qualified return stays pending through the opening brace`() {
+        let subject = scanner(32)
+        let tokens = significant(lex("read(Work work, Error error) -> Observer.Failure { return work.failure }"))
+        var Int index
+        for (token in tokens) {
+            let islands = subject.accept(token, index)
+            if (token.value == "{") {
+                expect(islands.count).toBe(1)
+                var BracedMemberHeaderSyntaxIsland header
+                header = (BracedMemberHeaderSyntaxIsland)islands.first
+                expect(header.memberKind).toBe("function")
+                expect(header.name).toBe("read")
+                expect(header.range.startTokenIndex).toBe(0)
+                expect(header.range.endTokenIndex).toBe(index)
+                expect(header.headerText.endsWith("Observer . Failure")).toBe(true)
+            } else if (token.value != "}") expect(islands.count).toBe(0)
+            index++
+        }
+        expect(subject.end().isEmpty).toBe(true)
+        expect(subject.retainedTokenCount).toBe(0)
+    }
+
+    async test `qualified return requires a name after the dot`() {
+        var ParseFailure failure
+        try { collect("read() -> Observer. {}") }
+        catch (ParseFailure error) { failure = error }
+        expect(failure).toNotBe(null)
+        expect(failure.diagnostic.code).toBe("invalid-braced-member")
+        expect(failure.diagnostic.range.start.column).toBe(19)
+    }
+
     async test `qualified generic field releases before following declaration`() {
         let islands = collect("var Future.CompletableFuture<Bool> workerProgress = Future.create<Bool>()\nvar Bool started\npublic run() {}")
         var NonBracedMemberHeaderSyntaxIsland worker

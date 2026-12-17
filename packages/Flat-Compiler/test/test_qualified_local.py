@@ -46,6 +46,41 @@ class QualifiedLocalTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, diagnostics)
                 self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true\n')
 
+    def test_qualified_return_owner(self):
+        source = '''package probe
+class Observer {
+    public static class Failure { public construct(visible Int code) {} }
+    public static create(Int code) -> Failure { return Failure(code) }
+}
+class Other {
+    public static class Failure { public construct(visible Int code) {} }
+}
+class Main {
+    static read(Int code) -> Observer.Failure { return Observer.create(code) }
+    public static main() {
+        let failure = read(42)
+        let value = failure.code
+        external js { console.log(#{value}); }
+    }
+}
+'''
+        for result_type in ('Observer.Failure', 'Observer.', 'Other.Failure'):
+            with self.subTest(result_type=result_type), tempfile.TemporaryDirectory() as tmp:
+                src = Path(tmp) / 'Main.flat'
+                src.write_text(source.replace('-> Observer.Failure', '-> ' + result_type))
+                out = Path(tmp) / 'main.js'
+                result = subprocess.run(['node', COMPILER, src, '-target', 'es6', '-main',
+                                         'probe/Main', '-o', out], cwd=tmp, capture_output=True,
+                                        text=True, timeout=30)
+                log = result.stdout + result.stderr
+                if result_type == 'Observer.Failure':
+                    self.assertEqual(result.returncode, 0, log[-900:])
+                    self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42\n')
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('invalid-braced-member' if result_type == 'Observer.' else 'cannot return', log.lower())
+                    self.assertFalse(out.exists())
+
     def test_factory_result(self):
         self.compile_gate('Future.CompletableFuture<Bool>')
 

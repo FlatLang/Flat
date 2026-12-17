@@ -383,6 +383,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveControlStatementParser: inline return owns nested multiline arguments but not the following local
 - parse: PrimitiveControlStatementParser: inline call identifies a mismatched closer on its continuation line
 - README: Qualified generic locals
+- parse: FlatTypeBodyMilestoneScanner: qualified return stays pending through the opening brace
+- parse: FlatTypeBodyMilestoneScanner: qualified return requires a name after the dot
 - parse: PrimitiveControlStatementParser: qualified generic local separates a call from a generic factory
 - parse: PrimitiveControlStatementParser: qualified local rejects empty type arguments at the closer
 - bind: primitive/PrimitiveClassPartitionBinder: qualified applied type selects the imported owner and exact nested declaration
