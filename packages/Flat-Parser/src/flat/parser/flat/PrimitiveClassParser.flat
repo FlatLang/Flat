@@ -229,7 +229,7 @@ class {
                 continue
             }
             if (isFunctionModifier(tokens[index].value) || tokens[index].value == "visible" ||
-                arrayGetterAt(index)) {
+                tokens[index].value == "let" || arrayGetterAt(index)) {
                 let propertyStart = index
                 var Int propertyCursor = index
                 var Bool visibleProperty
@@ -260,8 +260,14 @@ class {
                     }
                     propertyCursor++
                 }
+                let readOnly = propertyCursor < tokens.count && tokens[propertyCursor].value == "let"
+                if (readOnly) {
+                    propertyCursor++
+                    if (mutableField || propertyCursor >= tokens.count || tokens[propertyCursor].value == "var" ||
+                        tokens[propertyCursor].value == "let") syntax("Expected read-only property type", propertyCursor)
+                }
                 let typeStart = propertyCursor
-                let typedProperty = visibleProperty || lazyProperty || arrayGetterAt(typeStart)
+                let typedProperty = readOnly || visibleProperty || lazyProperty || arrayGetterAt(typeStart)
                 if (typedProperty && propertyCursor < tokens.count &&
                     tokens[propertyCursor].type == Token.Type.IDENTIFIER) {
                     propertyCursor++
@@ -279,6 +285,8 @@ class {
                         propertyCursor += 2
                     }
                 }
+                if (readOnly && (propertyCursor + 1 >= tokens.count || tokens[propertyCursor].type != Token.Type.IDENTIFIER ||
+                    tokens[propertyCursor + 1].value != "=>")) syntax("Expected read-only property name and '=>'", propertyCursor)
                 if (typedProperty && propertyCursor + 1 < tokens.count &&
                     tokens[propertyCursor].type == Token.Type.IDENTIFIER &&
                     (tokens[propertyCursor + 1].value == "=>" ||
@@ -1180,7 +1188,7 @@ class {
     fieldHeaderAt(Int cursor, Int expressionStart) -> Bool {
         if (cursor <= expressionStart || cursor + 2 >= tokens.count || tokens[cursor].type != Token.Type.IDENTIFIER ||
             tokens[cursor].location.lineNumber <= tokens[cursor - 1].location.lineNumber) return false
-        if (arrayGetterAt(cursor)) return true
+        if (tokens[cursor].value == "let" || arrayGetterAt(cursor)) return true
         var Int end = cursor + 1
         while (end < tokens.count && tokens[end].location.lineNumber == tokens[cursor].location.lineNumber &&
             tokens[end].value != "=" && tokens[end].value != ";" && tokens[end].value != "}") end++

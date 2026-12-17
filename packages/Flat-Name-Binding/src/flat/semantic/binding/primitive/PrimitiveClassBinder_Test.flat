@@ -69,6 +69,28 @@ testable class {
         expect(update.semanticType.value()).toBe("primitive:Int")
     }
 
+    async test `let getter has no writable storage or setter`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:let-write"), "one")
+        let declaration = "class Box { let Int[] items => [1] public run() { "
+        let read = Lexer().lex(declaration + "var Int items = 0; items = 2; } }")
+        read.emit("start")
+        let parsed = PrimitiveClassParser().parse(read.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(parsed, snapshot).typeUnit
+        expect(unit.fieldUnits().count).toBe(0)
+        expect(unit.functionUnits().any({ _.name == "items=" })).toBe(false)
+        let targets = ["items", "this.items"]
+        for (target in targets) {
+            let stream = Lexer().lex(declaration + target + " = [2]; } }")
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var String failure = ""
+            try { PrimitiveClassBinder().bind(syntax, snapshot) }
+            catch (Exception error) { failure = error.message }
+            let reason = target == "items" ? "Unknown local 'items'" : "Unknown field 'items'"
+            expect(failure.contains(reason)).toBe(true)
+        }
+    }
+
     async test `block property writes select the setter unless a local shadows it`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:property-write"), "one")
         let stream = Lexer().lex("class Box { Int stored; var Int size { get { return stored; } set { stored = value; } } " +

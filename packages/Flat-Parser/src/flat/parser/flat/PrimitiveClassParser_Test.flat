@@ -4,6 +4,37 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `let getter separates adjacent members without publishing storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:let-getter"), "one")
+        let stream = Lexer().lex("class Box { visible Int first => 1\n let Node[] items => [Node()]\n let Int size => 1 }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        expect(parsed.fieldValues().count).toBe(0)
+        expect(parsed.methodValues().map({ _.name })).toBe(["first", "items", "size"])
+        let getter = parsed.methodValues()[1]
+        expect(getter.propertyGetter).toBe(true)
+        expect(getter.returnTypeName).toBe("Node[]")
+        expect(getter.range.startTokenIndex).toBe(18)
+        expect(getter.range.start.column).toBe(2)
+        expect(getter.range.endTokenIndex).toBe(parsed.methodValues().last.range.startTokenIndex)
+    }
+
+    async test `let getter rejects writable arrows and incomplete headers`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-let-getter"), "one")
+        let sources = ["let Int[] items <=> [1]", "let Int size <=> 1", "let Int[] => [1]",
+            "let let Int size => 1", "let var Int size => 1", "let Int[] items =>"]
+        for (source in sources) {
+            let stream = Lexer().lex("class Box { " + source + " }")
+            stream.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure).toNotBe(null)
+            expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+            expect(failure.diagnostic.range.snapshot).toBe(snapshot)
+        }
+    }
+
     async test `array getters retain declared types and following members`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-property"), "one")
         let stream = Lexer().lex("class Group { override Node[] children => Array():addAll([Node(), Node()])\n Node[] stored; public next() -> Int => 1 }")

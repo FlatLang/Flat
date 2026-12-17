@@ -578,6 +578,27 @@ testable class {
         expect(response.stdout.join("")).toBe("true false\n")
     }
 
+    async test `let array getter reads current receiver state under Node`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:read-only-array"), "one")
+        let stream = Lexer().lex("class Box { var Int[] current; construct() { current = [1]; } let Int[] items => current " +
+            "public read() -> Int { let before = this.items[0]; current = [2]; return before * 10 + this.items[0]; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let owner = Es6NameMangler.mangle(unit.identity.value)
+        let read = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
+        let root = File(".flat-es6-let-getter-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let destination = File(root, "getter.js")
+            Es6ArtifactCommitter().commit(destination, code + "console.log(new " + owner + "()." + read + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("12\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `array getter reads dispatch through the base receiver under Node`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-getter"), "one")
         let sources = ["class Base { construct() {} Int[] items => [11] public read() -> Int { return this.items[0]; } }",
