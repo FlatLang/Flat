@@ -6,6 +6,7 @@ import flat/system
 import flat/time/Time
 import flat/future
 import flat/semantic/binding/primitive/PrimitiveDefaultImport
+import flat/semantic/binding/primitive/PrimitiveFieldIdentity
 import flat/compiler/models
 import flat/lexer
 import flat/parser/flat
@@ -726,6 +727,28 @@ testable class {
         expect(CompilerCli.run(arguments)).toBe(1)
     }
 
+    async libraryClass(String path, String name) -> PrimitiveClassSyntax {
+        let file = File("../Flat-Core/src/flat/" + path).getCanonicalFileSync()
+        let snapshot = SourceSnapshotIdentity(SourceIdentity(file.normalizedLocation), "compiler-input")
+        let stream = Lexer().lexInterpolated(Es6ArtifactFiles.read(file))
+        stream.emit("start")
+        // Partition one production file at a time to retain its original declaration offsets.
+        let partition = FlatSourceTypePartitioner().partition(
+            stream.consumeAll<Token>("data"), snapshot, "js"
+        ).first
+        return PrimitiveClassParser().parse(partition.tokenValues(), snapshot, partition.startTokenIndex, name)
+    }
+
+    libraryType(PrimitiveClassSyntax syntax) -> DeclarationIdentity {
+        return DeclarationIdentity(SyntaxIslandIdentity(syntax.range.snapshot, "class", syntax.range.startTokenIndex),
+            "class", syntax.name)
+    }
+
+    libraryField(PrimitiveClassSyntax owner, PrimitiveClassSyntax source, String name) -> String {
+        let field = source.fieldValues().firstOrNull({ _.name == name })
+        return Es6NameMangler.mangle(PrimitiveFieldIdentity.create(libraryType(owner), name, field.range).value)
+    }
+
     async test `CLI compiles unchanged production sources into an executable inspected library`() {
         let root = File(".flat-compiler-cli-library-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
@@ -736,21 +759,15 @@ testable class {
         expect(code.count > 0).toBe(true)
         expect(code.indexOf("require.main === module")).toBe(-1)
 
-        let file = File("../Flat-Core/src/flat/primitive/number/Char.flat")
-        let identity = file.normalizedLocation
-        let source = Es6ArtifactFiles.read(file)
-        let stream = Lexer().lexInterpolated(source)
-        stream.emit("start")
-        let snapshot = SourceSnapshotIdentity(SourceIdentity(identity), "compiler-input")
-        let partition = FlatSourceTypePartitioner().partition(
-            stream.consumeAll<Token>("data"), snapshot, "js"
-        ).first
-        let syntax = PrimitiveClassParser().parse(
-            partition.tokenValues(), snapshot, partition.startTokenIndex, "Char"
-        )
-        let owner = DeclarationIdentity(
-            SyntaxIslandIdentity(snapshot, "class", syntax.range.startTokenIndex), "class", "Char"
-        )
+        let syntax = libraryClass("primitive/number/Char.flat", "Char")
+        let snapshot = syntax.range.snapshot
+        let owner = libraryType(syntax)
+        // Char.repeat returns a Flat String. The JS overlay declares data on the base array owner.
+        let stringType = libraryClass("String.flat", "String")
+        let arrayType = libraryClass("datastruct/list/StringCharArray.flat", "StringCharArray")
+        let arrayOverlay = libraryClass("datastruct/list/StringCharArray.js.flat", "StringCharArray")
+        let chars = libraryField(stringType, stringType, "chars")
+        let data = libraryField(arrayType, arrayOverlay, "data")
         let whitespace = syntax.methodValues().firstOrNull((method) => method.staticMethod && method.name == "isWhitespace")
         let repeat = syntax.methodValues().firstOrNull((method) => method.staticMethod && method.name == "repeat")
         let whitespaceIdentity = DeclarationIdentity(
@@ -766,7 +783,7 @@ testable class {
         Es6ArtifactCommitter().commit(runner, code +
             "console.log(" + className + "." + Es6NameMangler.mangle(whitespaceIdentity.value) + "(' '));\n" +
             "console.log(" + className + "." + Es6NameMangler.mangle(whitespaceIdentity.value) + "('x'));\n" +
-            "console.log(" + className + "." + Es6NameMangler.mangle(repeatIdentity.value) + "('a', 3));\n")
+            "console.log(" + className + "." + Es6NameMangler.mangle(repeatIdentity.value) + "('a', 3)." + chars + "." + data + ");\n")
         let response = System.execute(["node", runner.normalizedLocation], silent: true, shell: false)
         Es6ArtifactFiles.remove(root)
         if (response.exitCode != 0) throw Exception(response.stderr.join(""))
