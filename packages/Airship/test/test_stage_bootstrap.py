@@ -685,7 +685,8 @@ class BootstrapTests(unittest.TestCase):
             expected = root / 'packages/Flat-Compiler/dist/es6/index.js'
             with self.assertRaises(ValueError):
                 bootstrap.verify_resolution(log, expected)
-            for content in ('node /wrong/index.js -target es6\n',
+            for content in (f'java -jar fallback.jar\nnode {expected}\n',
+                            'node /wrong/index.js -target es6\n',
                             f'prefix node {expected} -target es6\n',
                             f'node {expected} -target es6\nnode {expected}\n'):
                 log.write_text(content)
@@ -818,6 +819,9 @@ class BootstrapTests(unittest.TestCase):
             output = root / "output"
             output.mkdir()
             calls = []
+            injection = None
+            (root / 'java').write_text('neighbor of pinned Node')
+            (root / 'java').chmod(0o755)
 
             def fake_command(command, cwd, env, log, journal, **kwargs):
                 policy = json.loads(Path(env['FLAT_BOOTSTRAP_POLICY']).read_text())
@@ -828,6 +832,8 @@ class BootstrapTests(unittest.TestCase):
                 runtime = command[command.index('--flatc-runtime') + 1]
                 self.assertEqual(runtime, 'java' if policy['stage'] == 0 else 'flat')
                 if policy['stage'] > 0:
+                    if injection is None:
+                        self.assertIsNone(shutil.which('java', path=env['PATH']))
                     self.assertFalse((workspace / 'packages/Flat/target').exists())
                     self.assertEqual(bootstrap.digest(Path(policy['seed'])), policy['seedSha256'])
                     self.assertNotEqual(Path(policy['seed']), workspace / bootstrap.PRODUCTS[0])
@@ -877,7 +883,14 @@ class BootstrapTests(unittest.TestCase):
                     self.assertTrue(test.is_file())
                     record = {'command': policy['node'], 'args': [str(test)], 'decision': 'allow'}
                 with journal.open('a') as stream:
+                    if injection == 'operand' and install:
+                        record['args'].insert(0, 'other.js')
                     stream.write(json.dumps(record) + '\n')
+                    if injection in ('java', 'jar'):
+                        extra = {'command': '/bin/java' if injection == 'java' else policy['node'],
+                                 'args': ['other.js', 'fallback.JAR'] if injection == 'jar' else [],
+                                 'decision': 'allow'}
+                        stream.write(json.dumps(extra) + '\n')
                 return 0
 
             with mock.patch.object(bootstrap, 'run_command', side_effect=fake_command), \
@@ -934,6 +947,17 @@ class BootstrapTests(unittest.TestCase):
                                                  ('Airship', '-t')])
                 self.assertTrue((output / f'stage{number}/workspace' / bootstrap.PRODUCTS[2]).is_file())
             self.assertFalse((repo / bootstrap.PRODUCTS[0]).exists())
+            for injection in ('java', 'jar', 'operand'):
+                failed = output / ('failed-' + injection)
+                failed.mkdir()
+                with self.subTest(injection=injection), mock.patch.object(bootstrap, 'run_command', side_effect=fake_command), \
+                        mock.patch.object(bootstrap, 'companion_contract'), \
+                        mock.patch.object(bootstrap, 'lifecycle_inventory', return_value=[]), \
+                        mock.patch.object(bootstrap, 'stage_public_workloads', return_value={}), \
+                        mock.patch.object(bootstrap, 'process_companion_gates', return_value={}):
+                    with self.assertRaisesRegex(ValueError, 'Java-free|admitted compiler'):
+                        bootstrap.stage(1, repo, failed, sources, seeds, previous,
+                                        origin='git@github.com:FlatLang/Flat.git')
             # A zero-exit no-op producer cannot green the stage, even if supplied
             # with an old compiler seed at Airship's existence-check location.
             failed = root / 'failed'

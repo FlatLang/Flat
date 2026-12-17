@@ -631,6 +631,17 @@ def admission_records(journal, offset=0):
             yield record
 
 
+def audit_generated_journal(journal, policy):
+    # Include debug, test and cancellation records, even after a valid compiler launch.
+    for record in admission_records(journal):
+        command, args = record.get('command'), record.get('args')
+        if (record.get('decision') != 'allow' or command not in (policy['node'], policy['git'])
+                or Path(command).name.lower() in ('java', 'java.exe')
+                or not isinstance(args, list) or not all(isinstance(arg, str) for arg in args)
+                or any(arg.lower().endswith('.jar') or arg == '-jar' for arg in args)):
+            raise ValueError('Invalid Java-free stage admission')
+
+
 class CommandFailure(ValueError):
     """Preserve a real child exit status in failed stage evidence."""
     def __init__(self, command, exit_code, log):
@@ -876,7 +887,6 @@ def verify_resolution(log, expected, runtime='flat'):
     path normalization or substring matching can establish tool selection.
     """
     matches = []
-    executable = 'node' if runtime == 'flat' else 'java'
     prefix = ['node', str(expected)] if runtime == 'flat' else ['java', '-jar', str(expected)]
     if not log.is_file():
         raise ValueError("Missing real Airship resolution log")
@@ -886,7 +896,7 @@ def verify_resolution(log, expected, runtime='flat'):
                 words = shlex.split(line)
             except ValueError:
                 continue
-            if words and words[0] == executable:
+            if words and Path(words[0]).name.lower() in ('node', 'node.exe', 'java', 'java.exe'):
                 matches.append(words)
     if len(matches) != 1 or matches[0][:len(prefix)] != prefix:
         raise ValueError("Real Airship debug compiler lookup does not match explicit seed")
@@ -1131,7 +1141,14 @@ def _stage(number, repo, output, sources, seeds, previous=None, budget=None, com
                       digest(HERE / "stage_subprocess_guard.cjs"))
     # Deliberately do not inherit JAVA_TOOL_OPTIONS, NODE_OPTIONS, FLAT_HOME,
     # npm/git configuration, provider secrets, or other ambient build selection.
-    env = {"HOME": str(home), "FLAT_HOME": str(flat_home), "PATH": str(seeds["node"][0].parent),
+    tool_path = seeds['node'][0].parent
+    if number > 0:
+        # Node's installation directory can also contain Java (e.g. /usr/bin).
+        tool_path = directory / 'bin'
+        tool_path.mkdir()
+        for name in ('node', 'git'):
+            (tool_path / name).symlink_to(seeds[name][0])
+    env = {"HOME": str(home), "FLAT_HOME": str(flat_home), "PATH": str(tool_path),
            "LANG": "C.UTF-8", "TZ": "UTC", "SOURCE_DATE_EPOCH": "0",
            'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull,
            "AIRSHIP_LOCK_FILE_ENABLED": "false", "NODE_NO_WARNINGS": "1",
@@ -1172,7 +1189,6 @@ def _stage(number, repo, output, sources, seeds, previous=None, budget=None, com
         if operation == "install" and source == "test":
             if dist.exists() and any(dist.rglob("test.js")):
                 raise ValueError("Test output already exists before its build gate")
-        offset = journal.stat().st_size if journal.exists() else 0
         if operation == 'install':
             resolution_log = logs / f"{len(manifest['commands']):02d}-resolution.log"
             debug_policy_file = directory / 'debug-policy.json'
@@ -1196,13 +1212,16 @@ def _stage(number, repo, output, sources, seeds, previous=None, budget=None, com
             write_json(fixture_policy_file, fixture_policy)
             command_env = {**env, 'FLAT_BOOTSTRAP_POLICY': str(fixture_policy_file)}
             manifest['commands'][-1]['fixture_policy_sha256'] = digest(fixture_policy_file)
+        # A resolution probe is not execution evidence for the real install.
+        offset = journal.stat().st_size if journal.exists() else 0
         exit_code = run_command(command, workspace / "packages" / package, command_env,
                                 logs / f"{len(manifest['commands']):02d}.log", journal, budget=budget,
                                 timeout=command_seconds)
         if operation == "install":
             expected = str(seeds["java"][0]) if number == 0 else str(seeds["node"][0])
-            expected_script = str(jar) if number == 0 else str(mapped_compiler)
-            if not any(record["command"] == expected and expected_script in record["args"]
+            prefix = ['-jar', str(jar)] if number == 0 else [str(mapped_compiler)]
+            if not any(record['decision'] == 'allow' and record['command'] == expected
+                       and record['args'][:len(prefix)] == prefix
                        for record in admission_records(journal, offset)):
                 raise ValueError("Install did not invoke the admitted compiler seed")
             if source == "test":
@@ -1242,6 +1261,8 @@ def _stage(number, repo, output, sources, seeds, previous=None, budget=None, com
             workspace, directory, env, policy, seeds['node'][0], execute, budget, command_seconds)
         manifest['public_workloads'] = stage_public_workloads(repo, output, directory, sources, seeds,
                                                               products, budget, command_seconds)
+        if number > 0:
+            audit_generated_journal(journal, policy)
         if artifacts(workspace) != products:
             raise ValueError("Acceptance tests changed stage tool outputs")
         if snapshot_origin_manifest(workspace) != origin_metadata:
