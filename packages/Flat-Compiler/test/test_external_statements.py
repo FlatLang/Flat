@@ -19,6 +19,7 @@ class Main {
     Bool fixed = false
     public run() { external { ''' + body + ''' } }
     public static main() { let item = Main(); item.run(); }
+    public static format(String value) -> String { return value }
 }
 ''')
             output = Path(tmp) / 'probe.js'
@@ -34,6 +35,22 @@ class Main {
                             if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
             self.assertEqual(result.returncode, 0, log[-1200:])
             return subprocess.check_output(['node', output], cwd=tmp, timeout=10, text=True)
+
+    def test_nested_string_in_external_call(self):
+        self.assertEqual(self.compile_probe('console.log(#{Main.format("#{completed}/#{fixed}")});'),
+                         'false/false\n')
+
+    def test_nested_string_diagnostic(self):
+        body = '\n    console.log(#{Main.format("#{completed +}")});'
+        report = self.compile_probe(body, 'Expected primitive expression')
+        self.assertTrue(report['complete'])
+        record, = report['records']
+        self.assertEqual(record['code'], 'invalid-expression-syntax')
+        span = record['range']
+        column = body.splitlines()[1].index('}') + 1
+        self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
+                         (7, column, 7, column))
+        self.assertEqual(span['endTokenIndex'], span['startTokenIndex'] + 1)
 
     def test_assignment_in_callback(self):
         self.assertEqual(self.compile_probe('''console.log(#{completed});

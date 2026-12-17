@@ -5,6 +5,41 @@ import flat/parser/ParserDiagnostic
 
 /** Parses all Flat string interpolation segments without target-specific lowering. */
 class {
+    // Both external CODE and string holes contain Flat expressions. Only an
+    // unquoted brace at the opening depth terminates the current expression.
+    public bracedEnd(Token token, SourceSnapshotIdentity snapshot, Int tokenIndex, Int start) -> Int {
+        let source = token.value
+        let contentEnd = token.type == Token.Type.STRING ? source.count - 1 : source.count
+        var Int cursor = start + 2
+        var Int depth = 1
+        var String quote
+        var Bool escaped
+        while (cursor < contentEnd && depth > 0) {
+            let value = source.substring(cursor, cursor + 1)
+            if (quote) {
+                if (escaped) escaped = false
+                else if (value == "\\") escaped = true
+                else if (value == quote) quote = null
+            } else if (value == "\"" || value == "'") {
+                quote = value
+            } else if (value == "{") depth++
+            else if (value == "}") depth--
+            if (depth > 0) cursor++
+        }
+        if (depth == 0) return cursor
+        let span = range(token, snapshot, tokenIndex, start, contentEnd)
+        if (quote) {
+            throw ParseFailure(ParserDiagnostic("unterminated-interpolation-literal",
+                "Unterminated literal in string interpolation", snapshot, span))
+        }
+        if (token.type == Token.Type.CODE) {
+            throw ParseFailure(ParserDiagnostic("unterminated-external-interpolation",
+                "Unterminated external interpolation", snapshot, span))
+        }
+        throw ParseFailure(ParserDiagnostic("unterminated-string-interpolation",
+            "Unterminated braced string interpolation", snapshot, span))
+    }
+
     public hasMarker(String source) -> Bool => nextMarker(source, 1) < source.count - 1
 
     // Scan literal text only. An escape consumes the following character, so an
@@ -46,23 +81,7 @@ class {
             if (cursor < contentEnd && source.substring(cursor, cursor + 1) == "{") {
                 cursor++
                 expressionStart = cursor
-                var Int depth = 1
-                var String quote
-                var Bool escaped
-                while (cursor < contentEnd && depth > 0) {
-                    let value = source.substring(cursor, cursor + 1)
-                    if (quote) {
-                        if (escaped) escaped = false
-                        else if (value == "\\") escaped = true
-                        else if (value == quote) quote = null
-                    } else if (value == "\"" || value == "'") {
-                        quote = value
-                    } else if (value == "{") depth++
-                    else if (value == "}") depth--
-                    if (depth > 0) cursor++
-                }
-                if (quote) invalid("Unterminated literal in string interpolation")
-                if (depth != 0) invalid("Unterminated braced string interpolation")
+                cursor = bracedEnd(token, snapshot, tokenIndex, interpolationStart)
                 expressionEnd = cursor
                 cursor++
             } else {

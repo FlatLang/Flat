@@ -25,15 +25,9 @@ class {
                     ))
                 }
                 let interpolationStart = cursor
-                cursor += 2
-                let pathStart = cursor
-                var Bool closing
-                while (cursor < code.value.count) {
-                    closing = code.value.substring(cursor, cursor + 1) == "}"
-                    if (closing) break
-                    cursor++
-                }
-                if (cursor >= code.value.count) invalid("Unterminated external interpolation")
+                let pathStart = cursor + 2
+                let parser = PrimitiveInterpolatedStringParser()
+                cursor = parser.bracedEnd(code, statementRange.snapshot, codeTokenIndex, interpolationStart)
                 var String expressionText = code.value.substring(pathStart, cursor).trim()
                 let suppressAwait = expressionText.endsWith("$")
                 if (suppressAwait) expressionText = expressionText.substring(0, expressionText.count - 1).trim()
@@ -48,7 +42,6 @@ class {
                 var PrimitiveStatementSyntax statement
                 if (path.isEmpty) {
                     // Only tokenize this hole. Preserve leading whitespace for operand locations.
-                    let parser = PrimitiveInterpolatedStringParser()
                     let source = code.value.substring(pathStart, cursor)
                     var Token[] parts = parser.expressionTokens(source, expressionRange.start)
                     if (suppressAwait) parts = parts.take(parts.count - 1)

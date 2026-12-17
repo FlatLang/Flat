@@ -497,7 +497,7 @@ class {
                     strings.literalSource(token.value)
                 )
             } else expression = strings.parse(
-                token, snapshot, tokenIndex + tokenIndexOffset
+                token, snapshot, containingRange ? containingRange.startTokenIndex : tokenIndex + tokenIndexOffset
             ).expression
             return parsePostfix(tokenIndex, expression)
         }

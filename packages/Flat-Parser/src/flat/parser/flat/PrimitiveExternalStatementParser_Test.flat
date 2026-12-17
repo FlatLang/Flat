@@ -164,6 +164,56 @@ testable class {
         expect(value.segmentValues().count).toBe(3)
     }
 
+    test `parses nested path holes in a single call`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:file"), "one")
+        var String code = "  "
+        code += '#'
+        code += "{entries.add(File(\""
+        code += '#'
+        code += "{location}/"
+        code += '#'
+        code += "{String(filename)}\"))};"
+        let value = token(code, Token.Type.CODE, 12)
+        let range = SourceRange(snapshot, 79, 80, value.location, Location(lineNumber: 1, column: value.endColumn))
+        let parts = PrimitiveExternalCodeSegmentParser().parse(value, range, 79)
+        expect(parts.count).toBe(3)
+        let add = (PrimitiveMemberCallSyntax)parts[1].expression
+        expect(add.memberName).toBe("add")
+        expect(add.range.startTokenIndex).toBe(79)
+        expect(add.range.endTokenIndex).toBe(80)
+        expect(add.argumentValues().count).toBe(1)
+        expect(parts[1].range.start.column).toBe(14)
+        expect(parts[1].range.end.column).toBe(11 + code.count)
+        expect(parts.last.text).toBe(";")
+    }
+
+    test `reports the CODE span for an unfinished hole`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:broken"), "one")
+        var String code = "before\n  "
+        code += '#'
+        code += "{add("
+        code += '"'
+        code += '}'
+        code += '"'
+        code += ')'
+        var ParseFailure failure
+        try {
+            PrimitiveControlStatementParser().parse([
+                token("external", Token.Type.IDENTIFIER, 1), token("{", Token.Type.SYMBOL, 10),
+                token(code, Token.Type.CODE, 12), token("}", Token.Type.SYMBOL, 40)
+            ], snapshot, 77)
+        } catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("unterminated-external-interpolation")
+        let span = failure.diagnostic.range
+        expect(span.snapshot).toBe(snapshot)
+        expect(span.startTokenIndex).toBe(79)
+        expect(span.endTokenIndex).toBe(80)
+        expect(span.start.lineNumber).toBe(2)
+        expect(span.start.column).toBe(3)
+        expect(span.end.lineNumber).toBe(2)
+        expect(span.end.column).toBe(13)
+    }
+
     test `rejects malformed interpolation`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:primitive-external-interpolation-invalid"), "revision:one"
