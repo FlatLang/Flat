@@ -1,0 +1,12 @@
+package flat/parser/flat
+
+import flat/compiler/models
+
+/** A named store whose converted value is tested at the loop condition site. */
+data class extends PrimitiveExpressionSyntax {
+    public construct(visible PrimitiveAssignmentSyntax assignment) {
+        if (!assignment) throw Exception("Assignment condition requires a store")
+        super(assignment.range)
+    }
+    override public expressionKind() => "assignment-condition"
+}

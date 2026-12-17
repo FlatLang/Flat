@@ -22,7 +22,7 @@ class {
             let value = statements.expressions.emit(parameter.defaultValue)
             if (!value.emitted) return value
             let name = statements.expressions.storageName(parameter.identity.value)
-            code += "if (" + name + " === undefined) {\n" + value.setup + name + " = " + value.code + ";\n}\n"
+            code += "if (" + name + " === void 0) {\n" + value.setup + name + " = " + value.code + ";\n}\n"
         }
         return Es6CodeResult(code: code)
     }

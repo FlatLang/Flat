@@ -73,7 +73,7 @@ class {
                     if (!value.succeeded) throw Exception(value.diagnostic.message)
                     defaultValue = value.expression
                 }
-                parameters.add(BoundFunctionParameter(parameter.name, identity, parameterType, defaultValue))
+                parameters.add(BoundFunctionParameter(parameter.name, identity, parameterType, defaultValue, parameter.externalParameterName))
                 locals.add(LocalBinding(parameter.name, identity, parameterType))
                 parameterIndex++
             }

@@ -1,0 +1,12 @@
+package flat/bound
+
+class InvalidParameterNameLoweringPass_TestFixture extends BoundTreeLoweringPass {
+    override public name() => "invalid-parameter-name"
+    override public inputInvariant() => "bound-function"
+    override public outputInvariant() => "parameter-storage-preserved"
+
+    override public lowerParameters(BoundFunctionParameter[] parameters) -> BoundFunctionParameter[] {
+        return parameters.map((parameter) => BoundFunctionParameter("renamed", parameter.identity,
+            parameter.semanticType, parameter.defaultValue, parameter.externalParameterName))
+    }
+}

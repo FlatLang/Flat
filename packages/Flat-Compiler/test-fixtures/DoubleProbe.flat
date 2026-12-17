@@ -1,0 +1,15 @@
+package probes
+
+import flat/primitive/number
+
+class DoubleProbe {
+    public static main() {
+        let parsed = Double.parseDouble("12.5")
+        let value = Double(parsed)
+        let fixed = value.toFixed(2)
+        external js {
+            console.log(#{parsed});
+            console.log(#{fixed.chars.data});
+        }
+    }
+}

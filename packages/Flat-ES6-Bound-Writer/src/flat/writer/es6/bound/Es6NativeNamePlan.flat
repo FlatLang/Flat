@@ -24,7 +24,7 @@ class extends BoundTreeLoweringPass {
         let values = functionUnit.constructorPlan ? functionUnit.constructorPlan.preBaseStatements() : functionUnit.statements()
         current = Es6NativeScope(values)
         scopes.add(current)
-        parameters(functionUnit.parameterValues())
+        parameters(functionUnit.parameterValues(), functionUnit.range)
         scan(values)
         if (functionUnit.constructorPlan) {
             let plan = functionUnit.constructorPlan
@@ -38,9 +38,39 @@ class extends BoundTreeLoweringPass {
         planAccessors()
     }
 
-    parameters(BoundFunctionParameter[] values) {
-        for (value in values) declare(value.identity.value, false)
+    parameters(BoundFunctionParameter[] values, SourceRange range) {
+        for (value in values) {
+            declare(value.identity.value, false)
+            if (!value.externalParameterName) continue
+            if (!validParameterName(value.name)) {
+                diagnostic = Es6BackendDiagnostic("es6.invalid-parameter-name",
+                    "External parameter '#{value.name}' requires a valid strict ES6 binding name", range)
+                continue
+            }
+            let slot = slots.firstOrNull({ _.identity == value.identity.value })
+            slot.sourceName = value.name
+        }
         for (value in values) lowerExpression(value.defaultValue)
+    }
+
+    // External spellings cannot be escaped by mangling. Use the portable ASCII
+    // identifier subset and exclude strict-mode and async binding restrictions.
+    validParameterName(String name) -> Bool {
+        if (name.isEmpty) return false
+        var Int index
+        while (index < name.count) {
+            let code = (Int)name[index]
+            let letter = (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+            let digit = index > 0 && code >= 48 && code <= 57
+            if (!letter && !digit && code != 95 && code != 36) return false
+            index++
+        }
+        let reserved = ["arguments", "await", "break", "case", "catch", "class", "const", "continue",
+            "debugger", "default", "delete", "do", "else", "enum", "eval", "export", "extends", "false",
+            "finally", "for", "function", "if", "implements", "import", "in", "instanceof", "interface",
+            "let", "new", "null", "package", "private", "protected", "public", "return", "static", "super",
+            "switch", "this", "throw", "true", "try", "typeof", "var", "void", "while", "with", "yield"]
+        return reserved.none({ _ == name })
     }
 
     declare(String identity, Bool hoisted) {
@@ -150,7 +180,7 @@ class extends BoundTreeLoweringPass {
             evaluationSetup = false
             current = Es6NativeScope(value.statementValues(), value, outer)
             scopes.add(current)
-            parameters(value.parameterValues())
+            parameters(value.parameterValues(), value.range)
             if (value.statementValues().isEmpty) lowerExpression(value.body)
             else scan(value.statementValues())
             current = outer

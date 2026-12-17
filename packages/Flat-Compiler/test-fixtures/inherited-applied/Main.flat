@@ -1,0 +1,7 @@
+package probe
+class Future<A,B> {
+    public marker(A first, B second) -> B { return second; }
+    public static class CompletableFuture<V> extends Future<Bool,V> { construct() => super() }
+    public static run() -> Int { let child = CompletableFuture<Int>(); return child.marker(true,17); }
+}
+class Main { public static main() { let value = Future.run(); external js { console.log(#{value}); } } }

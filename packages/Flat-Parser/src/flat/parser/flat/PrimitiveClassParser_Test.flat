@@ -4,6 +4,400 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `this as a constructor parameter type does not initialize a field`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:self-type"), "one")
+        let stream = Lexer().lex("class Value { construct(this input) {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let input = parsed.constructorValue.parameterValues().first
+        expect(input.typeName).toBe("this")
+        expect(input.name).toBe("input")
+        expect(input.initializesExistingField).toBe(false)
+    }
+
+    async test `applied constructor failure points to the original closing angle`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-construct"), "one")
+        let stream = Lexer().lex("class Box { construct(this List<> items) {} }")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        var Int closing
+        while (tokens[closing].value != ">") closing++
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(tokens, snapshot, 40) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.range.startTokenIndex).toBe(40 + closing)
+        expect(failure.diagnostic.range.endTokenIndex).toBe(41 + closing)
+    }
+
+    async test `field initializers retain native calls and type references`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-boundaries"), "one")
+        let stream = Lexer().lex("class Box { Object kind = Box.class\nObject id = native[js] nextId()\nnative var Object handle\nclass Inner {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let fields = parsed.fieldValues()
+        expect(fields.map({ _.name })).toBe(["kind", "id", "handle"])
+        expect(fields.first.initializer.expressionKind()).toBe("member-access")
+        expect(fields[1].initializer.expressionKind()).toBe("native")
+        expect(fields.last.nativeScalarStorage).toBe(true)
+        expect(parsed.nestedClasses().first.name).toBe("Inner")
+    }
+
+    async test `constructor receiver and mutable promotion keep distinct roles`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:promoted"), "one")
+        let stream = Lexer().lex("class Box { Int count; construct(this Int count, public var Int limit) {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let parameters = parsed.constructorValue.parameterValues()
+        expect(parameters.first.initializesExistingField).toBe(true)
+        expect(parameters.first.mutablePromotedField).toBe(false)
+        expect(parameters.last.initializesExistingField).toBe(false)
+        expect(parameters.last.visibleParameter && parameters.last.mutablePromotedField).toBe(true)
+        let bad = Lexer().lex("class Box { construct(this visible Int count) {} }")
+        bad.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(bad.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+    }
+
+    async test `initializer ends before bare applied field type`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:event-fields"), "one")
+        let stream = Lexer().lex("class Events { static Logger log = Logger(Events.class)\nHashMap<String, Array<action(Object, Events)>> listeners = HashMap()\nFuture[] pending = Future[]\n}")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(syntax.fieldValues().map({ _.name })).toBe(["log", "listeners", "pending"])
+        expect(syntax.fieldValues()[1].typeName).toBe("HashMap<String,Array<action(Object,Events)>>")
+    }
+
+    async test `getter stops before mutable initialized array field`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:executor-fields"), "one")
+        let stream = Lexer().lex("class Queue { visible Int count => tasks.count\nvar Task[] tasks = Task[]\n}")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(syntax.methodValues().first.name).toBe("count")
+        expect(syntax.fieldValues().first.name).toBe("tasks")
+        expect(syntax.fieldValues().first.mutableField).toBe(true)
+    }
+
+    async test `constructor receiver parameter is not a field declaration`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:stack-constructor"), "one")
+        let stream = Lexer().lex("class Stack<E> { var ListNode<E> top; construct(this ListNode<E> top) {} }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let parameter = syntax.constructorValue.parameterValues().first
+        expect(parameter.name).toBe("top")
+        expect(parameter.typeName).toBe("ListNode<E>")
+        expect(parameter.initializesExistingField).toBe(true)
+        expect(parameter.visibleParameter || parameter.privateParameter).toBe(false)
+        expect(parameter.range.start.column).toBe(49)
+        expect(syntax.fieldValues().count).toBe(1)
+    }
+
+    async test `constructor arrow retains simple and qualified writes`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:queue-constructors"), "one")
+        let stream = Lexer().lex("class Queue<E> { E[] data; public construct() => data = Array()\npublic construct(List<E> data) => this.data = data.toArray()\n}")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(syntax.constructorValues().first.statements().first.statementKind()).toBe("assignment")
+        expect(syntax.constructorValues().last.statements().first.statementKind()).toBe("member-assignment")
+    }
+
+    async test `stored property ends before bare array field`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:adjacent-storage"), "one")
+        let stream = Lexer().lex("class Set<T> {\nvisible var Int count <=> count\nT[][] buckets\nvisible Bool ready => true\n}")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(syntax.fieldValues().map({ _.name })).toBe(["count", "buckets"])
+        expect(syntax.fieldValues().last.typeName).toBe("T[][]")
+        expect(syntax.methodValues().map({ _.name })).toBe(["count", "ready"])
+        expect(syntax.methodValues().first.range.endTokenIndex).toBe(syntax.fieldValues().last.range.startTokenIndex)
+    }
+
+    async test `visible generic block getter stays separate from field and method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-getter"), "one")
+        let stream = Lexer().lex("class Cursor<K,V> { Pair<K,V> entry; visible Pair<K, V> stepNext { get { return entry; } } public advance() -> Pair<K,V> { return stepNext; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(syntax.fieldValues().map({ _.name })).toBe(["entry"])
+        expect(syntax.methodValues().map({ _.name })).toBe(["stepNext", "advance"])
+        let getter = syntax.methodValues().first
+        expect(getter.returnTypeName).toBe("Pair<K,V>")
+        expect(getter.range.start.column).toBe(38)
+        expect(getter.parameterValues().isEmpty).toBe(true)
+    }
+
+    async test `abstract callback method keeps applied result before next method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:executor"), "one")
+        let stream = Lexer().lex("abstract class Executor { public abstract submit(async action()) -> Future<ExecutorTaskResult>\n public ready() -> Bool { return true; } }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let methods = parsed.methodValues()
+        expect(methods.map({ _.name })).toBe(["submit", "ready"])
+        expect(methods.first.abstractMethod).toBe(true)
+        expect(methods.first.returnTypeName).toBe("Future<ExecutorTaskResult>")
+        expect(methods.first.parameterValues().first.name).toBe("action")
+        expect(methods.first.range.endTokenIndex).toBe(methods.last.range.startTokenIndex)
+        expect(methods.last.abstractMethod).toBe(false)
+    }
+
+    async test `Lexeme data field modifiers preserve the stored field and adjacent declarations`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Lexeme.flat"), "one")
+        let stream = Lexer().lex("data class Lexeme { visible String value\nvisible data_equals_ignore data_tostring_ignore Location location\nvisible Int next }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let fields = parsed.fieldValues()
+        expect(fields.map({ _.name })).toBe(["value", "location", "next"])
+        expect(fields[1].visibleField).toBe(true)
+        expect(fields[1].typeName).toBe("Location")
+        expect(fields[1].dataEqualsIgnoreRange.start.column).toBe(9)
+        expect(fields[1].dataToStringIgnoreRange.start.column).toBe(28)
+        expect(fields[2].dataEqualsIgnoreRange == null).toBe(true)
+        let duplicate = Lexer().lex("data class D { data_equals_ignore data_equals_ignore Int n; }")
+        duplicate.emit("start")
+        var String failure
+        try { PrimitiveClassParser().parse(duplicate.consumeAll<Token>("data"), snapshot) }
+        catch (Exception error) { failure = error.message }
+        expect(failure.contains("Duplicate data_equals_ignore")).toBe(true)
+        expect(fields[1].range.endTokenIndex).toBe(fields[2].range.startTokenIndex)
+        let overlay = Lexer().lex("class Lexeme { visible native Location location }")
+        overlay.emit("start")
+        let merged = parsed.mergedWith(PrimitiveClassParser().parse(overlay.consumeAll<Token>("data"), snapshot))
+        expect(merged.fieldValues()[1].dataEqualsIgnoreRange).toBe(fields[1].dataEqualsIgnoreRange)
+        expect(merged.fieldValues()[1].dataToStringIgnoreRange).toBe(fields[1].dataToStringIgnoreRange)
+    }
+
+    async test `public static nested Future keeps its declaration and parent type`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Future.flat"), "one")
+        let stream = Lexer().lex("class Future<T> { public static class CompletableFuture<TType> extends Future<TType> { construct() => super() } }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let child = parsed.nestedClasses().first
+        expect(child.declarationPath()).toBe("Future/CompletableFuture")
+        expect(child.parentType.name).toBe("Future")
+        expect(child.range.start.column).toBe(19)
+        expect(child.nestedPublicRange.start.column).toBe(19)
+        expect(child.nestedStaticRange.start.column).toBe(26)
+    }
+
+    async test `consecutive native Future fields keep independent storage modifiers`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Future.js.flat"), "one")
+        let stream = Lexer().lex("class Future<T> { native var Object promiseValue\nnative var Object resolveFunc\nnative var Object rejectFunc\nconstruct() {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let fields = parsed.fieldValues()
+        expect(fields.map({ _.name })).toBe(["promiseValue", "resolveFunc", "rejectFunc"])
+        expect(fields.all({ _.nativeScalarStorage })).toBe(true)
+        expect(fields.first.range.endTokenIndex).toBe(fields[1].range.startTokenIndex)
+    }
+
+    async test `constructor retains nested ordered argument types`() {
+        let stream = Lexer().lex("class Duo<K, V> { construct(Duo<K, V> other, Array<Duo<V, K>> entries) {} }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:ordered-construct"), "one")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(syntax.constructorValue.parameterValues().map({ _.typeName })).toBe(["Duo<K,V>", "Array<Duo<V,K>>"])
+    }
+
+    async test `nested type is not an outer field`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nested-owner"), "one")
+        let stream = Lexer().lex("class HashMap<K, V> { class HashMapIterator<K, V> implements Iterator<Pair<K, V>> { construct(visible V item) {} } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(syntax.fieldValues().isEmpty).toBe(true)
+        let child = syntax.nestedClasses().first
+        expect(child.declarationPath()).toBe("HashMap/HashMapIterator")
+        expect(child.genericParameters().map({ _.name })).toBe(["K", "V"])
+        expect(child.range.start.column).toBe(23)
+        let badSources = ["class Outer { class Same {} class Same {} }", "class Outer { class {} }"]
+        for (source in badSources) {
+            let bad = Lexer().lex(source)
+            bad.emit("start")
+            var ParseFailure failure
+            try { PrimitiveClassParser().parse(bad.consumeAll<Token>("data"), snapshot) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+        }
+    }
+
+    async test `callback input can omit its own name`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Listener.flat"), "one")
+        let stream = Lexer().lex("trait Listener { public async notify(onResult(Event, Int count) = {}) {} }")
+        stream.emit("start")
+        let syntax = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let member = syntax.methodValues().first
+        expect(member.parameterTypeNames().first).toBe("onResult(Event,Int)")
+        let method = member.declaration()
+        let callback = method.parameterValues().first
+        expect(callback.name).toBe("onResult")
+        expect(callback.typeName).toBe("func(Event,Int)")
+        expect(callback.callbackParameterNames().first).toBe("")
+        expect(callback.callbackParameterNames().last).toBe("count")
+        expect(method.asyncMethod).toBe(true)
+    }
+
+    async test `uninitialized field ends before indexer`() {
+        let stream = Lexer().lex("class Table<K, V> { visible var Int count\nthis[K key] -> V { get { return null } } }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:table-indexer"), "one")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(syntax.fieldValues().first.name).toBe("count")
+        expect(syntax.arrayOverrideValues().first.elementTypeName).toBe("V")
+    }
+
+    async test `bare fields terminate a completed initializer on a later line`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bare-field"), "one")
+        let stream = Lexer().lex("class Test<X> {\nInt pre = 1\nInt first = 2 +\n3\nX data\nX[] items\n}")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let fields = parsed.fieldValues()
+        expect(fields.count).toBe(4)
+        expect(fields[1].initializer.range.end.lineNumber).toBe(4)
+        expect(fields[2].name).toBe("data")
+        expect(fields[2].range.start.lineNumber).toBe(5)
+        expect(fields.last.typeName).toBe("X[]")
+    }
+
+    async test `static lazy array property does not require visible modifier`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lazy-array"), "one")
+        let stream = Lexer().lex("class Codes { static lazy String[] CODES => [\"one\", \"two\"] }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let getter = parsed.methodValues().first
+        expect(getter.name).toBe("CODES")
+        expect(getter.staticMethod).toBe(true)
+        expect(getter.lazyProperty).toBe(true)
+        expect(getter.returnTypeName).toBe("String[]")
+    }
+
+    async test `consecutive mutable fields retain separate initializers`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-boundaries"), "one")
+        let stream = Lexer().lex("class Flags {\nvar Bool checked = false\nvar Bool started = true\n}")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let fields = parsed.fieldValues()
+        expect(fields.map({ _.name })).toBe(["checked", "started"])
+        expect(fields.first.initializer.range.end.lineNumber).toBe(2)
+        expect(fields.last.initializer.range.start.lineNumber).toBe(3)
+    }
+
+    async test `var starts a stored field after an uninitialized field`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Array.flat"), "one")
+        let stream = Lexer().lex("class Array<E> { visible var Int count\nvar E last\nconstruct() {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let fields = parsed.fieldValues()
+        expect(fields.map({ _.name })).toBe(["count", "last"])
+        expect(fields.map({ _.typeName })).toBe(["Int", "E"])
+        expect(fields.first.range.endTokenIndex).toBe(fields.last.range.startTokenIndex)
+    }
+
+    async test `parses ordered type parameters`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:ordered"), "one")
+        let stream = Lexer().lex("class Pair<K, V> { K key; V value; }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let formals = parsed.genericParameters()
+        expect(formals.map({ _.position })).toBe([0, 1])
+        expect(formals.map({ _.name })).toBe(["K", "V"])
+        expect(formals.first.range.start.column).toBe(12)
+        expect(formals.last.range.start.column).toBe(15)
+        expect(parsed.fieldValues().map({ _.typeName })).toBe(["K", "V"])
+        let duplicate = Lexer().lex("class Pair<K, K> {}")
+        duplicate.emit("start")
+        var String failure
+        try { PrimitiveClassParser().parse(duplicate.consumeAll<Token>("data"), snapshot) }
+        catch (Exception error) { failure = error.message }
+        expect(failure.contains("Duplicate generic parameter")).toBe(true)
+    }
+
+    async test `overlay without a constructor preserves explicit base initialization`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Array.flat"), "one")
+        let stream = Lexer().lex("class Array { construct() { this(0); } construct(Int count) {} }")
+        stream.emit("start")
+        let base = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let target = SourceSnapshotIdentity(SourceIdentity("memory:Array.js.flat"), "one")
+        let forms = ["class Array { public get() => 1 }", "class Array { construct() {} }"]
+        for (source in forms) {
+            let tokens = Lexer().lex(source)
+            tokens.emit("start")
+            let overlay = PrimitiveClassParser().parse(tokens.consumeAll<Token>("data"), target)
+            let merged = base.mergedWith(overlay)
+            let expected = source.contains("construct") ? overlay.constructorValue : base.constructorValue
+            expect(merged.constructorValues().count).toBe(2)
+            expect(merged.constructorValue.range).toBe(expected.range)
+            expect(merged.constructorValue.statements().count).toBe(expected.statements().count)
+        }
+    }
+
+    async test `qualified property retains the receiver and separate member name`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Properties.flat"), "one")
+        let stream = Lexer().lex("extension class Properties {\n public Bool String.isReady => true\n}")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        let parsed = PrimitiveClassParser().parse(tokens, snapshot, 30)
+        let property = parsed.methodValues().first
+        expect(property.name).toBe("isReady")
+        expect(property.returnTypeName).toBe("Bool")
+        expect(property.parameterValues().count).toBe(0)
+        expect(property.extensionReceiver.name).toBe("String")
+        let receiverRange = property.extensionReceiver.range
+        var Int start
+        while (tokens[start].value != "String") start++
+        expect(receiverRange.startTokenIndex).toBe(30 + start)
+        expect(receiverRange.endTokenIndex).toBe(31 + start)
+        expect(receiverRange.start.lineNumber).toBe(2)
+        expect(receiverRange.start.column).toBe(14)
+        expect(receiverRange.end.column).toBe(20)
+        let overlay = Lexer().lex("extension class Properties { Bool Other.isReady => false }")
+        overlay.emit("start")
+        let merged = parsed.mergedWith(PrimitiveClassParser().parse(overlay.consumeAll<Token>("data"), snapshot))
+        expect(merged.methodValues().map({ _.extensionReceiver.name })).toBe(["String", "Other"])
+    }
+
+    async test `malformed receiver properties diagnose the offending token`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Invalid.flat"), "one")
+        String[] sources = ["class NotExtensions { Bool String.ok => true }",
+            "extension class Invalid { Bool String. => true }",
+            "extension class Invalid { Bool String.ok = true }"]
+        String[] offenders = [".", "=>", "="]
+        for (i in 0..sources.count) {
+            let stream = Lexer().lex(sources[i])
+            stream.emit("start")
+            let tokens = stream.consumeAll<Token>("data")
+            var ParseFailure failure
+            try { PrimitiveClassParser().parse(tokens, snapshot, 20) }
+            catch (ParseFailure error) { failure = error }
+            var Int start
+            while (tokens[start].value != offenders[i]) start++
+            expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+            expect(failure.diagnostic.range.startTokenIndex).toBe(20 + start)
+            expect(failure.diagnostic.range.endTokenIndex).toBe(21 + start)
+        }
+    }
+
+    async test `retains the modifier and implicit file name on an extended declaration`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:SyntaxStringFunctions.flat"), "one")
+        let stream = Lexer().lex("extension class { public static Int LIMIT = 1 }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot,
+            40, "SyntaxStringFunctions")
+        expect(parsed.name).toBe("SyntaxStringFunctions")
+        expect(parsed.range.startTokenIndex).toBe(40)
+        expect(parsed.extensionModifierRange.startTokenIndex).toBe(40)
+        expect(parsed.extensionModifierRange.endTokenIndex).toBe(41)
+        expect(parsed.fieldValues().first.name).toBe("LIMIT")
+    }
+
+    async test `requires the expected keyword after the modifier`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Invalid.flat"), "one")
+        let stream = Lexer().lex("extension trait Invalid {}")
+        stream.emit("start")
+        var String message
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (Exception error) { message = error.message }
+        expect(message).toBe("Primitive class syntax error at token 1: Expected 'class'")
+    }
+
     async test `overlay signature storage type spelling and source evidence stay distinct`() {
         String[] spellings = ["Char[]", "native_array native Char[]", "String",
             "native String", "Char[]?"]
@@ -922,6 +1316,40 @@ testable class {
         expect(failure != null).toBe(true)
     }
 
+    async test `override visible storage retains type name visibility and modifier range`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:override-visible"), "one")
+        let stream = Lexer().lex("class Concrete {\noverride visible Token aliasUsed\n}")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let field = parsed.fieldValues().first
+        expect(field.name).toBe("aliasUsed")
+        expect(field.typeName).toBe("Token")
+        expect(field.visibleField).toBe(true)
+        expect(field.mutableField).toBe(false)
+        expect(field.range.start.column).toBe(1)
+        expect(field.range.end.column).toBe(33)
+        let invalid = Lexer().lex("class Concrete { override visible Token }")
+        invalid.emit("start")
+        var String failure
+        try { PrimitiveClassParser().parse(invalid.consumeAll<Token>("data"), snapshot) }
+        catch (Exception error) { failure = error.message }
+        expect(failure != null).toBe(true)
+    }
+
+    async test `parses computed defaults separately from instance contracts`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-static-property"), "one")
+        let stream = Lexer().lex("trait Modifier {\nstatic visible lazy String[] aliases => Array<String>()\nvisible Token aliasUsed\n}")
+        stream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let property = contract.staticPropertyDefaults().first
+        expect(property.name).toBe("aliases")
+        expect(property.returnTypeName).toBe("String[]")
+        expect(property.range.start.lineNumber).toBe(2)
+        expect(property.range.end.lineNumber).toBe(2)
+        expect(property.staticMethod && property.lazyProperty).toBe(true)
+        expect(contract.methodValues().map({ _.name })).toBe(["aliasUsed"])
+    }
+
     async test `parses visible property with generic return type`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-property"), "one")
         let stream = Lexer().lex("class Box<E> { override visible ArrayIterator<E> iterator => create()\n}")
@@ -1518,6 +1946,36 @@ testable class {
             ], snapshot)
         } catch (Exception error) { rejected = true }
         expect(rejected).toBe(true)
+    }
+
+    async test `constructor delegation retains mixed arguments and label ranges in both bodies`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:delegation-labels"), "one")
+        let forms = ["=> this(1, last: 3)", "{ this(1, last: 3); }"]
+        for (form in forms) {
+            let source = "class Box { construct() " + form + " }"
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let first = syntax.constructorValue.statements().first
+            let edge = (PrimitiveConstructorDelegationSyntax)first
+            expect(edge.argumentValues().count).toBe(1)
+            let label = edge.namedArgumentValues().first
+            expect(label.name).toBe("last")
+            expect(label.range.start.column).toBe(source.indexOf("last") + 1)
+            expect(label.value.range.start.column).toBe(source.indexOf("3") + 1)
+        }
+    }
+
+    async test `constructor delegation rejects positional arguments after labels`() {
+        let source = "class Box { construct() => this(last: 1, 2) }"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        var ParseFailure failure
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-label"), "one")
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.start.column).toBe(source.indexOf("2") + 1)
     }
 
     test `parses same-receiver constructor delegation`() {

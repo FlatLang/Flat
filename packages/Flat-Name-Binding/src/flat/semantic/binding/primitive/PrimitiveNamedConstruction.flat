@@ -1,0 +1,64 @@
+package flat/semantic/binding/primitive
+
+import flat/bound
+import flat/parser/flat
+import flat/compiler/models
+import flat/semantic/types
+
+/** Match labels per overload, but evaluate the selected constructor's inputs in source order. */
+class {
+    public static bind(PrimitiveConstructionSyntax site, CallableSignature[] candidates,
+        BoundExpression[] inputs, TypeHierarchyComponent hierarchy = null) -> BoundExpression {
+        let positional = site.argumentValues().count
+        let labels = site.namedArgumentValues()
+        let checks = CallCheckResult[]
+        for (candidate in candidates) {
+            let names = candidate.parameterNames()
+            if (names.count != candidate.parameterTypes().count || inputs.count > names.count) continue
+            // Bound calls can omit only a trailing optional suffix. Require a
+            // permutation of the supplied prefix before indexing any operands.
+            let slots = Int[]
+            for (index in 0..positional) slots.add(index)
+            for (label in labels) {
+                if (!names.contains(label.name)) break
+                let slot = names.indexOf(label.name)
+                if (slot >= inputs.count || slots.contains(slot)) break
+                slots.add(slot)
+            }
+            if (slots.count != inputs.count) continue
+            let sourceTypes = SemanticType[]
+            for (slot in 0..inputs.count) sourceTypes.add(inputs[slots.indexOf(slot)].semanticType)
+            let checked = CallTypeChecker.check(candidate, null, sourceTypes, site.range, hierarchy)
+            if (!checked.valid) continue
+            // Compare overload costs for the same source operands even when
+            // two constructors declare the labels in different orders.
+            let byParameter = checked.argumentConversions()
+            checks.add(CallCheckResult(checked.target, slots.map((position) => byParameter[position]), checked.semanticType))
+        }
+        let result = OverloadResolver.resolveChecked(site.typeName, candidates, checks, site.range)
+        if (!result.resolved) throw Exception(result.diagnostic.message)
+        let selected = checks.firstOrNull({ _.target.identity.value == result.selected.identity.value })
+        let names = selected.target.parameterNames()
+        let conversions = selected.argumentConversions()
+        let declaration = DeclarationIdentity(SyntaxIslandIdentity(site.range.snapshot,
+            "constructor-argument", site.range.startTokenIndex), "constructor-argument", site.typeName)
+        let setup = BoundStatement[]
+        let references = BoundExpression[]
+        let slots = Int[]
+        var Int i
+        for (input in inputs) {
+            let slot = i < positional ? i : names.indexOf(labels[i - positional].name)
+            let identity = SymbolIdentity(declaration, "argument", i)
+            let local = BoundReferenceExpression(input.range, conversions[i].toType, "argument#i", identity)
+            setup.add(BoundLocalDeclarationStatement(input.range, local, input, conversions[i], evaluationLocal: true))
+            references.add(local)
+            slots.add(slot)
+            i++
+        }
+        let ordered = BoundExpression[]
+        for (slot in 0..inputs.count) ordered.add(references[slots.indexOf(slot)])
+        let call = BoundCallExpression(site.range, selected.semanticType, selected.target, ordered,
+            ordered.map((argument) => TypeConversions.classify(argument.semanticType, argument.semanticType)))
+        return BoundEvaluationExpression(site.range, call.semanticType, setup, call)
+    }
+}

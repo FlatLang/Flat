@@ -4,6 +4,51 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `invalid applied and callback locals retain syntax failures`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-local"), "one")
+        let sources = ["Box<> item = value", "let action(Int value,) = callback"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure
+            try { PrimitiveStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure.diagnostic.range.startTokenIndex >= 22).toBe(true)
+        }
+    }
+
+    async test `callback shaped local retains signature and initializer`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-local"), "one")
+        let stream = Lexer().lex("let a(Object data, EventStream stream) = action")
+        stream.emit("start")
+        let parsed = PrimitiveStatementParser().parse(stream.consumeAll<Token>("data"), snapshot).statements().first
+        let local = (PrimitiveLocalDeclarationSyntax)parsed
+        expect(local.name).toBe("a")
+        expect(local.declaredTypeName).toBe("func(Object,EventStream)")
+        expect(local.initializer.expressionKind()).toBe("reference")
+    }
+
+    async test `explicit function type keeps its trailing local name`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:typed-callback-local"), "one")
+        let stream = Lexer().lex("let func(Int)->List<Int> convert = action")
+        stream.emit("start")
+        let parsed = PrimitiveStatementParser().parse(stream.consumeAll<Token>("data"), snapshot).statements().first
+        let local = (PrimitiveLocalDeclarationSyntax)parsed
+        expect(local.name).toBe("convert")
+        expect(local.declaredTypeName).toBe("func(Int)->List<Int>")
+    }
+
+    async test `bare applied type starts local declaration`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:node-local"), "one")
+        let stream = Lexer().lex("ListNode<E> node = ListNode(data)")
+        stream.emit("start")
+        let parsed = PrimitiveStatementParser().parse(stream.consumeAll<Token>("data"), snapshot).statements().first
+        let local = (PrimitiveLocalDeclarationSyntax)parsed
+        expect(local.name).toBe("node")
+        expect(local.declaredTypeName).toBe("ListNode<E>")
+        expect(local.initializer.expressionKind()).toBe("call")
+    }
+
     test `explicit nullable local spellings retain type source range and native intent`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-local"), "one")
         let direct = [token("Thing", Token.Type.IDENTIFIER, 1), token("?", Token.Type.SYMBOL, 6),
@@ -339,6 +384,21 @@ testable class {
             failure = error.message
         }
         expect(failure != null).toBe(true)
+    }
+
+    test `parses a standalone property getter as an expression statement`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:getter-statement"), "one")
+        let parsed = PrimitiveStatementParser().parse([
+            token("iterator", Token.Type.IDENTIFIER, 1), token(".", Token.Type.SYMBOL, 9),
+            token("stepNext", Token.Type.IDENTIFIER, 10)
+        ], snapshot, 679)
+        let statements = parsed.statements()
+        Object first = statements.first
+        let statement = (PrimitiveExpressionStatementSyntax)first
+        let member = (PrimitiveMemberAccessSyntax)statement.expression
+        expect(member.memberName).toBe("stepNext")
+        expect(member.range.startTokenIndex).toBe(679)
+        expect(member.range.endTokenIndex).toBe(682)
     }
 
     test `parses receiver owned call as expression statement`() {

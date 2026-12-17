@@ -166,6 +166,34 @@ testable class {
         expect(ordinary.returnTypeName).toBe("Unit")
     }
 
+    async test `retains native parameter declaration spelling`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parameter-spelling"), "one")
+        let stream = Lexer().lex("read(native external_name Object obj)")
+        stream.emit("start")
+        let parsed = PrimitiveFunctionParser().parse(stream.consumeAll<Token>("data"), snapshot,
+            allowBodylessDeclaration: true).functionValues().first
+        let parameter = parsed.parameterValues().first
+        expect(parameter.externalParameterName).toBe(true)
+        expect(parameter.name).toBe("obj")
+        expect(parameter.range.startTokenIndex).toBe(2)
+        expect(parameter.range.endTokenIndex).toBe(6)
+    }
+
+    async test `rejects misplaced and duplicate parameter naming modifiers`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-parameter-name"), "one")
+        String[] sources = ["read(Object external_name)", "read(external_name external_name Object obj)", "read(Object obj external_name)"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure
+            try { PrimitiveFunctionParser().parse(stream.consumeAll<Token>("data"), snapshot,
+                allowBodylessDeclaration: true) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure != null).toBe(true)
+            expect(failure.diagnostic.code).toBe("invalid-function-syntax")
+        }
+    }
+
     test `native return modifier evidence is independent of native parameters`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:native-return"), "one")
         let parsed = PrimitiveFunctionParser().parse([
@@ -458,6 +486,34 @@ testable class {
             ], snapshot)
         } catch (Exception error) { failure = error.message }
         expect(failure).toBe("Primitive function syntax error at token 7: Expected callback parameter after ','")
+    }
+
+    async test `unnamed function types and nested callbacks keep separate names`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-names"), "one")
+        let stream = Lexer().lex("run(action(func(Int), func(Int code) done, reject(Error error))) {}")
+        stream.emit("start")
+        let method = PrimitiveFunctionParser().parse(stream.consumeAll<Token>("data"), snapshot).functionValues().first
+        let input = method.parameterValues().first
+        expect(input.callbackParameterNames()).toBe(["", "done", "reject"])
+        expect(input.typeName).toBe("func(func(Int),func(Int code),func(Error error))")
+        let bad = Lexer().lex("run(action(reject(Error error,))) {}")
+        bad.emit("start")
+        var ParseFailure failure
+        try { PrimitiveFunctionParser().parse(bad.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-function-syntax")
+    }
+
+    async test `Future executor retains distinct nested callback contracts`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Future"), "one")
+        let stream = Lexer().lex("public static fromResolve<TType>(async func(resolve(TType value), reject(Exception exception))) -> Future<TType> { return null; }")
+        stream.emit("start")
+        let method = PrimitiveFunctionParser().parse(stream.consumeAll<Token>("data"), snapshot).functionValues().first
+        let callback = method.parameterValues().first
+        expect(callback.name).toBe("func")
+        expect(callback.typeName).toBe("async func(func(TType value),func(Exception exception))")
+        expect(callback.callbackParameterNames()).toBe(["resolve", "reject"])
+        expect(method.returnTypeName).toBe("Future<TType>")
     }
 
     test `parses synchronous callback with named parameters`() {

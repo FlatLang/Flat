@@ -1,0 +1,25 @@
+package probes
+
+import flat/exception
+import flat/datastruct/list
+
+class DelegationProbe {
+    public static main() {
+        let value = NoSuchElementException()
+        let explicit = NoSuchElementException("custom")
+        let first = value.stackTrace
+        let second = explicit.stackTrace
+        let base = Exception()
+        let sample = StackTrace()
+        let defaultMessage = value.message ?: "<null>"
+        let message = explicit.message ?: "<null>"
+        external js {
+            console.log(#{defaultMessage.chars.data});
+            console.log(#{message.chars.data});
+            console.log(#{value} instanceof #{base}.constructor);
+            console.log(#{first} instanceof #{sample}.constructor);
+            console.log(#{second} instanceof #{sample}.constructor);
+            console.log(#{first} !== #{second});
+        }
+    }
+}

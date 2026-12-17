@@ -38,7 +38,7 @@ testable class {
     async test `default package closure compiles more than 64 sources without truncation`() {
         let values = CompilerSource[]
         for (index in 0..70) values.add(CompilerSource("Value#{index}.flat", "class Value#index {}"))
-        let sink = MemoryCompilerArtifactSink()
+        let sink = MemoryCompilerArtifactSink(1, 2097152)
         let summary = CompilerEngine(maxActiveSources: 2).compilePackage(
             MemoryCompilerSourceProvider(values), sink, "closure.js").completion.get()
         expect(summary.sourceCount).toBe(70)
@@ -1834,38 +1834,26 @@ testable class {
         return sources
     }
 
-    async test `package linker executes real Exception constructor and StackTrace under Node`() {
-        let identity = "flat/exception/Exception.flat"
-        let stackIdentity = "flat/exception/StackTrace.flat"
-        let code = FlatEs6PackageLinker().link(realCoreExecutionSources())
-        let snapshot = SourceSnapshotIdentity(SourceIdentity(identity), "compiler-input")
-        let exceptionType = realCoreTypeIdentity(identity, "Exception")
-        let stackType = realCoreTypeIdentity(stackIdentity, "StackTrace")
-        let stackField = SymbolIdentity(exceptionType, "field", 0)
-        let messageField = SymbolIdentity(exceptionType, "field", 1)
-        let root = File(".flat-compiler-real-exception-test-#{Time.currentTimeMillis}")
+    // Exercise Flat calls through the linker, not a JavaScript approximation of its String ABI.
+    async assertCoreStringProbe(String name, String expected) {
+        let identity = "probes/" + name + ".flat"
+        let text = Es6ArtifactFiles.read(File("test-fixtures/" + name + ".flat"))
+        let sources = realCoreExecutionSources([CompilerSource(identity, text)])
+        let code = FlatEs6PackageLinker().linkSources(MemoryCompilerSourceProvider(sources),
+            sources.map({ _.identity }), mainClass: "probes/" + name)
+        let root = File(".flat-compiler-#{name}-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "program.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "let value = new " + Es6NameMangler.mangle(exceptionType.value) +
-                "('forwarded');\nconsole.log(value." +
-                Es6NameMangler.mangle(stackField.value) + " instanceof " +
-                Es6NameMangler.mangle(stackType.value) + ");\nconsole.log(value." +
-                Es6NameMangler.mangle(messageField.value) + ");\n" +
-                "let defaultValue = new " + Es6NameMangler.mangle(exceptionType.value) + "();\n" +
-                "console.log(defaultValue." + Es6NameMangler.mangle(messageField.value) + ");\n" +
-                "console.log(defaultValue." + Es6NameMangler.mangle(stackField.value) +
-                " instanceof " + Es6NameMangler.mangle(stackType.value) + ");\n" +
-                "console.log(defaultValue." + Es6NameMangler.mangle(stackField.value) +
-                " !== value." + Es6NameMangler.mangle(stackField.value) + ");\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true\nforwarded\n\ntrue\ntrue\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "program.js")
+            Es6ArtifactCommitter().commit(destination, code)
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe(expected)
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
+    async test `package linker executes real Exception constructor and StackTrace under Node`() {
+        assertCoreStringProbe("ExceptionProbe", "true\nforwarded\n\ntrue\ntrue\n")
     }
 
     async test `executes reverse counted loop with decrement`() {
@@ -2268,57 +2256,7 @@ testable class {
     }
 
     async test `package linker executes real NoSuchElementException default delegation`() {
-        let identity = "flat/datastruct/list/NoSuchElementException.flat"
-        let exceptionIdentity = "flat/exception/Exception.flat"
-        let stackIdentity = "flat/exception/StackTrace.flat"
-        let code = FlatEs6PackageLinker().link(realCoreExecutionSources())
-        let snapshot = SourceSnapshotIdentity(SourceIdentity(identity), "compiler-input")
-        let stream = Lexer().lexInterpolated(
-            Es6ArtifactFiles.read(File(
-                "../Flat-Core/src/flat/datastruct/list/NoSuchElementException.flat"
-            ))
-        )
-        stream.emit("start")
-        let partition = FlatSourceTypePartitioner().partition(
-            stream.consumeAll<Token>("data"), snapshot
-        ).first
-        let syntax = PrimitiveClassParser().parse(
-            partition.tokenValues(), snapshot, partition.startTokenIndex,
-            "NoSuchElementException"
-        )
-        let typeIdentity = DeclarationIdentity(
-            SyntaxIslandIdentity(snapshot, "class", syntax.range.startTokenIndex),
-            "class", "NoSuchElementException"
-        )
-        let exceptionSnapshot = SourceSnapshotIdentity(
-            SourceIdentity(exceptionIdentity), "compiler-input"
-        )
-        let exceptionType = realCoreTypeIdentity(exceptionIdentity, "Exception")
-        let messageField = SymbolIdentity(exceptionType, "field", 1)
-        let stackField = SymbolIdentity(exceptionType, "field", 0)
-        let stackType = realCoreTypeIdentity(stackIdentity, "StackTrace")
-        let root = File(".flat-compiler-no-such-element-test-#{Time.currentTimeMillis}")
-        Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "program.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "let value = new " + Es6NameMangler.mangle(typeIdentity.value) +
-                "();\nconsole.log(value." + Es6NameMangler.mangle(messageField.value) + ");\n" +
-                "let explicitValue = new " + Es6NameMangler.mangle(typeIdentity.value) +
-                "('custom');\nconsole.log(explicitValue." +
-                Es6NameMangler.mangle(messageField.value) + ");\n" +
-                "console.log(value instanceof " + Es6NameMangler.mangle(exceptionType.value) + ");\n" +
-                "console.log(value." + Es6NameMangler.mangle(stackField.value) +
-                " instanceof " + Es6NameMangler.mangle(stackType.value) + ");\n" +
-                "console.log(value." + Es6NameMangler.mangle(stackField.value) +
-                " !== explicitValue." + Es6NameMangler.mangle(stackField.value) + ");\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("No such element\ncustom\ntrue\ntrue\ntrue\n")
-        Es6ArtifactFiles.remove(root)
+        assertCoreStringProbe("DelegationProbe", "No such element\ncustom\ntrue\ntrue\ntrue\ntrue\n")
     }
 
     async test `package linker compiles and executes real Bool inheritance slice`() {
@@ -2569,167 +2507,11 @@ testable class {
     }
 
     async test `package linker compiles and executes unchanged Double parse and toFixed`() {
-        let identity = "flat/primitive/number/Double.flat"
-        let overlayIdentity = "flat/primitive/number/Double.js.flat"
-        let source = Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/Double.flat"))
-        let overlay = Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/Double.js.flat"))
-        let code = FlatEs6PackageLinker().link(realCoreExecutionSources([
-            CompilerSource(identity, source),
-            CompilerSource(overlayIdentity, overlay),
-            CompilerSource(
-                "flat/primitive/number/Number.flat",
-                Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/Number.flat"))
-            ),
-            CompilerSource(
-                "flat/primitive/number/RealNumber.flat",
-                Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/RealNumber.flat"))
-            ),
-            CompilerSource(
-                "flat/primitive/Primitive.flat",
-                Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/Primitive.flat"))
-            )
-        ]))
-        let sourceStream = Lexer().lex(source)
-        sourceStream.emit("start")
-        let sourceSnapshot = SourceSnapshotIdentity(
-            SourceIdentity(identity), "compiler-input"
-        )
-        let sourcePartition = FlatSourceTypePartitioner().partition(
-            sourceStream.consumeAll<Token>("data"), sourceSnapshot
-        ).first
-        let sourceSyntax = PrimitiveClassParser().parse(
-            sourcePartition.tokenValues(), sourceSnapshot,
-            sourcePartition.startTokenIndex, "Double"
-        )
-        let typeIdentity = DeclarationIdentity(
-            SyntaxIslandIdentity(
-                sourceSnapshot, "class", sourceSyntax.range.startTokenIndex
-            ),
-            "class", "Double"
-        )
-        let overlayStream = Lexer().lexInterpolated(overlay)
-        overlayStream.emit("start")
-        let overlaySnapshot = SourceSnapshotIdentity(
-            SourceIdentity(overlayIdentity), "compiler-input"
-        )
-        let overlayPartition = FlatSourceTypePartitioner().partition(
-            overlayStream.consumeAll<Token>("data"), overlaySnapshot, "js"
-        ).first
-        let overlaySyntax = PrimitiveClassParser().parse(
-            overlayPartition.tokenValues(), overlaySnapshot,
-            overlayPartition.startTokenIndex, "Double"
-        )
-        let parseMethod = overlaySyntax.methodValues().firstOrNull({ _.name == "parseDouble" })
-        var PrimitiveFunctionSyntax fixedMethod
-        for (method in overlaySyntax.methodValues()) {
-            if (method.name == "toFixed" && !method.staticMethod) fixedMethod = method
-        }
-        let className = Es6NameMangler.mangle(typeIdentity.value)
-        let parseName = methodName(overlaySnapshot, parseMethod)
-        let fixedName = methodName(overlaySnapshot, fixedMethod)
-        let root = File(".flat-compiler-double-test-#{Time.currentTimeMillis}")
-        Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "program.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "let parsed = " + className + "." + parseName +
-                "('12.5');\n" +
-                "let value = new " + className + "(parsed);\n" +
-                "console.log(parsed);\n" +
-                "console.log(value." + fixedName + "(2));\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("12.5\n12.50\n")
-        Es6ArtifactFiles.remove(root)
+        assertCoreStringProbe("DoubleProbe", "12.5\n12.50\n")
     }
 
     async test `package linker compiles and executes unchanged Float parse and toFixed`() {
-        let identity = "flat/primitive/number/Float.flat"
-        let overlayIdentity = "flat/primitive/number/Float.js.flat"
-        let source = Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/Float.flat"))
-        let overlay = Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/Float.js.flat"))
-        let code = FlatEs6PackageLinker().link(realCoreExecutionSources([
-            CompilerSource(identity, source),
-            CompilerSource(overlayIdentity, overlay),
-            CompilerSource(
-                "flat/primitive/number/Double.flat",
-                Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/Double.flat"))
-            ),
-            CompilerSource(
-                "flat/primitive/number/Double.js.flat",
-                Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/Double.js.flat"))
-            ),
-            CompilerSource(
-                "flat/primitive/number/Number.flat",
-                Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/Number.flat"))
-            ),
-            CompilerSource(
-                "flat/primitive/number/RealNumber.flat",
-                Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/RealNumber.flat"))
-            ),
-            CompilerSource(
-                "flat/primitive/Primitive.flat",
-                Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/Primitive.flat"))
-            )
-        ]))
-        let sourceStream = Lexer().lex(source)
-        sourceStream.emit("start")
-        let sourceSnapshot = SourceSnapshotIdentity(
-            SourceIdentity(identity), "compiler-input"
-        )
-        let sourcePartition = FlatSourceTypePartitioner().partition(
-            sourceStream.consumeAll<Token>("data"), sourceSnapshot
-        ).first
-        let sourceSyntax = PrimitiveClassParser().parse(
-            sourcePartition.tokenValues(), sourceSnapshot,
-            sourcePartition.startTokenIndex, "Float"
-        )
-        let typeIdentity = DeclarationIdentity(
-            SyntaxIslandIdentity(
-                sourceSnapshot, "class", sourceSyntax.range.startTokenIndex
-            ),
-            "class", "Float"
-        )
-        let overlayStream = Lexer().lexInterpolated(overlay)
-        overlayStream.emit("start")
-        let overlaySnapshot = SourceSnapshotIdentity(
-            SourceIdentity(overlayIdentity), "compiler-input"
-        )
-        let overlayPartition = FlatSourceTypePartitioner().partition(
-            overlayStream.consumeAll<Token>("data"), overlaySnapshot, "js"
-        ).first
-        let overlaySyntax = PrimitiveClassParser().parse(
-            overlayPartition.tokenValues(), overlaySnapshot,
-            overlayPartition.startTokenIndex, "Float"
-        )
-        let parseMethod = overlaySyntax.methodValues().firstOrNull({ _.name == "parseFloat" })
-        var PrimitiveFunctionSyntax fixedMethod
-        for (method in overlaySyntax.methodValues()) {
-            if (method.name == "toFixed" && !method.staticMethod) fixedMethod = method
-        }
-        let className = Es6NameMangler.mangle(typeIdentity.value)
-        let parseName = methodName(overlaySnapshot, parseMethod)
-        let fixedName = methodName(overlaySnapshot, fixedMethod)
-        let root = File(".flat-compiler-float-test-#{Time.currentTimeMillis}")
-        Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "program.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "let parsed = " + className + "." + parseName +
-                "('12.5');\n" +
-                "let value = new " + className + "(parsed);\n" +
-                "console.log(parsed);\n" +
-                "console.log(value." + fixedName + "(2));\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("12.5\n12.50\n")
-        Es6ArtifactFiles.remove(root)
+        assertCoreStringProbe("FloatProbe", "12.5\n12.50\n")
     }
 
     async test `package linker compiles unchanged Byte numeric source`() {

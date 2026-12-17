@@ -179,7 +179,7 @@ class {
                 if (parameter.defaultValue) {
                     let selected = nested.emit(parameter.defaultValue)
                     if (!selected.emitted) return selected
-                    defaults += "if (" + name + " === undefined) {\n" + selected.setup +
+                    defaults += "if (" + name + " === void 0) {\n" + selected.setup +
                         name + " = " + selected.code + ";\n}\n"
                 }
             }

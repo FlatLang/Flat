@@ -7,9 +7,89 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `receiver parameter must initialize existing instance storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:receiver-param"), "one")
+        let stream = Lexer().lex("class Storage { Int value; construct(this Int value) {} }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        expect(unit.fieldUnits().count).toBe(1)
+        let ctor = unit.functionUnits().firstOrNull({ _.constructorFunction })
+        let writes = constructorBody(unit, ctor)
+        expect(writes.count).toBe(1)
+        let statement = writes.first
+        let write = (BoundMemberAssignmentStatement)statement
+        expect(write.target.memberIdentity.value).toBe(unit.fieldUnits().first.identity.value)
+    }
+
+    async test `promoted constructor fields retain declared mutability`() {
+        let stream = Lexer().lex("class ListNode<E> { public construct(public var E data, public var ListNode<E> next = null) {} }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mutable-constructor"), "one")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let context = PrimitiveSourceBindingContext("list", snapshot, [syntax])
+        var Bool rejected
+        try { PrimitiveClassPartitionBinder().bindContexts([context]) }
+        catch (PrimitiveContextBindingException error) {
+            expect(error.diagnostic.code).toBe("binding.parameter-null-default")
+            rejected = true
+        }
+        expect(rejected).toBe(true)
+        let valid = Lexer().lex("class ListNode<E> { public construct(public var E data, public var ListNode<E>? next = null) {} }")
+        valid.emit("start")
+        let validSyntax = PrimitiveClassParser().parse(valid.consumeAll<Token>("data"), snapshot)
+        let validContext = PrimitiveSourceBindingContext("list", snapshot, [validSyntax])
+        let unit = PrimitiveClassPartitionBinder().bindContexts([validContext]).typeUnits().first
+        expect(unit.fieldUnits().map({ _.name })).toBe(["data", "next"])
+        expect(unit.fieldUnits().map({ _.visibleField })).toBe([true, true])
+        expect(unit.fieldUnits().map({ _.mutableField })).toBe([true, true])
+    }
+
+    async test `binds distinct positional field types`() {
+        let stream = Lexer().lex("class Duo<K, V> { K key; V value; }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:duo"), "one")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let fields = unit.fieldUnits()
+        expect(fields.first.semanticType.value()).toBe(GenericParameterSemanticType(unit.identity, "K", 0).value())
+        expect(fields.last.semanticType.value()).toBe(GenericParameterSemanticType(unit.identity, "V", 1).value())
+        let memo = GenericInstantiationMemo(2)
+        let instantiated = PrimitiveGenericClassBinder().instantiateArguments(syntax, snapshot,
+            [SemanticTypes.intType(), SemanticTypes.stringType()], memo)
+        let work = memo.work().first
+        expect(work.substitution.apply(fields.first.semanticType).value()).toBe(SemanticTypes.intType().value())
+        expect(work.substitution.apply(fields.last.semanticType).value()).toBe(SemanticTypes.stringType().value())
+        var String failure
+        try { PrimitiveGenericClassBinder().instantiate(syntax, snapshot, SemanticTypes.intType(), memo) }
+        catch (Exception error) { failure = error.message }
+        expect(failure.contains("argument count")).toBe(true)
+        let resolver = PrimitiveStructuralTypeResolver(syntaxes: [syntax], snapshot: snapshot)
+        var String badType
+        try { resolver.resolve("Duo<Int>") } catch (Exception error) { badType = error.message }
+        expect(badType != null).toBe(true)
+    }
+
     constructorBody(BoundTypeUnit owner, BoundFunctionUnit constructor) -> BoundStatement[] {
         let identity = BoundConstructorPlan.bodyInitializerIdentity(constructor.identity)
         return owner.functionUnits().firstOrNull((function) => function.identity.value == identity.value).statements()
+    }
+
+    async test `constructor initializes primitive field storage before its first read`() {
+        let stream = Lexer().lex("class Counter { visible var Int calls; public construct() {} public bump() { calls = calls + 1; } }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:counter-default"), "one")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let stage = unit.functionUnits().firstOrNull((method) => method.identity.value == BoundConstructorPlan.fieldInitializerIdentity(unit.identity).value)
+        expect(stage.statements().count).toBe(1)
+        Object statement = stage.statements().first
+        let assignment = (BoundMemberAssignmentStatement)statement
+        expect(assignment.target.memberIdentity).toBe(unit.fieldUnits().first.identity)
+        Object value = assignment.value
+        let zero = (BoundLiteralExpression)value
+        expect(zero.semanticType.value()).toBe(SemanticTypes.intType().value())
+        expect(zero.sourceValue).toBe("0")
     }
 
     async test `declared null guard retains structured equality without nullable storage`() {

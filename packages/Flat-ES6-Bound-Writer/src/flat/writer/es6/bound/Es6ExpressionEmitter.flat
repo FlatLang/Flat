@@ -158,6 +158,11 @@ class {
         }
         if (!left.emitted) return left
         if (!right.emitted) return right
+        if (expression.operator == "&" &&
+            (expression.semanticType.value() == "primitive:Long" || expression.semanticType.value() == "primitive:ULong")) {
+            return Es6CodeResult(diagnostic: Es6BackendDiagnostic("es6.wide-bitwise-and",
+                "64-bit bitwise AND requires exact Long storage; ES6 Number bitwise operators truncate to 32 bits", expression.range))
+        }
         if (expression.operator == "?:") {
             return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
                 "es6.unlowered-fallback", "Null fallback requires target-independent lowering"))
@@ -169,6 +174,9 @@ class {
         let a = numeric && expression.left.semanticType.value() == "primitive:Char" ? "(" + left.code + ").charCodeAt(0)" : left.code
         let b = numeric && expression.right.semanticType.value() == "primitive:Char" ? "(" + right.code + ").charCodeAt(0)" : right.code
         let result = "(" + a + " " + expression.operator + " " + b + ")"
+        if (expression.operator == "&" && expression.semanticType.value() == "primitive:UInt") {
+            return Es6CodeResult(code: "(" + result + " >>> 0)")
+        }
         return Es6CodeResult(code: expression.semanticType.value() == "primitive:Char" ? "String.fromCharCode(" + result + ")" : result)
     }
 

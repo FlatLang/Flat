@@ -1,0 +1,22 @@
+package probes
+
+import flat/exception
+
+class ExceptionProbe {
+    public static main() {
+        let value = Exception("forwarded")
+        let empty = Exception()
+        let first = value.stackTrace
+        let second = empty.stackTrace
+        let sample = StackTrace()
+        let message = value.message ?: "<null>"
+        let defaultMessage = empty.message ?: "<null>"
+        external js {
+            console.log(#{first} instanceof #{sample}.constructor);
+            console.log(#{message.chars.data});
+            console.log(#{defaultMessage.chars.data});
+            console.log(#{second} instanceof #{sample}.constructor);
+            console.log(#{first} !== #{second});
+        }
+    }
+}
