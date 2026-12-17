@@ -349,6 +349,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveControlStatementParser: multiline nested choices keep cast call operands and stop before the next call
 - parse: PrimitiveControlStatementParser: missing nested separator reports the end of the cast call
 - node: Es6ReceiverOverloadExecution: nested multiline cast calls execute only the selected arm
+- README: Qualified field postfix updates
+- parse: PrimitiveControlStatementParser: member updates separate from preceding locals and following updates
+- bind: primitive/PrimitiveCanonicalTextConversion: qualified postfix selects the receiver field and preserves the operand range
 - README: Inline conditional assignments
 - parse: PrimitiveControlStatementParser: inline assignment keeps conditional arms before else and the next return
 - parse: PrimitiveControlStatementParser: inline conditional rejects a missing true arm at the colon

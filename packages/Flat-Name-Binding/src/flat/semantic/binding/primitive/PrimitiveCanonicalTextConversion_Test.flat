@@ -99,6 +99,22 @@ testable class {
         expect(rejected).toBe(true)
     }
 
+    async test `qualified postfix selects the receiver field and preserves the operand range`() {
+        let gate = defaultSource("app", "Gate", "class Gate { visible var Int entryCount; }")
+        let caller = defaultSource("app", "Caller", "class Caller { visible String entryCount; public previous(Gate gate) -> Int { gate.entryCount++; return gate.entryCount--; } }")
+        let units = PrimitiveClassPartitionBinder().bindContexts([caller, gate]).typeUnits()
+        let field = units.firstOrNull({ _.identity.name == "Gate" }).fieldUnits().first
+        let method = units.firstOrNull({ _.identity.name == "Caller" }).functionUnits().firstOrNull({ _.name == "previous" })
+        Object updateSource = textReturn(method.statements().last).value
+        BoundPostfixUpdateExpression update = (BoundPostfixUpdateExpression)updateSource
+        Object targetSource = update.target
+        BoundMemberAccessExpression target = (BoundMemberAccessExpression)targetSource
+        expect(target.memberIdentity.value).toBe(field.identity.value)
+        expect(update.updateOperator).toBe("--")
+        expect(update.range.startTokenIndex).toBe(target.range.startTokenIndex)
+        expect(update.range.endTokenIndex).toBe(target.range.endTokenIndex + 1)
+    }
+
     async test `postfix rejects readonly missing nonnumeric nullable and indexed storage`() {
         String[] bodies = ["let value = 1; let previous = value++;", "let previous = missing++;",
             "var String value = \"a\"; let previous = value++;", "var Bool value = true; let previous = value++;",

@@ -2422,8 +2422,21 @@ class {
         }
         if (syntax.class.isOfType(PrimitivePostfixUpdateSyntax.class)) {
             let value = (PrimitivePostfixUpdateSyntax)syntax
+            if (value.operand.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
+                let access = (PrimitiveMemberAccessSyntax)value.operand
+                if (access.safeAccess) throw Exception("Safe postfix update is not supported at #{access.range.startTokenIndex}")
+                let selected = expression(access, receiver, fields, locals)
+                if (!selected.class.isOfType(BoundMemberAccessExpression.class))
+                    throw Exception("Postfix update requires a stored field at #{access.range.startTokenIndex}")
+                let member = (BoundMemberAccessExpression)selected
+                let declaration = publishedFields.firstOrNull({ _.identity.value == member.memberIdentity.value }) ?:
+                    fields.firstOrNull({ _.identity.value == member.memberIdentity.value })
+                if (!declaration || declaration.staticField || !declaration.mutableField)
+                    throw Exception("Postfix update requires mutable field '#{access.memberName}' at #{access.range.startTokenIndex}")
+                return bindPostfix(value, member)
+            }
             if (!value.operand.class.isOfType(PrimitiveReferenceSyntax.class)) {
-                throw Exception("Postfix update requires a local reference")
+                throw Exception("Postfix update requires a local reference or field")
             }
             let reference = (PrimitiveReferenceSyntax)value.operand
             let local = locals.reverse().firstOrNull({ _.name == reference.name })
@@ -2447,18 +2460,7 @@ class {
                     field.name, field.identity
                 )
             }
-            let one = BoundLiteralExpression(value.range, SemanticTypes.intType(), "1")
-            let typed = TypeOperations.binary(
-                value.updateOperator == "++" ? "+" : "-",
-                target.semanticType, one.semanticType, value.range
-            )
-            if (!typed.valid || !TypeOperations.unary("+", target.semanticType, value.range).valid ||
-                !TypeConversions.classify(typed.semanticType, target.semanticType, explicit: true).applicable) {
-                throw Exception("Postfix update requires a numeric local")
-            }
-            return BoundPostfixUpdateExpression(
-                value.range, target.semanticType, target, value.updateOperator
-            )
+            return bindPostfix(value, target)
         }
         if (syntax.class.isOfType(PrimitiveAssignmentValueSyntax.class)) {
             let value = (PrimitiveAssignmentValueSyntax)syntax
@@ -3818,6 +3820,16 @@ class {
             callables, hierarchy, callRange: range)
         let result = operator == "!=" ? BoundUnaryExpression(range, SemanticTypes.boolType(), "!", call) : call
         return setup.isEmpty ? result : BoundEvaluationExpression(range, result.semanticType, setup, result)
+    }
+
+    bindPostfix(PrimitivePostfixUpdateSyntax value, BoundExpression target) -> BoundPostfixUpdateExpression {
+        let typed = TypeOperations.binary(value.updateOperator == "++" ? "+" : "-",
+            target.semanticType, SemanticTypes.intType(), value.range)
+        if (!typed.valid || !TypeOperations.unary("+", target.semanticType, value.range).valid ||
+            !TypeConversions.classify(typed.semanticType, target.semanticType, explicit: true).applicable) {
+            throw Exception("Postfix update requires a numeric local or field at #{value.range.startTokenIndex}")
+        }
+        return BoundPostfixUpdateExpression(value.range, target.semanticType, target, value.updateOperator)
     }
 
     /** Retain receiver, operation and stored result in source order without replaying the lvalue. */

@@ -955,6 +955,8 @@ class {
             }
         }
         if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
+            (syntax.class.isOfType(PrimitivePostfixUpdateSyntax.class) &&
+                ((PrimitivePostfixUpdateSyntax)syntax).operand.class.isOfType(PrimitiveMemberAccessSyntax.class)) ||
             syntax.class.isOfType(PrimitiveMemberCallSyntax.class) &&
             (((PrimitiveMemberCallSyntax)syntax).memberName == "isOfType" ||
              ((PrimitiveMemberCallSyntax)syntax).safeAccess)) {
