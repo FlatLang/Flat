@@ -290,86 +290,7 @@ class {
         let parameters = PrimitiveFunctionParameterSyntax[]
         if (index < tokens.count && tokens[index].value == ")") return parameters
         while (true) {
-            let start = index
-            var Bool asyncParameter
-            if (index < tokens.count && tokens[index].value == "async") {
-                asyncParameter = true
-                index++
-            }
-            if (index < tokens.count && tokens[index].value == "var") index++
-            var Bool nativeArrayStorage
-            var Bool nativeModifier
-            var Bool externalParameterName = false
-            while (index < tokens.count &&
-                (tokens[index].value == "native_array" || tokens[index].value == "native" || tokens[index].value == "external_name")) {
-                if (tokens[index].value == "external_name") {
-                    if (externalParameterName) syntax("Duplicate external_name parameter modifier", index)
-                    externalParameterName = true
-                } else if (tokens[index].value == "native_array") nativeArrayStorage = true
-                else nativeModifier = true
-                index++
-            }
-            var String typeName
-            let callbackNames = String[]
-            var String name
-            if (index + 1 < tokens.count &&
-                tokens[index].type == Token.Type.IDENTIFIER &&
-                tokens[index + 1].value == "(") {
-                name = tokens[index++].value
-                typeName = asyncParameter ? "async func(" : "func("
-                index++
-                var Bool firstType = true
-                while (index < tokens.count && tokens[index].value != ")") {
-                    let parameterType = callbackInput(callbackNames)
-                    if (!firstType) typeName += ","
-                    typeName += parameterType
-                    firstType = false
-                    if (index >= tokens.count || tokens[index].value != ",") break
-                    index++
-                    if (index >= tokens.count || tokens[index].value == ")") {
-                        syntax("Expected callback parameter after ','", index)
-                    }
-                }
-                require(")", "Expected closing async function parameter list")
-                typeName += ")"
-                if (index < tokens.count && tokens[index].value == "->") {
-                    index++
-                    typeName += "->" + parseTypeName("Expected async function return type")
-                }
-                if (index < tokens.count && tokens[index].type == Token.Type.IDENTIFIER) {
-                    if (tokens[index].value == "external_name") syntax("Parameter modifier must precede type", index)
-                    name = requireIdentifier("Expected callback parameter name")
-                }
-            } else {
-                typeName = parseTypeName("Expected parameter type")
-                if (index < tokens.count && tokens[index].value == ":") index++
-                if ((index >= tokens.count || tokens[index].value == "," ||
-                    tokens[index].value == ")") && typeName.indexOf("(") > 0) {
-                    name = typeName.substring(0, typeName.indexOf("("))
-                } else {
-                    if (index < tokens.count && tokens[index].value == "external_name") syntax("Parameter modifier must precede type", index)
-                    name = requireIdentifier("Expected parameter name")
-                }
-            }
-            var PrimitiveExpressionSyntax defaultValue
-            if (index < tokens.count && tokens[index].value == "=") {
-                index++
-                let defaultStart = index
-                index = PrimitiveFunctionParser.defaultExpressionEnd(
-                    tokens, defaultStart, (message, position) => syntax(message, position)
-                )
-                if (defaultStart == index) syntax("Expected default parameter value", index)
-                defaultValue = PrimitiveExpressionParser().parse(
-                    tokens.skip(defaultStart).take(index - defaultStart), snapshot,
-                    defaultStart + tokenIndexOffset
-                )
-            }
-            parameters.add(PrimitiveFunctionParameterSyntax(
-                range(start, index), typeName, name, defaultValue,
-                nativeArrayStorage: nativeArrayStorage, callbackNamesValue: callbackNames,
-                externalParameterName: externalParameterName,
-                nativeScalarStorage: nativeModifier && !nativeArrayStorage && !typeName.endsWith("[]")
-            ))
+            parameters.add(parseParameter())
             if (index >= tokens.count || tokens[index].value != ",") break
             index++
             if (index >= tokens.count || tokens[index].value == ")") {
@@ -377,6 +298,100 @@ class {
             }
         }
         return parameters
+    }
+
+    /** Constructor and method signatures share the same callback grammar.
+     * The class parser already removed trivia and owns diagnostic remapping. */
+    public parseConstructorCallback(Token[] classTokens, SourceSnapshotIdentity sourceSnapshot,
+        Int offset, Int start) -> PrimitiveFunctionParameterSyntax {
+        tokens = classTokens
+        snapshot = sourceSnapshot
+        tokenIndexOffset = offset
+        index = start
+        return parseParameter()
+    }
+
+    parseParameter() -> PrimitiveFunctionParameterSyntax {
+        let start = index
+        var Bool asyncParameter
+        if (index < tokens.count && tokens[index].value == "async") {
+            asyncParameter = true
+            index++
+        }
+        if (index < tokens.count && tokens[index].value == "var") index++
+        var Bool nativeArrayStorage
+        var Bool nativeModifier
+        var Bool externalParameterName = false
+        while (index < tokens.count &&
+            (tokens[index].value == "native_array" || tokens[index].value == "native" || tokens[index].value == "external_name")) {
+            if (tokens[index].value == "external_name") {
+                if (externalParameterName) syntax("Duplicate external_name parameter modifier", index)
+                externalParameterName = true
+            } else if (tokens[index].value == "native_array") nativeArrayStorage = true
+            else nativeModifier = true
+            index++
+        }
+        var String typeName
+        let callbackNames = String[]
+        var String name
+        if (index + 1 < tokens.count &&
+            tokens[index].type == Token.Type.IDENTIFIER &&
+            tokens[index + 1].value == "(") {
+            name = tokens[index++].value
+            typeName = asyncParameter ? "async func(" : "func("
+            index++
+            var Bool firstType = true
+            while (index < tokens.count && tokens[index].value != ")") {
+                let parameterType = callbackInput(callbackNames)
+                if (!firstType) typeName += ","
+                typeName += parameterType
+                firstType = false
+                if (index >= tokens.count || tokens[index].value != ",") break
+                index++
+                if (index >= tokens.count || tokens[index].value == ")") {
+                    syntax("Expected callback parameter after ','", index)
+                }
+            }
+            require(")", "Expected closing async function parameter list")
+            typeName += ")"
+            if (index < tokens.count && tokens[index].value == "->") {
+                index++
+                typeName += "->" + parseTypeName("Expected async function return type")
+            }
+            if (index < tokens.count && tokens[index].type == Token.Type.IDENTIFIER) {
+                if (tokens[index].value == "external_name") syntax("Parameter modifier must precede type", index)
+                name = requireIdentifier("Expected callback parameter name")
+            }
+        } else {
+            typeName = parseTypeName("Expected parameter type")
+            if (index < tokens.count && tokens[index].value == ":") index++
+            if ((index >= tokens.count || tokens[index].value == "," ||
+                tokens[index].value == ")") && typeName.indexOf("(") > 0) {
+                name = typeName.substring(0, typeName.indexOf("("))
+            } else {
+                if (index < tokens.count && tokens[index].value == "external_name") syntax("Parameter modifier must precede type", index)
+                name = requireIdentifier("Expected parameter name")
+            }
+        }
+        var PrimitiveExpressionSyntax defaultValue
+        if (index < tokens.count && tokens[index].value == "=") {
+            index++
+            let defaultStart = index
+            index = PrimitiveFunctionParser.defaultExpressionEnd(
+                tokens, defaultStart, (message, position) => syntax(message, position)
+            )
+            if (defaultStart == index) syntax("Expected default parameter value", index)
+            defaultValue = PrimitiveExpressionParser().parse(
+                tokens.skip(defaultStart).take(index - defaultStart), snapshot,
+                defaultStart + tokenIndexOffset
+            )
+        }
+        return PrimitiveFunctionParameterSyntax(
+            range(start, index), typeName, name, defaultValue,
+            nativeArrayStorage: nativeArrayStorage, callbackNamesValue: callbackNames,
+            externalParameterName: externalParameterName,
+            nativeScalarStorage: nativeModifier && !nativeArrayStorage && !typeName.endsWith("[]")
+        )
     }
 
     /** Read a callback-shaped local using the callable declaration grammar. */

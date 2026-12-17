@@ -726,32 +726,40 @@ class {
                 else nativeModifier = true
                 index++
             }
-            let typeStart = index
-            let typeEnd = fieldTypeEnd(typeStart)
-            if (typeEnd <= typeStart) syntax("Expected parameter type", typeStart)
-            let typeName = PrimitiveFunctionParser().parseTypeTokens(tokens.skip(typeStart).take(typeEnd - typeStart), snapshot, tokenIndexOffset + typeStart)
-            index = typeEnd
-            let name = identifier("Expected parameter name")
-            if (result.any({ _.name == name })) syntax("Duplicate parameter '#name'", start)
-            var PrimitiveExpressionSyntax defaultValue
-            if (index < tokens.count && tokens[index].value == "=") {
-                index++
-                let defaultStart = index
-                index = PrimitiveFunctionParser.defaultExpressionEnd(
-                    tokens, defaultStart, (message, position) => syntax(message, position)
-                )
-                if (defaultStart == index) syntax("Default parameter requires a value", index)
-                defaultValue = PrimitiveExpressionParser().parse(
-                    tokens.skip(defaultStart).take(index - defaultStart), snapshot,
-                    defaultStart + tokenIndexOffset
-                )
+            if (index == start && index + 1 < tokens.count &&
+                tokens[index].type == Token.Type.IDENTIFIER && tokens[index + 1].value == "(") {
+                let callback = PrimitiveFunctionParser().parseConstructorCallback(tokens, snapshot, tokenIndexOffset, start)
+                if (result.any({ _.name == callback.name })) syntax("Duplicate parameter '#{callback.name}'", start)
+                result.add(callback)
+                index = callback.range.endTokenIndex - tokenIndexOffset
+            } else {
+                let typeStart = index
+                let typeEnd = fieldTypeEnd(typeStart)
+                if (typeEnd <= typeStart) syntax("Expected parameter type", typeStart)
+                let typeName = PrimitiveFunctionParser().parseTypeTokens(tokens.skip(typeStart).take(typeEnd - typeStart), snapshot, tokenIndexOffset + typeStart)
+                index = typeEnd
+                let name = identifier("Expected parameter name")
+                if (result.any({ _.name == name })) syntax("Duplicate parameter '#name'", start)
+                var PrimitiveExpressionSyntax defaultValue
+                if (index < tokens.count && tokens[index].value == "=") {
+                    index++
+                    let defaultStart = index
+                    index = PrimitiveFunctionParser.defaultExpressionEnd(
+                        tokens, defaultStart, (message, position) => syntax(message, position)
+                    )
+                    if (defaultStart == index) syntax("Default parameter requires a value", index)
+                    defaultValue = PrimitiveExpressionParser().parse(
+                        tokens.skip(defaultStart).take(index - defaultStart), snapshot,
+                        defaultStart + tokenIndexOffset
+                    )
+                }
+                result.add(PrimitiveFunctionParameterSyntax(
+                    range(start, index), typeName, name, defaultValue,
+                    visibleParameter, privateParameter, nativeArrayStorage,
+                    nativeScalarStorage: nativeModifier && !nativeArrayStorage && !typeName.endsWith("[]"),
+                    mutablePromotedField: mutablePromotedField, initializesExistingField: initializesExistingField
+                ))
             }
-            result.add(PrimitiveFunctionParameterSyntax(
-                range(start, index), typeName, name, defaultValue,
-                visibleParameter, privateParameter, nativeArrayStorage,
-                nativeScalarStorage: nativeModifier && !nativeArrayStorage && !typeName.endsWith("[]"),
-                mutablePromotedField: mutablePromotedField, initializesExistingField: initializesExistingField
-            ))
             if (index >= tokens.count || tokens[index].value != ",") break
             index++
         }

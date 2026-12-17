@@ -140,12 +140,15 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Callbacks, lambdas and references
 
+- README: Constructor callback defaults
 - README: Throw at the start of an implicit callback
 - README: Callback boundaries inside braced members
 - README: Implicit lambda statement bodies
 - README: Applied types in explicit lambda parameters
 - Web: posts/first-class-functions: HOW FIRST-CLASS FUNCTIONS WORK
 - Java: lambda/LambdaExpression.decodeStatement
+- parse: PrimitiveClassParser: constructor callback preserves inputs and default boundaries
+- parse: PrimitiveClassParser: constructor callback missing return type points to equals
 - parse: PrimitiveExpressionParser: implicit callback can start with throw
 - bind: primitive/PrimitiveFunctionBinder: standalone contextual callback repeated default sites retain distinct captured identities
 - ir: BoundIR: fallback lowers to an expression local conditional inside its original lambda

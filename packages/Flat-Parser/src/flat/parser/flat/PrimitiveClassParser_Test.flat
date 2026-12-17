@@ -4,6 +4,36 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `constructor callback preserves inputs and default boundaries`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callbacks"), "one")
+        let stream = Lexer().lex("class Options { construct(visible Int limit, check(Int a, Int b) -> Bool, cancelled() -> Bool = { false }, Int depth = 1) {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 40)
+        let parameters = parsed.constructorValue.parameterValues()
+        expect(parameters.map({ _.name })).toBe(["limit", "check", "cancelled", "depth"])
+        expect(parameters[1].typeName).toBe("func(Int,Int)->Bool")
+        expect(parameters[1].callbackParameterNames()).toBe(["a", "b"])
+        expect(parameters[2].typeName).toBe("func()->Bool")
+        expect(parameters[2].defaultValue.expressionKind()).toBe("lambda")
+        expect(parameters[2].range.startTokenIndex).toBe(60)
+        expect(parameters[2].defaultValue.range.startTokenIndex).toBe(66)
+        expect(parameters[2].range.endTokenIndex).toBe(69)
+    }
+
+    async test `constructor callback missing return type points to equals`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-result"), "one")
+        let stream = Lexer().lex("class Options { construct(cancelled() -> /* missing */ = { false }) {} }")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        var Int equalsIndex
+        while (tokens[equalsIndex].value != "=") equalsIndex++
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(tokens, snapshot, 40) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.range.startTokenIndex).toBe(40 + equalsIndex)
+        expect(failure.diagnostic.range.endTokenIndex).toBe(41 + equalsIndex)
+    }
+
     async test `last constructor default includes the call closing parenthesis`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:last-default"), "one")
         let stream = Lexer().lex("class Options { construct(Int n = f()) {} }")
