@@ -7,6 +7,32 @@ import flat/semantic/types
 
 /** Focused binding coverage for selected opaque statements and interpolation. */
 testable class PrimitiveOpaqueCodeBinder_Test {
+    test `statement holes select mutable receiver storage and reject a shadowing local`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-store"), "one")
+        let range = SourceRange(snapshot, 3, 4, Location(lineNumber: 14, column: 19), Location(lineNumber: 14, column: 35))
+        let owner = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Job")
+        let receiver = BoundReferenceExpression(range, UserClassSemanticType(owner), "this", SymbolIdentity(owner, "receiver"))
+        let type = SemanticTypes.boolType()
+        let field = BoundFieldUnit("done", SymbolIdentity(owner, "field", 0), type, range, mutableField: true)
+        var String code = ""
+        code += '#'
+        code += "{done = true};"
+        let segments = PrimitiveExternalCodeSegmentParser().parse(Token(value: code, type: Token.Type.CODE,
+            location: range.start), range, 3)
+        let syntax = PrimitiveExternalStatementSyntax(range, "js", code, segments)
+        let result = PrimitiveOpaqueCodeBinder().bind(syntax, LocalBinding[], receiver, [field])
+        Object storeSource = result.segmentValues().first.statement
+        BoundMemberAssignmentStatement store = (BoundMemberAssignmentStatement)storeSource
+        expect(store.target.memberIdentity.value).toBe(field.identity.value)
+        expect(store.target.receiver).toBe(receiver)
+        expect(store.range).toBe(segments.first.statement.range)
+        let shadow = LocalBinding("done", SymbolIdentity(owner, "local", 1), type)
+        var PrimitiveContextBindingException failure
+        try { PrimitiveOpaqueCodeBinder().bind(syntax, [shadow], receiver, [field]) }
+        catch (PrimitiveContextBindingException error) { failure = error }
+        expect(failure.diagnostic.range).toBe(segments.first.statement.range)
+    }
+
     test `opaque field lookup retains instance receiver and exact overlay member identity`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-native-field"), "one")
         let memberSnapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-native-overlay"), "one")

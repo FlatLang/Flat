@@ -10,6 +10,26 @@ import flat/semantic/types
 import flat/bound
 
 testable class {
+    async test `external throw stays inside the selected native branch`() {
+        let range = Es6BoundWriter_TestFixture().range()
+        let raised = BoundThrowStatement(range, BoundLiteralExpression(range, SemanticTypes.stringType(), "\"stop\""))
+        let opaque = BoundExternalStatement(range, "es6", [
+            BoundExternalCodeSegment(range, "for (const active of [false,true]) { try { if (active) {"),
+            BoundExternalCodeSegment(range, "", statement: raised),
+            BoundExternalCodeSegment(range, "} console.log('skip'); } catch (e) { console.log(e); } }")
+        ])
+        let emitted = Es6StatementOrchestrator().emit(opaque)
+        let root = File(".flat-es6-external-throw-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let destination = File(root, "throw.js")
+            Es6ArtifactCommitter().commit(destination, emitted.code)
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("skip\nstop\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `target annotated native call lowers and executes under Node`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:native-execute"), "revision:one"

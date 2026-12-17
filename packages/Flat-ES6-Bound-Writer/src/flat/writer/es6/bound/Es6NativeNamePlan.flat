@@ -119,7 +119,10 @@ class extends BoundTreeLoweringPass {
                 }
                 slot.sourceName = binding.sourceName
             }
-            for (segment in value.segmentValues()) lowerExpression(segment.value)
+            for (segment in value.segmentValues()) {
+                if (segment.statement) lowerStatement(segment.statement, BoundStatement[])
+                else lowerExpression(segment.value)
+            }
         } else if (statement.class.isOfType(BoundForEachStatement.class)) {
             let value = (BoundForEachStatement)statement
             let outer = current

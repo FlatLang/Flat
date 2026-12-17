@@ -1,6 +1,8 @@
 package flat/semantic/binding/primitive
 
 import flat/parser/flat
+import flat/compiler/models
+import flat/semantic/binding/BindingDiagnostic
 import flat/bound
 import flat/semantic/types
 
@@ -35,6 +37,9 @@ class PrimitiveOpaqueCodeBinder {
             let piece = syntaxPieces[pieceIndex]
             if (!piece.interpolated()) {
                 pieces.add(BoundExternalCodeSegment(piece.range, piece.text))
+            } else if (piece.statement) {
+                let statement = bindHole(piece.statement, locals, receiver, fields, callables)
+                pieces.add(BoundExternalCodeSegment(piece.range, "", statement: statement))
             } else if (piece.expressionSegment()) {
                 let bound = bindExpression(
                     piece.expression, locals, receiver, fields, callables, piece.suppressAwait
@@ -240,6 +245,28 @@ class PrimitiveOpaqueCodeBinder {
             }
         }
         return BoundExternalStatement(syntax.range, selectedTarget, pieces, nameBindings)
+    }
+
+    /** Reuse ordinary statement binding, but never search unrelated published
+     * fields or silently write through a lexical shadow in an opaque callback. */
+    bindHole(PrimitiveStatementSyntax statement, LocalBinding[] locals,
+        BoundReferenceExpression receiver, BoundFieldUnit[] fields,
+        CallableSignature[] callables) -> BoundStatement {
+        let range = statement.range
+        if (statement.class.isOfType(PrimitiveAssignmentSyntax.class)) {
+            let store = (PrimitiveAssignmentSyntax)statement
+            let local = locals.reverse().firstOrNull({ _.name == store.name })
+            let field = fields.firstOrNull({ _.name == store.name })
+            if (!receiver || !field || field.staticField || !field.mutableField ||
+                store.assignmentOperator != "=" || (local && local.identity.value != field.identity.value)) {
+                throw PrimitiveContextBindingException(BindingDiagnostic("binding.external-store",
+                    "Expected mutable instance field '#{store.name}'",
+                    SyntaxIslandIdentity(range.snapshot, "external-store", range.startTokenIndex), range))
+            }
+        }
+        return PrimitiveControlStatementBinder().bind(PrimitiveStatementSyntaxResult([statement]),
+            range.snapshot, locals, callables, receiver, fields, availableFields: currentAvailableFields,
+            typeResolver: currentTypeResolver, hierarchy: currentHierarchy).statements().first
     }
 
     bindExpression(

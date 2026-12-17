@@ -250,12 +250,18 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Target selection, external code and parameter ABI
 
 - README: Parameter `external_name`
+- README: External statement interpolation
 - Web: posts/target-specific-code: WHEN DO YOU NEED TO WRITE TARGET SPECIFIC CODE?
 - Web: posts/automated-api-importing: WORKING WITH EXTERNAL APIS
 - Java: annotations/TargetAnnotation.targetMatches
 - Java: annotations/ExternalNameAnnotation.decodeStatement
 - Java: ExternalCodeBlock.decodeStatement
 - parse: PrimitiveExternalStatementParser: parses target and source range
+- parse: PrimitiveExternalStatementParser: Future statement holes retain CODE indexes and operand locations
+- parse: PrimitiveExternalStatementParser: missing assignment and throw operands point inside the opaque token
+- bind: primitive/PrimitiveOpaqueCodeBinder: statement holes select mutable receiver storage and reject a shadowing local
+- ir: LoweringPass: external statement segments lower their operands without moving them outside the hole
+- node: Es6NativeExecution: external throw stays inside the selected native branch
 - bind: primitive/PrimitiveOpaqueCodeBinder: opaque field lookup retains instance receiver and exact overlay member identity
 - ir: BoundFieldOwner: overlay field keeps member source while canonical owner survives lowering
 - emit: Es6FragmentEmitter: independent fragment uses the reserved parameter spelling without capturing ordinary storage

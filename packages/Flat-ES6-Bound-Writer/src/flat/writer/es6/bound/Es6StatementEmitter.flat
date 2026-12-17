@@ -18,7 +18,12 @@ class {
         }
         for (segment in statement.segmentValues()) {
             if (!segment.interpolated()) code += segment.text
-            else {
+            else if (segment.statement) {
+                // Use the enclosing name plan and keep any evaluation setup at the insertion site.
+                let nested = Es6StatementOrchestrator(expressions, this).emit(segment.statement)
+                if (!nested.emitted) return nested
+                code += "{\n" + nested.code + "}"
+            } else {
                 let emitted = expressions.emit(segment.value)
                 if (!emitted.emitted) return emitted
                 if (emitted.setup.count > 0) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(

@@ -95,8 +95,7 @@ class extends BoundTreeLoweringPass {
                 let replacement = substituteReference(alias.storageReference())
                 aliases.add(BoundExternalNameBinding(alias.sourceName, replacement))
             }
-            output.add(BoundExternalStatement(value.range, value.target, value.segmentValues().map((segment) =>
-                BoundExternalCodeSegment(segment.range, segment.text, lowerExpression(segment.value), segment.rendering)), aliases))
+            output.add(BoundExternalStatement(value.range, value.target, value.segmentValues().map({ lowerExternalSegment(_) }), aliases))
             return
         }
         if (statement.class.isOfType(BoundAssignmentStatement.class)) {

@@ -1,0 +1,68 @@
+"""Exercise statement holes through the rebuilt compiler and generated Node program."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+COMPILER = Path(__file__).resolve().parents[1] / 'dist/es6/index.js'
+
+
+class ExternalStatements(unittest.TestCase):
+    def compile_probe(self, body, error=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'Main.flat'
+            source.write_text('''package probe
+class CancellationException { construct() {} }
+class Main {
+    var Bool completed = false
+    Bool fixed = false
+    public run() { external { ''' + body + ''' } }
+    public static main() { let item = Main(); item.run(); }
+}
+''')
+            output = Path(tmp) / 'probe.js'
+            result = subprocess.run(['node', COMPILER, source, '-target', 'es6', '-main',
+                                     'probe/Main', '-o', output], cwd=tmp, timeout=60,
+                                    text=True, capture_output=True)
+            log = result.stdout + result.stderr
+            if error:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, log)
+                self.assertFalse(output.exists())
+                return next(json.loads(line) for line in log.splitlines()
+                            if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+            self.assertEqual(result.returncode, 0, log[-1200:])
+            return subprocess.check_output(['node', output], cwd=tmp, timeout=10, text=True)
+
+    def test_assignment_in_callback(self):
+        self.assertEqual(self.compile_probe('''console.log(#{completed});
+            (() => { #{completed = true}; })(); console.log(#{completed});'''), 'false\ntrue\n')
+
+    def test_throw_in_branch(self):
+        self.assertEqual(self.compile_probe('''try {
+            if (false) { #{throw CancellationException()}; }
+            console.log('before'); #{throw CancellationException()}; console.log('after');
+        } catch (error) { console.log('caught'); }'''), 'before\ncaught\n')
+
+    def test_diagnostics_stay_in_code_token(self):
+        for hole, error, marked in [('completed =', 'Expected statement operand', ''),
+                                    ('throw', 'Expected statement operand', ''),
+                                    ('missing = true', 'mutable', 'missing = true'),
+                                    ('throw Missing()', "Unknown function 'Missing'", 'Missing()')]:
+            with self.subTest(hole=hole):
+                report = self.compile_probe('\n    #{  ' + hole + '};', error)
+                record, = report['records']
+                self.assertTrue(record['source'].endswith('/Main.flat'))
+                span = record['range']
+                end = 9 + len(hole)
+                self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
+                                 (7, end - len(marked), 7, end))
+                self.assertEqual(span['endTokenIndex'], span['startTokenIndex'] + 1)
+
+    def test_reject_invalid_statements(self):
+        for hole, error in [('fixed = true', 'mutable'),
+                            ('completed = null', 'type mismatch'), ('throw 1', 'throwable'),
+                            ('completed = true; completed = false', 'Unexpected token')]:
+            with self.subTest(hole=hole):
+                self.compile_probe('#{' + hole + '};', error)
