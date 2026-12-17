@@ -429,7 +429,7 @@ class {
         if (tokens[index].value == "{") return parseBracedLambda(index, PrimitiveFunctionParameterSyntax[])
         let tokenIndex = index
         let token = tokens[index++]
-        if (token.value == "native") return parseNative(tokenIndex)
+        if (token.value == "native" && index < tokens.count && tokens[index].value == "[") return parseNative(tokenIndex)
         if (token.value == "async") {
             if (index < tokens.count && tokens[index].value == "{") {
                 return parseBracedLambda(tokenIndex, PrimitiveFunctionParameterSyntax[], explicitAsync: true)

@@ -111,7 +111,7 @@ class {
                 range(start, end), call.argumentValues(), call.namedArgumentValues()
             )
         }
-        if (first == "native") return PrimitiveExpressionStatementSyntax(
+        if (first == "native" && start + 1 < end && tokens[start + 1].value == "[") return PrimitiveExpressionStatementSyntax(
             range(start, end), expression(start, end)
         )
         if (first != "continue" && bareLocal(tokens, start, end)) return parseLocal(start, end)
@@ -179,6 +179,9 @@ class {
              tokens[declarationStart].value == "native_array" ||
              tokens[declarationStart].value == "var" ||
              tokens[declarationStart].value == "let")) {
+            // In `let native = ...` the initializer fixes the preceding identifier as the name.
+            if (declarationStart > start && tokens[declarationStart].value == "native" &&
+                declarationStart + 1 < end && tokens[declarationStart + 1].value == "=") break
             if (tokens[declarationStart].value == "native_array") nativeArrayStorage = true
             if (tokens[declarationStart].value == "native") nativeModifier = true
             if (tokens[declarationStart].value == "var") mutable = true

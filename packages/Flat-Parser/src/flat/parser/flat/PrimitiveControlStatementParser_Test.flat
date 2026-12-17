@@ -199,6 +199,33 @@ testable class {
         expect(failure.diagnostic.code).toBe("invalid-statement-syntax")
         expect(failure.diagnostic.range.startTokenIndex).toBe(20)
     }
+    async test `native names a cast local without selecting native storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:native-name"), "one")
+        let stream = Lexer().lex("let native = (PrimitiveNativeSyntax)value\nexpect(native.target).toBe(7)\nreturn native")
+        stream.emit("start")
+        let statements = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(statements.map({ _.statementKind() })).toBe(["local-declaration", "expression", "return"])
+        let first = statements.first
+        let local = (PrimitiveLocalDeclarationSyntax)first
+        expect(local.name).toBe("native")
+        expect(local.nativeScalarStorage).toBe(false)
+        expect(local.nativeArrayStorage).toBe(false)
+        expect(local.range.startTokenIndex).toBe(20)
+        expect(local.range.endTokenIndex).toBe(27)
+    }
+
+    async test `native local name does not hide malformed target annotations`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-native-name"), "one")
+        let stream = Lexer().lex("let native = value\nreturn native[] call()")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(27)
+        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+    }
+
     async test `native typed locals preserve scalar intent and statement boundaries`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:native-bare"), "one")
         let stream = Lexer().lex("start()\nnative Bool valid\nnative Int number = 1\nreturn valid")

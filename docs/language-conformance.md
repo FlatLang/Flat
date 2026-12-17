@@ -386,6 +386,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveControlStatementParser: qualified generic local separates a call from a generic factory
 - parse: PrimitiveControlStatementParser: qualified local rejects empty type arguments at the closer
 - bind: primitive/PrimitiveClassPartitionBinder: qualified applied type selects the imported owner and exact nested declaration
+- README: Local named `native`
+- parse: PrimitiveControlStatementParser: native names a cast local without selecting native storage
+- parse: PrimitiveControlStatementParser: native local name does not hide malformed target annotations
 - README: Native typed locals
 - parse: PrimitiveControlStatementParser: native typed locals preserve scalar intent and statement boundaries
 - parse: PrimitiveControlStatementParser: native local requires a complete same line type and name
