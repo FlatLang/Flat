@@ -152,6 +152,30 @@ testable class {
         expect(syntax.methodValues().first.range.endTokenIndex).toBe(syntax.fieldValues().last.range.startTokenIndex)
     }
 
+    async test `mutable block property retains both accessors and following field`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:block-property"), "one")
+        let stream = Lexer().lex("class Box { var Int value { get { return stored }\nset { if (value > 0) { stored = value } } } visible Int stored; }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(syntax.fieldValues().map({ _.name })).toBe(["stored"])
+        expect(syntax.methodValues().map({ _.name })).toBe(["value", "value="])
+        let setter = syntax.methodValues().last
+        expect(setter.range.start.column).toBe(1)
+        expect(setter.parameterValues().first.name).toBe("value")
+        expect(setter.parameterValues().first.typeName).toBe("Int")
+        expect(setter.statements().count).toBe(1)
+    }
+
+    async test `mutable block property rejects a missing setter body`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-set-body"), "one")
+        let stream = Lexer().lex("class Box { var Int size { get { return 1 } set } }")
+        stream.emit("start")
+        var Bool rejected
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (Exception e) { rejected = e.message.contains("Expected '{'") }
+        expect(rejected).toBe(true)
+    }
+
     async test `visible generic block getter stays separate from field and method`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-getter"), "one")
         let stream = Lexer().lex("class Cursor<K,V> { Pair<K,V> entry; visible Pair<K, V> stepNext { get { return entry; } } public advance() -> Pair<K,V> { return stepNext; } }")

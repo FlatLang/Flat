@@ -573,6 +573,16 @@ class {
                 ))
             } else if (statement.class.isOfType(PrimitiveMemberAssignmentSyntax.class)) {
                 let value = (PrimitiveMemberAssignmentSyntax)statement
+                if (value.assignmentOperator == "=" && !value.target.safeAccess &&
+                    callables.any({ _.name == value.target.memberName + "=" })) {
+                    let owner = classExpression(value.target.receiver, receiver, fields, scopeLocals, callables)
+                    let setter = propertyWrite(value.range, owner, value.target.memberName, value.value,
+                        receiver, fields, scopeLocals, callables)
+                    if (setter) {
+                        result.add(setter)
+                        continue
+                    }
+                }
                 var BoundExpression targetObject
                 if (value.target.receiver.class.isOfType(PrimitiveReferenceSyntax.class) &&
                     ((PrimitiveReferenceSyntax)value.target.receiver).name == "this") {
@@ -616,6 +626,14 @@ class {
                                 UserClassSemanticType(candidate.canonicalOwner()).value() ==
                                     currentTypeResolver.receiverType.value()))
                     )
+                    if (!field && receiver && value.assignmentOperator == "=") {
+                        let setter = propertyWrite(value.range, receiver, value.name, value.value,
+                            receiver, fields, scopeLocals, callables)
+                        if (setter) {
+                            result.add(setter)
+                            continue
+                        }
+                    }
                     if (!field) throw Exception("Unknown local '#{value.name}'")
                     if (field.staticField) {
                         staticTarget = BoundReferenceExpression(value.range, field.semanticType,
@@ -889,6 +907,28 @@ class {
         if (!checked.valid) throw Exception(checked.diagnostic.message)
         return BoundCallExpression(range, checked.semanticType, resolution.selected, owner,
             arguments, checked.argumentConversions())
+    }
+
+    // Block setters use a non-identifier suffix so ordinary methods cannot intercept writes.
+    propertyWrite(SourceRange range, BoundExpression owner, String name, PrimitiveExpressionSyntax operand,
+        BoundReferenceExpression receiver, BoundFieldUnit[] fields, LocalBinding[] locals,
+        CallableSignature[] callables) -> BoundExpressionStatement {
+        let setterName = name + "="
+        let candidates = instanceCandidates(owner.semanticType, setterName, callables)
+        if (candidates.isEmpty) return null
+        let argument = classExpression(operand, receiver, fields, locals, callables)
+        return BoundExpressionStatement(range, PrimitiveStringAdapter.call(setterName, candidates,
+            owner, [argument], currentTypeResolver ? currentTypeResolver.declarationContext : null,
+            callables, currentHierarchy, callRange: range))
+    }
+
+    instanceCandidates(SemanticType owner, String name, CallableSignature[] callables) -> CallableSignature[] {
+        if (owner.kind() == "generic-instance") return PrimitiveClassBinder.appliedInstanceCandidates(
+            (GenericInstanceSemanticType)owner, name, callables, currentHierarchy)
+        if (owner.kind() == "user-class" && currentHierarchy) return PrimitiveClassBinder.inheritedInstanceCandidates(
+            owner, name, callables, currentHierarchy)
+        return callables.filter((candidate) => candidate.callableKind.value == "instance-method" &&
+            candidate.ownerType.value() == owner.value() && candidate.name == name)
     }
 
     classExpression(
@@ -1581,18 +1621,7 @@ class {
                     "contains", arguments
                 )
             }
-            let instance = owner.semanticType.kind() == "generic-instance" ?
-                (GenericInstanceSemanticType)owner.semanticType : null
-            let ownerType = instance ? instance.declarationType.value() : owner.semanticType.value()
-            let candidates = instance ? PrimitiveClassBinder.appliedInstanceCandidates(instance, value.memberName, callables, currentHierarchy) :
-                owner.semanticType.kind() == "user-class" && currentHierarchy ?
-                PrimitiveClassBinder.inheritedInstanceCandidates(owner.semanticType, value.memberName,
-                    callables, currentHierarchy) : callables.filter((candidate) =>
-                candidate.callableKind.value == "instance-method" &&
-                candidate.ownerType.value() == ownerType &&
-                candidate.name == value.memberName
-            ).map((candidate) => instance && candidate.ownerGenericDeclaration
-                ? candidate.instantiateReceiver(instance) : candidate)
+            let candidates = instanceCandidates(owner.semanticType, value.memberName, callables)
             if (candidates.isEmpty && owner.class.isOfType(BoundMemberAccessExpression.class)) {
                 return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
                     callables, currentArrayGetter, currentArraySetter, currentTypeResolver,

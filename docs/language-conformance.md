@@ -77,6 +77,11 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Semicolonless stored fields
 - README: Consecutive initialized mutable fields
 - README: Typed static lazy arrays
+- README: Mutable block property
+- parse: PrimitiveClassParser: mutable block property retains both accessors and following field
+- parse: PrimitiveClassParser: mutable block property rejects a missing setter body
+- bind: primitive/PrimitiveClassBinder: block property writes select the setter unless a local shadows it
+- driver: Compiler: package linker executes mutable block property writes and reads
 - README: Visible block getter with generic return
 - README: Static lazy trait defaults
 - README: Concrete `override visible` stored fields

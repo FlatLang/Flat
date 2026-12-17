@@ -7,6 +7,25 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `block property writes select the setter unless a local shadows it`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:property-write"), "one")
+        let stream = Lexer().lex("class Box { Int stored; var Int size { get { return stored; } set { stored = value; } } " +
+            "public write() { size = 2; var Int size = 0; size = 3; this.size = size; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let body = unit.functionUnits().firstOrNull({ _.name == "write" }).statements()
+        expect(body[2].unitKind()).toBe("assignment")
+        let writes = [body.first, body.last]
+        for (statement in writes) {
+            let write = (BoundExpressionStatement)statement
+            Object expression = write.expression
+            let call = (BoundCallExpression)expression
+            expect(call.target.name).toBe("size=")
+            expect(call.target.parameterTypes().first.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
     async test `receiver parameter must initialize existing instance storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:receiver-param"), "one")
         let stream = Lexer().lex("class Storage { Int value; construct(this Int value) {} }")

@@ -1609,6 +1609,42 @@ testable class {
         Es6ArtifactFiles.remove(root)
     }
 
+    async test `package linker executes mutable block property writes and reads`() {
+        let identity = "flat/test/Counter.flat"
+        let source = "package flat/test class Counter { var Int value { get { return stored + 1 } " +
+            "set { if (value > 0) { stored = value * 2 } } } visible Int stored; " +
+            "public run(Counter other) -> Int { other.value = 7; return other.value; } }"
+        let code = FlatEs6PackageLinker().link([CompilerSource(identity, source)])
+        let snapshot = SourceSnapshotIdentity(SourceIdentity(identity), "compiler-input")
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let syntax = FlatSourceTypePartitioner().partition(
+            stream.consumeAll<Token>("data"), snapshot
+        ).first
+        let type = PrimitiveClassParser().parse(
+            syntax.tokenValues(), snapshot, syntax.startTokenIndex, "Counter"
+        )
+        let typeIdentity = DeclarationIdentity(
+            SyntaxIslandIdentity(snapshot, "class", type.range.startTokenIndex), "class", "Counter"
+        )
+        let name = Es6NameMangler.mangle(typeIdentity.value)
+        let run = Es6NameMangler.mangle(DeclarationIdentity(
+            SyntaxIslandIdentity(snapshot, "instance-method", type.methodValues().last.range.startTokenIndex),
+            "instance-method", "run"
+        ).value)
+        let root = File(".flat-compiler-property-accessors-test-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        let destination = File(root, "program.js")
+        Es6ArtifactCommitter().commit(destination,
+            code + "console.log(new " + name + "()." + run + "(new " + name + "()));\n")
+        let response = System.execute(
+            ["node", destination.normalizedLocation], silent: true, shell: false
+        )
+        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        expect(response.stdout.join("")).toBe("15\n")
+        Es6ArtifactFiles.remove(root)
+    }
+
     async test `package linker executes mutable expression property storage`() {
         let identity = "flat/test/Counter.flat"
         let source = "package flat/test class Counter { visible var Int count <=> count " +
