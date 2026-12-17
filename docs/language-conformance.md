@@ -38,6 +38,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Classes, inheritance, traits and interfaces
 
 - README: Nested class names in lexical scope
+- README: Same-owner nested class overlays
 - README: Unnamed callback inputs in interface declarations
 - README: Inherited applied receiver
 - Web: docs/class-types: traits and interfaces cannot have formal constructors
@@ -45,9 +46,12 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Java: InterfaceDeclaration.decodeStatement
 - parse: PrimitiveClassParser: callback input can omit its own name
 - parse: PrimitiveClassParser: nested type is not an outer field
+- parse: FlatSourceTypePartitioner: real Future overlay replaces nested methods but not the owner or super constructor
+- parse: PrimitiveClassParser: nested overlays require the same owner and declaration shape
 - bind: primitive/PrimitiveInheritanceBinder: rejects mismatched callback signature on implemented trait
 - bind: primitive/PrimitiveClassPartitionBinder: trait substitution resolves imported concrete type in implementation source scope
 - node: Es6InheritanceExecution: child override dispatches virtually through parent method slot
+- driver: Compiler: package linker executes a nested replacement on an inherited generic receiver
 - Open: Which declaration wins when two imported generic traits supply the same callback default to a nested class?
 
 ## Construction and delegation
