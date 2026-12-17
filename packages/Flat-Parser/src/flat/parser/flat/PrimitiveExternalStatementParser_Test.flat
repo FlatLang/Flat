@@ -7,6 +7,43 @@ import flat/lexer/Lexer
 
 /** Focused external-block syntax coverage isolated from ordinary Flat test syntax. */
 testable class {
+    test `external holes balance lambdas and quoted braces`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nested"), "one")
+        var String code = ""
+        code += '#'
+        code += "{items.map({ _.chars.data }).data}"
+        let boundary = code.count
+        code += '#'
+        code += "{show(\""
+        code += '}'
+        code += "\", '{')};"
+        let range = SourceRange(snapshot, 9, 10, Location(lineNumber: 1, column: 12),
+            Location(lineNumber: 1, column: 12 + code.count))
+        let segments = PrimitiveExternalCodeSegmentParser().parse(token(code, Token.Type.CODE, 12), range, 9)
+        expect(segments.count).toBe(3)
+        expect(segments.first.expression.expressionKind()).toBe("member-access")
+        expect(segments.first.range.end.column).toBe(12 + boundary)
+        expect(segments[1].range.start.column).toBe(12 + boundary)
+        expect(segments[1].expression.range.startTokenIndex).toBe(9)
+        expect(segments.last.text).toBe(";")
+    }
+
+    test `external holes require their own closing brace`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-close"), "one")
+        var String code = ""
+        code += '#'
+        code += '{'
+        code += "items.map({ _.value })"
+        let range = SourceRange(snapshot, 9, 10, Location(lineNumber: 1, column: 12),
+            Location(lineNumber: 1, column: 12 + code.count))
+        var ParseFailure failure
+        try { PrimitiveExternalCodeSegmentParser().parse(token(code, Token.Type.CODE, 12), range, 9) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("unterminated-external-interpolation")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(9)
+        expect(failure.diagnostic.range.endTokenIndex).toBe(10)
+    }
+
     async test `Future statement holes retain CODE indexes and operand locations`() {
         let fileName = "../Future/src/flat/future/Future.js.flat"
         let reader = FileReader(File(fileName))
