@@ -1,0 +1,19 @@
+package probe
+abstract data class Entry {
+    visible Int id
+    visible String label
+    public abstract kind() -> String
+}
+data class Leaf extends Entry {
+    public construct(Int id, String label) => super(id, label)
+    override public kind() -> String { return "leaf"; }
+}
+class Main {
+    public static main() {
+        let item = Leaf(17, "oak")
+        let id = item.id
+        let label = item.label
+        let kind = item.kind()
+        external js { console.log(#{id}, #{label}, #{kind}); }
+    }
+}

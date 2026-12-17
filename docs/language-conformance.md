@@ -37,6 +37,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Classes, inheritance, traits and interfaces
 
+- README: Abstract data bases
 - README: Nested class names in lexical scope
 - README: Same-owner nested class overlays
 - README: Unnamed callback inputs in interface declarations
@@ -44,6 +45,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Web: docs/class-types: traits and interfaces cannot have formal constructors
 - Java: Trait.decodeStatement
 - Java: InterfaceDeclaration.decodeStatement
+- Java: DataClassDeclaration.checkAddDataClassFunctionality
+- parse: PrimitiveClassParser: retains field inputs and method contract on a data base
+- parse: PrimitiveClassParser: data constructor uses only uninitialized visible instance storage
+- parse: PrimitiveClassParser: rejects repeated or reversed data modifiers at the offending token
 - parse: PrimitiveClassParser: callback input can omit its own name
 - parse: PrimitiveClassParser: nested type is not an outer field
 - parse: FlatSourceTypePartitioner: real Future overlay replaces nested methods but not the owner or super constructor

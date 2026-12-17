@@ -1278,12 +1278,46 @@ testable class {
             diagnostic = error.message
         }
         expect(diagnostic.contains("Expected 'class'")).toBe(true)
-        let reordered = Lexer().lex("abstract data class Field { }")
-        reordered.emit("start")
-        var String reorderedDiagnostic
-        try { PrimitiveClassParser().parse(reordered.consumeAll<Token>("data"), snapshot) }
-        catch (Exception error) { reorderedDiagnostic = error.message }
-        expect(reorderedDiagnostic != null).toBe(true)
+    }
+
+    async test `retains field inputs and method contract on a data base`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Item.flat"), "one")
+        let stream = Lexer().lex("abstract data class { visible Int id\nvisible String label\npublic abstract kind() -> String }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 12, "Item")
+        expect(parsed.name).toBe("Item")
+        expect(parsed.range.startTokenIndex).toBe(12)
+        expect(parsed.abstractClass).toBe(true)
+        expect(parsed.fieldValues().map({ _.name })).toBe(["id", "label"])
+        expect(parsed.methodValues().first.abstractMethod).toBe(true)
+        expect(parsed.methodValues().first.returnTypeName).toBe("String")
+        let inputs = parsed.constructorValue.parameterValues()
+        expect(inputs.map({ _.name })).toBe(["id", "label"])
+        expect(inputs.map({ _.typeName })).toBe(["Int", "String"])
+        expect(inputs.first.range).toBe(parsed.fieldValues().first.range)
+        expect(inputs.all({ _.initializesExistingField })).toBe(true)
+    }
+
+    async test `data constructor uses only uninitialized visible instance storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Record.flat"), "one")
+        let stream = Lexer().lex("data class Record { visible static Int count; Int hidden; visible Int size = 3; visible String name; }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(parsed.constructorValue.parameterValues().map({ _.name })).toBe(["name"])
+    }
+
+    async test `rejects repeated or reversed data modifiers at the offending token`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid"), "one")
+        let invalid = ["data abstract class Item {}", "abstract abstract class Item {}", "data data class Item {}"]
+        for (source in invalid) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 12) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+            expect(failure.diagnostic.range.startTokenIndex).toBe(14)
+        }
     }
 
     async test `parses adjacent metadata properties before static member`() {

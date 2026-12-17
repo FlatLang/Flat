@@ -57,16 +57,20 @@ class {
         if (enclosingPath && tokens[index].value == "public") { nestedPublicRange = range(index, index + 1); index++ }
         if (enclosingPath && tokens[index].value == "static") { nestedStaticRange = range(index, index + 1); index++ }
         var Bool abstractClass
+        var Bool dataClass
         var SourceRange extensionModifierRange
         if (index < tokens.count && tokens[index].value == "extension") {
             extensionModifierRange = range(index, index + 1)
             index++
-        } else if (index < tokens.count && tokens[index].value == "data") {
-            index++
-            if (index >= tokens.count || tokens[index].value != "class") syntax("Expected 'class'", index)
-        } else if (index < tokens.count && tokens[index].value == "abstract") {
-            abstractClass = true
-            index++
+        } else {
+            if (index < tokens.count && tokens[index].value == "abstract") {
+                abstractClass = true
+                index++
+            }
+            if (index < tokens.count && tokens[index].value == "data") {
+                dataClass = true
+                index++
+            }
         }
         require("class")
         let name = index < tokens.count && implicitName &&
@@ -492,8 +496,19 @@ class {
         if (visibleField || staticField) syntax("Expected field declaration", index)
         require("}")
         if (!constructorValue) {
+            let inputs = PrimitiveFunctionParameterSyntax[]
+            if (dataClass) {
+                // Use the same field assignment contract as an explicit `this Type name` input.
+                for (field in fields) {
+                    if (field.visibleField && !field.staticField && !field.initializer) {
+                        inputs.add(PrimitiveFunctionParameterSyntax(
+                            field.range, field.typeName, field.name, initializesExistingField: true
+                        ))
+                    }
+                }
+            }
             constructorValue = PrimitiveConstructorSyntax(
-                range(start, index), PrimitiveFunctionParameterSyntax[], PrimitiveStatementSyntax[], implicitDefault: true
+                range(start, index), inputs, PrimitiveStatementSyntax[], implicitDefault: true
             )
             constructorValues.add(constructorValue)
         }
