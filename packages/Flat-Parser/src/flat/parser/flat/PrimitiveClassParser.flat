@@ -149,6 +149,17 @@ class {
         var Bool nativeFieldModifier
         var Int fieldModifierStart = -1
         while (index < tokens.count && tokens[index].value != "}") {
+            if (tokens[index].value == "static" && index + 1 < tokens.count && tokens[index + 1].value == "{") {
+                if (fieldModifierStart >= 0) syntax("Unexpected field modifier before static block", index)
+                let blockStart = index
+                index++
+                let body = parseScopedBody("static initializer")
+                // Non-spellable member key keeps distinct base and overlay scopes.
+                methods.add(PrimitiveFunctionSyntax(range(blockStart, index),
+                    "<static:" + snapshot.source.value + ":" + (tokenIndexOffset + blockStart) + ">",
+                    PrimitiveFunctionParameterSyntax[], "Unit", body, staticMethod: true, staticInitializer: true))
+                continue
+            }
             var SourceRange equalsIgnore = null
             var SourceRange toStringIgnore = null
             if (dataFieldModifier(tokens[index].value)) {
@@ -1012,13 +1023,13 @@ class {
         let name = identifier("Expected getter name")
         require("{")
         require("get")
-        let getter = parseAccessorBody()
+        let getter = parseScopedBody()
         let getterEnd = index
         if (writable) {
             let setterStart = index
             require("set")
             let parameter = PrimitiveFunctionParameterSyntax(range(setterStart, index), returnType, "value")
-            let setter = parseAccessorBody()
+            let setter = parseScopedBody()
             require("}")
             methods.add(PrimitiveFunctionSyntax(range(start, getterEnd), name,
                 PrimitiveFunctionParameterSyntax[], returnType, getter, staticMethod: staticGetter, propertyGetter: true))
@@ -1031,7 +1042,7 @@ class {
         }
     }
 
-    parseAccessorBody() -> PrimitiveStatementSyntax[] {
+    parseScopedBody(String description = "property accessor") -> PrimitiveStatementSyntax[] {
         let start = index
         require("{")
         let bodyStart = index
@@ -1041,7 +1052,7 @@ class {
             else if (tokens[index].value == "}") bodyDepth--
             index++
         }
-        if (bodyDepth != 0) syntax("Unterminated property accessor body", start)
+        if (bodyDepth != 0) syntax("Unterminated #description body", start)
         return PrimitiveControlStatementParser().parse(
             tokens.skip(bodyStart).take(index - 1 - bodyStart), snapshot,
             bodyStart + tokenIndexOffset

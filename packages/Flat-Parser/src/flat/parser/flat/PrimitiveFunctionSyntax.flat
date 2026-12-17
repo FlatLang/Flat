@@ -24,7 +24,8 @@ data class {
         visible SourceRange nativeReturnModifierRange = null,
         visible SourceRange nativeArrayReturnModifierRange = null,
         visible PrimitiveTypeReferenceSyntax extensionReceiver = null,
-        visible Bool propertyGetter = false
+        visible Bool propertyGetter = false,
+        visible Bool staticInitializer = false
     ) {
         if (!range || !name || name.trim().count == 0 || !parameterValues ||
             parameterValues.any({ !_ }) || !returnTypeName ||
