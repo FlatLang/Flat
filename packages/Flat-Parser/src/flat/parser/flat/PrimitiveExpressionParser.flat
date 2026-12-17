@@ -143,7 +143,7 @@ class {
 
     parseUnary() -> PrimitiveExpressionSyntax {
         if (index < tokens.count) {
-            let unaryOperators = ["!", "+", "-", "~", "++", "--"]
+            let unaryOperators = ["!", "+", "-", "~", "++", "--", "await"]
             if (unaryOperators.contains(tokens[index].value)) {
                 let start = index
                 let operator = tokens[index++].value

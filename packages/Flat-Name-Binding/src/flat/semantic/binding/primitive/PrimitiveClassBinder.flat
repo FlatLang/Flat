@@ -25,6 +25,7 @@ class {
     var PrimitiveResolvedDeclarationContext declarationContext
     var SourceRange declarationLookupRange
     var LocalBinding[] callbackParameters = LocalBinding[]
+    var FunctionSemanticType callbackScope
     var Int callbackParameterIndex
 
     /** Self result retains the declaration-owned class argument, never a method generic. */
@@ -1600,6 +1601,7 @@ class {
             parameters.add(BoundFunctionParameter(name, identity, type))
         }
         let scoped = LocalBinding[]:addAll(locals)
+        let previousScope = callbackScope
         let previousParameters = callbackParameters
         let previousIndex = callbackParameterIndex
         callbackParameters = LocalBinding[]
@@ -1613,6 +1615,7 @@ class {
             }
         }
         try {
+            callbackScope = context
             let capturedReceiver = locals.reverse().firstOrNull({ _.name == "this" })
             let receiver = capturedReceiver ? BoundReferenceExpression(syntax.range,
                 capturedReceiver.semanticType, "this", capturedReceiver.identity) : null
@@ -1647,6 +1650,7 @@ class {
             return PrimitiveExpressionBindingResult(diagnostic: PrimitiveExpressionDiagnostic(
                 "semantic.primitive-expression", error.message, syntax.range))
         } finally {
+            callbackScope = previousScope
             callbackParameters = previousParameters
             callbackParameterIndex = previousIndex
         }
@@ -2734,6 +2738,10 @@ class {
         if (syntax.class.isOfType(PrimitiveUnarySyntax.class)) {
             let value = (PrimitiveUnarySyntax)syntax
             let operand = expression(value.operand, receiver, fields, locals)
+            if (value.operator == "await") {
+                return PrimitiveExpressionBinder.bindExplicitAwait(value, operand,
+                    callbackScope ? callbackScope.asyncFunction : (scopedTypeResolver && scopedTypeResolver.asyncMethod))
+            }
             if (value.operator == "++" || value.operator == "--") {
                 return PrimitiveExpressionBinder.bindPrefixUpdate(value.range, value.operator, operand)
             }
@@ -4239,7 +4247,7 @@ class {
             receiverType: boundType, methodGenericParameters: generics, interfaces: interfaces,
             implementationOwner: boundSyntax, implementationRange: method.range,
             declarationContext: declarationContext ? declarationContext.scopeForSnapshot(method.range.snapshot) : null,
-            lookupRange: method.range
+            lookupRange: method.range, asyncMethod: method.asyncMethod
         )
     }
 

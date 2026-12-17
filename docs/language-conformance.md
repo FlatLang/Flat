@@ -221,6 +221,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Async calls and postfix dollar
 
+- README: Explicit await on async calls
+- Java: annotations/AwaitAnnotation.validate
+- parse: PrimitiveExpressionParser: await spans the receiver chain before binary operators
+- bind: primitive/PrimitiveClassBinder: explicit await retains the selected async call and rejects sync contexts
 - README: Explicit async callback blocks
 - README: Postfix dollar suffix (`$`)
 - Java: annotations/AsyncAnnotation.decodeStatement

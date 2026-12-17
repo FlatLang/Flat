@@ -23,7 +23,8 @@ class {
         visible SourceRange implementationRange = null,
         visible PrimitiveResolvedDeclarationContext declarationContext = null,
         visible SourceRange lookupRange = null,
-        GenericParameterSemanticType[] classGenericParameters = GenericParameterSemanticType[]
+        GenericParameterSemanticType[] classGenericParameters = GenericParameterSemanticType[],
+        visible Bool asyncMethod = false
     ) {
         classParameters = GenericParameterSemanticType[]:addAll(classGenericParameters)
         if (classParameters.isEmpty && genericParameter) classParameters.add(genericParameter)

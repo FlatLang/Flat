@@ -725,6 +725,22 @@ testable class {
         expect(failure != null).toBe(true)
     }
 
+    async test `await spans the receiver chain before binary operators`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:await"), "one")
+        let stream = Lexer().lex("await partition.lookup(name).get() + 1")
+        stream.emit("start")
+        let expression = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 5)
+        let binary = (PrimitiveBinarySyntax)expression
+        let prefix = (PrimitiveUnarySyntax)binary.left
+        expect(prefix.operator).toBe("await")
+        expect(prefix.range.startTokenIndex).toBe(5)
+        expect(prefix.range.endTokenIndex).toBe(16)
+        let call = (PrimitiveMemberCallSyntax)prefix.operand
+        expect(call.memberName).toBe("get")
+        expect(call.range.startTokenIndex).toBe(6)
+        expectNoAwaitRejected([token("await", Token.Type.IDENTIFIER, 1)], snapshot)
+    }
+
     test `postfix dollar preserves typed call member and reference intent and ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:no-implicit-await"), "one")
         let callTokens = [token("read", Token.Type.IDENTIFIER, 1), token("(", Token.Type.SYMBOL, 5),

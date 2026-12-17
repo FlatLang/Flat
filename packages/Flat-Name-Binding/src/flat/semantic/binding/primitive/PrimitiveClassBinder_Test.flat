@@ -7,6 +7,32 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `explicit await retains the selected async call and rejects sync contexts`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:explicit-await"), "one")
+        let header = "class Box { async get() -> Int { return 7; } get(Int n) -> Int { return n; } "
+        let stream = Lexer().lex(header + "async read() -> Int { let n = await this.get(); return n; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let methods = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit.functionUnits()
+        let statement = methods.filter({ _.name == "read" }).first.statements().first
+        let local = (BoundLocalDeclarationStatement)statement
+        let call = (BoundCallExpression)local.initializer
+        expect(call.target.asyncFunction).toBe(true)
+        expect(call.suppressAwait).toBe(false)
+        expect(call.semanticType.value()).toBe("primitive:Int")
+        expect(call.range.start.column).toBe(local.range.start.column + 8)
+        let invalidMethods = ["read() -> Int => await this.get()", "async read() -> Int => await this.get(1)"]
+        for (invalid in invalidMethods) {
+            let bad = Lexer().lex(header + invalid + " }")
+            bad.emit("start")
+            let parsed = PrimitiveClassParser().parse(bad.consumeAll<Token>("data"), snapshot)
+            var Bool rejected
+            try { PrimitiveClassBinder().bind(parsed, snapshot) }
+            catch (Exception error) { rejected = error.message.contains("await requires") }
+            expect(rejected).toBe(true)
+        }
+    }
+
     async test `static initializers bind separate local scopes without an instance receiver`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:blocks"), "one")
         let stream = Lexer().lex("class Box { static { Int n = 1; } static { Int n = 2; } }")

@@ -8,6 +8,22 @@ import flat/semantic/binding/BindingDiagnostic
 
 /** Types immutable primitive syntax into reduced Bound expressions. */
 class {
+    /** Selected async calls already suspend once. Widen the source range, not the effect. */
+    public static bindExplicitAwait(PrimitiveUnarySyntax syntax, BoundExpression operand,
+        Bool asyncScope) -> BoundCallExpression {
+        var BoundCallExpression call
+        if (operand.class.isOfType(BoundCallExpression.class)) call = (BoundCallExpression)operand
+        if (!asyncScope || !call || !call.target.asyncFunction || call.suppressAwait ||
+            (!syntax.operand.class.isOfType(PrimitiveCallSyntax.class) &&
+             !syntax.operand.class.isOfType(PrimitiveMemberCallSyntax.class))) {
+            throw PrimitiveContextBindingException(BindingDiagnostic("semantic.invalid-await",
+                asyncScope ? "await requires an async call" : "await requires an async function",
+                SyntaxIslandIdentity(syntax.range.snapshot, "await", syntax.range.startTokenIndex), syntax.range))
+        }
+        return BoundCallExpression(syntax.range, call.semanticType, call.target, call.receiver,
+            call.argumentValues(), call.argumentConversions(), call.safeAccess, call.receiverConversion)
+    }
+
     var PrimitiveFunctionSyntax[] functionDeclarations
     var String[] defaultExpansionPath
     var String[] defaultExpansionSites

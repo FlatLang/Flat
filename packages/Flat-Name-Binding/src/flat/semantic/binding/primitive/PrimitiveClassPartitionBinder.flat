@@ -635,6 +635,10 @@ class {
         CallableSignature[] signatures, BoundFieldUnit[] fields, String[] boundNames,
         FunctionSemanticType callbackContext = null
     ) -> Bool {
+        if (expression.class.isOfType(PrimitiveUnarySyntax.class)) {
+            return awaitInExpression(((PrimitiveUnarySyntax)expression).operand, syntax, method,
+                syntaxes, signatures, fields, boundNames, callbackContext)
+        }
         if (expression.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class)) {
             let write = (PrimitiveIndexedAssignmentValueSyntax)expression
             return awaitInExpression(write.target, syntax, method, syntaxes, signatures, fields, boundNames) ||

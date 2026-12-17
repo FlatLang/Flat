@@ -1289,6 +1289,10 @@ class {
             let operand = classExpression(
                 value.operand, receiver, fields, locals, callables
             )
+            if (value.operator == "await") {
+                return PrimitiveExpressionBinder.bindExplicitAwait(value, operand,
+                    currentTypeResolver && currentTypeResolver.asyncMethod)
+            }
             if (value.operator == "++" || value.operator == "--") {
                 return PrimitiveExpressionBinder.bindPrefixUpdate(value.range, value.operator, operand)
             }
