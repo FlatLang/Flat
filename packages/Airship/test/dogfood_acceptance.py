@@ -2180,7 +2180,12 @@ def run_production_driver(context, seeds, budget, seconds):
 def artifact_lifecycle(log, report, require_temporary):
     require(report.get('artifactDeliveryFailures') == 0, 'Artifact observation delivery incomplete')
     records = schema_log_records(log, 'flat.compiler.artifact-lifecycle.v1')
-    return temporary_lifecycle(records, report['revision'], report['destination'], require_temporary)
+    temporary_lifecycle(records, report['revision'], report['destination'], require_temporary)
+    # Terminal absence cannot rule out an earlier publication followed by deletion.
+    expected = 0 if report['scenario'].startswith('cancel-') else 1
+    require(sum(record['transition'] == 'published' for record in records) == expected,
+            'Artifact publication count does not match production scenario')
+    return True
 
 
 def manifest_lifecycle(log, report):

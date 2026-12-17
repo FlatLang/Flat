@@ -1177,7 +1177,8 @@ class AcceptanceTests(unittest.TestCase):
         path = self.root / 'artifact-lifecycle.log'
         destination = self.root / 'production/output.js'
         temporary = str(destination.parent / 'spool.flat-tmp-owned')
-        report = {'revision': 'sha256:' + 'a' * 64, 'destination': str(destination), 'artifactDeliveryFailures': 0}
+        report = {'revision': 'sha256:' + 'a' * 64, 'destination': str(destination),
+                  'artifactDeliveryFailures': 0, 'scenario': 'cancel-after-stage-reverse'}
         records = []
         for transition in ('temporary-created', 'temporary-removed', 'finalized'):
             records.append({'schema': 'flat.compiler.artifact-lifecycle.v1',
@@ -1188,6 +1189,13 @@ class AcceptanceTests(unittest.TestCase):
             path.write_text(''.join(json.dumps(record) + '\n' for record in records))
         write()
         self.assertTrue(gate.artifact_lifecycle(path, report, True))
+        published = dict(records[0], transition='published', path=None)
+        for scenario, count in (('cancel-after-stage-reverse', 1), ('forward', 0), ('reverse', 2)):
+            trace = records[:2] + [published] * count + records[2:]
+            path.write_text(''.join(json.dumps(dict(event, sequence=i)) + '\n'
+                                    for i, event in enumerate(trace, 1)))
+            with self.subTest(scenario=scenario), self.assertRaisesRegex(ValueError, 'publication'):
+                gate.artifact_lifecycle(path, dict(report, scenario=scenario), True)
         records[-1]['failure'] = 'cleanup failed'
         write()
         with self.assertRaisesRegex(ValueError, 'finalization failure'):
@@ -1198,6 +1206,7 @@ class AcceptanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Incomplete'):
             gate.artifact_lifecycle(path, report, True)
         path.write_text('')
+        report['scenario'] = 'cancel-after-read-forward'
         self.assertTrue(gate.artifact_lifecycle(path, report, False))
         with self.assertRaisesRegex(ValueError, 'No actual temporary'):
             gate.artifact_lifecycle(path, report, True)
