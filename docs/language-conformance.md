@@ -1,0 +1,266 @@
+# Flat language conformance inventory
+
+This is an index of **source evidence**, not a pass report. Each family groups related examples, not equivalent programs. For example, scalar `native` syntax has a parser example **and a direct binding rejection**; a generated array shift test says nothing about scalar acceptance. Missing stages mean *not indexed*, not unsupported. No row certifies Java parity, suite registration, production Core, or self-hosting.
+
+Read a family from top to bottom:
+
+- `README` maps each [feature table](../README.md#language-coverage) label exactly once. `Web` gives an exact excerpt under [Flat-Website routes](../packages/Flat-Website/src/routes/) (`route/+page.svelte`). Posts are historical design examples, not a normative grammar. Use the class-types overview rather than its stub children.
+- `Java` names a comparison point under the [bootstrap oracle tree](../packages/Flat-Java-Compiler/src/main/flat/tree/) (`path/Class.method` → `path/Class.java`). A nearby method does not imply identical syntax or behavior. Compare actual diagnostics, output and effect order before drawing conclusions.
+- Stage rows give `file stem: exact test name` in `packages/Flat-…` (`_Test.flat`; exact directories in [check.py](language-conformance/check.py)). `lex` = Lexer, `parse` = Parser, `index` = Declaration-Index, `bind` = Name-Binding, `type` = Type-System, `ir` = Bound-IR including lowering, `emit` = ES6-Bound-Writer, `node` = writer test invoking Node directly or through the indicated `via` helper, `driver` = Compiler. Some tests construct inputs below the source level. Even a Node assertion need not exercise the driver.
+- `Gap` means no corresponding Flat test cited here. `Open` proposes an **unverified interaction**, not an observed failure. Check valid and invalid variants, ranges and diagnostics, selection, lowering, emitted code and generated behavior on the same input before closing one. Record run provenance separately.
+
+Edit this file directly. Add a level-two family or extend an existing one with one bullet per reference and a concrete open question. From the root run:
+
+```sh
+python3 -B docs/language-conformance/check.py
+python3 -B docs/language-conformance/test_check.py
+```
+
+These offline checks catch README label drift, missing files, stale excerpts, methods and test names, misplaced stages and loss of direct Node calls. They use repository formatting conventions, not language parsers. Review renamed examples and changed assertions manually; new website pages, oracle methods and tests are not automatically inventoried.
+
+## Packages, imports and lookup
+
+- Java: Import.decodeStatement
+- parse: ImportParser: can parse import declaration
+- index: DeclarationScope: duplicate winner and diagnostics are deterministic across schedules
+- bind: LayeredBindingLookup: lookup precedence covers locals parameters members types package and imports
+- bind: BindingDiagnostics: unresolved and ambiguous diagnostics are stable and source ranged
+- Open: Does a nested type shadow a conflicting imported alias identically when file completion order reverses?
+
+## Main and generated entrypoint
+
+- Web: docs/getting-started/hello-world: public static main(String[] args)
+- Java: ClassDeclaration.decodeStatement
+- emit: Es6EntrypointEmitter: rejects incompatible signatures and wrapper representations
+- node: Es6HelloExecution: assembles commits and executes minimal Hello Flat artifact under Node
+- Open: Can an overloaded main receive the documented String array with empty and non-ASCII CLI arguments intact?
+
+## Classes, inheritance, traits and interfaces
+
+- README: Nested class names in lexical scope
+- README: Unnamed callback inputs in interface declarations
+- README: Inherited applied receiver
+- Web: docs/class-types: traits and interfaces cannot have formal constructors
+- Java: Trait.decodeStatement
+- Java: InterfaceDeclaration.decodeStatement
+- parse: PrimitiveClassParser: callback input can omit its own name
+- parse: PrimitiveClassParser: nested type is not an outer field
+- bind: primitive/PrimitiveInheritanceBinder: rejects mismatched callback signature on implemented trait
+- bind: primitive/PrimitiveClassPartitionBinder: trait substitution resolves imported concrete type in implementation source scope
+- node: Es6InheritanceExecution: child override dispatches virtually through parent method slot
+- Open: Which declaration wins when two imported generic traits supply the same callback default to a nested class?
+
+## Construction and delegation
+
+- README: Same-receiver constructor delegation
+- README: Applied constructor parameter types
+- README: Named generic constructor arguments
+- README: Constructor field inputs
+- Java: Constructor.decodeStatement
+- parse: PrimitiveClassParser: constructor delegation retains mixed arguments and label ranges in both bodies
+- parse: PrimitiveClassParser: constructor delegation rejects positional arguments after labels
+- bind: primitive/PrimitiveClassBinder: receiver parameter must initialize existing instance storage
+- ir: BoundConstructorPlan: constructor plan snapshots stages and survives all recursive lowering
+- node: Es6ClassExecution: executes visible constructor parameter field synthesis
+- Open: Does a named default that throws during delegation prevent parent and child field effects from replaying?
+
+## Fields, properties and lazy defaults
+
+- README: Semicolonless stored fields
+- README: Consecutive initialized mutable fields
+- README: Typed static lazy arrays
+- README: Visible block getter with generic return
+- README: Static lazy trait defaults
+- README: Concrete `override visible` stored fields
+- Java: PropertyMethod.validate
+- Java: annotations/LazyAnnotation.decodeStatement
+- parse: PrimitiveClassParser: parses semicolonless initialized field before visible constructor
+- parse: PrimitiveClassParser: visible generic block getter stays separate from field and method
+- parse: PrimitiveClassParser: override visible storage retains type name visibility and modifier range
+- ir: BoundIR: lazy static lowering separates initialization from cached access
+- node: Es6ExceptionExecution via executeLazy: lowered lazy static getter defers caches false and retries throws
+- Open: After one lazy trait getter throws, are retries and caches independent across two implementing generic classes?
+
+## Generic arguments, projection and reification
+
+- README: Nested generic class declaration
+- README: Ordered class type parameters
+- README: Generic qualified/nested field type syntax
+- Web: posts/zero-cost-primitive-generics: public myGenericFunc<X, Y>(Int paramA, X paramB, Y paramC)
+- Java: generics/GenericTypeParameter.validate
+- parse: PrimitiveClassParser: parses ordered type parameters
+- parse: PrimitiveClassParser: parses generic qualified and nested field types beside existing members
+- type: TypeConversion: generic instances project only to proven positive declared ancestors
+- node: Es6GenericExecution: executes ordered generic storage and reification
+- Open: Can a qualified nested field with a shadowed outer parameter preserve both parameter positions in reified metadata?
+
+## Calls, labels, defaults and overloads
+
+- README: Bare positional generic instance call
+- Java: MethodCall.decodeStatement
+- Java: MethodCallArgumentList.validate
+- parse: PrimitiveControlStatementParser: bare generic callback call starts after local initializer
+- type: OverloadResolver: exact arity outranks otherwise identical defaulted overload
+- ir: BoundIR: selected call snapshots checked arguments and preserves widening through lowering
+- emit: Es6CallEmitter: emits function and native calls in supplied argument order
+- node: Es6FunctionExecution: standalone contextual callbacks and preceding defaults execute once in call order
+- Open: Do out-of-order named arguments with effects retain source order when overload inference also inserts a default callback?
+
+## Receiver chains
+
+- README: Colon calls on local receivers
+- Web: posts/chaining-operator: INTRODUCING THE CHAINING OPERATOR
+- Java: Accessible.isChainNavigation
+- parse: PrimitiveExpressionParser: colon call retains navigation intent distinct from dot
+- bind: primitive/PrimitiveClassPartitionBinder: colon returns retained receiver while dot returns method result
+- node: Es6ReceiverOverloadExecution: colon invocation retains receiver once with dot result distinct
+- Open: Does a safe chain skip a colon call's side-effecting arguments for null while retaining the original receiver otherwise?
+
+## Callbacks, lambdas and references
+
+- README: Throw at the start of an implicit callback
+- README: Implicit lambda statement bodies
+- README: Applied types in explicit lambda parameters
+- Web: posts/first-class-functions: HOW FIRST-CLASS FUNCTIONS WORK
+- Java: lambda/LambdaExpression.decodeStatement
+- parse: PrimitiveExpressionParser: implicit callback can start with throw
+- bind: primitive/PrimitiveFunctionBinder: standalone contextual callback repeated default sites retain distinct captured identities
+- ir: BoundIR: fallback lowers to an expression local conditional inside its original lambda
+- node: Es6LambdaExecution: capturing lambda and function reference execute under Node
+- Open: Does an escaping callback with an applied parameter capture a distinct mutable local on each loop iteration?
+
+## Async calls and postfix dollar
+
+- README: Postfix dollar suffix (`$`)
+- Java: annotations/AsyncAnnotation.decodeStatement
+- lex: Lexer: dollar separates identifier suffix with exact adjacent ranges
+- parse: PrimitiveExpressionParser: postfix dollar preserves typed call member and reference intent and ranges
+- parse: PrimitiveExpressionParser: postfix dollar rejects literals duplicate suffix and missing operand
+- ir: BoundIR: selected call await suppression and receiver conversion survive lowering
+- node: Es6AsyncExecution: async form lowers to deterministic Promise runtime execution
+- Open: Does source `$` on a member reference inside an async callback actually suppress awaiting and preserve rejection identity?
+
+## Lists, arrays and indexers
+
+- README: Braced indexer following stored fields
+- README: Expression-bodied indexed assignment
+- README: Nested empty array construction
+- Web: docs/data-structures/lists: let myNumbers = myLetters.map(x => ((Int)x.chars[0] - 'A') + 1)
+- Java: ArrayBracketOverload.decodeStatement
+- Java: variables/ArrayAccess.decodeStatement
+- parse: PrimitiveClassParser: uninitialized field ends before indexer
+- parse: PrimitiveExpressionParser: empty nested array shorthand consumes only empty dimensions
+- node: Es6ArrayOverloadExecution: indexed write returns converted value without reading it back
+- Open: Does the documented List map preserve callback order and character arithmetic through an overloaded indexer?
+
+## Scalar native vs foreign array storage
+
+- README: Scalar-native storage syntax
+- README: Native storage clear
+- Java: LocalDeclaration.decodeStatement
+- parse: PrimitiveClassParser: preserves scalar native parameter syntax separately from native arrays
+- bind: primitive/PrimitiveClassBinder: rejects scalar native storage in direct binding
+- bind: primitive/PrimitiveClassPartitionBinder: native storage shadowing and inferred aliases do not grant clear authority
+- ir: BoundIR: foreign storage identity survives clear lowering inside while
+- node: Es6ArrayOverloadExecution: native storage shiftRight and shiftLeft execute without nullable elements
+- Open: Can an escaping closure clear an aliased generic native slot without also weakening the declared element type?
+
+## Numeric representations, masks and casts
+
+- README: Integral bitwise AND (`&`)
+- README: Numeric-family unboxing to Double
+- Java: BinaryOperation.decodeStatement
+- Java: Cast.decodeStatement
+- type: TypeOperations: bit mask requires compatible integral operands and preserves width
+- type: FloatingLiteralTyping: floating midpoint ties use retained significand parity without double rounding
+- ir: BoundFloatingLiteral: canonical floating text survives recursive core collection and deferred lowering
+- emit: Es6ExpressionEmitter: numeric unbox rejects unsupported projection evidence and unresolved casts for every target
+- node: Es6ArrayOverloadExecution: bit masks execute with signed and unsigned results
+- Open: Does a masked unsigned result boxed through a generic interface unbox to Double without sign extension?
+
+## Strings and interpolation
+
+- Java: Literal.decodeStatement
+- lex: Lexer: preserves interpolated strings as one source ranged token
+- emit: Es6ExpressionEmitter: quoted source lexemes encode physical controls without reescaping source escapes
+- node: Es6ReceiverOverloadExecution: List shaped multiline margin executes exact payload and once ordered interpolation
+- Open: If an awaited interpolation throws, do earlier conversions run exactly once and later segments remain unevaluated?
+
+## Nullability, guards and conditional values
+
+- README: Generic/reference declaration condition guard
+- README: Throwing branch in an `if` value
+- Java: Accessible.checkSafeNavigation
+- Java: TernaryOperation.decodeStatement
+- parse: PrimitiveFunctionParser: repeated nullable parameter suffix retains diagnostic range with native modifiers
+- parse: PrimitiveControlStatementParser: return if throw arm preserves the throw and operand source ranges
+- bind: primitive/PrimitiveExpressionBinder: conditional null join preserves nullable type instead of erasing to Object
+- type: TypeOperations: null fallback selects compatible nonnull result
+- ir: BoundIR: safe call lowering retains argument local capture
+- node: Es6ExceptionExecution: fallback awaits array index only for null left
+- Open: Does a generic guard preserve false and zero through a safe callback with a throwing fallback?
+
+## Locals, assignments and loops
+
+- README: Adjacent typed locals
+- README: Named assignment in a while condition
+- Java: WhileLoop.decodeStatement
+- Java: Assignment.decodeStatement
+- parse: PrimitiveControlStatementParser: typed local starts a new statement after a negative initializer
+- parse: PrimitiveControlStatementParser: while owns its named store and keeps indexed values distinct
+- type: ControlFlowAnalyzer: definite assignment intersects branch predecessors
+- emit: Es6StatementEmitter: emits structured continue
+- node: Es6StatementExecution: parsed locals conditionals loops and returns emit and execute under Node
+- Open: Does continue through finally repeat a while-condition store exactly once before the next body?
+
+## Match, labels and fallthrough
+
+- README: Match after an indexed initializer
+- README: Qualified member labels in match arms
+- README: Chained-label statement match
+- Java: match/Match.decodeStatement
+- parse: PrimitiveControlStatementParser: match separates qualified labels without splitting arrows in arguments
+- parse: PrimitiveControlStatementParser: rejects incomplete chained match label
+- bind: primitive/PrimitiveClassPartitionBinder: binds chained match continuation
+- node: Es6StatementExecution: fallthrough executes ordered bodies without revisiting labels
+- Open: Does a qualified generic label with getter effects run once when a previous arm falls through?
+
+## Exceptions and cleanup
+
+- Web: posts/exception-handling: FLAT'S ERROR HANDLING
+- Java: exceptionhandling/Throw.decodeStatement
+- parse: PrimitiveControlStatementParser: parses try catch finally throw and rejects incomplete exception control
+- bind: primitive/PrimitiveExpressionBinder: conditional throw arm produces no join value and rejects invalid operands
+- node: Es6ExceptionExecution via executeCatch: parsed throw catch finally executes under Node
+- Open: Does a rejected async callback inside a typed catch preserve the original exception when finally returns normally?
+
+## Target selection, external code and parameter ABI
+
+- README: Parameter `external_name`
+- Web: posts/target-specific-code: WHEN DO YOU NEED TO WRITE TARGET SPECIFIC CODE?
+- Web: posts/automated-api-importing: WORKING WITH EXTERNAL APIS
+- Java: annotations/TargetAnnotation.targetMatches
+- Java: annotations/ExternalNameAnnotation.decodeStatement
+- Java: ExternalCodeBlock.decodeStatement
+- parse: PrimitiveExternalStatementParser: parses target and source range
+- bind: primitive/PrimitiveOpaqueCodeBinder: opaque field lookup retains instance receiver and exact overlay member identity
+- ir: BoundFieldOwner: overlay field keeps member source while canonical owner survives lowering
+- emit: Es6FragmentEmitter: independent fragment uses the reserved parameter spelling without capturing ordinary storage
+- node: Es6NativeExecution: target annotated native call lowers and executes under Node
+- driver: FlatEs6SourceCompiler: source compiler executes js target members and excludes invalid non js member
+- Open: Can a JS overlay rename a parameter captured in external code without colliding with locals in a generated default helper?
+
+## Test annotations and discovery
+
+- Web: posts/flat-unit-testing: FLAT'S UNIT TESTING LIBRARY
+- Java: annotations/TestAnnotation.validate
+- parse: TestSuiteAnnotationParser: can match empty test suite
+- parse: AnnotationParser: does not parse invalid annotation
+- Open: Are async test methods inherited through traits discovered once and failures propagated by a generated suite?
+
+## Thread-local storage
+
+- Web: posts/thread-local-storage: static thread_local Int threadLocal
+- Java: annotations/ThreadLocalAnnotation.validate
+- Gap: No Flat compiler test cited for thread-local lifetime or target admission.
+- Open: Should JS reject this modifier or provide isolation across workers, and how should lazy initialization interact with that choice?
