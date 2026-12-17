@@ -1,6 +1,7 @@
 package flat/writer/es6/bound
 
 import flat/bound
+import flat/semantic/types
 
 /** Emits reduced statements from already-emitted child expressions. */
 class {
@@ -88,7 +89,14 @@ class {
         if (!clause || !body) throw Exception("ES6 catch requires clause and body")
         if (!body.emitted) return body
         let name = expressions.storageName(clause.local.symbolIdentity.value)
-        return Es6CodeResult(code: "catch (" + name + ") {\n" + indent(body.code) + "}")
+        var String guard = ""
+        if (clause.local.semanticType.kind() == "user-class") {
+            Object caughtType = clause.local.semanticType
+            UserClassSemanticType caught = (UserClassSemanticType)caughtType
+            let owner = Es6NameMangler.mangle(caught.declarationIdentity.value)
+            guard = "if (!(" + name + " instanceof " + owner + ")) throw " + name + ";\n"
+        }
+        return Es6CodeResult(code: "catch (" + name + ") {\n" + indent(guard + body.code) + "}")
     }
 
     public emitTry(

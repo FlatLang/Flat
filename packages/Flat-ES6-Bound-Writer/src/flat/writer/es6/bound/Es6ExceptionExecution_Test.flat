@@ -10,6 +10,27 @@ import flat/semantic/types
 import flat/bound
 
 testable class {
+    async test `typed catch admits subclasses and rethrows unrelated values by identity`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let failure = fixture.declaration("class", "Failure", 1)
+        let local = fixture.reference("catch", "error", 2, UserClassSemanticType(failure))
+        let clause = BoundCatchClause(fixture.range(), local, BoundStatement[])
+        let handler = Es6StatementEmitter().emitCatch(clause, Es6CodeResult(code: "return true;\n"))
+        let name = Es6NameMangler.mangle(failure.value)
+        let root = File(".flat-es6-typed-catch-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        let destination = File(root, "typed.js")
+        Es6ArtifactCommitter().commit(destination,
+            "class " + name + " {} class Derived extends " + name + " {} " +
+            "function check(value) { try { throw value; } " + handler.code + " }" +
+            "const other=new Error(); console.log(check(new Derived()));" +
+            "try { check(other); } catch (error) { console.log(error===other); }")
+        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+        Es6ArtifactFiles.remove(root)
+        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        expect(response.stdout.join("")).toBe("true\ntrue\n")
+    }
+
     async test `selected call conversions evaluate arguments once in order`() {
         let fixture = Es6BoundWriter_TestFixture()
         let intType = SemanticTypes.intType()
