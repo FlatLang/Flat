@@ -5404,6 +5404,28 @@ testable class {
         expect(PrimitiveClassPartitionBinder().bind([cursor, owner]).typeUnits().count).toBe(2)
     }
 
+    async test `typed guard checks the annotation before narrowing a nullable reference`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:typed-guard"), "one")
+        let types = ["Value", "Bool"]
+        for (typeName in types) {
+            let stream = Lexer().lex("class Value { static run(Value? input, Value fallback) -> Value { " +
+                "if (#typeName child = input) { return child; } return fallback; } }")
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var String failure = null
+            try {
+                let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+                let body = unit.functionUnits().firstOrNull({ _.name == "run" }).statements()
+                var BoundLocalDeclarationStatement local
+                local = (BoundLocalDeclarationStatement)body.first
+                expect(local.local.semanticType.kind()).toBe("nullable")
+                expect(body.count).toBe(3)
+            } catch (Exception error) { failure = error.message }
+            if (typeName == "Value") expect(failure).toBe(null)
+            else expect(failure.contains("initializer type mismatch")).toBe(true)
+        }
+    }
+
     async test `binds declaration condition`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:condition-local"), "one")
         let stream = Lexer().lex("class Value { static run() -> Bool { if (let found = true) { return found; } return false; } }")

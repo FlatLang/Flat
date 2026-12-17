@@ -7,7 +7,8 @@ data class extends PrimitiveExpressionSyntax {
     public construct(
         SourceRange range,
         visible String name,
-        visible PrimitiveExpressionSyntax value
+        visible PrimitiveExpressionSyntax value,
+        visible String declaredTypeName = null
     ) {
         if (!range || !name || name.trim().isEmpty || !value) {
             throw Exception("Primitive declaration value requires local name and value")

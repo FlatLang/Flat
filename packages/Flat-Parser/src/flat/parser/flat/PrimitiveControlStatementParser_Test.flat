@@ -40,6 +40,39 @@ testable class {
         expect(failure.diagnostic.range.startTokenIndex).toBe(25)
     }
 
+    async test `typed if guard owns its safe call and single return`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:typed-guard"), "one")
+        let source = "if (CliArg childArg = lastUsed?.getArg(value)) return childArg"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        let first = parsed.first
+        let branch = (PrimitiveIfSyntax)first
+        let condition = branch.condition
+        let guard = (PrimitiveDeclarationValueSyntax)condition
+        expect(guard.declaredTypeName).toBe("CliArg")
+        expect(guard.name).toBe("childArg")
+        expect(guard.range.startTokenIndex).toBe(21)
+        expect(guard.value.range.start.column).toBe(source.indexOf("lastUsed") + 1)
+        expect(guard.value.range.end.column).toBe(source.indexOf("))") + 2)
+        expect(((PrimitiveMemberCallSyntax)guard.value).safeAccess).toBe(true)
+        expect(branch.thenValues().first.statementKind()).toBe("return")
+    }
+
+    async test `typed if guard requires an initializer`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-typed-guard"), "one")
+        let sources = ["if (Box child =) return child", "if (Box child) return child"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure).toNotBe(null)
+            expect(failure.diagnostic.range.start.lineNumber).toBe(1)
+        }
+    }
+
     async test `indexed receiver calls retain nested indices and following statements`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:indexed-call"), "one")
         let stream = Lexer().lex("start()\nincoming[indices[0]].addAll(graph.parameterNames())\nindex = 1")

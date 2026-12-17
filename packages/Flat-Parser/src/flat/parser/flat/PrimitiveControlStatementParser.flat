@@ -437,6 +437,15 @@ class {
             return PrimitiveExpressionParser().parse(
                 tokens.skip(open).take(index - open), snapshot, open + tokenIndexOffset)
         }
+        // A simple typed guard owns the same parentheses as an inferred declaration.
+        if (!allowNamedStore && start + 2 < end && tokens[start].type == Token.Type.IDENTIFIER &&
+            tokens[start + 1].type == Token.Type.IDENTIFIER && tokens[start + 2].value == "=") {
+            if (start + 3 == end) syntax("Expected guard initializer", end)
+            let initializer = PrimitiveExpressionParser().parse(tokens.skip(start + 3).take(end - start - 3),
+                snapshot, start + 3 + tokenIndexOffset)
+            return PrimitiveDeclarationValueSyntax(range(open, index), tokens[start + 1].value,
+                initializer, tokens[start].value)
+        }
         return PrimitiveExpressionParser().parse(
             tokens.skip(start).take(end - start),
             snapshot,

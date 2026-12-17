@@ -318,6 +318,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 - README: Multiline null fallback
 - parse: PrimitiveControlStatementParser: multiline fallback owns the next call and projection but not the following statement
+- README: Typed declaration in an if guard
+- parse: PrimitiveControlStatementParser: typed if guard owns its safe call and single return
+- parse: PrimitiveControlStatementParser: typed if guard requires an initializer
+- bind: primitive/PrimitiveClassPartitionBinder: typed guard checks the annotation before narrowing a nullable reference
 - README: Generic/reference declaration condition guard
 - README: Throwing branch in an `if` value
 - Java: Accessible.checkSafeNavigation
