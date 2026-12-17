@@ -12,6 +12,32 @@ import flat/semantic/binding/primitive/PrimitiveDefaultImport
 
 /** Public package API acceptance, separate from direct linker feature tests. */
 testable class {
+    async test `local match executes selector once and only the chosen result`() {
+        let source = Es6ArtifactFiles.read(File("test-fixtures/local-match/Main.flat"))
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
+            CompilerSource("app/Main.flat", source)]), sink, "match.js", mainClass: "app/Main").completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+        expect(summary.succeeded).toBe(true)
+        let root = File(".flat-local-match-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "match.js")
+            Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
+            let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("TRACE 3 13\nDEBUG 4 1324\nundefined 4 132404\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+        let invalid = [source.replace("mark(4)", "missing()"), source.replace("mark(4)", "true")]
+        for (text in invalid) {
+            let rejected = MemoryCompilerArtifactSink()
+            let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
+                CompilerSource("app/Main.flat", text)]), rejected, "invalid.js", mainClass: "app/Main").completion.get()
+            expect(failure.succeeded).toBe(false)
+            expect(rejected.artifacts().count).toBe(0)
+        }
+    }
+
     async test `Node selects runtime guarded blocks and rejects errors only in active members`() {
         let source = "package app\nclass Main {\n    public static Int level = 4\n" +
             "    [TargetRuntime not browser] static { external js { console.log('server'); } }\n" +

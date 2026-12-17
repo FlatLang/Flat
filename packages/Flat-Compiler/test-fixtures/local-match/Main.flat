@@ -1,0 +1,13 @@
+package app
+class Main {
+    static mark(Int n) -> Int { external js { globalThis.trace += #{n}; } return n }
+    static log(Int level) {
+        let name = match (mark(level)) {
+            1 => "TRACE"
+            2 => "DEBUG"
+        }
+        let colored = match (level) { 1 => mark(3) default => mark(4) }
+        external js { console.log(#{name}, #{colored}, globalThis.trace); }
+    }
+    public static main() { external js { globalThis.trace = ''; } log(1); log(2); log(0); }
+}

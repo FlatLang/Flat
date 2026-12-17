@@ -4,6 +4,31 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `local match owns only its arms and preserves expression calls`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:local-match"), "one")
+        let stream = Lexer().lex("let text = match (level) { A => label(1) B => label(2) }\nlet next = match(level);")
+        stream.emit("start")
+        let body = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(body.map({ _.statementKind() })).toBe(["switch", "local-declaration"])
+        let selected = (Object)body.first
+        let selection = (PrimitiveSwitchSyntax)selected
+        expect(selection.localName).toBe("text")
+        expect(selection.range.startTokenIndex).toBe(20)
+        expect(selection.range.endTokenIndex).toBe(body.last.range.startTokenIndex)
+        expect(selection.caseValues().first.statementValues().first.statementKind()).toBe("expression")
+    }
+
+    async test `local match rejects a missing result at the closing brace`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-local-result"), "one")
+        let stream = Lexer().lex("let text = match (level) { A =>\n}")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+        expect(failure.diagnostic.range.start.column).toBe(1)
+    }
+
     async test `consecutive safe calls keep distinct statement ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:safe-statements"), "one")
         let stream = Lexer().lex("frontMatter?.cancel()\ntopLevelTypes?.cancel()\nfinished = true")
