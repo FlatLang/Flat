@@ -108,6 +108,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Fields, properties and lazy defaults
 
 - README: Semicolonless stored fields
+- parse: PrimitiveClassParser: static constant ends before a bare method with a typed parameter
 - parse: PrimitiveClassParser: semicolonless fields end before later line bare methods
 - parse: PrimitiveClassParser: same line methods and incomplete calls do not terminate fields
 - README: Consecutive initialized mutable fields

@@ -4,6 +4,20 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `static constant ends before a bare method with a typed parameter`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-levels"), "one")
+        let stream = Lexer().lex("class Levels { static Int BINARY_LEVELS = 7\n\n parseLevel(Int level) -> Int { return level } }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        let field = parsed.fieldValues().first
+        let method = parsed.methodValues().first
+        expect(field.staticField).toBe(true)
+        expect(field.initializer.range.endTokenIndex).toBe(18)
+        expect(method.range.startTokenIndex).toBe(18)
+        expect(method.range.start.lineNumber).toBe(3)
+        expect(method.name).toBe("parseLevel")
+    }
+
     async test `semicolonless fields end before later line bare methods`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-method"), "one")
         let stream = Lexer().lex("class Box { visible var Bool failed\n check(Bool flag) { failed = flag }\n Int count =\n seed()\n read() -> Int => count }")
