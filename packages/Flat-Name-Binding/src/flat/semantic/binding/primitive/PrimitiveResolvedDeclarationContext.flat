@@ -183,6 +183,19 @@ class {
     }
 
     public resolve(String name, SourceRange range) -> DeclarationIdentity {
+        // Resolve the visible root once. A child must belong to that declaration,
+        // never to a same-named class in another namespace or enclosing scope.
+        let dot = name.lastIndexOf(".", defaultReturnValue: -1)
+        if (dot > 0 && !name.contains("/")) {
+            let parent = classFor(resolve(name.substring(0, dot), range))
+            if (!parent) fail("binding.type-unresolved", name, range)
+            let childName = name.substring(dot + 1)
+            let children = parent.nestedClasses().filter({ _.name == childName })
+            if (children.isEmpty) fail("binding.type-unresolved", name, range)
+            if (children.count != 1) fail("binding.import-ambiguous", name, range,
+                children.map({ classIdentity(_) }))
+            return classIdentity(children.first)
+        }
         let found = visibleCandidates(name, range)
         if (found.isEmpty) fail("binding.type-unresolved", name, range)
         if (found.count != 1) fail("binding.import-ambiguous", name, range, found)

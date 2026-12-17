@@ -508,6 +508,7 @@ Numeric-unboxing contract tests do not establish production Core `Double.equals(
 | Semicolonless stored fields | A later-line typed field, initialized or bare, terminates the previous initializer. Generated Node reads initialized and constructor-assigned storage. |
 | Indexed receiver calls | `incoming[index()].addAll(42)` is a statement. Node execution checks that `index()` runs once before the call and the following statement. |
 | Array statement boundaries | A call can be followed by `identity.chars[0] = 'z'`, and an initializer by `String[] numericNames = ["Byte", "Int"]`, without semicolons. The Node fixture checks the element before and after the write and reads the second name. |
+| Qualified generic locals | `Future.CompletableFuture<Bool> gate = Future.create<Bool>(ready)` selects the nested declaration of the visible owner. The Node fixture reads `true`; another owner's same-named child is not interchangeable. |
 | Bare typed locals | Consecutive `Int batches` and `Bool complete` declarations need no initializers. The Node fixture writes both from external JS and reads back `2 true`. |
 | Adjacent typed locals | The next typed local starts a new declaration rather than extending the preceding initializer. Node execution verifies source order and a single evaluation of the second initializer (`-1,4,1`). |
 | Consecutive initialized mutable fields | A following `var` starts a new field. Generated code reads and updates distinct fields on separate instances (`1,2,1`). |

@@ -525,7 +525,7 @@ class {
                 else if (part == ";" || part == "{" || part == "}") return false
                 if (depth == 0) {
                     if (cursor < tokens.count && tokens[cursor].value == "(") return true
-                    return next != "." && initializedLocalSuffix(cursor)
+                    return initializedLocalSuffix(cursor)
                 }
             }
             return false

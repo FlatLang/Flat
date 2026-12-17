@@ -130,6 +130,10 @@ class {
     directSuffixLocal(Int start, Int end) -> Bool {
         if (tokens[start].type != Token.Type.IDENTIFIER) return false
         var Int cursor = start + 1
+        while (cursor + 1 < end && tokens[cursor].value == "." &&
+            tokens[cursor + 1].type == Token.Type.IDENTIFIER) cursor += 2
+        // A member path alone is not an applied local type.
+        if (cursor > start + 1 && (cursor >= end || tokens[cursor].value != "<")) return false
         if (cursor < end && tokens[cursor].value == "<") {
             var Int depth = 1
             cursor++
@@ -204,7 +208,7 @@ class {
 
     typeName(Int start, Int end) -> String {
         if (end <= start) syntax("Typed local declaration requires a type", start, end)
-        if (start + 1 < end && tokens[start + 1].value == "<") {
+        if (start + 1 < end && (tokens[start + 1].value == "<" || tokens[start + 1].value == ".")) {
             return PrimitiveFunctionParser().parseTypeTokens(tokens.skip(start).take(end - start), snapshot, tokenIndexOffset + start)
         }
         let components = String[]

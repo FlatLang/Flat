@@ -10,6 +10,27 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `qualified applied type selects the imported owner and exact nested declaration`() {
+        let library = SourceSnapshotIdentity(SourceIdentity("lib/Future.flat"), "one")
+        let stream = Lexer().lex("class Future { public static class CompletableFuture<T> {} }")
+        stream.emit("start")
+        let future = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), library)
+        let source = PrimitiveSourceBindingContext("lib", library, [future])
+        let app = SourceSnapshotIdentity(SourceIdentity("app/Main.flat"), "one")
+        let other = Lexer().lex("class CompletableFuture<T> {}")
+        other.emit("start")
+        let shadow = PrimitiveClassParser().parse(other.consumeAll<Token>("data"), app)
+        let consumer = PrimitiveSourceBindingContext("app", app, [shadow],
+            importValues: [PrimitiveBindingImport("lib/Future", shadow.range)])
+        let context = PrimitiveResolvedDeclarationContext(consumer, [consumer, source])
+        let resolver = PrimitiveStructuralTypeResolver(declarationContext: context, lookupRange: shadow.range)
+        let resolved = resolver.resolve("Future.CompletableFuture<Bool>")
+        let applied = (GenericInstanceSemanticType)resolved
+        let child = context.classIdentity(future.nestedClasses().first)
+        expect(applied.declarationType.declarationIdentity.value).toBe(child.value)
+        expect(applied.typeArguments().first.value()).toBe(SemanticTypes.boolType().value())
+        expect(context.resolve("CompletableFuture", shadow.range).value).toBe(context.classIdentity(shadow).value)
+    }
     async test `suite rejects a non testable member before publishing its runner`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:runner"), "one")
         let stream = Lexer().lex("class Ordinary {} [TestSuite [Ordinary]] class Suite {}")

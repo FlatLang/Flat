@@ -187,6 +187,34 @@ testable class {
         expect(failure.diagnostic.range.start.lineNumber).toBe(2)
     }
 
+    async test `qualified generic local separates a call from a generic factory`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:qualified-local"), "one")
+        let stream = Lexer().lex("start()\nFuture.CompletableFuture<Bool> gate = Future.create<Bool>()\nuse(gate)")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.map({ _.statementKind() })).toBe(["expression", "local-declaration", "expression"])
+        let second = parsed[1]
+        let local = (PrimitiveLocalDeclarationSyntax)second
+        expect(local.declaredTypeName).toBe("Future.CompletableFuture<Bool>")
+        expect(local.name).toBe("gate")
+        expect(local.range.startTokenIndex).toBe(23)
+        expect(local.initializer.range.startTokenIndex).toBe(31)
+        expect(local.initializer.expressionKind()).toBe("member-call")
+        expect(local.range.endTokenIndex).toBe(parsed.last.range.startTokenIndex)
+    }
+
+    async test `qualified local rejects empty type arguments at the closer`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-qualified-local"), "one")
+        let stream = Lexer().lex("start()\nFuture.CompletableFuture<> gate = create()")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-function-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(27)
+        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+    }
+
     async test `dotted generic calls start separate statements after calls`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:visitor"), "one")
         let stream = Lexer().lex("a()\nx.on<T>()\nx.events.on<List<T>>(f())")
