@@ -578,6 +578,39 @@ testable class {
         expect(response.stdout.join("")).toBe("true false\n")
     }
 
+    async test `array getter reads dispatch through the base receiver under Node`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-getter"), "one")
+        let sources = ["class Base { construct() {} Int[] items => [11] public read() -> Int { return this.items[0]; } }",
+            "class Child extends Base { construct() {} override Int[] items => [42] }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, syntaxes.count * 100))
+        }
+        let units = PrimitiveClassPartitionBinder().bind(syntaxes, snapshot).typeUnits()
+        let getter = units.first.functionUnits().firstOrNull({ _.name == "items" })
+        let derived = units.last.functionUnits().firstOrNull({ _.name == "items" })
+        expect(getter.returnType.value()).toBe(ArraySemanticType(SemanticTypes.intType()).value())
+        expect(derived.returnType.value()).toBe(getter.returnType.value())
+        expect(derived.dispatchIdentity).toBe(getter.dispatchIdentity)
+        let read = Es6NameMangler.mangle(units.first.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
+        let base = Es6NameMangler.mangle(units.first.identity.value)
+        let child = Es6NameMangler.mangle(units.last.identity.value)
+        let writer = Es6UnitOrchestrator()
+        let code = writer.emitType(units.first, 0).fragment.code + writer.emitType(units.last, 1).fragment.code
+        let root = File(".flat-es6-array-getter-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let destination = File(root, "getter.js")
+            Es6ArtifactCommitter().commit(destination, code + "console.log(new " + base + "()." + read +
+                "(),new " + child + "()." + read + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("11 42\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `three level virtual slot executes derived override`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:virtual-slot"), "one")
         let sources = ["class Object { construct() {} public text() -> Int { return 1; } }",

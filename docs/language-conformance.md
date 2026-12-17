@@ -119,6 +119,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: mutable block property rejects a missing setter body
 - bind: primitive/PrimitiveClassBinder: block property writes select the setter unless a local shadows it
 - driver: Compiler: package linker executes mutable block property writes and reads
+- README: Array-valued arrow getters
+- parse: PrimitiveClassParser: array getters retain declared types and following members
+- parse: PrimitiveClassParser: array getters reject incomplete types names and bodies
+- node: Es6ReceiverOverloadExecution: array getter reads dispatch through the base receiver under Node
 - README: Visible block getter with generic return
 - README: Static lazy trait defaults
 - README: Concrete `override visible` stored fields

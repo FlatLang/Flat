@@ -4,6 +4,42 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `array getters retain declared types and following members`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-property"), "one")
+        let stream = Lexer().lex("class Group { override Node[] children => Array():addAll([Node(), Node()])\n Node[] stored; public next() -> Int => 1 }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        expect(parsed.fieldValues().map({ _.name })).toBe(["stored"])
+        expect(parsed.methodValues().map({ _.name })).toBe(["children", "next"])
+        let getter = parsed.methodValues().first
+        expect(getter.range.startTokenIndex).toBe(13)
+        expect(getter.propertyGetter).toBe(true)
+        expect(getter.staticMethod).toBe(false)
+        expect(getter.returnTypeName).toBe("Node[]")
+        expect(getter.statements().first.statementKind()).toBe("return")
+        let base = Lexer().lex("class Tree { override lazy Int size => count()\n Node[][] levels => null }")
+        base.emit("start")
+        let member = PrimitiveClassParser().parse(base.consumeAll<Token>("data"), snapshot).methodValues().last
+        expect(member.propertyGetter).toBe(true)
+        expect(member.returnTypeName).toBe("Node[][]")
+    }
+
+    async test `array getters reject incomplete types names and bodies`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-array-property"), "one")
+        let sources = ["class Box { override Int[ items => null }", "class Box { override Int[] => null }",
+            "class Box { Int[] items => }", "class Box { override Int[] items => }"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure).toNotBe(null)
+            expect(failure.diagnostic.range.snapshot).toBe(snapshot)
+            expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+        }
+    }
+
     async test `static initializer scopes preserve order and distinct source ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:blocks"), "one")
         let stream = Lexer().lex("class Box { static { Int local = 1; } static {} public static run() {} }")
