@@ -483,12 +483,11 @@ class {
                 let parameters = candidate.parameterValues()
                 if (parameters.count >= arity && parameters.filter((param) => param.defaultValue == null).count <= arity) candidates.add(candidate)
             }
-            // An instance wrapper can delegate to a same-owner static overload
-            // whose single return constructs the result. Leave other chains to typed binding.
-            if (candidates.isEmpty && visited.count == 2 && !origin.staticMethod && method.staticMethod &&
-                current == owner && origin.name == method.name && signatureContext &&
+            // A unique forwarding chain may end in a constructor call. Resolve the
+            // leaf in its own scope. Direct construction is seeded by the caller.
+            if (candidates.isEmpty && method != origin && signatureContext &&
                 expression.class.isOfType(PrimitiveCallSyntax.class)) {
-                let scope = signatureContext.scopeForSnapshot(method.range.snapshot)
+                let scope = signatureContext.scopeFor(signatureContext.classIdentity(current)).scopeForSnapshot(method.range.snapshot)
                 if (scope.visibleCandidates(name).count != 1) return null
                 let result = PrimitiveStructuralTypeResolver(declarationContext: scope,
                     implementationOwner: current, implementationRange: method.range).constructorResult(expression)
@@ -1304,6 +1303,14 @@ class {
                     returnAnchor.class.isOfType(PrimitiveReturnSyntax.class)) {
                     let inferredObject = (Object)returnAnchor
                     let inferredSyntax = (PrimitiveReturnSyntax)inferredObject
+                    // Equality and short-circuit operators always produce Bool. A consumer
+                    // need not wait for operand binding; the body still validates both operands.
+                    if (methodStatements.count == 1 && inferredSyntax.value &&
+                        inferredSyntax.value.class.isOfType(PrimitiveBinarySyntax.class)) {
+                        let binary = (PrimitiveBinarySyntax)inferredSyntax.value
+                        if (binary.operator == "==" || binary.operator == "!=" ||
+                            binary.operator == "&&" || binary.operator == "||") inferredMethodReturn = SemanticTypes.boolType()
+                    }
                     if (inferredSyntax.value && inferredSyntax.value.class.isOfType(PrimitiveReferenceSyntax.class) &&
                         ((PrimitiveReferenceSyntax)inferredSyntax.value).name == "this") inferredMethodReturn = selfType
                     if (inferredSyntax.value &&

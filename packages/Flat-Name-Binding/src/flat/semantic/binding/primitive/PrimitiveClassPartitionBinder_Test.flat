@@ -6201,8 +6201,8 @@ testable class {
 
     async test `publishes forwarded constructor results before binding earlier consumers`() {
         let contexts = PrimitiveSourceBindingContext[]
-        let sources = ["class Reader { static use(Wrapper w) -> Int => w.read().code }",
-            "class Wrapper { read() => read(42)\n static read(Int code) => Result(code)\n }",
+        let sources = ["class Reader { static use(Wrapper w) -> Int => w.read().code + w.build().code + w.chain().code }",
+            "class Wrapper { read() => read(42)\n static read(Int code) => Result(code)\n build() => make(1)\n chain() => relay()\n static relay() => make(2)\n static make(Int n) => Result(n)\n }",
             "class Result { construct(visible Int code) {} }"]
         for (source in sources) {
             let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forward-construction:#{contexts.count}"), "one")
@@ -6215,9 +6215,47 @@ testable class {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
             let result = units.firstOrNull({ _.identity.name == "Result" })
             let wrapper = units.firstOrNull({ _.identity.name == "Wrapper" })
-            for (method in wrapper.functionUnits().filter({ _.name == "read" })) {
+            let methods = wrapper.functionUnits().filter((m) => m.name == "read" || m.name == "build" || m.name == "chain")
+            expect(methods.count).toBe(4)
+            for (method in methods) {
                 expect(method.returnType.value()).toBe(UserClassSemanticType(result.identity).value())
             }
+        }
+    }
+
+    async test `earlier consumers can negate an inferred equality on a chained receiver`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = ["class Reader { static use() -> Bool { if (!Reader.get().same(42)) { return false; } return true; }\n static get() -> Value => Value() }",
+            "class Value { construct() {}\n same(Int code) => code == 42\n }"]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:early-equality:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+        let value = units.firstOrNull({ _.identity.name == "Value" })
+        expect(value.functionUnits().firstOrNull({ _.name == "same" }).returnType.value()).toBe(SemanticTypes.boolType().value())
+    }
+
+    async test `ambiguous forwarding overloads do not select a constructor result`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = ["class Wrapper { read() => make(null)\n static make(Left? n) => Left()\n static make(Right? n) => Right()\n }",
+            "class Left { construct() {} }", "class Right { construct() {} }"]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forward-ambiguity:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            var String failure
+            try { PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()) }
+            catch (Exception error) { failure = error.message }
+            if (!failure) throw Exception("Ambiguous forwarding accepted")
+            expect(failure.contains("Call to 'make' is ambiguous between")).toBe(true)
         }
     }
 
