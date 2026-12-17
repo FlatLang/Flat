@@ -802,6 +802,20 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(entry['runnerSha256'], bootstrap.digest(source))
             self.assertEqual(entry['files'], [{'path': str(source), 'sha256': bootstrap.digest(source)}])
 
+    def test_public_workloads_do_not_restore_host_tool_path(self):
+        import dogfood_acceptance as acceptance
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            stage = root / 'stage1'
+            (stage / 'bin').mkdir(parents=True)
+            contexts = [{'env': {'PATH': '/usr/bin', 'NODE_OPTIONS': 'guard'}} for _ in range(2)]
+            with mock.patch.object(acceptance, 'create_production_workspace', side_effect=contexts), \
+                    mock.patch.object(acceptance, 'run_public_workload') as run:
+                bootstrap.stage_public_workloads(root / 'repo', root, stage, {}, {}, {}, None, 60)
+            self.assertEqual(run.call_count, 2)
+            for context in contexts:
+                self.assertEqual(context['env'], {'PATH': str(stage / 'bin'), 'NODE_OPTIONS': 'guard'})
+
     def test_stage_chain_isolated_explicit_and_missing_gate_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()

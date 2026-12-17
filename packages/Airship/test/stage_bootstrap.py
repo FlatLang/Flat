@@ -1065,6 +1065,8 @@ def stage_public_workloads(repo, output, directory, sources, seeds, products, bu
     for name in ('airship-toolchain', 'core-lr'):
         context = acceptance.create_production_workspace(repo, output / (directory.name + '-public-' + name),
                                                          sources, seeds, products, directory, budget)
+        # Both public workloads use generated tools, including at stage0.
+        context.setdefault('env', {})['PATH'] = str(directory / 'bin')
         results[name] = acceptance.run_public_workload(context, name, seeds, budget, seconds)
     return results
 
@@ -1146,13 +1148,12 @@ def _stage(number, repo, output, sources, seeds, previous=None, budget=None, com
                       digest(HERE / "stage_subprocess_guard.cjs"))
     # Deliberately do not inherit JAVA_TOOL_OPTIONS, NODE_OPTIONS, FLAT_HOME,
     # npm/git configuration, provider secrets, or other ambient build selection.
-    tool_path = seeds['node'][0].parent
-    if number > 0:
-        # Node's installation directory can also contain Java (e.g. /usr/bin).
-        tool_path = directory / 'bin'
-        tool_path.mkdir()
-        for name in ('node', 'git'):
-            (tool_path / name).symlink_to(seeds[name][0])
+    # Node's installation directory can also contain Java (e.g. /usr/bin).
+    generated_bin = directory / 'bin'
+    generated_bin.mkdir()
+    for name in ('node', 'git'):
+        (generated_bin / name).symlink_to(seeds[name][0])
+    tool_path = generated_bin if number > 0 else seeds['node'][0].parent
     env = {"HOME": str(home), "FLAT_HOME": str(flat_home), "PATH": str(tool_path),
            "LANG": "C.UTF-8", "TZ": "UTC", "SOURCE_DATE_EPOCH": "0",
            'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull,
