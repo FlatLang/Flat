@@ -483,6 +483,17 @@ class {
                 let parameters = candidate.parameterValues()
                 if (parameters.count >= arity && parameters.filter((param) => param.defaultValue == null).count <= arity) candidates.add(candidate)
             }
+            // An instance wrapper can delegate to a same-owner static overload
+            // whose single return constructs the result. Leave other chains to typed binding.
+            if (candidates.isEmpty && visited.count == 2 && !origin.staticMethod && method.staticMethod &&
+                current == owner && origin.name == method.name && signatureContext &&
+                expression.class.isOfType(PrimitiveCallSyntax.class)) {
+                let scope = signatureContext.scopeForSnapshot(method.range.snapshot)
+                if (scope.visibleCandidates(name).count != 1) return null
+                let result = PrimitiveStructuralTypeResolver(declarationContext: scope,
+                    implementationOwner: current, implementationRange: method.range).constructorResult(expression)
+                if (result.kind() != "unknown") return result
+            }
             if (candidates.count != 1 || candidates.first.genericParameterNames().isNotEmpty) return null
             method = candidates.first
         }

@@ -74,6 +74,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Calls in constructor defaults
 - parse: PrimitiveClassParser: constructor defaults retain inner calls and following parameters
 - parse: PrimitiveClassParser: constructor default reports the mismatched inner delimiter
+- bind: primitive/PrimitiveClassPartitionBinder: publishes forwarded constructor results before binding earlier consumers
+- driver: CompilerPackage: full Core character bridges preserve String boxed and native storage
 - driver: Compiler: package linker executes a dotted generic call after a call with constructor defaults
 - README: Named generic constructor arguments
 - README: Constructor field inputs

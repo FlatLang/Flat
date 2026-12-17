@@ -6199,6 +6199,28 @@ testable class {
         }
     }
 
+    async test `publishes forwarded constructor results before binding earlier consumers`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = ["class Reader { static use(Wrapper w) -> Int => w.read().code }",
+            "class Wrapper { read() => read(42)\n static read(Int code) => Result(code)\n }",
+            "class Result { construct(visible Int code) {} }"]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forward-construction:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let result = units.firstOrNull({ _.identity.name == "Result" })
+            let wrapper = units.firstOrNull({ _.identity.name == "Wrapper" })
+            for (method in wrapper.functionUnits().filter({ _.name == "read" })) {
+                expect(method.returnType.value()).toBe(UserClassSemanticType(result.identity).value())
+            }
+        }
+    }
+
     async test `cyclic forwarding does not publish a concrete result to typed consumers`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forward-cycle"), "one")
         let stream = Lexer().lex("class Loop { static left() => right()\n static right() => left()\n static take(Int n) -> Int => n\n static use() -> Int => take(left())\n }")
