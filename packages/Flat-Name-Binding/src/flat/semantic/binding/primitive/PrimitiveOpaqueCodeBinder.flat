@@ -434,6 +434,10 @@ class PrimitiveOpaqueCodeBinder {
     computedTextBacking(BoundExpression value, BoundFieldUnit[] fields) -> BoundExpression {
         if (!currentTypeResolver || !currentTypeResolver.declarationContext ||
             value.semanticType.kind() != "user-class") return null
+        // An explicit constructor bridges host data into a Flat object. Projecting
+        // its result would undo the requested boxing before the object is stored.
+        if (value.class.isOfType(BoundCallExpression.class) &&
+            ((BoundCallExpression)value).target.callableKind.value == "constructor") return null
         let context = currentTypeResolver.declarationContext
         let strings = context.candidates("flat/String")
         if (strings.count != 1 || UserClassSemanticType(strings.first).value() != value.semanticType.value()) return null

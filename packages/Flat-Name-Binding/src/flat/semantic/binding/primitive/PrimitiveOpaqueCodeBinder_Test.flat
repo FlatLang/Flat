@@ -31,6 +31,23 @@ testable class PrimitiveOpaqueCodeBinder_Test {
             let segment = result.segmentValues().first
             expect(segment.rendering).toBe(order == 0 ? "es6-string-backing" : "identity")
             expect(segment.value.semanticType.kind()).toBe(order == 0 ? "array" : "user-class")
+
+            // An explicit construction bridges native storage back to Flat, even
+            // when the selected result is the same canonical String as above.
+            let target = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "constructor", 2), "constructor", "String")
+            let signature = CallableSignature(SymbolIdentity(target, "constructor"), "String", CallableKind("constructor"),
+                [data.semanticType], UserClassSemanticType(owner), UserClassSemanticType(owner))
+            let raw = LocalBinding("raw", SymbolIdentity(owner, "local", 1), data.semanticType)
+            let construction = PrimitiveCallSyntax(range, "String", [PrimitiveReferenceSyntax(range, "raw")])
+            let box = PrimitiveExternalCodeSegmentSyntax(range, "", String[], expression: construction)
+            let boxed = PrimitiveOpaqueCodeBinder().bind(PrimitiveExternalStatementSyntax(range, "js", "String(raw)", [box]),
+                [raw], callables: [signature], availableFields: [chars, data],
+                typeResolver: PrimitiveStructuralTypeResolver(declarationContext: context))
+            let constructed = boxed.segmentValues().first
+            expect(constructed.rendering).toBe("identity")
+            expect(constructed.value.semanticType.value()).toBe(UserClassSemanticType(owner).value())
+            let selected = (BoundCallExpression)constructed.value
+            expect(selected.target.identity.value).toBe(signature.identity.value)
         }
     }
 
