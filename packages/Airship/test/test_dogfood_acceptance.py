@@ -350,6 +350,26 @@ class AcceptanceTests(unittest.TestCase):
         receipt['stage2_suites']['Flat-Compiler']['commands'][0]['lifecycle'].pop()
         self.assertFalse(gate.production_gates(receipt)['gates']['controlled-package-schedules'])
 
+    def test_lifecycle_requires_overlap_and_both_saturated_pressure_runs(self):
+        log = self.root / 'pressure.log'
+        def gates(samples):
+            log.write_text(''.join(json.dumps(sample) + '\n' for sample in samples))
+            command = {'lifecycle': gate.lifecycle_records(log)}
+            return gate.production_gates({'stage2_suites': {'Flat-Compiler': {'commands': [command]}}})['gates']
+
+        pressure = [dict(self.lifecycle_sample('artifact-backpressure-cancellation', workers),
+                         cancelled=True, artifactBackpressure=True, pendingArtifactSendsAtPressure=1,
+                         bufferedArtifactsAtPressure=4) for workers in (1, 3)]
+        self.assertTrue(gates(pressure)['backpressure-cancellation'])
+        for bad in (None, 0, 3):
+            with self.subTest(buffered=bad):
+                self.assertFalse(gates([pressure[0], dict(pressure[1], bufferedArtifactsAtPressure=bad)])
+                                 ['backpressure-cancellation'])
+        with self.subTest(missing='parallel'):
+            self.assertFalse(gates(pressure[:1])['backpressure-cancellation'])
+        with self.assertRaises(ValueError):
+            gates([dict(self.lifecycle_sample('package-reverse'), peakActive=1)])
+
     def test_lifecycle_rejects_bad_capacity_cleanup_and_fake_reverse(self):
         log = self.root / 'lifecycle.log'
         for field, bad in (('peakActive', 4), ('peakRetained', 5), ('activeAfter', 1),

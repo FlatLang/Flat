@@ -383,10 +383,14 @@ def production_gates(receipt):
         any(value['concurrency'] == 1 and value['scenario'] == 'package-forward' for value in schedules)
         and any(value['concurrency'] > 1 and value['scenario'] == 'package-forward' for value in schedules)
         and any(value['concurrency'] > 1 and value['scenario'] == 'package-reverse' for value in schedules))
-    gates['backpressure-cancellation'] = any(
-        value['scenario'] == 'artifact-backpressure-cancellation' and value['cancelled']
-        and value['artifactBackpressure'] and (value['pendingArtifactSendsAtPressure'] or 0) > 0
-        for value in records)
+    # CompilerDogfoodLifecycle_Test fills four slots and blocks the next send
+    # at both serial and parallel capacities before cancelling.
+    pressure_workers = {value['concurrency'] for value in records
+                        if value['scenario'] == 'artifact-backpressure-cancellation'
+                        and value['cancelled'] and value['artifactBackpressure']
+                        and value['pendingArtifactSendsAtPressure'] == 1
+                        and value['bufferedArtifactsAtPressure'] == 4}
+    gates['backpressure-cancellation'] = {1, 3} <= pressure_workers
     gates['failure-isolation'] = any(value['scenario'] == 'source-failure-isolation'
         and (value['unrelatedArtifactsBeforeFirstSettlement'] or 0) > 0 for value in records)
     gates['cancellation-waits-for-cleanup'] = any(value['cancelled'] and (value['cleanupWaitSamples'] or 0) > 0
@@ -1161,6 +1165,8 @@ def lifecycle_records(log):
                 and len(set(value['settlementOrder'])) == len(value['settlementOrder']),
                 'Incomplete lifecycle settlement order')
         if value['scenario'] in ('package-forward', 'package-reverse'):
+            require(value['peakActive'] == value['concurrency'] <= value['enteredCount'],
+                    'Controlled package schedule did not exercise selected capacity')
             expected = ['Value0.flat', 'Value1.flat', 'Value2.flat', 'Value3.flat']
             if value['scenario'] == 'package-reverse':
                 expected[:value['concurrency']] = reversed(expected[:value['concurrency']])
