@@ -50,10 +50,14 @@ class {
             if (openingParenthesis >= 0) {
                 var Int cursor = openingParenthesis + 1
                 var Int depth = 1
+                var Int argumentBraceDepth
                 while (cursor < result.count && depth > 0) {
                     if (result[cursor].value == "(") depth++
                     else if (result[cursor].value == ")") depth--
-                    else if (depth == 1 && result[cursor].value == "=") {
+                    // A braced callback can contain local assignments at the same paren depth.
+                    else if (result[cursor].value == "{") argumentBraceDepth++
+                    else if (result[cursor].value == "}") argumentBraceDepth--
+                    else if (depth == 1 && argumentBraceDepth == 0 && result[cursor].value == "=") {
                         result[cursor] = Token(
                             value: " ", type: Token.Type.WHITESPACE,
                             location: result[cursor].location
@@ -128,8 +132,13 @@ class {
 
     normalizeExpressionBodiedMembers(Token[] tokens) {
         var Int index
+        var Int braceDepth
         while (index < tokens.count) {
-            if (tokens[index].value == "=>") {
+            // The milestone scanner treats braced member bodies as opaque. Their
+            // callback and switch arrows must not consume enclosing delimiters.
+            if (tokens[index].value == "{") braceDepth++
+            else if (tokens[index].value == "}") braceDepth--
+            if (braceDepth == 1 && tokens[index].value == "=>") {
                 let fallbackEnd = fallbackBodyEnd(tokens, index)
                 if (fallbackEnd >= 0) {
                     index = fallbackEnd

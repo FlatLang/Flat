@@ -1,0 +1,12 @@
+package probe
+class Main {
+    static apply(callback(Int value) -> Int) -> Int { return callback(4) }
+    public static main() {
+        let first = apply((Int value) => value + 1)
+        let second = apply({
+            let result = 7
+            return result
+        })
+        external js { console.log(#{first}, #{second}); }
+    }
+}

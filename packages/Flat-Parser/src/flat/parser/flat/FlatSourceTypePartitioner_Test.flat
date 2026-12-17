@@ -6,6 +6,67 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `callback arrows in method calls preserve both type boundaries`() {
+        checkCallbackBoundary("accept((value) => value)")
+    }
+
+    async test `local assignments in braced call arguments preserve both type boundaries`() {
+        checkCallbackBoundary("accept(async { let value = 1; return value })")
+    }
+
+    async checkCallbackBoundary(String statement) {
+        let source = "class A { public run() { #{statement} }\n}\nclass B {}"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-boundary"), "one")
+        let parts = FlatSourceTypePartitioner().partition(tokens, snapshot)
+        expect(parts.count).toBe(2)
+        expect(parts.first.tokenValues().last.location.lineNumber).toBe(2)
+        expect(parts.first.tokenValues().last.location.column).toBe(1)
+        expect(parts.last.startTokenIndex).toBe(parts.first.tokenValues().count)
+        expect(parts.last.name).toBe("B")
+    }
+
+    async test `missing type brace after callback reports the original opening through method end`() {
+        let source = "class A {\n    public run() { accept((value) => value)\n    }"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-eof"), "one")
+        var ParseFailure failure
+        try { FlatSourceTypePartitioner().partition(tokens, snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure).toNotBe(null)
+        expect(failure.diagnostic.code).toBe("incomplete-type-body")
+        let range = failure.diagnostic.range
+        expect(range.snapshot).toBe(snapshot)
+        expect(range.startTokenIndex).toBe(2)
+        expect(range.endTokenIndex).toBe(17)
+        expect(range.start.lineNumber).toBe(1)
+        expect(range.start.column).toBe(9)
+        expect(range.end.lineNumber).toBe(3)
+        expect(range.end.column).toBe(6)
+    }
+
+    async test `partition complete compiler sources with nested callback expressions`() {
+        let paths = ["../Flat-Bound-IR/src/flat/bound/BoundConstructorPlan.flat",
+            "../Flat-Lexer/src/flat/lexer/BoundedLexerPipeline.flat"]
+        for (path in paths) {
+            let reader = FileReader(File(path))
+            let source = reader.readString()
+            reader.close()
+            let stream = Lexer().lexInterpolated(source)
+            stream.emit("start")
+            let tokens = stream.consumeAll<Token>("data")
+            let snapshot = SourceSnapshotIdentity(SourceIdentity(path), "one")
+            let parts = FlatSourceTypePartitioner().partition(tokens, snapshot, "js")
+            expect(parts.count).toBe(1)
+            expect(parts.first.tokenValues().last.value).toBe("}")
+            expect(parts.first.tokenValues().last.location.column).toBe(1)
+        }
+    }
+
     async test `partition scanner syntax failures keep original snapshot through cleanup`() {
         let sources = ["package flat/", "class Example", "class Example { public broken(",
             "class Good {} class", "class Example { public read() { return 1"]
