@@ -1,6 +1,7 @@
 package flat/parser/flat
 
 import flat/compiler/models
+import flat/parser/ParserDiagnostic
 
 /** Parses one opaque CODE token into immutable literal and typed interpolation segments. */
 class {
@@ -30,9 +31,16 @@ class {
                 cursor = parser.bracedEnd(code, statementRange.snapshot, codeTokenIndex, interpolationStart)
                 var String expressionText = code.value.substring(pathStart, cursor).trim()
                 let suppressAwait = expressionText.endsWith("$")
-                if (suppressAwait) expressionText = expressionText.substring(0, expressionText.count - 1).trim()
-                if (suppressAwait && expressionText.endsWith("$")) {
-                    invalid("Duplicate await suppression suffix")
+                var SourceRange suffixRange
+                if (suppressAwait) {
+                    var Int suffix = cursor - 1
+                    while (code.value.chars[suffix] != '$') suffix--
+                    suffixRange = range(code, statementRange, codeTokenIndex, suffix, suffix + 1)
+                    expressionText = expressionText.substring(0, expressionText.count - 1).trim()
+                    if (expressionText.isEmpty || expressionText.endsWith("$")) {
+                        throw ParseFailure(ParserDiagnostic("invalid-external-suppression",
+                            "Expected one await suppression suffix after a call", statementRange.snapshot, suffixRange))
+                    }
                 }
                 let expressionRange = range(
                     code, statementRange, codeTokenIndex, pathStart, cursor
@@ -61,8 +69,10 @@ class {
                     } else expression = parser.parseOperand(parts, expressionRange, codeTokenIndex)
                 }
                 if (suppressAwait && (!expression ||
-                    !expression.class.isOfType(PrimitiveCallSyntax.class))) {
-                    invalid("Await suppression requires a callback invocation")
+                    (!expression.class.isOfType(PrimitiveCallSyntax.class) &&
+                        !expression.class.isOfType(PrimitiveMemberCallSyntax.class)))) {
+                    throw ParseFailure(ParserDiagnostic("invalid-external-suppression",
+                        "Await suppression requires a callback or member invocation", statementRange.snapshot, suffixRange))
                 }
                 cursor++
                 segments.add(PrimitiveExternalCodeSegmentSyntax(

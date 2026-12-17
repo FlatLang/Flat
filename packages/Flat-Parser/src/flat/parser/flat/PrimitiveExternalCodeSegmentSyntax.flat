@@ -23,8 +23,9 @@ data class {
             }
         }
         if (suppressAwait && (!expression ||
-            !expression.class.isOfType(PrimitiveCallSyntax.class))) {
-            throw Exception("Await suppression requires a callback invocation")
+            (!expression.class.isOfType(PrimitiveCallSyntax.class) &&
+                !expression.class.isOfType(PrimitiveMemberCallSyntax.class)))) {
+            throw Exception("Await suppression requires a callback or member invocation")
         }
         if (statement && !statement.class.isOfType(PrimitiveAssignmentSyntax.class) &&
             !statement.class.isOfType(PrimitiveThrowSyntax.class)) {

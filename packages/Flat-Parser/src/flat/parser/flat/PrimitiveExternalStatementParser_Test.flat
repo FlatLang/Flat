@@ -89,6 +89,26 @@ testable class {
         expect(value.range.endTokenIndex).toBe(12)
     }
 
+    test `parses suppressed stream member calls`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:stream"), "one")
+        var String code = ""
+        code += '#'
+        code += "{stream.emit(\"data\", String(data))$};"
+        let parsed = PrimitiveControlStatementParser().parse([
+            token("external", Token.Type.IDENTIFIER, 1), token("{", Token.Type.SYMBOL, 10),
+            token(code, Token.Type.CODE, 12), token("}", Token.Type.SYMBOL, 60)
+        ], snapshot, 775)
+        let statements = parsed.statements()
+        let object = (Object)statements.first
+        let value = (PrimitiveExternalStatementSyntax)object
+        let segments = value.segmentValues()
+        expect(segments.first.suppressAwait).toBe(true)
+        expect(segments.first.expression.expressionKind()).toBe("member-call")
+        expect(segments.first.expression.range.startTokenIndex).toBe(777)
+        expect(segments.first.expression.range.end.column).toBe(9 + code.count)
+        expect(segments.last.text).toBe(";")
+    }
+
     test `parses unawaited callback interpolation`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:unawaited"), "one")
         var String code = "return "

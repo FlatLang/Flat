@@ -17,9 +17,10 @@ class CancellationException { construct() {} }
 class Main {
     var Bool completed = false
     Bool fixed = false
-    public run() { external { ''' + body + ''' } }
+    public run() { let stream = Main(); external { ''' + body + ''' } }
     public static main() { let item = Main(); item.run(); }
     public static format(String value) -> String { return value }
+    public async emit(Int value) -> Int { return value + 1 }
 }
 ''')
             output = Path(tmp) / 'probe.js'
@@ -35,6 +36,25 @@ class Main {
                             if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
             self.assertEqual(result.returncode, 0, log[-1200:])
             return subprocess.check_output(['node', output], cwd=tmp, timeout=10, text=True)
+
+    def test_external_member_suppression(self):
+        self.assertEqual(self.compile_probe('''(() => {
+            const result = #{stream.emit(41)$};
+            console.log(typeof result.then);
+            result.then(value => console.log(value));
+        })();'''), 'function\n42\n')
+
+    def test_external_suppression_diagnostics(self):
+        for hole in ('stream.emit$', 'stream.emit(1)$$', '$', 'stream.emit(1) + 2$'):
+            with self.subTest(hole=hole):
+                report = self.compile_probe('\n    #{' + hole + '};', 'suppression')
+                self.assertTrue(report['complete'])
+                record, = report['records']
+                self.assertEqual(record['code'], 'invalid-external-suppression')
+                span = record['range']
+                self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
+                                 (7, 6 + len(hole), 7, 7 + len(hole)))
+                self.assertEqual(span['endTokenIndex'], span['startTokenIndex'] + 1)
 
     def test_nested_string_in_external_call(self):
         self.assertEqual(self.compile_probe('console.log(#{Main.format("#{completed}/#{fixed}")});'),

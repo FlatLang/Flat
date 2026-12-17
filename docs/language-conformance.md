@@ -354,6 +354,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - lex: IncrementalExternalSplit: external comments cannot close a block or open a quote
 - driver: FlatEs6SourceCompiler: source eager constructor waits for later declaration and metadata
 - parse: PrimitiveExternalStatementParser: parses target and source range
+- parse: PrimitiveExternalStatementParser: parses suppressed stream member calls
+- bind: primitive/PrimitiveOpaqueCodeBinder: suppressed member holes preserve the selected receiver and conversions
 - parse: PrimitiveExternalStatementParser: parses nested path holes in a single call
 - parse: PrimitiveExternalStatementParser: reports the CODE span for an unfinished hole
 - parse: PrimitiveExternalStatementParser: Future statement holes retain CODE indexes and operand locations

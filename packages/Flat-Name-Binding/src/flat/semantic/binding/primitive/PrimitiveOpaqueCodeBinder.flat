@@ -279,6 +279,22 @@ class PrimitiveOpaqueCodeBinder {
     ) -> BoundExpression {
         if (syntax.class.isOfType(PrimitiveMemberCallSyntax.class)) {
             let call = (PrimitiveMemberCallSyntax)syntax
+            if (suppressAwait) {
+                // Select normally, then preserve only the promise of the outer call. Receiver
+                // and argument evaluation keep their original await semantics.
+                let selected = PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
+                    callables, typeResolver: currentTypeResolver,
+                    availableFields: currentAvailableFields, hierarchy: currentHierarchy)
+                if (!selected.class.isOfType(BoundCallExpression.class)) {
+                    throw PrimitiveContextBindingException(BindingDiagnostic("binding.external-suppression",
+                        "Await suppression requires a selected member call",
+                        SyntaxIslandIdentity(call.range.snapshot, "external-call", call.range.startTokenIndex), call.range))
+                }
+                let bound = (BoundCallExpression)selected
+                return BoundCallExpression(bound.range, bound.semanticType, bound.target, bound.receiver,
+                    bound.argumentValues(), bound.argumentConversions(), bound.safeAccess,
+                    bound.receiverConversion, suppressAwait: true)
+            }
             if (call.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let ownerName = ((PrimitiveReferenceSyntax)call.receiver).name
                 if (!locals.any({ _.name == ownerName }) && !fields.any({ _.name == ownerName }) &&
