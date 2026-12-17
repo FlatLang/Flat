@@ -5,6 +5,23 @@ import flat/semantic/types
 import flat/bound
 
 testable class {
+    test `static block guard precedes dependency and body calls`() {
+        let f = Es6BoundWriter_TestFixture()
+        let owner = f.declaration("class", "Consumer", 1)
+        let other = f.declaration("class", "Provider", 2)
+        let read = BoundReferenceExpression(f.range(), SemanticTypes.intType(), "n", f.symbol("field", "n", 3),
+            staticOwner: other, fieldOwnerIdentity: other)
+        let block = BoundFunctionUnit(f.declaration("static-initializer", "init", 4), "init",
+            SemanticTypes.unitType(), [BoundExpressionStatement(f.range(), read)], f.range(), staticFunction: true)
+        let unit = BoundTypeUnit(owner, UserClassSemanticType(owner), [block], f.range())
+        let sections = Es6UnitOrchestrator().emitTypeSections(unit, 0).sections
+        let guard = sections.metadata.indexOf(" = true;")
+        let dependency = sections.metadata.indexOf(Es6NameMangler.mangle(other.value) + ".__flatType.initialize")
+        expect(guard >= 0).toBe(true)
+        expect(dependency > guard).toBe(true)
+        expect(sections.metadata.indexOf(Es6NameMangler.mangle(block.identity.value) + "();") > dependency).toBe(true)
+    }
+
     test `type section emission preserves legacy combined bytes and canonical owner`() {
         let fixture = Es6BoundWriter_TestFixture()
         let owner = fixture.declaration("class", "Sectioned", 950)

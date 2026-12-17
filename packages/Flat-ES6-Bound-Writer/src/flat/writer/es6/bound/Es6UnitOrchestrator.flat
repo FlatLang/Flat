@@ -238,7 +238,7 @@ class {
             sections.declarations + sections.metadata + sections.eagerInitializers))
     }
 
-    public emitTypeSections(BoundTypeUnit typeUnit, Int ordinal) -> Es6TypeSectionsResult {
+    public emitTypeSections(BoundTypeUnit typeUnit, Int ordinal, BoundTypeUnit[] partition = null) -> Es6TypeSectionsResult {
         if (!typeUnit) throw Exception("ES6 type unit is required")
         if (typeUnit.functionUnits().any({ _.lazyProperty })) {
             return Es6TypeSectionsResult(diagnostic: Es6BackendDiagnostic(
@@ -284,10 +284,38 @@ class {
             staticFields += initializer.setup + fieldOwner + "." + Es6NameMangler.mangle(field.identity.value) +
                 " = " + initializer.code + ";\n"
         }
+        var String metadata = emitMetadata(loweredType)
+        let blocks = loweredType.functionUnits().filter({ _.identity.declarationKind == "static-initializer" })
+        if (blocks.isNotEmpty) {
+            // Install all guards during metadata publication, before any eager
+            // root can reach a later owner. Each scope marks entry before edges.
+            let initialize = owner + ".__flatType.initialize"
+            var BoundTypeUnit[] available = partition
+            if (!available) available = [loweredType]
+            let dependencies = StaticInitializationDependencies(available)
+            var String calls = ""
+            if (staticFields.isNotEmpty) {
+                metadata += "let " + owner + "_fields = false;\n"
+                calls += "if (!" + owner + "_fields) {\n" + owner + "_fields = true;\n" + staticFields + "}\n"
+            }
+            for (block in blocks) {
+                let name = Es6NameMangler.mangle(block.identity.value)
+                let guard = name + "_entered"
+                metadata += "let " + guard + " = false;\n"
+                calls += "if (!" + guard + ") {\n" + guard + " = true;\n"
+                for (identity in dependencies.owners(loweredType, block)) {
+                    let dependency = Es6NameMangler.mangle(identity) + ".__flatType.initialize"
+                    calls += "if (" + dependency + ") " + dependency + "();\n"
+                }
+                calls += owner + "." + name + "();\n}\n"
+            }
+            metadata += initialize + " = function() {\n" + calls + "};\n"
+            staticFields = initialize + "();\n"
+        }
         return Es6TypeSectionsResult(sections: Es6TypeSections(
             loweredType.identity.value, ordinal,
             loweredType.parentType ? loweredType.parentType.declarationIdentity : null,
-            classCode, emitMetadata(loweredType), staticFields
+            classCode, metadata, staticFields
         ))
     }
 }
