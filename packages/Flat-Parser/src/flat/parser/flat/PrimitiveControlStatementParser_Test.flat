@@ -178,6 +178,32 @@ testable class {
         expect(compound.range.endTokenIndex).toBe(parsed.last.range.startTokenIndex)
     }
 
+    async test `inline indexed assignment continues after operator but not past the value`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline-index"), "one")
+        let stream = Lexer().lex("if (ready) items[i] =\n make(value)\n i++")
+        stream.emit("start")
+        let statements = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(statements.count).toBe(2)
+        let first = statements.first
+        let branch = (PrimitiveIfSyntax)first
+        expect(branch.thenValues().first.statementKind()).toBe("array-assignment")
+        expect(branch.range.end.lineNumber).toBe(2)
+        expect(branch.range.endTokenIndex).toBe(33)
+        expect(statements.last.range.startTokenIndex).toBe(33)
+    }
+
+    async test `missing indexed assignment value points to the operator`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-index-value"), "one")
+        let stream = Lexer().lex("if (ready) items[i] =")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-statement-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(28)
+        expect(failure.diagnostic.range.endTokenIndex).toBe(29)
+    }
+
     async test `indexed member write without a value reports the operator`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-member-value"), "one")
         let stream = Lexer().lex("before()\nitems[0].count =;")

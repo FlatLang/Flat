@@ -276,6 +276,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Braced indexer following stored fields
 - README: Expression-bodied indexed assignment
 - README: Indexed receiver writes
+- parse: PrimitiveControlStatementParser: inline indexed assignment continues after operator but not past the value
+- parse: PrimitiveControlStatementParser: missing indexed assignment value points to the operator
 - parse: PrimitiveControlStatementParser: indexed receiver writes separate calls and retain nested index ranges
 - parse: PrimitiveControlStatementParser: indexed member write without a value reports the operator
 - README: Indexed receiver calls

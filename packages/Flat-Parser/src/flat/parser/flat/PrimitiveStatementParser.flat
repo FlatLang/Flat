@@ -256,6 +256,7 @@ class {
                         (PrimitiveMemberAccessSyntax)target, expression(cursor + 1, end), value)
                 }
                 if (target.class.isOfType(PrimitiveArrayAccessSyntax.class)) {
+                    if (cursor + 1 == end) syntax("Array assignment requires a value", cursor, end)
                     return PrimitiveArrayAssignmentSyntax(range(start, end),
                         (PrimitiveArrayAccessSyntax)target, expression(cursor + 1, end), value)
                 }
