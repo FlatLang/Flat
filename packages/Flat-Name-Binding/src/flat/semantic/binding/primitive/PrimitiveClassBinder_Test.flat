@@ -7,6 +7,26 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `static initializers bind separate local scopes without an instance receiver`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:blocks"), "one")
+        let stream = Lexer().lex("class Box { static { Int n = 1; } static { Int n = 2; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let units = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit.functionUnits()
+        let blocks = units.filter({ _.identity.declarationKind == "static-initializer" })
+        expect(blocks.count).toBe(2)
+        expect(blocks.first.staticFunction).toBe(true)
+        expect(blocks.first.statements().first.unitKind()).toBe("local-declaration")
+        expect(blocks.first.identity.value == blocks.last.identity.value).toBe(false)
+        let invalid = Lexer().lex("class Box { visible Int size; static { Int n = this.size; } }")
+        invalid.emit("start")
+        let bad = PrimitiveClassParser().parse(invalid.consumeAll<Token>("data"), snapshot)
+        var Bool rejected
+        try { PrimitiveClassBinder().bind(bad, snapshot) }
+        catch (Exception error) { rejected = true }
+        expect(rejected).toBe(true)
+    }
+
     async test `delegating constructor cannot pass a named parameter positionally`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:label-required"), "one")
         let stream = Lexer().lex("class Box { construct(Int: size) {} construct() => this(2) }")

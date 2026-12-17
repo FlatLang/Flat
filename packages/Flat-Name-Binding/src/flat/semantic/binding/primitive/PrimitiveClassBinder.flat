@@ -184,6 +184,7 @@ class {
         for (method in syntax.methodValues()) {
             if (method.abstractMethod && !syntax.abstractClass)
                 throw Exception("Abstract method '#{method.name}' requires an abstract class")
+            if (method.staticInitializer) continue
             let methodKind = method.staticMethod ? "static-method" : "instance-method"
             let methodIdentity = DeclarationIdentity(
                 SyntaxIslandIdentity(
@@ -950,7 +951,8 @@ class {
         BoundFieldUnit[] inheritedFields,
         Int ordinal
     ) -> BoundFunctionUnit {
-        let methodKind = syntax.staticMethod ? "static-method" : "instance-method"
+        let methodKind = syntax.staticInitializer ? "static-initializer" :
+            (syntax.staticMethod ? "static-method" : "instance-method")
         let identity = DeclarationIdentity(
             SyntaxIslandIdentity(syntax.range.snapshot, methodKind, syntax.range.startTokenIndex),
             methodKind, syntax.name

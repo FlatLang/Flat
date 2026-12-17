@@ -1266,6 +1266,7 @@ class {
                 PrimitiveClassParameters.bind(syntax, ownerIdentity))
             var Int ordinal
             for (method in syntax.methodValues()) {
+                if (method.staticInitializer) continue
                 let methodKind = method.staticMethod ? "static-method" : "instance-method"
                 let methodIdentity = DeclarationIdentity(
                     SyntaxIslandIdentity(method.range.snapshot, methodKind, method.range.startTokenIndex),
