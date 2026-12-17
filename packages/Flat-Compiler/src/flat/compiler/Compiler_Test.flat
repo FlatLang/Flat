@@ -2396,58 +2396,28 @@ testable class {
     }
 
     async test `package linker compiles and executes real Bool inheritance slice`() {
-        let identity = "flat/primitive/Bool.flat"
-        let boolSource = Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/Bool.flat"))
-        let code = FlatEs6PackageLinker().link([
-            CompilerSource(identity, boolSource),
-            CompilerSource(
-                "flat/primitive/Primitive.flat",
-                Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/Primitive.flat"))
-            ),
-            CompilerSource(
-                "flat/primitive/Object.flat",
-                Es6ArtifactFiles.read(File("../Flat-Core/src/flat/Object.flat"))
-            ),
-            CompilerSource(
-                "flat/datastruct/Comparable.flat",
-                Es6ArtifactFiles.read(File("../Flat-Core/src/flat/datastruct/Comparable.flat"))
-            ),
-            CompilerSource(
-                "flat/primitive/Object.js.flat",
-                "package flat class { " +
-                "public String hashCode => \"No hashcode available\" " +
-                "public static referenceEquals(Object one, Object two) -> Bool { " +
-                "return true; } }"
-            )
-        ])
-        let snapshot = SourceSnapshotIdentity(SourceIdentity(identity), "compiler-input")
-        let boolStream = Lexer().lexInterpolated(boolSource)
-        boolStream.emit("start")
-        let boolTokens = boolStream.consumeAll<Token>("data")
-        let boolPartition = FlatSourceTypePartitioner().partition(boolTokens, snapshot).first
-        let boolSyntax = PrimitiveClassParser().parse(
-            boolPartition.tokenValues(), snapshot, boolPartition.startTokenIndex, "Bool")
-        let boolType = DeclarationIdentity(
-            SyntaxIslandIdentity(snapshot, "class", boolSyntax.range.startTokenIndex), "class", "Bool"
-        )
+        // Object.equals requires the real nullable referenceEquals overlay; Bool also uses boxed Strings.
+        let sources = realCoreExecutionSources()
+        let code = FlatEs6PackageLinker().link(sources)
+        let boolSyntax = fixtureClass(sources.firstOrNull({ _.identity == "flat/primitive/Bool.flat" }), "Bool")
+        let snapshot = boolSyntax.range.snapshot
+        let boolType = fixtureOwner(boolSyntax)
         let boolName = Es6NameMangler.mangle(boolType.value)
-        let valueField = Es6NameMangler.mangle(SymbolIdentity(boolType, "field", 0).value)
+        let valueField = constructorStorageName(boolType, boolSyntax, "value")
+        let stringType = fixtureClass(sources.firstOrNull({ _.identity == "flat/String.flat" }), "String")
+        let arrayType = fixtureClass(sources.firstOrNull({ _.identity == "flat/datastruct/list/StringCharArray.flat" }), "StringCharArray")
+        let overlay = fixtureClass(sources.firstOrNull({ _.identity == "flat/datastruct/list/StringCharArray.js.flat" }), "StringCharArray", "js")
+        let chars = fieldStorageName(fixtureOwner(stringType), stringType.fieldValues().firstOrNull({ _.name == "chars" }))
+        let data = fieldStorageName(fixtureOwner(arrayType), overlay.fieldValues().firstOrNull({ _.name == "data" }))
+        let storage = "." + chars + "." + data
         let compareToMethod = boolSyntax.methodValues().firstOrNull((method) => method.name == "compareTo" && !method.staticMethod)
         expect(compareToMethod != null).toBe(true)
         let compareToIdentity = DeclarationIdentity(
             SyntaxIslandIdentity(snapshot, "instance-method", compareToMethod.range.startTokenIndex),
             "instance-method", "compareTo"
         )
-        let objectSnapshot = SourceSnapshotIdentity(
-            SourceIdentity("flat/primitive/Object.flat"), "compiler-input"
-        )
-        let objectSource = Es6ArtifactFiles.read(File("../Flat-Core/src/flat/Object.flat"))
-        let objectStream = Lexer().lexInterpolated(objectSource)
-        objectStream.emit("start")
-        let objectTokens = objectStream.consumeAll<Token>("data")
-        let objectPartition = FlatSourceTypePartitioner().partition(objectTokens, objectSnapshot).first
-        let objectSyntax = PrimitiveClassParser().parse(
-            objectPartition.tokenValues(), objectSnapshot, objectPartition.startTokenIndex, "Object")
+        let objectSyntax = fixtureClass(sources.firstOrNull({ _.identity == "flat/Object.flat" }), "Object")
+        let objectSnapshot = objectSyntax.range.snapshot
         let toStringMethod = objectSyntax.methodValues().firstOrNull((method) => method.name == "toString" && !method.staticMethod)
         expect(toStringMethod != null).toBe(true)
         let toStringIdentity = DeclarationIdentity(
@@ -2474,9 +2444,10 @@ testable class {
                 "console.log(yes." + valueField + ", no." + valueField + ");\n" +
                 "console.log(yes." + compareToName + "(true), yes." +
                     compareToName + "(false), no." + compareToName + "(true));\n" +
-                "console.log(yes." + toStringName + "(), no." + toStringName + "());\n" +
-                "console.log(" + boolName + "." + fromStringName + "('true'), " +
-                    boolName + "." + fromStringName + "('false'));\n" +
+                "const yesText = yes." + toStringName + "(), noText = no." + toStringName + "();\n" +
+                "console.log(yesText" + storage + ", noText" + storage + ");\n" +
+                "console.log(" + boolName + "." + fromStringName + "(yesText), " +
+                    boolName + "." + fromStringName + "(noText));\n" +
                 "console.log(yes instanceof " + boolName + ");\n" +
                 "console.log(" + boolName + ".__flatType.interfaces[0]);\n"
         )
