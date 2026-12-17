@@ -527,6 +527,40 @@ testable class {
         expect(failure.diagnostic.range.start.column).toBe(17)
     }
 
+    async test `return if scopes locals and preserves explicit and implicit arm ranges`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:branch-locals"), "one")
+        let stream = Lexer().lex("return if (a) {\nlet x = b ?\n c : d\nlet y = x\nmake(y)\n} else {\nreturn level\n}\nnext()")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.map({ _.statementKind() })).toBe(["if", "expression"])
+        let first = parsed.first
+        let branch = (PrimitiveIfSyntax)first
+        expect(branch.thenValues().map({ _.statementKind() })).toBe(["local-declaration", "local-declaration", "return"])
+        expect(branch.thenValues().first.range.startTokenIndex).toBe(26)
+        expect(branch.thenValues().first.range.end.lineNumber).toBe(3)
+        expect(branch.thenValues().last.range.start.lineNumber).toBe(5)
+        let last = branch.elseValues().first
+        let result = (PrimitiveReturnSyntax)last
+        expect(result.range.start.lineNumber).toBe(7)
+        expect(result.range.start.column).toBe(1)
+        expect(result.value.range.start.column).toBe(8)
+        expect(branch.range.endTokenIndex).toBe(parsed.last.range.startTokenIndex)
+    }
+
+    async test `return if rejects missing results and tokens after explicit exits`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-arm"), "one")
+        let sources = ["return if (a) { let x = 1 }", "return if (a) { return }", "return if (a) { return x; y }"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure).toNotBe(null)
+            expect(failure.diagnostic.range.startTokenIndex >= 26).toBe(true)
+        }
+    }
+
     async test `partial return if keeps branch returns and unmatched continuation`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:partial-return"), "one")
         let stream = Lexer().lex("return if (a) { x } else if (b) { y }\nreturn z")

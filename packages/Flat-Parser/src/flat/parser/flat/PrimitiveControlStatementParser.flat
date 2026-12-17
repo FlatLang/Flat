@@ -29,6 +29,16 @@ class {
         return PrimitiveStatementSyntaxResult(statements)
     }
 
+    // Borrow the already filtered direct-return slice. Consume one local or
+    // nested guard, leaving the final result to the expression grammar.
+    public returnArmPrefix(Token[] values, SourceSnapshotIdentity sourceSnapshot, Int offset, Int start) -> PrimitiveStatementSyntax {
+        tokens = values
+        snapshot = sourceSnapshot
+        tokenIndexOffset = offset
+        index = start
+        return parseStatement()
+    }
+
     parseStatements(Bool insideBody) -> PrimitiveStatementSyntax[] {
         let statements = PrimitiveStatementSyntax[]
         while (index < tokens.count && (!insideBody || tokens[index].value != "}")) {

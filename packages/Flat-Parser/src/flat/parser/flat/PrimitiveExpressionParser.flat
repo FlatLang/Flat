@@ -69,34 +69,66 @@ class {
         expectsConditionalSeparator = false
     }
 
-    // Only a direct return may fall through. A terminal else (or a suffix)
-    // leaves the whole expression, including its postfixes, to ordinary parsing.
+    // Plain exhaustive chains keep their conditional value (and type join).
+    // Only direct returns can have statement arms or an unmatched continuation.
+    var Bool statementArms
+
     public partialReturn(Token[] values, SourceSnapshotIdentity sourceSnapshot, Int offset) -> PrimitiveIfSyntax {
         initialize(values, sourceSnapshot, offset, null)
         index = 1 // return
-        return partialBranch(0)
+        statementArms = false
+        let branch = returnBranch(0)
+        if (index != tokens.count || !statementArms) return null
+        return branch
     }
 
-    partialBranch(Int start) -> PrimitiveIfSyntax {
+    returnBranch(Int start) -> PrimitiveIfSyntax {
         requireIfToken("if")
         requireIfToken("(")
         let condition = parseConditional()
         requireIfToken(")")
-        let value = parseIfBranch()
+        let results = returnArm()
         let alternatives = PrimitiveStatementSyntax[]
-        if (index < tokens.count) {
-            if (tokens[index].value != "else" || index + 1 >= tokens.count || tokens[index + 1].value != "if") return null
+        if (index == tokens.count) statementArms = true
+        else if (tokens[index].value == "else") {
             index++
-            let nested = partialBranch(index)
-            if (!nested) return null
-            alternatives.add(nested)
+            if (index < tokens.count && tokens[index].value == "if") alternatives.add(returnBranch(index))
+            else alternatives.addAll(returnArm())
         }
-        let results = PrimitiveStatementSyntax[]
-        if (value.class.isOfType(PrimitiveThrowArmSyntax.class)) {
-            let arm = (PrimitiveThrowArmSyntax)value
-            results.add(PrimitiveThrowSyntax(arm.range, arm.operand))
-        } else results.add(PrimitiveReturnSyntax(value.range, value))
         return PrimitiveIfSyntax(range(start, index), condition, results, alternatives)
+    }
+
+    returnArm() -> PrimitiveStatementSyntax[] {
+        requireIfToken("{")
+        let results = PrimitiveStatementSyntax[]
+        while (index < tokens.count && (tokens[index].value == "let" || tokens[index].value == "var" ||
+            (tokens[index].value == "if" && !results.isEmpty))) {
+            statementArms = true
+            let prefix = PrimitiveControlStatementParser().returnArmPrefix(tokens, snapshot, tokenIndexOffset, index)
+            results.add(prefix)
+            index = prefix.range.endTokenIndex - tokenIndexOffset
+            if (index < tokens.count && tokens[index].value == ";") index++
+        }
+        let start = index
+        let throwing = index < tokens.count && tokens[index].value == "throw"
+        if (throwing) index++
+        else if (index < tokens.count && tokens[index].value == "return") {
+            statementArms = true
+            index++
+        }
+        if (index >= tokens.count || tokens[index].value == "}") {
+            if (throwing) syntax("Throw arm requires a value", start)
+            syntax("Return arm requires a value", index)
+        }
+        let value = parseConditional()
+        if (throwing) results.add(PrimitiveThrowSyntax(range(start, index), value))
+        else results.add(PrimitiveReturnSyntax(range(start, index), value))
+        if (index < tokens.count && tokens[index].value == ";") {
+            statementArms = true
+            index++
+        }
+        requireIfToken("}")
+        return results
     }
 
     safeMemberOperator() -> Bool => index < tokens.count &&
