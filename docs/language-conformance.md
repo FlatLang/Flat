@@ -443,6 +443,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Web: posts/automated-api-importing: WORKING WITH EXTERNAL APIS
 - Java: annotations/TargetAnnotation.targetMatches
 - Java: annotations/TargetRuntimeAnnotation.currentTargetRuntime
+- parse: FlatSourceTypePartitioner: excluded expressions stop before adjacent members and balance nested bodies
 - parse: FlatSourceTypePartitioner: runtime guards select complementary blocks independently of target
 - parse: FlatSourceTypePartitioner: missing runtime name reports the guard without dropping its body
 - driver: CompilerPackage: Node selects runtime guarded blocks and rejects errors only in active members

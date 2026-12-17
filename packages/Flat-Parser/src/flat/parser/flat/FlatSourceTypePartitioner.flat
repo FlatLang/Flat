@@ -250,48 +250,72 @@ class {
                          (annotationEnd == index + 4 && result[index + 2].value == "not" &&
                           result[index + 3].value != preserveTarget))
                 }
-                if (targetMatches) {
-                    var Int annotationCursor = index
-                    while (annotationCursor <= annotationEnd) {
-                        result[annotationCursor] = Token(
-                            value: " ", type: Token.Type.WHITESPACE,
-                            location: result[annotationCursor].location
-                        )
-                        annotationCursor++
-                    }
-                    index = annotationEnd + 1
-                    continue
+                let end = targetMatches ? annotationEnd + 1 : excludedMemberEnd(result, annotationEnd + 1)
+                if (end <= annotationEnd + 1 && !targetMatches) {
+                    throw ParseFailure.atTokens("invalid-target-member", "Expected a complete guarded declaration",
+                        snapshot, result, index)
                 }
-                var Int openingBrace = annotationEnd + 1
-                var Int parenthesisDepth
-                while (openingBrace < result.count) {
-                    if (result[openingBrace].value == "(") parenthesisDepth++
-                    else if (result[openingBrace].value == ")") parenthesisDepth--
-                    else if (parenthesisDepth == 0 && result[openingBrace].value == "{") break
-                    openingBrace++
+                while (index < end) {
+                    result[index] = Token(value: " ", type: Token.Type.WHITESPACE, location: result[index].location)
+                    index++
                 }
-                if (openingBrace >= result.count) break
-                var Int closingBrace = openingBrace + 1
-                var Int braceDepth = 1
-                while (closingBrace < result.count && braceDepth > 0) {
-                    if (result[closingBrace].type != Token.Type.CODE) {
-                        if (result[closingBrace].value == "{") braceDepth++
-                        else if (result[closingBrace].value == "}") braceDepth--
-                    }
-                    closingBrace++
-                }
-                if (braceDepth != 0) break
-                var Int cursor = index
-                while (cursor < closingBrace) {
-                    result[cursor] = Token(
-                        value: " ", type: Token.Type.WHITESPACE,
-                        location: result[cursor].location
-                    )
-                    cursor++
-                }
-                index = closingBrace
             } else index++
         }
+    }
+
+    // Excluded code need not parse on this target. Only structural symbols can
+    // change nesting; strings and opaque external code are not delimiters.
+    excludedMemberEnd(Token[] tokens, Int start) -> Int => -1 {
+        var Int cursor = start
+        var Int parentheses
+        var Int brackets
+        var Int braces
+        var Int expression = -1
+        while (cursor < tokens.count) {
+            let token = tokens[cursor]
+            let value = token.value
+            if (parentheses == 0 && brackets == 0 && braces == 0) {
+                if (expression >= 0 && cursor > expression && nextDeclaration(tokens, cursor)) return cursor
+                if (token.type == Token.Type.SYMBOL) {
+                    if (value == "}") return cursor
+                    if (value == ";") return cursor + 1
+                    if (expression < 0 && (value == "=>" || value == "<=>" || value == "=")) {
+                        expression = cursor + 1
+                    }
+                }
+            }
+            if (token.type == Token.Type.SYMBOL) {
+                if (value == "(") parentheses++
+                else if (value == ")") parentheses--
+                else if (value == "[") brackets++
+                else if (value == "]") brackets--
+                else if (value == "{") braces++
+                else if (value == "}") {
+                    if (braces == 0) return -1
+                    braces--
+                    if (braces == 0 && parentheses == 0 && brackets == 0 && expression < 0) return cursor + 1
+                }
+                if (parentheses < 0 || brackets < 0) return -1
+            }
+            cursor++
+        }
+    }
+
+    nextDeclaration(Token[] tokens, Int cursor) -> Bool {
+        let value = tokens[cursor].value
+        if (value == "[" && cursor + 1 < tokens.count &&
+            (tokens[cursor + 1].value == "Target" || tokens[cursor + 1].value == "TargetRuntime")) return true
+        let previous = tokens[cursor - 1]
+        if (tokens[cursor].type != Token.Type.IDENTIFIER || previous.value == "." || previous.value == "?.") return false
+        if (value == "public" || value == "private" || value == "protected" || value == "visible" ||
+            value == "static" || value == "async" || value == "override" || value == "var" ||
+            value == "compiler_visible" || value == "external_name" || value == "constructor" ||
+            value == "construct" || value == "class" || value == "trait" || value == "interface") return true
+        // Bare method and field headers can follow a newline without a modifier.
+        if (cursor + 1 >= tokens.count || tokens[cursor].location.lineNumber <= previous.location.lineNumber) return false
+        if (previous.type == Token.Type.SYMBOL && previous.value != ")" && previous.value != "]" &&
+            previous.value != "}") return false
+        return tokens[cursor + 1].value == "(" || tokens[cursor + 1].type == Token.Type.IDENTIFIER
     }
 
     normalizeScannerTokens(Token[] tokens) -> Token[] {
