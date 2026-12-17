@@ -144,9 +144,13 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Async calls and postfix dollar
 
+- README: Explicit async callback blocks
 - README: Postfix dollar suffix (`$`)
 - Java: annotations/AsyncAnnotation.decodeStatement
 - lex: Lexer: dollar separates identifier suffix with exact adjacent ranges
+- parse: PrimitiveExpressionParser: async block retains callback intent and statement ranges
+- parse: PrimitiveExpressionParser: incomplete async block reports observed end
+- bind: primitive/PrimitiveExpressionBinder: explicit async blocks require async contracts and preserve callback ranges
 - parse: PrimitiveExpressionParser: postfix dollar preserves typed call member and reference intent and ranges
 - parse: PrimitiveExpressionParser: postfix dollar rejects literals duplicate suffix and missing operand
 - ir: BoundIR: selected call await suppression and receiver conversion survive lowering

@@ -11,7 +11,8 @@ data class extends PrimitiveExpressionSyntax {
         PrimitiveFunctionParameterSyntax[] parameterValues,
         visible PrimitiveExpressionSyntax body,
         visible Bool emptyBody = false,
-        PrimitiveStatementSyntax[] statementValues = PrimitiveStatementSyntax[]
+        PrimitiveStatementSyntax[] statementValues = PrimitiveStatementSyntax[],
+        visible Bool explicitAsync = false
     ) {
         if (!range || !parameterValues || parameterValues.any({ !_ }) || !body) {
             throw Exception("Lambda syntax requires parameters and body")

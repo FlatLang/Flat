@@ -356,6 +356,9 @@ class {
         let token = tokens[index++]
         if (token.value == "native") return parseNative(tokenIndex)
         if (token.value == "async") {
+            if (index < tokens.count && tokens[index].value == "{") {
+                return parseBracedLambda(tokenIndex, PrimitiveFunctionParameterSyntax[], explicitAsync: true)
+            }
             if (index >= tokens.count || tokens[index].value != "(") syntax("Expected async expression", index)
             index++
             let canonical = parseLevel(0)
@@ -721,16 +724,18 @@ class {
         return PrimitiveNamedCallSyntax(range(start, index), name, values)
     }
 
-    parseBracedLambda(Int start, PrimitiveFunctionParameterSyntax[] parameters) -> PrimitiveExpressionSyntax {
+    parseBracedLambda(Int start, PrimitiveFunctionParameterSyntax[] parameters,
+        Bool explicitAsync = false) -> PrimitiveExpressionSyntax {
         index++
         if (index < tokens.count && tokens[index].value == "}") {
             index++
             return PrimitiveLambdaSyntax(
                 range(start, index), parameters,
                 PrimitiveLiteralSyntax(range(start, index), Token.Type.NULL, "null"),
-                emptyBody: true
+                emptyBody: true, explicitAsync: explicitAsync
             )
         }
+        if (index >= tokens.count) syntax("Expected closing implicit lambda brace", index)
         let bodyStart = index
         var Int cursor = index
         var Int depth = 1
@@ -752,7 +757,7 @@ class {
             let body = parseConditional()
             if (index == cursor) {
                 index++
-                return PrimitiveLambdaSyntax(range(start, index), parameters, body)
+                return PrimitiveLambdaSyntax(range(start, index), parameters, body, explicitAsync: explicitAsync)
             }
             // A complete expression followed by a write operator or a new statement
             // belongs to the ordinary statement grammar. Never split a continued call.
@@ -768,7 +773,7 @@ class {
         index = cursor + 1
         return PrimitiveLambdaSyntax(range(start, index), parameters,
             PrimitiveLiteralSyntax(range(start, index), Token.Type.NULL, "null"),
-            statementValues: statements)
+            statementValues: statements, explicitAsync: explicitAsync)
     }
 
     parseLambda(Int start) -> PrimitiveExpressionSyntax {

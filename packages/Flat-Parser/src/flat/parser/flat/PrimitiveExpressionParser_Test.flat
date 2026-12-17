@@ -4,6 +4,39 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `async block retains callback intent and statement ranges`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-block"), "one")
+        let stream = Lexer().lex("async { return item }")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 30)
+        let callback = (PrimitiveLambdaSyntax)parsed
+        expect(callback.explicitAsync).toBe(true)
+        expect(callback.range.snapshot).toBe(snapshot)
+        expect(callback.range.startTokenIndex).toBe(30)
+        expect(callback.range.endTokenIndex).toBe(35)
+        expect(callback.range.start.column).toBe(1)
+        expect(callback.range.end.column).toBe(22)
+        expect(callback.statementValues().first.range.startTokenIndex).toBe(32)
+        expect(callback.statementValues().first.range.start.column).toBe(9)
+    }
+
+    async test `incomplete async block reports observed end`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-eof"), "one")
+        let sources = ["async {", "async { item"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure
+            try { PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure).toNotBe(null)
+            expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+            expect(failure.diagnostic.range.snapshot).toBe(snapshot)
+            expect(failure.diagnostic.range.start.column).toBe(source.count + 1)
+            expect(failure.diagnostic.range.end.column).toBe(source.count + 1)
+        }
+    }
+
     async test `rejects incomplete masks and malformed generic named arguments`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-expression"), "one")
         let sources = ["bits &", "Box<T>(item: x, item: y)", "Box<T>(item: x, y)"]

@@ -1,0 +1,19 @@
+package probe
+class Marker {}
+class Main {
+    static async from<T>(async action() -> T) -> T {
+        external js { console.log('scheduled'); queueMicrotask(() => console.log('tick')); }
+        return action()
+    }
+    public static async main() {
+        let captured = Marker()
+        let result = Main.from<Marker>(async {
+            let answer = captured
+            external js { console.log('body'); }
+            return answer
+        })
+        external js { if (#{result} !== #{captured}) throw Error('capture'); console.log('resolved'); }
+        try { Main.from<Marker>(async { throw captured }) }
+        catch (Object caught) { external js { if (#{caught} !== #{captured}) throw Error('identity'); console.log('caught'); } }
+    }
+}

@@ -7,6 +7,31 @@ import flat/bound
 import flat/lexer/Lexer
 
 testable class {
+    async test `explicit async blocks require async contracts and preserve callback ranges`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-contract"), "one")
+        let sources = ["async { 1 }", "async { return 1 }", "async {}"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let parsedBlock = PrimitiveExpressionParser().parse(
+                stream.consumeAll<Token>("data"), snapshot)
+            let syntax = (PrimitiveLambdaSyntax)parsedBlock
+            var SemanticType result = SemanticTypes.intType()
+            if (syntax.emptyBody) result = SemanticTypes.unitType()
+            let syncType = FunctionSemanticType(SemanticType[], result)
+            let asyncType = FunctionSemanticType(SemanticType[], result, true)
+            let binder = PrimitiveExpressionBinder()
+            let rejected = binder.bindCallback(syntax, syncType, LocalBinding[], CallableSignature[])
+            expect(rejected.succeeded).toBe(false)
+            expect(rejected.diagnostic.range).toBe(syntax.range)
+            expect(binder.bind(syntax, syncType).succeeded).toBe(false)
+            let accepted = binder.bindCallback(syntax, asyncType, LocalBinding[], CallableSignature[])
+            expect(accepted.succeeded).toBe(true)
+            expect(accepted.expression.semanticType.value()).toBe(asyncType.value())
+            expect(accepted.expression.range).toBe(syntax.range)
+        }
+    }
+
     expressionRange(String name) -> SourceRange {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:" + name), "one")
         return SourceRange(snapshot, 0, 1, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 12))

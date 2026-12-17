@@ -328,7 +328,7 @@ class {
             if (requiredType && requiredType.kind() == "function" &&
                 syntax.class.isOfType(PrimitiveLambdaSyntax.class)) {
                 let lambda = (PrimitiveLambdaSyntax)syntax
-                if (lambda.emptyBody) {
+                if (lambda.emptyBody && !lambda.explicitAsync) {
                     let type = (FunctionSemanticType)requiredType
                     if (type.returnType.value() != SemanticTypes.unitType().value()) {
                         throw Exception("Empty callback requires a Unit return type")
@@ -1066,6 +1066,9 @@ class {
             var FunctionSemanticType expected
             if (requiredType && requiredType.kind() == "function") {
                 expected = (FunctionSemanticType)requiredType
+                if (value.explicitAsync && !expected.asyncFunction) {
+                    throw Exception("Async block requires an async callback parameter")
+                }
                 if (value.parameterValues().isNotEmpty &&
                     value.parameterValues().count != expected.parameterTypes().count) {
                     throw Exception("Lambda parameter count does not match expected function")
@@ -1184,7 +1187,7 @@ class {
             return BoundLambdaExpression(
                 value.range,
                 FunctionSemanticType(parameters.map({ _.semanticType }), body.semanticType,
-                    expected ? expected.asyncFunction : false),
+                    expected ? expected.asyncFunction : value.explicitAsync),
                 parameters, captures, body, statements,
                 declarationContract: declaration, resultBoxingConstructor: boxing)
         }

@@ -1560,7 +1560,9 @@ class {
         let fallbackResult = PrimitiveExpressionBinder().bindCallback(syntax, context, locals,
             callables, hierarchy, originalContract: originalContract,
             declarationContext: declarationContext)
-        if (fallbackResult.succeeded || syntax.statementValues().isNotEmpty || syntax.emptyBody) return fallbackResult
+        // Retrying member lookup cannot turn an explicitly async block into a sync callback.
+        if (fallbackResult.succeeded || (syntax.explicitAsync && !context.asyncFunction) ||
+            syntax.statementValues().isNotEmpty || syntax.emptyBody) return fallbackResult
         if (syntax.parameterValues().isNotEmpty &&
             syntax.parameterValues().count != context.parameterTypes().count) return fallbackResult
         let parameters = BoundFunctionParameter[]
