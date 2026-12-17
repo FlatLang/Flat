@@ -35,8 +35,10 @@ class {
             if (let prevLexeme = createLexeme(contents, prevIndex, index, lineNumber, column)) {
                 stream.emit("data", prevLexeme)
 
-                column += prevLexeme.value.count
-                lineNumber += prevLexeme.value.howMany('\n')
+                let newlines = prevLexeme.value.howMany('\n')
+                lineNumber += newlines
+                if (newlines > 0) column = prevLexeme.value.count - prevLexeme.value.lastIndexOf('\n')
+                else column += prevLexeme.value.count
             }
 
             var Int endIndex = index + 1
@@ -87,7 +89,7 @@ class {
     findDelimiterOnTopLevel(String contents, Int start = 0) -> Int => -1 {
         if (externalHandler.isExternalCode()) {
             externalHandler.reset()
-            return contents.findEndingMatch(start - 1, '{', '}')
+            return ExternalHandler.findBlockEnd(contents, start - 1)
         }
 
         var Int index = start

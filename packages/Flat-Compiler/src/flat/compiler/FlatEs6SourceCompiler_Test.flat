@@ -15,7 +15,9 @@ testable class {
     public async assertSourceDeclarationRuntime() {
         let source = "class Earlier { public static Later value = Later(); }\n" +
             "class Later { public construct() {\n" +
-            "external js { console.log('ready', this.constructor.__flatType.name === 'Later'); }\n} }"
+            "external js { // caller's closing delimiter }\n" +
+            "  /* { */ if (true) { console.log('ready', this.constructor.__flatType.name === 'Later'); }\n" +
+            "}\nexternal js { console.log('after'); }\n} }"
         let code = FlatEs6SourceCompiler().compile(CompilerSource("ready.flat", source))
         let root = File(".flat-source-declarations-ready-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
@@ -24,7 +26,7 @@ testable class {
             Es6ArtifactCommitter().commit(output, code)
             let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
             expect(response.exitCode).toBe(0)
-            expect(response.stdout.join("")).toBe("ready true\n")
+            expect(response.stdout.join("")).toBe("ready true\nafter\n")
             expect(response.stderr.join("")).toBe("")
         } finally { Es6ArtifactFiles.remove(root) }
         let exact = FlatEs6SourceCompiler(maxArtifactCharacters: code.count)

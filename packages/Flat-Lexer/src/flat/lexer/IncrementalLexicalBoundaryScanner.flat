@@ -124,9 +124,16 @@ class {
         while (index < contents.count && contents[index].isWhitespace) index++
 
         if (index == contents.count) return endOfInput ? afterKeyword : -1
+        // A target may itself be split across chunks. Keep it with the keyword
+        // until the opening delimiter is known.
+        if (isWordCharacter(contents[index])) {
+            while (index < contents.count && isWordCharacter(contents[index])) index++
+            while (index < contents.count && contents[index].isWhitespace) index++
+            if (index == contents.count) return endOfInput ? afterKeyword : -1
+        }
         if (contents[index] != '{') return afterKeyword
 
-        let end = contents.findEndingMatch(index, '{', '}')
+        let end = ExternalHandler.findBlockEnd(contents, index)
         return end < 0 ? -1 : end + 1
     }
 

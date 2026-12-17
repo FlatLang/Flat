@@ -1,6 +1,24 @@
 package flat/lexer
 
+import flat/compiler/models/Token
+
 testable class {
+    async test `external comments cannot close a block or open a quote`() {
+        let body = " // caller's }\n/* { */ run('//');\n"
+        let contents = "external js {" + body + "}next"
+        let stream = Lexer().lex(contents)
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        expect(tokens[5].type).toBe(Token.Type.CODE)
+        expect(tokens[5].value).toBe(body)
+        expect(tokens[6].value).toBe("}")
+        expect(tokens[6].location.lineNumber).toBe(3)
+        expect(tokens[6].location.column).toBe(1)
+        expect(tokens.last.value).toBe("next")
+        IncrementalLexerChecks().verifyEverySplit(contents)
+        IncrementalLexerChecks().verifyIncompleteEof("external js { /* }", "external block")
+    }
+
     async test `incremental lexer handles native block splits`() {
         let contents = "|
             external {

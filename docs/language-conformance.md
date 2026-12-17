@@ -292,6 +292,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Java: annotations/TargetAnnotation.targetMatches
 - Java: annotations/ExternalNameAnnotation.decodeStatement
 - Java: ExternalCodeBlock.decodeStatement
+- lex: IncrementalExternalSplit: external comments cannot close a block or open a quote
+- driver: FlatEs6SourceCompiler: source eager constructor waits for later declaration and metadata
 - parse: PrimitiveExternalStatementParser: parses target and source range
 - parse: PrimitiveExternalStatementParser: Future statement holes retain CODE indexes and operand locations
 - parse: PrimitiveExternalStatementParser: missing assignment and throw operands point inside the opaque token
