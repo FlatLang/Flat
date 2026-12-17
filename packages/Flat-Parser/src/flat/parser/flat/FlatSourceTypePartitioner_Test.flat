@@ -383,6 +383,48 @@ testable class {
         expect(selected.first.tokenValues().any({ _.value == "run" })).toBe(true)
     }
 
+    async test `runtime guards select complementary blocks independently of target`() {
+        let source = "class Sample { public static Int level = 4\n" +
+            "[TargetRuntime not browser] static { level = server; }\n" +
+            "[TargetRuntime browser] static { level = client; }\n" +
+            "[Target js] [TargetRuntime node] run() {}\n" +
+            "[TargetRuntime not node] other() {} }"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:runtime"), "one")
+        let partitioner = FlatSourceTypePartitioner()
+        let neutral = partitioner.partition(tokens, snapshot, "js").first.tokenValues()
+        expect(neutral.any({ _.value == "TargetRuntime" })).toBe(false)
+        expect(neutral.any({ _.value == "server" })).toBe(false)
+        expect(neutral.any({ _.value == "client" })).toBe(false)
+        let node = partitioner.partition(tokens, snapshot, "js", "node").first.tokenValues()
+        let browser = partitioner.partition(tokens, snapshot, "js", "browser").first.tokenValues()
+        expect(node.count).toBe(browser.count)
+        expect(node.any({ _.value == "server" })).toBe(true)
+        expect(node.any({ _.value == "client" })).toBe(false)
+        expect(node.any({ _.value == "other" })).toBe(false)
+        expect(node.any({ _.value == "run" })).toBe(true)
+        expect(browser.any({ _.value == "client" })).toBe(true)
+        expect(browser.any({ _.value == "server" })).toBe(false)
+        expect(browser.any({ _.value == "run" })).toBe(false)
+        expect(browser.any({ _.value == "other" })).toBe(true)
+        expect(tokens.filter({ _.value == "TargetRuntime" }).count).toBe(4)
+    }
+
+    async test `missing runtime name reports the guard without dropping its body`() {
+        let stream = Lexer().lex("class Sample {\n[TargetRuntime not] static {} }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-runtime"), "one")
+        var ParseFailure failure
+        try {
+            FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js", "node")
+        } catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-target-runtime")
+        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+        expect(failure.diagnostic.range.start.column).toBe(1)
+    }
+
     async test `selects negated target members`() {
         let stream = Lexer().lex("class Sample { [Target not c] run() {} [Target not js] other() {} }")
         stream.emit("start")

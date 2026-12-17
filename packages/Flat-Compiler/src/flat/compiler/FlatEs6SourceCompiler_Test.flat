@@ -78,12 +78,13 @@ testable class {
         let source = "package sample class Selected { " +
             "[Target not js] public static run() -> Int { return excludedTargetName; } " +
             "[Target js] public static run() -> Int { return 42; } " +
-            "[Target not c] public static portable() -> Int { return 7; } }"
+            "[TargetRuntime browser] public static portable() -> Int { return invalidBrowser; } " +
+            "[Target not c] [TargetRuntime node] public static portable() -> Int { return 7; } }"
         let snapshot = SourceSnapshotIdentity(SourceIdentity(identity), "compiler-input")
         let stream = Lexer().lex(source)
         stream.emit("start")
         let partition = FlatSourceTypePartitioner().partition(
-            stream.consumeAll<Token>("data"), snapshot, "js"
+            stream.consumeAll<Token>("data"), snapshot, "js", "node"
         ).first
         let syntax = PrimitiveClassParser().parse(
             partition.tokenValues(), snapshot, partition.startTokenIndex
