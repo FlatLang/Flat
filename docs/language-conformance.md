@@ -58,6 +58,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 - README: Same-receiver constructor delegation
 - README: Applied constructor parameter types
+- README: Calls in constructor defaults
+- parse: PrimitiveClassParser: constructor defaults retain inner calls and following parameters
+- parse: PrimitiveClassParser: constructor default reports the mismatched inner delimiter
+- driver: Compiler: package linker executes a dotted generic call after a call with constructor defaults
 - README: Named generic constructor arguments
 - README: Constructor field inputs
 - Java: Constructor.decodeStatement
@@ -88,6 +92,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Generic arguments, projection and reification
 
 - README: Nested generic class declaration
+- README: Dotted generic calls after a newline
+- parse: PrimitiveControlStatementParser: dotted generic calls start separate statements after calls
+- parse: PrimitiveControlStatementParser: dotted comparisons and continued generic operands stay in their initializer
+- driver: Compiler: package linker executes a dotted generic call after a call with constructor defaults
 - README: Ordered class type parameters
 - README: Generic qualified/nested field type syntax
 - Web: posts/zero-cost-primitive-generics: public myGenericFunc<X, Y>(Int paramA, X paramB, Y paramC)

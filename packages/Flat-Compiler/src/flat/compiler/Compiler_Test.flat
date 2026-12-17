@@ -49,6 +49,36 @@ testable class {
         expect(sink.artifacts().count).toBe(1)
     }
 
+    async test `package linker executes a dotted generic call after a call with constructor defaults`() {
+        var String reference = ""
+        reference += '#'
+        reference += "{value}"
+        let values = [
+            CompilerSource("probe/Main.flat", "package probe\nclass Main { " +
+                "public static main() { let options = Options(); start()\nMain.on<Int>(options.total()) } " +
+                "public static start() { external js { console.log('start'); } } " +
+                "public static on<T>(T value) { external js { console.log(#reference); } } }"),
+            CompilerSource("probe/Options.flat", "package probe\nclass Options { " +
+                "construct(visible Seed seed = Seed(41), visible Int extra = 1) {} " +
+                "public total() -> Int { return seed.value + extra; } }"),
+            CompilerSource("probe/Seed.flat", "package probe\nclass Seed { construct(visible Int value) {} }")
+        ]
+        let sink = MemoryCompilerArtifactSink()
+        let summary = CompilerEngine(maxActiveSources: 2).compilePackage(
+            MemoryCompilerSourceProvider(values), sink, "program.js", "probe/Main").completion.get()
+        expect(summary.diagnosticCount).toBe(0)
+        expect(summary.artifactCount).toBe(1)
+        let root = File(".flat-call-defaults-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "program.js")
+            Es6ArtifactFiles.write(output, sink.artifacts().first.code)
+            let response = System.execute(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("start\n42\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `package linker executes a nested replacement on an inherited generic receiver`() {
         var String reference = ""
         reference += '#'
