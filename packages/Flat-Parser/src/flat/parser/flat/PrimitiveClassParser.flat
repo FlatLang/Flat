@@ -738,6 +738,8 @@ class {
                 if (typeEnd <= typeStart) syntax("Expected parameter type", typeStart)
                 let typeName = PrimitiveFunctionParser().parseTypeTokens(tokens.skip(typeStart).take(typeEnd - typeStart), snapshot, tokenIndexOffset + typeStart)
                 index = typeEnd
+                let requiresName = index < tokens.count && tokens[index].value == ":"
+                if (requiresName) index++
                 let name = identifier("Expected parameter name")
                 if (result.any({ _.name == name })) syntax("Duplicate parameter '#name'", start)
                 var PrimitiveExpressionSyntax defaultValue
@@ -757,7 +759,8 @@ class {
                     range(start, index), typeName, name, defaultValue,
                     visibleParameter, privateParameter, nativeArrayStorage,
                     nativeScalarStorage: nativeModifier && !nativeArrayStorage && !typeName.endsWith("[]"),
-                    mutablePromotedField: mutablePromotedField, initializesExistingField: initializesExistingField
+                    mutablePromotedField: mutablePromotedField, initializesExistingField: initializesExistingField,
+                    requiresName: requiresName
                 ))
             }
             if (index >= tokens.count || tokens[index].value != ",") break

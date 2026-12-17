@@ -9,7 +9,8 @@ class {
         SemanticType receiverType,
         SemanticType[] argumentTypes,
         SourceRange range,
-        TypeHierarchyComponent hierarchy = null
+        TypeHierarchyComponent hierarchy = null,
+        Int positionalCount = -1
     ) -> CallCheckResult {
         if (!target || !argumentTypes || argumentTypes.any({ !_ }) || !range) {
             throw Exception("Call checking requires target, arguments, and source range")
@@ -17,6 +18,10 @@ class {
         if ((receiverType && receiverType.kind() == "error") ||
             argumentTypes.any({ _.kind() == "error" })) {
             return CallCheckResult(target, TypeConversion[], SemanticTypes.errorType())
+        }
+        let positional = positionalCount < 0 ? argumentTypes.count : positionalCount
+        if (target.positionalLimit >= 0 && positional > target.positionalLimit) {
+            return invalid(target, "type.call-label-required", "Argument requires a parameter name", range)
         }
         let kind = target.callableKind.value
         if (kind == "constructor" && target.ownerGenericDeclaration &&
@@ -31,7 +36,7 @@ class {
                 let instantiated = target.instantiateConstructor(generics.map({
                     inference.substitution.argumentFor(_)
                 }))
-                return check(instantiated, receiverType, argumentTypes, range, hierarchy)
+                return check(instantiated, receiverType, argumentTypes, range, hierarchy, positional)
             }
             return CallCheckResult(target, TypeConversion[], SemanticTypes.errorType(),
                 inference.diagnostic)
@@ -83,7 +88,7 @@ class {
                 asyncFunction: target.asyncFunction, externalName: target.externalName,
                 dispatchIdentity: target.dispatchIdentity
             )
-            return check(instantiated, receiverType, argumentTypes, range, hierarchy)
+            return check(instantiated, receiverType, argumentTypes, range, hierarchy, positional)
         }
         let conversions = TypeConversion[]
         var Int index

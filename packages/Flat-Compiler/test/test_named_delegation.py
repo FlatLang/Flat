@@ -27,3 +27,22 @@ class NamedDelegationTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("No overload of 'Main'", result.stderr + result.stdout)
                 self.assertFalse(out.exists())
+
+    def test_named_only_constructor_parameters(self):
+        base = (PACKAGE / 'test-fixtures/delegation/Main.flat').read_text().replace(
+            'Int first, Int middle = 5, Int last = 9', 'Int: first, Int: middle = 5, Int: last = 9')
+        for call, expected in [('Main()', '3\n1\n1 5 3\n'), ('Main(first: 7)', '7 5 9\n'),
+                               ('Main(7)', None), ('Main(7, middle: 2)', None)]:
+            with self.subTest(call=call), tempfile.TemporaryDirectory() as tmp:
+                src = Path(tmp) / 'Main.flat'
+                src.write_text(base.replace('let probe = Main()', 'let probe = ' + call))
+                out = Path(tmp) / 'main.js'
+                result = subprocess.run(['node', PACKAGE / 'dist/es6/index.js', src, '-target', 'es6',
+                                         '-main', 'probe/Main', '-o', out], cwd=tmp, capture_output=True, text=True)
+                if expected is None:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("No overload of 'Main'", result.stderr + result.stdout)
+                    self.assertFalse(out.exists())
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(subprocess.check_output(['node', out], text=True), expected)

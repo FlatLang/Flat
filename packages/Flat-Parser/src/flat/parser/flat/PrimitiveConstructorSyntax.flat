@@ -28,6 +28,16 @@ data class {
         parentArguments.addAll(parentArgumentValues)
     }
 
+    // Positional operands fill a prefix, ending before the first required label.
+    public positionalLimit() -> Int {
+        var Int count
+        for (parameter in parameters) {
+            if (parameter.requiresName) return count
+            count++
+        }
+        return count
+    }
+
     public parameterValues() -> PrimitiveFunctionParameterSyntax[] =>
         PrimitiveFunctionParameterSyntax[]:addAll(parameters)
     public statements() -> PrimitiveStatementSyntax[] =>

@@ -1437,6 +1437,7 @@ class {
                     type,
                     optionalCount,
                     constructor.parameterValues().map({ _.name }),
+                    positionalLimit: constructor.positionalLimit(),
                     ownerGenericDeclaration: classGeneric.isNotEmpty ? GenericDeclaration(typeIdentity, classGeneric, type) : null
                 ))
             }

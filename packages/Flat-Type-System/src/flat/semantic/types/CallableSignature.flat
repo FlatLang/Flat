@@ -23,13 +23,15 @@ data class {
         visible Bool asyncFunction = false,
         visible String externalName = null,
         visible String dispatchIdentity = null,
-        visible Bool staticLazyProperty = false
+        visible Bool staticLazyProperty = false,
+        visible Int positionalLimit = -1
     ) {
         if (staticLazyProperty && (!callableKind || callableKind.value != "static-method" || !parameterTypes || parameterTypes.isNotEmpty)) {
             throw Exception("Static lazy getters require a zero-parameter static signature")
         }
         if (!identity || !name || name.trim().count == 0 || !callableKind ||
             !parameterTypes || parameterTypes.any({ !_ }) || !returnType ||
+            positionalLimit < -1 || positionalLimit > parameterTypes.count ||
             optionalParameterCount < 0 || optionalParameterCount > parameterTypes.count ||
             !names || (names.isNotEmpty && names.count != parameterTypes.count) ||
             names.any((parameterName) => !parameterName ||
@@ -103,7 +105,8 @@ data class {
             parameters.map({ substitution.apply(_) }),
             GenericInstanceSemanticType(ownerType, typeArguments), ownerType,
             optionalParameterCount, parameterNames(), genericParameters(), ownerGenericDeclaration,
-            asyncFunction: asyncFunction, externalName: externalName, dispatchIdentity: dispatchIdentity)
+            asyncFunction: asyncFunction, externalName: externalName, dispatchIdentity: dispatchIdentity,
+            positionalLimit: positionalLimit)
     }
 
     public receiverType() -> SemanticType => ownerInstance ?: ownerType
@@ -117,7 +120,7 @@ data class {
         let substitution = GenericSubstitution(ownerGenericDeclaration.genericParameters(), receiver.typeArguments())
         return CallableSignature(identity, name, callableKind, parameters.map({ substitution.apply(_) }),
             substitution.apply(returnType), ownerType, optionalParameterCount, parameterNames(),
-            genericParameters(), ownerGenericDeclaration, receiver, asyncFunction, externalName, dispatchIdentity, staticLazyProperty)
+            genericParameters(), ownerGenericDeclaration, receiver, asyncFunction, externalName, dispatchIdentity, staticLazyProperty, positionalLimit)
     }
 
     public genericParameters() -> GenericParameterSemanticType[] {

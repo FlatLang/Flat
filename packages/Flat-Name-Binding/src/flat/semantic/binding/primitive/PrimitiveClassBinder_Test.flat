@@ -7,6 +7,17 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `delegating constructor cannot pass a named parameter positionally`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:label-required"), "one")
+        let stream = Lexer().lex("class Box { construct(Int: size) {} construct() => this(2) }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        var Bool rejected
+        try { PrimitiveClassBinder().bind(syntax, snapshot) }
+        catch (Exception error) { rejected = error.message.contains("No overload of 'Box'") }
+        expect(rejected).toBe(true)
+    }
+
     async test `block property writes select the setter unless a local shadows it`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:property-write"), "one")
         let stream = Lexer().lex("class Box { Int stored; var Int size { get { return stored; } set { stored = value; } } " +

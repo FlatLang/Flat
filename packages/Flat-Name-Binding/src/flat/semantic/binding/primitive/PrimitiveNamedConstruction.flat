@@ -7,6 +7,18 @@ import flat/semantic/types
 
 /** Match labels per overload, but evaluate the selected constructor's inputs in source order. */
 class {
+    // Unapplied calls are ambiguous until receiver methods and local names are known.
+    public static fromCall(PrimitiveCallSyntax site, BoundReferenceExpression receiver,
+        CallableSignature[] candidates) -> PrimitiveConstructionSyntax {
+        if (!candidates.any((candidate) => candidate.name == site.name &&
+            candidate.callableKind.value == "constructor")) return null
+        if (receiver && candidates.any((candidate) => candidate.name == site.name &&
+            candidate.callableKind.value == "instance-method" &&
+            candidate.ownerType.value() == receiver.semanticType.value())) return null
+        return PrimitiveConstructionSyntax(site.range, site.name, site.argumentValues(),
+            named: site.namedArgumentValues())
+    }
+
     public static bind(PrimitiveConstructionSyntax site, CallableSignature[] candidates,
         BoundExpression[] inputs, TypeHierarchyComponent hierarchy = null) -> BoundExpression {
         let positional = site.argumentValues().count
@@ -28,7 +40,7 @@ class {
             if (slots.count != inputs.count) continue
             let sourceTypes = SemanticType[]
             for (slot in 0..inputs.count) sourceTypes.add(inputs[slots.indexOf(slot)].semanticType)
-            let checked = CallTypeChecker.check(candidate, null, sourceTypes, site.range, hierarchy)
+            let checked = CallTypeChecker.check(candidate, null, sourceTypes, site.range, hierarchy, positional)
             if (!checked.valid) continue
             // Compare overload costs for the same source operands even when
             // two constructors declare the labels in different orders.

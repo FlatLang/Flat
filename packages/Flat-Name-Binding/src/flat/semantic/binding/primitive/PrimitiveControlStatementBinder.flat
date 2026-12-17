@@ -1698,6 +1698,8 @@ class {
                 if (locals.any({ _.name == value.name })) {
                     throw Exception("Named arguments for local '#{value.name}' require callable parameter binding")
                 }
+                let construction = PrimitiveNamedConstruction.fromCall(value, receiver, callables)
+                if (construction) return classExpression(construction, receiver, fields, locals, callables)
                 return bindStructuredNamedCall(value.range, value.name, receiver,
                     value.argumentValues(), value.namedArgumentValues(), receiver, fields, locals, callables)
             }

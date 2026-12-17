@@ -1,6 +1,17 @@
 package flat/semantic/types
 
 testable class {
+    test `constructor labels restrict positional applicability before ranking`() {
+        let fixture = TypeSystem_TestFixture()
+        let owner = fixture.userType("Options", 2)
+        let types = [SemanticTypes.intType(), SemanticTypes.intType()]
+        let target = CallableSignature(fixture.symbolIdentity("Options", "constructor", 4),
+            "Options", CallableKind("constructor"), types, owner, owner, 1, ["n", "flag"], positionalLimit: 1)
+        expect(CallTypeChecker.check(target, null, [SemanticTypes.intType()], fixture.range()).valid).toBe(true)
+        expect(CallTypeChecker.check(target, null, types, fixture.range(), positionalCount: 1).valid).toBe(true)
+        expect(OverloadResolver.resolve("Options", [target], null, types, fixture.range()).resolved).toBe(false)
+    }
+
     test `infers constructor owner arguments through generic instance parameter`() {
         let fixture = TypeSystem_TestFixture()
         let array = fixture.userType("Array", 2)

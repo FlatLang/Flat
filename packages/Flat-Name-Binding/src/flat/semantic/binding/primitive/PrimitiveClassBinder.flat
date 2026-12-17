@@ -135,6 +135,7 @@ class {
                 type, type,
                 constructorSyntax.parameterValues().filter({ _.defaultValue != null }).count,
                 constructorSyntax.parameterValues().map({ _.name }),
+                positionalLimit: constructorSyntax.positionalLimit(),
                 ownerGenericDeclaration: classParameters.isNotEmpty ? GenericDeclaration(
                     typeIdentity, classParameters, type
                 ) : null
@@ -620,7 +621,8 @@ class {
             let candidates = constructors.filter((candidate) =>
                 candidate.callableKind.value == "constructor" &&
                 candidate.ownerType.value() == type.value() &&
-                candidate.identity.declaration.value != identity.value
+                candidate.identity.declaration.value != identity.value &&
+                (candidate.positionalLimit < 0 || arguments.count <= candidate.positionalLimit)
             )
             let named = value.namedArgumentValues()
             if (named.isNotEmpty) {
@@ -3133,6 +3135,9 @@ class {
                 )
             }
             if (value.namedArgumentValues().isNotEmpty) {
+                let construction = PrimitiveNamedConstruction.fromCall(value, receiver, constructors)
+                if (construction && !locals.any({ _.name == value.name }))
+                    return expression(construction, receiver, fields, locals, requiredType)
                 if (!receiver) throw Exception(
                     "Mixed call '#{value.name}' requires an instance receiver"
                 )

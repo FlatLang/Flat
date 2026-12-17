@@ -34,6 +34,34 @@ testable class {
         expect(failure.diagnostic.range.endTokenIndex).toBe(41 + equalsIndex)
     }
 
+    async test `constructor colon follows the full type and preserves defaults`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:named-constructor"), "one")
+        let stream = Lexer().lex("class Options { construct(Int n, Int[]: items, Bool: flag = false) {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 40)
+        let parameters = parsed.constructorValue.parameterValues()
+        expect(parameters.map({ _.name })).toBe(["n", "items", "flag"])
+        expect(parameters[1].typeName).toBe("Int[]")
+        expect(parsed.constructorValue.positionalLimit()).toBe(1)
+        expect(parameters[1].range.startTokenIndex).toBe(48)
+        expect(parameters[1].range.endTokenIndex).toBe(53)
+        expect(parameters.last.defaultValue.range.startTokenIndex).toBe(58)
+    }
+
+    async test `constructor colon requires a name at the next token`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-name"), "one")
+        let stream = Lexer().lex("class Options { construct(Int: = 1) {} }")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(tokens, snapshot, 40) }
+        catch (ParseFailure error) { failure = error }
+        var Int equalsIndex
+        while (tokens[equalsIndex].value != "=") equalsIndex++
+        expect(failure.diagnostic.range.startTokenIndex).toBe(40 + equalsIndex)
+        expect(failure.diagnostic.range.endTokenIndex).toBe(41 + equalsIndex)
+    }
+
     async test `last constructor default includes the call closing parenthesis`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:last-default"), "one")
         let stream = Lexer().lex("class Options { construct(Int n = f()) {} }")
