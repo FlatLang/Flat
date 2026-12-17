@@ -3,6 +3,24 @@ package flat/bound
 import flat/semantic/types
 
 testable class {
+    test `static dependencies follow selected recursive helpers and deduplicate field owners`() {
+        let f = BoundIR_TestFixture()
+        let owner = f.declaration("class", "A", 1)
+        let other = f.declaration("class", "Z", 2)
+        let signature = CallableSignature(f.symbol("static-method", "read", 3), "read",
+            CallableKind("static-method"), SemanticType[], SemanticTypes.unitType(), UserClassSemanticType(owner))
+        let call = BoundExpressionStatement(f.range(), BoundCallExpression(f.range(), SemanticTypes.unitType(),
+            signature, BoundExpression[], TypeConversion[]))
+        let read = BoundExpressionStatement(f.range(), BoundReferenceExpression(f.range(), SemanticTypes.intType(),
+            "value", f.symbol("field", "value", 4), staticOwner: other, fieldOwnerIdentity: other))
+        let helper = BoundFunctionUnit(signature.identity.declaration, "read", SemanticTypes.unitType(),
+            [call, read, read], f.range(), staticFunction: true)
+        let block = BoundFunctionUnit(f.declaration("static-initializer", "block", 5), "block",
+            SemanticTypes.unitType(), [call], f.range(), staticFunction: true)
+        let unit = BoundTypeUnit(owner, UserClassSemanticType(owner), [helper, block], f.range())
+        expect(StaticInitializationDependencies([unit]).owners(unit, block)).toBe([other.value])
+    }
+
     test `external statement segments lower their operands without moving them outside the hole`() {
         let fixture = BoundIR_TestFixture()
         let range = fixture.range(3, 4)

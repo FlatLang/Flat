@@ -1,0 +1,72 @@
+package flat/bound
+
+import flat/compiler/models
+import flat/semantic/types
+
+/** One block-local traversal of selected calls in the existing finite type
+ * partition. The work list holds at most one reference per reachable function;
+ * recursive helpers never re-enter traversal. No syntax or source text needed. */
+class extends CollectionControlLoweringPass {
+    var String[] dependencies = String[]
+    var BoundFunctionUnit[] pending = BoundFunctionUnit[]
+    var String ownerValue
+
+    public construct(BoundTypeUnit[] types) {
+        partition = types
+    }
+    BoundTypeUnit[] partition
+
+    public owners(BoundTypeUnit owner, BoundFunctionUnit block) -> String[] {
+        dependencies = String[]
+        pending = BoundFunctionUnit[]
+        ownerValue = owner.identity.value
+        pending.add(block)
+        var Int cursor
+        while (cursor < pending.count) {
+            lower(pending[cursor])
+            cursor++
+        }
+        return dependencies
+    }
+
+    requireOwner(DeclarationIdentity identity) {
+        if (identity && identity.value != ownerValue && !dependencies.contains(identity.value)) {
+            dependencies.add(identity.value)
+        }
+    }
+
+    follow(CallableSignature target) {
+        if (!target.ownerType) return
+        let identity = target.ownerType.declarationIdentity
+        if (target.callableKind.value == "static-method" || target.callableKind.value == "constructor") {
+            requireOwner(identity)
+        }
+        let selected = target.identity.declaration.value
+        if (pending.any({ _.identity.value == selected })) return
+        let type = partition.firstOrNull({ _.identity.value == identity.value })
+        if (!type) return
+        let implementation = type.functionUnits().firstOrNull({ _.identity.value == selected })
+        if (implementation) pending.add(implementation)
+    }
+
+    override public lowerExpression(BoundExpression expression) -> BoundExpression {
+        if (!expression) return null
+        if (expression.class.isOfType(BoundReferenceExpression.class)) {
+            requireOwner(((BoundReferenceExpression)expression).staticOwner)
+        } else if (expression.class.isOfType(BoundAssignmentValueExpression.class)) {
+            requireOwner(((BoundAssignmentValueExpression)expression).target.staticOwner)
+        } else if (expression.class.isOfType(BoundCallExpression.class)) {
+            follow(((BoundCallExpression)expression).target)
+        } else if (expression.class.isOfType(BoundNamedCallExpression.class)) {
+            follow(((BoundNamedCallExpression)expression).target)
+        }
+        return super.lowerExpression(expression)
+    }
+
+    override public lowerStatement(BoundStatement statement, BoundStatement[] output) {
+        if (statement.class.isOfType(BoundAssignmentStatement.class)) {
+            requireOwner(((BoundAssignmentStatement)statement).target.staticOwner)
+        }
+        super.lowerStatement(statement, output)
+    }
+}
