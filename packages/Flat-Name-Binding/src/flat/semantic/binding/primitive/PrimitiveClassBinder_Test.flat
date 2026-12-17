@@ -117,6 +117,27 @@ testable class {
         }
     }
 
+    async test `static property writes use the lexical setter unless shadowed`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-write"), "one")
+        let stream = Lexer().lex("class Box { var static Int stored = 0; public var static Int size { " +
+            "get { return stored } set { stored = value } } public static write() { " +
+            "size = 2; var Int size = 0; size = 3; Box.size = size; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let body = unit.functionUnits().firstOrNull({ _.name == "write" }).statements()
+        expect(body[2].unitKind()).toBe("assignment")
+        let writes = [body.first, body.last]
+        for (statement in writes) {
+            let write = (BoundExpressionStatement)statement
+            Object expression = write.expression
+            let call = (BoundCallExpression)expression
+            expect(call.target.name).toBe("size=")
+            expect(call.receiver).toBe(null)
+            expect(call.target.callableKind.value).toBe("static-method")
+        }
+    }
+
     async test `block property writes select the setter unless a local shadows it`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:property-write"), "one")
         let stream = Lexer().lex("class Box { Int stored; var Int size { get { return stored; } set { stored = value; } } " +

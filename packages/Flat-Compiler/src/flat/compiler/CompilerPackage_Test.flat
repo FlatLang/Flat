@@ -12,6 +12,43 @@ import flat/semantic/binding/primitive/PrimitiveDefaultImport
 
 /** Public package API acceptance, separate from direct linker feature tests. */
 testable class {
+    async test `static block property executes both setter effects and rejects invalid writes`() {
+        var String marker = ""
+        marker += '#'
+        marker += '{'
+        let source = "package app\nclass Logger { var static Int stored = 4\n" +
+            "public var static Int level { get { return stored } set { stored = value\nchanges++ } }\n" +
+            "visible static Int changes = 0\nstatic reset() { level = 5 } }\n" +
+            "class Main { public static main() { let before = Logger.level\nLogger.reset()\n" +
+            "Logger.level = 7\nlet after = Logger.level\nlet count = Logger.changes\n" +
+            "external js { console.log(" + marker + "before}, " + marker + "after}, " + marker + "count}); } } }"
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
+            CompilerSource("app/Main.flat", source)]), sink, "level.js", mainClass: "app/Main").completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+        expect(summary.succeeded).toBe(true)
+        let root = File(".flat-static-property-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "level.js")
+            Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
+            let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("4 7 2\n")
+            expect(response.stderr.join("")).toBe("")
+        } finally { Es6ArtifactFiles.remove(root) }
+        let invalid = [source.replace("level = 7", "level = true"),
+            source.replace("level = 7", "level += 7"), source.replace("set {", "get {")]
+        for (text in invalid) {
+            let rejected = MemoryCompilerArtifactSink()
+            let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
+                CompilerSource("app/Main.flat", text)]), rejected, "invalid.js", mainClass: "app/Main").completion.get()
+            expect(failure.succeeded).toBe(false)
+            expect(failure.diagnosticCount > 0).toBe(true)
+            expect(rejected.artifacts().count).toBe(0)
+        }
+    }
+
     async test `native Bool local round trips through JS and rejects unknown storage`() {
         var String marker = ""
         marker += '#'

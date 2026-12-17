@@ -436,6 +436,36 @@ testable class {
         expect(syntax.methodValues().first.range.endTokenIndex).toBe(syntax.fieldValues().last.range.startTokenIndex)
     }
 
+    async test `mutable static block property publishes two static methods and no storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-property"), "one")
+        let stream = Lexer().lex("class Logger { public var static Int defaultLoggingLevel { get { return stored }\n" +
+            "set { stored = value\n changes++ } } public var static Bool enabled = true }")
+        stream.emit("start")
+        let type = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        expect(type.fieldValues().map({ _.name })).toBe(["enabled"])
+        expect(type.methodValues().map({ _.name })).toBe(["defaultLoggingLevel", "defaultLoggingLevel="])
+        let getter = type.methodValues().first
+        let setter = type.methodValues().last
+        expect(getter.staticMethod && getter.propertyGetter).toBe(true)
+        expect(getter.range.endTokenIndex).toBe(setter.range.startTokenIndex)
+        expect(setter.range.start.column).toBe(1)
+        expect(setter.staticMethod).toBe(true)
+        expect(setter.parameterValues().first.typeName).toBe("Int")
+        expect(setter.statements().count).toBe(2)
+    }
+
+    async test `mutable static block property requires a setter after get`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-static-set"), "one")
+        let stream = Lexer().lex("class Logger { public var static Int level { get { return 1 }\n} }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(24)
+        expect(failure.diagnostic.range.start.column).toBe(1)
+    }
+
     async test `mutable block property retains both accessors and following field`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:block-property"), "one")
         let stream = Lexer().lex("class Box { var Int value { get { return stored }\nset { if (value > 0) { stored = value } } } visible Int stored; }")
