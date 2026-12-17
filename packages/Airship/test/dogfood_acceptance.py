@@ -1967,7 +1967,9 @@ def production_read_records(log, arguments, scenario, capacity, tool_sha, destin
         require(event['active'] <= capacity and event['retained'] <= capacity,
                 'Production read capacity exceeded')
         if transition == 'admitted':
+            require(not cancellation_readiness, 'Read admitted after cancellation')
             if len(settled) == len(window) and window:
+                require(not retained, 'Previous controlled window not consumed')
                 window, settled = [], []
             require(len(window) < capacity and identity not in window, 'Unbounded/duplicate read window')
             window.append(identity)
@@ -1975,7 +1977,8 @@ def production_read_records(log, arguments, scenario, capacity, tool_sha, destin
             retained.add(identity)
             admitted_count += 1
         elif transition == 'started':
-            require(identity in window and identity not in active, 'Read started without admission')
+            require(identity in window and identity not in active and identity not in settled,
+                    'Read started without admission')
             active.add(identity)
         elif transition == 'settled':
             require(identity in active and identity not in settled, 'Read settled without active work')
@@ -1986,9 +1989,15 @@ def production_read_records(log, arguments, scenario, capacity, tool_sha, destin
                 order = list(reversed(window)) if scenario.endswith('reverse') else window
                 require(settled == order[:len(settled)], 'Production settlement order mismatch')
         elif transition == 'consumed':
-            require(identity in retained and identity not in active, 'Read consumed without settled ownership')
+            require(identity in retained and len(settled) == len(window)
+                    and identity == window[len(window) - len(retained)] and not cancellation_readiness,
+                    'Read consumed without settled ownership')
             retained.remove(identity)
         elif transition in ('cancel-readiness-after-read', 'cancel-readiness-after-stage'):
+            if transition == 'cancel-readiness-after-read':
+                require(identity in active, 'Read cancellation without active source')
+            else:
+                require(settled_count > 0 and not retained, 'Stage cancellation before read completion')
             cancellation_readiness.append(transition)
         else:
             raise ValueError('Unknown production read transition')
@@ -1998,6 +2007,8 @@ def production_read_records(log, arguments, scenario, capacity, tool_sha, destin
         observed_peak_active = max(observed_peak_active, len(active))
         observed_peak_retained = max(observed_peak_retained, len(retained))
         digest.update(json.dumps([transition, identity], ensure_ascii=False, separators=(',', ':')).encode() + b'\n')
+    # Only read cancellation drains pending reads via dispose rather than consumption.
+    require(not retained or scenario.startswith('cancel-after-read'), 'Unconsumed production reads')
     require(report.get('eventDigest') == 'sha256:' + digest.hexdigest(), 'Production event digest mismatch')
     for name in ('admitted', 'settled', 'activeAfter', 'retainedAfter', 'peakActive', 'peakRetained', 'exitCode'):
         require(type(report.get(name)) is int and report[name] >= 0, 'Invalid terminal read measurement')
@@ -2247,6 +2258,7 @@ def validate_driver_evidence(root, value, sources_sha, compiler_sha):
             and {(run.get('scenario'), run.get('capacity')) for run in runs} == expected,
             'Incomplete production driver scenario matrix')
     outputs, diagnostics = [], []
+    scheduled_inputs = None
     for run in runs:
         file_reference(root, run['log'])
         report = production_read_records(root / run['log']['path'], run['arguments'], run['scenario'],
@@ -2273,6 +2285,9 @@ def validate_driver_evidence(root, value, sources_sha, compiler_sha):
         for reference in run.get('artifacts', {}).values():
             file_reference(root, reference)
         if run['scenario'] in ('forward', 'reverse'):
+            if scheduled_inputs is None:
+                scheduled_inputs = inputs
+            require(inputs == scheduled_inputs, 'Production schedule-dependent inputs')
             require(run.get('artifacts'), 'Missing scheduled production artifacts')
             outputs.append({name: reference['sha256'] for name, reference in run['artifacts'].items()})
             batch = schema_log_records(root / run['log']['path'], 'flat.compiler.diagnostics.v1')[0]

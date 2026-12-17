@@ -380,11 +380,14 @@ class AcceptanceTests(unittest.TestCase):
         event('admitted', 1, 0, 0, 1)
         event('started', 1, 0, 1, 1)
         cancelled = scenario.startswith('cancel-')
-        if cancelled:
-            event('cancel-readiness-after-read' if scenario.startswith('cancel-after-read')
-                  else 'cancel-readiness-after-stage', 1, 0, 1, 1)
+        if scenario.startswith('cancel-after-read'):
+            event('cancel-readiness-after-read', 1, 0, 1, 1)
         event('settled', 1, 1, 0, 1)
-        event('consumed', 1, 1, 0, 0)
+        if not scenario.startswith('cancel-after-read'):
+            event('consumed', 1, 1, 0, 0)
+        if scenario.startswith('cancel-after-stage'):
+            event('cancel-readiness-after-stage', 1, 1, 0, 0)
+            events[-1]['source'] = destination.name
         digest = gate.hashlib.sha256()
         for value in events:
             digest.update(json.dumps([value['transition'], value['source']], separators=(',', ':')).encode() + b'\n')
@@ -478,6 +481,26 @@ class AcceptanceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     gate.production_read_records(log, argv, scenario, 1, 'a' * 64, destination)
 
+    def test_rehashed_driver_trace_requires_real_read_ownership(self):
+        for scenario in ('forward', 'cancel-after-read-forward', 'cancel-after-stage-reverse'):
+            log, argv, destination, events, report, batch, write = self.driver_log(scenario)
+            if scenario == 'forward':
+                events.pop()  # falsely report zero retained without consumption
+            elif scenario.startswith('cancel-after-read'):
+                events[2]['source'] = 'never-started.flat'
+            else:
+                readiness = events.pop()
+                readiness.update(active=1, retained=1, settled=0)
+                events.insert(2, readiness)
+            digest = gate.hashlib.sha256()
+            for index, event in enumerate(events, 1):
+                event['sequence'] = index
+                digest.update(json.dumps([event['transition'], event['source']], separators=(',', ':')).encode() + b'\n')
+            report['eventDigest'] = 'sha256:' + digest.hexdigest()
+            write()
+            with self.subTest(scenario=scenario), self.assertRaises(ValueError):
+                gate.production_read_records(log, argv, scenario, 1, 'a' * 64, destination)
+
     def test_driver_schedule_equivalence_compares_outputs_and_diagnostics(self):
         source = self.root / 'driver-source.flat'
         source.write_text('real source stand-in for receipt-only test')
@@ -514,6 +537,16 @@ class AcceptanceTests(unittest.TestCase):
              mock.patch.object(gate, 'artifact_lifecycle', return_value=True):
             self.assertTrue(gate.validate_driver_evidence(self.root, value, gate.fingerprint(sources),
                                                         gate.bootstrap.digest(compiler)))
+            # Equal output on a different admitted source is not determinism.
+            alternate = 'packages/Flat-Core/src/Other.flat'
+            sources[alternate] = gate.bootstrap.digest(source)
+            value['source_manifest_sha256'] = gate.fingerprint(sources)
+            run = value['runs'][1]
+            original = run['inputs']
+            run['inputs'] = {alternate: next(iter(original.values()))}
+            with self.assertRaisesRegex(ValueError, 'schedule-dependent inputs'):
+                gate.validate_driver_evidence(self.root, value, gate.fingerprint(sources), gate.bootstrap.digest(compiler))
+            run['inputs'] = original
             other = self.root / 'schedule-dependent.js'
             other.write_text('different generated artifact')
             value['runs'][1]['artifacts']['test.js'] = reference(other)
