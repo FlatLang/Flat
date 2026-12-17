@@ -295,6 +295,32 @@ testable class {
         expect(failure.diagnostic.range.endTokenIndex).toBe(41 + equalsIndex)
     }
 
+    async test `compact nullable constructor labels retain defaults and source indexes`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:compact-label"), "one")
+        let stream = Lexer().lex("class Options { construct(Int?: level = null, Bool? : flag = null) {} }")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        let parsed = PrimitiveClassParser().parse(tokens, snapshot, 40)
+        let inputs = parsed.constructorValue.parameterValues()
+        expect(inputs.map({ _.typeName })).toBe(["Int?", "Bool?"])
+        expect(inputs.first.requiresName).toBe(true)
+        expect(inputs.last.requiresName).toBe(true)
+        expect(inputs.first.defaultValue.range.startTokenIndex).toBe(49)
+        expect(inputs.first.range.endTokenIndex).toBe(50)
+    }
+
+    async test `compact nullable constructor labels reject repeated nullable suffixes`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:double-nullable"), "one")
+        let stream = Lexer().lex("class Options { construct(Int? ?: level) {} }")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(tokens, snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.message.contains("Repeated nullable type suffix")).toBe(true)
+        expect(tokens[failure.diagnostic.range.startTokenIndex].value).toBe("?:")
+    }
+
     async test `constructor colon follows the full type and preserves defaults`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:named-constructor"), "one")
         let stream = Lexer().lex("class Options { construct(Int n, Int[]: items, Bool: flag = false) {} }")
