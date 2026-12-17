@@ -1205,6 +1205,10 @@ class {
         for (statement in statements) {
             if (statement.class.isOfType(BoundReturnStatement.class)) {
                 let returned = (BoundReturnStatement)statement
+                if (!returned.value) {
+                    result.add(BoundReturnStatement(returned.range, returnType))
+                    continue
+                }
                 let returnedValue = adaptText(returned.value, returnType)
                 var TypeConversion conversion = TypeConversions.classify(
                     returnedValue.semanticType, returnType, hierarchy: typeHierarchy
@@ -1224,9 +1228,7 @@ class {
                         "deferred-inferred-return", true, false, true, 1000
                     )
                 }
-                result.add(returned.value ? BoundReturnStatement(
-                    returned.range, returnType, returnedValue, conversion
-                ) : BoundReturnStatement(returned.range, returnType))
+                result.add(BoundReturnStatement(returned.range, returnType, returnedValue, conversion))
             } else if (statement.class.isOfType(BoundIfStatement.class)) {
                 let conditional = (BoundIfStatement)statement
                 result.add(BoundIfStatement(

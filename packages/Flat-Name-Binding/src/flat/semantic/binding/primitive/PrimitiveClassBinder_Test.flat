@@ -7,6 +7,21 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `nested bare return needs no conversion in a unit method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bare-return"), "one")
+        let stream = Lexer().lex("class Box { run(Bool ready) { if (ready) { return } } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let statement = unit.functionUnits().firstOrNull({ _.name == "run" }).statements().first
+        let branch = (BoundIfStatement)statement
+        let nested = branch.thenValues().first
+        let returned = (BoundReturnStatement)nested
+        expect(returned.requiredType.value()).toBe(SemanticTypes.unitType().value())
+        expect(returned.value).toBe(null)
+        expect(returned.conversion).toBe(null)
+    }
+
     async test `member callback infers named inputs but checks explicit types`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-member"), "one")
         let inputs = ["item", "Int item"]

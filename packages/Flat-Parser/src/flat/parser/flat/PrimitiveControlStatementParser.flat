@@ -479,13 +479,16 @@ class {
                     let previous = prior.value
                     let logical = prior.type == Token.Type.SYMBOL && (previous == "||" || previous == "&&")
                     let separator = pendingChoices > 0 && token.value == ":"
-                    if (previous == ";") break
                     if (!logical && !separator && token.value != "?" && token.value != "?:" &&
                         previous != "?" && previous != ":" && previous != "?:") break
                 }
                 line = token.location.lineNumber
                 if (token.type == Token.Type.SYMBOL) {
                     let value = token.value
+                    if (depth == 0 && value == ";") {
+                        index++
+                        break
+                    }
                     if (depth == 0 && value == "?") pendingChoices++
                     else if (depth == 0 && value == ":" && pendingChoices > 0) pendingChoices--
                     if (value == "}" && depth == 0) break

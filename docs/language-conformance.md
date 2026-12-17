@@ -378,6 +378,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveControlStatementParser: member updates separate from preceding locals and following updates
 - bind: primitive/PrimitiveCanonicalTextConversion: qualified postfix selects the receiver field and preserves the operand range
 - README: Inline conditional assignments
+- bind: primitive/PrimitiveClassBinder: nested bare return needs no conversion in a unit method
+- parse: PrimitiveControlStatementParser: inline semicolon leaves same line return in the enclosing block
+- parse: PrimitiveControlStatementParser: inline semicolon cannot supply an empty body
 - parse: PrimitiveControlStatementParser: inline assignment keeps conditional arms before else and the next return
 - parse: PrimitiveControlStatementParser: inline conditional rejects a missing true arm at the colon
 - README: Multiline inline control bodies

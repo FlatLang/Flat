@@ -299,6 +299,32 @@ testable class {
         expect(update.range.endTokenIndex).toBe(statements[2].range.startTokenIndex)
     }
 
+    async test `inline semicolon leaves same line return in the enclosing block`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline-end"), "one")
+        let stream = Lexer().lex("if (previous) { if (hoisted) previous.hoisted = true; return }")
+        stream.emit("start")
+        let statements = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        let first = statements.first
+        let outer = (PrimitiveIfSyntax)first
+        expect(outer.thenValues().map({ _.statementKind() })).toBe(["if", "return"])
+        let nested = outer.thenValues().first
+        let inner = (PrimitiveIfSyntax)nested
+        expect(inner.thenValues().count).toBe(1)
+        expect(inner.range.endTokenIndex).toBe(35)
+        expect(outer.thenValues().last.range.startTokenIndex).toBe(35)
+    }
+
+    async test `inline semicolon cannot supply an empty body`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline-empty"), "one")
+        let stream = Lexer().lex("if (ready) ; return")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure).toNotBe(null)
+        expect(failure.diagnostic.range.startTokenIndex).toBe(24)
+    }
+
     async test `inline assignment keeps conditional arms before else and the next return`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline-choice"), "one")
         let stream = Lexer().lex("if (active) result = published\n ? make(1)\n : fallback\nelse result = other\nreturn result")
