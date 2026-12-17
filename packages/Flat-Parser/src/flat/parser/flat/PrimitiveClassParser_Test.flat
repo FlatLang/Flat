@@ -46,6 +46,36 @@ testable class {
             expect(tokens[failure.diagnostic.range.startTokenIndex - 10].value).toBe("check")
         }
     }
+    async test `lazy array and generic getters separate from storage and each other`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lazy-boundary"), "one")
+        let stream = Lexer().lex("class Writer { var Node parent\n lazy Writer[] writers => pattern.stream()\n .toArray()\n lazy Iterator<Writer> iterator => writers.iterator }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        expect(parsed.fieldValues().count).toBe(1)
+        expect(parsed.fieldValues().first.range.endTokenIndex).toBe(16)
+        let methods = parsed.methodValues()
+        expect(methods.map({ _.name })).toBe(["writers", "iterator"])
+        expect(methods.all({ _.lazyProperty })).toBe(true)
+        expect(methods.first.range.startTokenIndex).toBe(16)
+        expect(methods.first.range.endTokenIndex).toBe(methods.last.range.startTokenIndex)
+        expect(methods.last.range.start.lineNumber).toBe(4)
+    }
+
+    async test `lazy calls stay in initializers and missing lazy bodies fail locally`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lazy-call"), "one")
+        let stream = Lexer().lex("class Box { Int value = 1 +\n lazy()\n lazy Int size => value }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(parsed.fieldValues().first.initializer.range.end.lineNumber).toBe(2)
+        let invalid = Lexer().lex("class Box { var Node parent\n lazy Node[] items => }")
+        invalid.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(invalid.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure).toNotBe(null)
+        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+    }
+
     async test `bare typed getter follows a nested lazy property expression`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bare-getter"), "one")
         let stream = Lexer().lex("class Box { override lazy Pattern pattern => GroupTokenPattern<Node>([\n testClassesPattern, GroupTokenPattern([token])\n ])\n\n GroupTokenPattern testClassesPattern => GroupTokenPattern([token]) }")

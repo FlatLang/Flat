@@ -228,7 +228,7 @@ class {
                 continue
             }
             if (isFunctionModifier(tokens[index].value) || tokens[index].value == "visible" ||
-                tokens[index].value == "let" || bareGetterAt(index)) {
+                tokens[index].value == "let" || lazyHeaderAt(index) || bareGetterAt(index)) {
                 let propertyStart = index
                 var Int propertyCursor = index
                 var Bool visibleProperty
@@ -1174,7 +1174,7 @@ class {
     fieldHeaderAt(Int cursor, Int expressionStart) -> Bool {
         if (cursor <= expressionStart || cursor + 2 >= tokens.count || tokens[cursor].type != Token.Type.IDENTIFIER ||
             tokens[cursor].location.lineNumber <= tokens[cursor - 1].location.lineNumber) return false
-        if (tokens[cursor].value == "let" || bareGetterAt(cursor)) return true
+        if (tokens[cursor].value == "let" || lazyHeaderAt(cursor) || bareGetterAt(cursor)) return true
         var Int end = cursor + 1
         while (end < tokens.count && tokens[end].location.lineNumber == tokens[cursor].location.lineNumber &&
             tokens[end].value != "=" && tokens[end].value != ";" && tokens[end].value != "}") end++
@@ -1199,6 +1199,10 @@ class {
             value == "static" || value == "override" || value == "var" || value == "construct" ||
             value == "constructor" || value == "class" || value == "}"
     }
+
+    // Leave lazy() and lazy.member in the preceding expression.
+    lazyHeaderAt(Int cursor) -> Bool => cursor + 1 < tokens.count &&
+        tokens[cursor].value == "lazy" && tokens[cursor + 1].type == Token.Type.IDENTIFIER
 
     // A type and name alone may be storage. Only the arrow commits to a getter.
     bareGetterAt(Int start) -> Bool {

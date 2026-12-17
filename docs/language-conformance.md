@@ -116,6 +116,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: same line methods and incomplete calls do not terminate fields
 - README: Consecutive initialized mutable fields
 - README: Typed static lazy arrays
+- parse: PrimitiveClassParser: lazy array and generic getters separate from storage and each other
+- parse: PrimitiveClassParser: lazy calls stay in initializers and missing lazy bodies fail locally
 - README: Static initialization blocks
 - parse: PrimitiveClassParser: async static scope retains its modifier and source range
 - emit: Es6FragmentAssembler: async bootstrap charges its wrapper and gates entry after roots
