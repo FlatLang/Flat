@@ -1822,6 +1822,8 @@ def validate_scaling_command(root, tier, plan, workspace, driver_sha):
     ordinary = tier['ordinary']['commands'][0]
     require(ordinary['argv'][0] == node['path'], 'Scaling changed ordinary Node selection')
     rss = root / tier['rss']['path']
+    require(rss == (root / tier['log']['path']).with_suffix('.rss'),
+            'Scaling RSS observation does not belong to command log')
     options = (['-l', '-o', str(rss)] if plan['timer']['kind'] == 'bsd-time'
                else ['-f', 'flat-maxrss-kib=%M', '-o', str(rss)])
     require(command.get('argv') == [plan['timer']['path']] + options
@@ -1829,8 +1831,15 @@ def validate_scaling_command(root, tier, plan, workspace, driver_sha):
             'Scaling timer/driver argv mismatch')
     file_reference(root, command['journal'])
     offset = command.get('admission_offset')
-    require(type(offset) is int and offset >= 0, 'Invalid scaling admission boundary')
-    admission_records(root / command['journal']['path'], offset)
+    journal = root / command['journal']['path']
+    require(type(offset) is int and 0 <= offset <= journal.stat().st_size, 'Invalid scaling admission boundary')
+    # The ordinary build and measurement share a tier journal. An offset from
+    # the receipt must not hide a rejected process in either part.
+    admission_records(journal)
+    if offset:
+        with journal.open('rb') as source:
+            source.seek(offset - 1)
+            require(source.read(1) == b'\n', 'Invalid scaling admission boundary')
     process = validate_process_receipts(root, command, 0)
     require(type(process.get('pid')) is int and process['pid'] > 0
             and type(process.get('exit_code')) is int and process['exit_code'] == 0

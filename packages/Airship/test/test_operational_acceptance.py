@@ -208,6 +208,27 @@ class OperationalAcceptanceTests(unittest.TestCase):
         with self.assertRaises((KeyError, ValueError)):
             gate.validate_scaling_command(self.root, tier, plan, workspace, gate.bootstrap.digest(driver))
 
+    def test_scaling_cannot_skip_denials_or_reuse_another_logs_rss(self):
+        workspace, driver, plan, tier, command, path = self.measurement_fixture()
+        journal = self.root / command['journal']['path']
+        journal.write_text(json.dumps({'decision': 'deny', 'command': 'java'}) + '\n')
+        for offset in (journal.stat().st_size, journal.stat().st_size + 1):
+            command.update(journal=self.ref(journal), admission_offset=offset)
+            self.write(path, command)
+            tier['measurement'] = self.ref(path)
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                gate.validate_scaling_command(self.root, tier, plan, workspace, gate.bootstrap.digest(driver))
+        journal.write_text('')
+        other = self.root / 'different-tier.rss'
+        other.write_text('flat-maxrss-kib=1\n')
+        tier['rss'] = self.ref(other)
+        command['argv'][4] = str(other)
+        command.update(journal=self.ref(journal), admission_offset=0)
+        self.write(path, command)
+        tier['measurement'] = self.ref(path)
+        with self.assertRaises(ValueError):
+            gate.validate_scaling_command(self.root, tier, plan, workspace, gate.bootstrap.digest(driver))
+
     def test_scaling_unknown_timer_cannot_be_made_reviewed_by_flag(self):
         path = self.root / 'review.json'
         for value in ('NaN', 'Infinity', '-Infinity'):
