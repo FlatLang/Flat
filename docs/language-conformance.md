@@ -98,6 +98,14 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Semicolonless stored fields
 - README: Consecutive initialized mutable fields
 - README: Typed static lazy arrays
+- README: Synchronous static blocks
+- Java: StaticBlock.decodeStatement
+- parse: PrimitiveClassParser: static initializer scopes preserve order and distinct source ranges
+- parse: PrimitiveClassParser: static initializer reports an invalid local at its own range
+- bind: primitive/PrimitiveClassBinder: static initializers bind separate local scopes without an instance receiver
+- ir: LoweringPass: static dependencies follow selected recursive helpers and deduplicate field owners
+- emit: Es6UnitOrchestrator: static block guard precedes dependency and body calls
+- driver: CompilerPackage: static blocks run dependencies before effects once across cycles and propagate failure
 - README: Mutable block property
 - parse: PrimitiveClassParser: static block getter retains static dispatch and body
 - parse: PrimitiveClassParser: static block getter requires a closed accessor

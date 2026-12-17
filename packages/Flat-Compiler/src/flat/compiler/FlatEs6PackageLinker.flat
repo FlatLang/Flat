@@ -246,7 +246,7 @@ class {
         var Int index
         while (index < types.count) {
             provider.checkpoint()
-            let emitted = Es6UnitOrchestrator().emitTypeSections(TypeFeatureLowering.lowerLazyProperties(types[index]), index)
+            let emitted = Es6UnitOrchestrator().emitTypeSections(TypeFeatureLowering.lowerLazyProperties(types[index]), index, types)
             if (!emitted.emitted) {
                 throw Exception("#{emitted.diagnostic.code}: #{emitted.diagnostic.message}")
             }

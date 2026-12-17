@@ -100,6 +100,8 @@ class {
             } else if ((args.count == 1 || (args.count == 2 &&
                 (args.first == "test.js" || args.first.endsWith("/test.js")))) && args.last == "--type-sections") {
                 Console.writeLine("Type sections consumer diagnostic; full suite remains required")
+                CompilerPackage_Test().assertStaticBlocks()
+                Console.writeLine("Type sections: assertStaticBlocks passed")
                 CompilerPackage_Test().assertDeclarationRuntime()
                 Console.writeLine("Type sections: assertDeclarationRuntime passed")
                 CompilerPackage_Test().assertDeclarationCapacity()
@@ -117,7 +119,7 @@ class {
                 CompilerSourceReadSchedule_Test().assertDeclarationOverflowCleanup()
                 Console.writeLine("Type sections: assertDeclarationOverflowCleanup passed")
                 external js { process.removeListener('beforeExit', #{completionGuard}); }
-                Console.writeLine("Type sections consumer: successful (eight regressions)")
+                Console.writeLine("Type sections consumer: successful (nine regressions)")
                 return
             } else if (args.contains("--workload-syntax")) {
                 Console.writeLine("Compiler workload syntax diagnostic; no semantic or product acceptance")

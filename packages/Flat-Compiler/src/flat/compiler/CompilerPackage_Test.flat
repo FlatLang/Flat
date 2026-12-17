@@ -176,6 +176,47 @@ testable class {
         }
     }
 
+    async test `static blocks run dependencies before effects once across cycles and propagate failure`() {
+        assertStaticBlocks()
+    }
+
+    public async assertStaticBlocks() {
+        let root = File(".flat-static-blocks-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let outcomes = [false, true]
+            for (shouldFail in outcomes) {
+                let action = shouldFail ? "throw Error('blocked');" : "console.log('Z');"
+                let sources = [
+                    CompilerSource("app/A.flat", "package app\nclass A {\n" +
+                        "visible static Int seed = 7;\n" +
+                        "static { external js { console.log('A'); } Int n = read(); }\n" +
+                        "public static read() -> Int { return Z.value; }\n}"),
+                    CompilerSource("app/Z.flat", "package app\nclass Z {\n" +
+                        "visible static Int value = 9;\n" +
+                        "static { Int n = A.seed; external js { console.log('start'); " + action + " } }\n" +
+                        "static { external js { console.log('second'); } }\n}"),
+                    CompilerSource("app/Main.flat", "package app\nclass Main { public static main() { external js { console.log('main'); } } }")
+                ]
+                var String expected = null
+                for (reverse in outcomes) {
+                    let selected = reverse ? sources.reverse() : sources
+                    let provider = MemoryCompilerSourceProvider(selected)
+                    let code = FlatEs6PackageLinker().linkSources(provider, provider.identities(), mainClass: "app/Main")
+                    if (reverse) expect(code).toBe(expected)
+                    else expected = code
+                    let destination = File(root, "init.js")
+                    Es6ArtifactCommitter().commit(destination, code)
+                    let response = System.executeExact(["node", destination.normalizedLocation], silent: true, shell: false)
+                    expect(response.exitCode != 0).toBe(shouldFail)
+                    expect(response.stdout.join("")).toBe(shouldFail ? "start\n" : "start\nZ\nsecond\nA\nmain\n")
+                    if (shouldFail) expect(response.stderr.join("").contains("Error: blocked")).toBe(true)
+                    else expect(response.stderr.join("")).toBe("")
+                }
+            }
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     // Earlier eager construction must wait for every declaration and metadata record.
     public static declarationReadySources() -> CompilerSource[] {
         return [

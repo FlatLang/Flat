@@ -90,7 +90,7 @@ class {
         var Int retainedCharacters
         var Int index
         while (index < types.count) {
-            let emitted = Es6UnitOrchestrator().emitTypeSections(TypeFeatureLowering.lowerLazyProperties(types[index]), index)
+            let emitted = Es6UnitOrchestrator().emitTypeSections(TypeFeatureLowering.lowerLazyProperties(types[index]), index, types)
             if (!emitted.emitted) {
                 throw Exception("#{emitted.diagnostic.code}: #{emitted.diagnostic.message}")
             }
