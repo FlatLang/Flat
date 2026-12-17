@@ -4,6 +4,42 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `multiline fallback owns the next call and projection but not the following statement`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:fallback"), "one")
+        let stream = Lexer().lex("let result = current ?:\n    make()\n    .trim()\nnext()")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.map({ _.statementKind() })).toBe(["local-declaration", "expression"])
+        let local = (PrimitiveLocalDeclarationSyntax)parsed.first
+        Object initializer = local.initializer
+        let choice = (PrimitiveBinarySyntax)initializer
+        expect(choice.operator).toBe("?:")
+        expect(choice.right.range.start.lineNumber).toBe(2)
+        expect(choice.right.range.start.column).toBe(5)
+        expect(choice.right.range.end.lineNumber).toBe(3)
+        expect(choice.range.endTokenIndex).toBe(parsed.last.range.startTokenIndex)
+    }
+
+    async test `inline fallback continues across a newline without swallowing else`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline-fallback"), "one")
+        let stream = Lexer().lex("if (flag) return value ?:\n    make()\nelse return other\nnext()")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot).statements()
+        expect(parsed.count).toBe(2)
+        expect(parsed.last.range.start.lineNumber).toBe(4)
+    }
+
+    async test `fallback requires an operand before a terminator`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-fallback"), "one")
+        let stream = Lexer().lex("let result = current ?:\n; next()")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(25)
+    }
+
     async test `indexed receiver calls retain nested indices and following statements`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:indexed-call"), "one")
         let stream = Lexer().lex("start()\nincoming[indices[0]].addAll(graph.parameterNames())\nindex = 1")
