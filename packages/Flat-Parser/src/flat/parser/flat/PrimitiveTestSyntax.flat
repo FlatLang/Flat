@@ -1,0 +1,8 @@
+package flat/parser/flat
+
+import flat/compiler/models
+
+/** Source label and callable name are distinct for quoted tests. */
+data class {
+    public construct(visible SourceRange range, visible String methodName, visible String description) {}
+}

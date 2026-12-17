@@ -101,6 +101,43 @@ testable class {
         expect(failure.diagnostic.range.endTokenIndex).toBe(41 + closing)
     }
 
+    async test `ordered async cases retain labels`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:cases"), "one")
+        let tick = "`"
+        let stream = Lexer().lex("testable class { test async " + tick + "a case" + tick + "() {} async test another() {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, implicitName: "Cases")
+        expect(parsed.testableRange.startTokenIndex).toBe(0)
+        expect(parsed.tests().first.description).toBe("a case")
+        expect(parsed.tests().last.methodName).toBe("another")
+        expect(parsed.methodValues().count).toBe(2)
+        expect(parsed.methodValues().first.asyncMethod).toBe(true)
+    }
+
+    async test `suite retains ordered references through source partitioning`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:suite"), "one")
+        let stream = Lexer().lex("[TestSuite [Second, First]] class Suite {}")
+        stream.emit("start")
+        let partition = FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js").first
+        let suite = PrimitiveClassParser().parse(partition.tokenValues(), snapshot, partition.startTokenIndex)
+        expect(suite.suiteMembers().map({ _.name })).toBe(["Second", "First"])
+        expect(suite.suiteMembers().first.range.startTokenIndex).toBe(3)
+    }
+
+    async test `invalid suite and case declarations fail locally`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-case"), "one")
+        let invalidSources = ["[TestSuite []] class Empty {}", "[TestSuite [A B]] class Bad {}",
+            "class Bad { test wrong() {} }", "testable class Bad { test missing(Int x) {} }"]
+        for (source in invalidSources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure.diagnostic.range.startTokenIndex >= 10).toBe(true)
+        }
+    }
+
     async test `this as a constructor parameter type does not initialize a field`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:self-type"), "one")
         let stream = Lexer().lex("class Value { construct(this input) {} }")

@@ -56,6 +56,26 @@ class {
         var SourceRange nestedStaticRange
         if (enclosingPath && tokens[index].value == "public") { nestedPublicRange = range(index, index + 1); index++ }
         if (enclosingPath && tokens[index].value == "static") { nestedStaticRange = range(index, index + 1); index++ }
+        var SourceRange testableRange
+        let members = PrimitiveReferenceSyntax[]
+        let cases = PrimitiveTestSyntax[]
+        if (index < tokens.count && tokens[index].value == "[") {
+            index++
+            require("TestSuite")
+            require("[")
+            while (true) {
+                let memberStart = index
+                let member = identifier("Expected test suite member")
+                members.add(PrimitiveReferenceSyntax(parameterNameRange(memberStart), member))
+                if (index >= tokens.count || tokens[index].value != ",") break
+                index++
+            }
+            require("]")
+            require("]")
+        } else if (index < tokens.count && tokens[index].value == "testable") {
+            testableRange = parameterNameRange(index)
+            index++
+        }
         var Bool abstractClass
         var Bool dataClass
         var SourceRange extensionModifierRange
@@ -148,6 +168,41 @@ class {
                     end + 1 < tokens.count && (tokens[end + 1].value == "(" || tokens[end + 1].value == "{" ||
                         tokens[end + 1].value == "=>" || tokens[end + 1].value == "<=>"))
                     syntax("Data field modifier requires a stored field", index)
+            }
+            let asyncFirst = tokens[index].value == "async" && index + 1 < tokens.count &&
+                tokens[index + 1].value == "test"
+            if ((asyncFirst || tokens[index].value == "test") && index + 1 < tokens.count &&
+                tokens[index + 1].value != "(") {
+                if (!testableRange) syntax("Test requires a testable class", index)
+                let marker = index
+                index++
+                if (asyncFirst) index++
+                let methodStart = asyncFirst ? index - 1 : index
+                if (!asyncFirst && index < tokens.count && tokens[index].value == "async") index++
+                let nameIndex = index
+                var String label = identifier("Expected test name")
+                var String callable = label
+                if (label.startsWith("`")) {
+                    if (!label.endsWith("`") || label.count < 3) syntax("Invalid test name", nameIndex)
+                    label = label.substring(1, label.count - 1)
+                    if (label.trim().isEmpty) syntax("Empty test name", nameIndex)
+                    callable = "__flatTest" + cases.count
+                }
+                if (cases.any({ _.description == label })) syntax("Duplicate test name", nameIndex)
+                require("(")
+                require(")")
+                let end = declarationEnd(methodStart)
+                let methodTokens = tokens.skip(methodStart).take(end - methodStart)
+                methodTokens[nameIndex - methodStart] = Token(value: callable, type: Token.Type.IDENTIFIER,
+                    location: tokens[nameIndex].location)
+                if (asyncFirst) methodTokens[0] = tokens[marker]
+                let parsed = PrimitiveFunctionParser().parse(methodTokens, snapshot,
+                    tokenIndexOffset + methodStart).functionValues()
+                if (parsed.count != 1) syntax("Expected one test method", marker)
+                methods.add(parsed.first)
+                cases.add(PrimitiveTestSyntax(parameterNameRange(nameIndex), callable, label))
+                index = end
+                continue
             }
             var Int classIndex = index
             if (tokens[classIndex].value == "public") classIndex++
@@ -515,7 +570,8 @@ class {
         return PrimitiveClassSyntax(
             range(start, index), name, genericParameterName, parentName,
             fields, constructorValue, methods, implementedTypeNames, abstractClass,
-            arrayOverrides, constructorValues, parentType, extensionModifierRange, parameters, enclosingPath, children, nestedPublicRange, nestedStaticRange
+            arrayOverrides, constructorValues, parentType, extensionModifierRange, parameters, enclosingPath, children, nestedPublicRange, nestedStaticRange,
+            testableRange, cases, members
         )
     }
 

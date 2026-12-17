@@ -4,6 +4,11 @@ import flat/compiler/models
 
 /** Immutable syntax-only reduced class declaration. */
 data class {
+    var PrimitiveTestSyntax[] cases
+    var PrimitiveReferenceSyntax[] members
+    public tests() -> PrimitiveTestSyntax[] => PrimitiveTestSyntax[]:addAll(cases)
+    public suiteMembers() -> PrimitiveReferenceSyntax[] => PrimitiveReferenceSyntax[]:addAll(members)
+
     var PrimitiveClassSyntax[] children
     public nestedClasses() -> PrimitiveClassSyntax[] => PrimitiveClassSyntax[]:addAll(children)
     public declarationPath() -> String => enclosingPath ? enclosingPath + "/" + name : name
@@ -34,7 +39,10 @@ data class {
         visible SourceRange extensionModifierRange = null,
         PrimitiveClassParameterSyntax[] parameterValues = PrimitiveClassParameterSyntax[],
         visible String enclosingPath = null, PrimitiveClassSyntax[] nestedValues = PrimitiveClassSyntax[],
-        visible SourceRange nestedPublicRange = null, visible SourceRange nestedStaticRange = null
+        visible SourceRange nestedPublicRange = null, visible SourceRange nestedStaticRange = null,
+        visible SourceRange testableRange = null,
+        PrimitiveTestSyntax[] caseValues = PrimitiveTestSyntax[],
+        PrimitiveReferenceSyntax[] memberValues = PrimitiveReferenceSyntax[]
     ) {
         if (!range || !name || name.trim().count == 0 ||
             (genericParameterName && genericParameterName.trim().count == 0) ||
@@ -49,6 +57,8 @@ data class {
                 parentType.nullableType))) {
             throw Exception("Primitive class syntax requires range name fields constructor and methods")
         }
+        cases = PrimitiveTestSyntax[]:addAll(caseValues)
+        members = PrimitiveReferenceSyntax[]:addAll(memberValues)
         children = PrimitiveClassSyntax[]:addAll(nestedValues)
         parameters = PrimitiveClassParameterSyntax[]
         for (parameter in parameterValues) {
@@ -196,7 +206,8 @@ data class {
             fields, mergedConstructors.first, methods, implementedTypeNames(), abstractClass,
             overlay.arrayOverrideValues().isNotEmpty ?
                 overlay.arrayOverrideValues() : arrayOverrideValues(),
-            mergedConstructors, parentType, extensionModifierRange, parameters, enclosingPath, mergedChildren, nestedPublicRange, nestedStaticRange
+            mergedConstructors, parentType, extensionModifierRange, parameters, enclosingPath, mergedChildren, nestedPublicRange, nestedStaticRange,
+            testableRange, cases, members
         )
     }
 
