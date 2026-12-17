@@ -460,10 +460,10 @@ acceptance remain unverified.
 | `[TestSuite [A, B]]` | Ordered class references resolve in the suite's scope. Empty lists and non-testable members are rejected. |
 | `runTests(onResult)` | `TestRunnerProbe.flat` links real Core, Time and Test declarations. Node observes three ordered callbacks, including an awaited assertion failure, and a separate exception escaping without a callback. |
 
-The probe uses the unchanged `Time.js.flat` getter and `Timer.flat`, and checks
-that `TestCase.id = ++staticId` yields 1, 2, 3. It does not exercise merging the
-base `Time.flat`: its line 5 throw fallback fails at `Exception` before overlay
-selection. This is not a full Time package acceptance result.
+The probe supplies the unchanged `Time.js.flat` before `Time.flat` to exercise
+base-first overlay selection. Both getters parse; only the selected ES6 body is
+bound. `Timer.flat` reads the clock and `TestCase.id = ++staticId` yields 1, 2, 3.
+This focused source set does not establish full Test or Time package acceptance.
 
 This slice covers the callback form, not runner models, lifecycle hooks,
 output-stream overloads or execution of the full Airship and Bound-IR suites.

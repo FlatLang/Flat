@@ -312,6 +312,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Web: posts/flat-unit-testing: FLAT'S UNIT TESTING LIBRARY
 - Java: annotations/TestAnnotation.validate
 - parse: TestSuiteAnnotationParser: can match empty test suite
+- parse: PrimitiveClassParser: throwing getter retains its fallback call until overlay selection
+- parse: PrimitiveClassParser: throwing getter rejects missing operand and malformed trailing calls
 - parse: PrimitiveClassParser: ordered async cases retain labels
 - parse: PrimitiveClassParser: suite retains ordered references through source partitioning
 - parse: PrimitiveClassParser: invalid suite and case declarations fail locally
@@ -319,7 +321,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - node: Es6ExceptionExecution: typed catch admits subclasses and rethrows unrelated values by identity
 - driver: Compiler: generated test suite awaits cases reports three results and propagates exceptions
 - parse: AnnotationParser: does not parse invalid annotation
-- Open: Can the same runner link the base `Time.flat` throw fallback as well as the production ES6 getter? The probe supplies `Time.js.flat` and `Timer.flat` directly and checks the original `++staticId` sequence.
+- Open: Does a missing or incompatible overlay diagnose the unresolved terminal call in the base getter at its original source range?
 - Open: Are async test methods inherited through traits discovered once and failures propagated by a generated suite?
 
 ## Thread-local storage

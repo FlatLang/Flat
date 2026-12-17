@@ -1983,11 +1983,10 @@ testable class {
 
     async test `generated test suite awaits cases reports three results and propagates exceptions`() {
         let sources = realCoreExecutionSources()
-        // Exercise the unchanged ES6 clock implementation directly. The base
-        // Time.flat throw fallback is not yet accepted by the partition parser.
+        // Supply the implementation first to exercise source selection, not input order.
         let paths = ["Test/src/flat/test/TestCase.flat", "Test/src/flat/test/TestResult.flat",
-            "Test/src/flat/test/TestException.flat",
-            "Time/src/flat/time/Time.js.flat", "Time/src/flat/time/Timer.flat"]
+            "Test/src/flat/test/TestException.flat", "Time/src/flat/time/Time.js.flat",
+            "Time/src/flat/time/Time.flat", "Time/src/flat/time/Timer.flat"]
         for (path in paths) {
             sources.add(CompilerSource(path, Es6ArtifactFiles.read(File("../" + path))))
         }
