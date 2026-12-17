@@ -504,6 +504,7 @@ Numeric-unboxing contract tests do not establish production Core `Double.equals(
 | Unnamed callback inputs in interface declarations | A callback keeps its declared positional input type without requiring an input name. Node verifies a trait default and a concrete override on concrete receivers; a trailing comma is rejected. |
 | Braced indexer following stored fields | A `this[key] -> Value` header remains separate from the preceding field. Generated Node code sets through the indexer once and reads the same object back. |
 | Semicolonless stored fields | A later-line typed field, initialized or bare, terminates the previous initializer. Generated Node reads initialized and constructor-assigned storage. |
+| Indexed receiver calls | `incoming[index()].addAll(42)` is a statement. Node execution checks that `index()` runs once before the call and the following statement. |
 | Array statement boundaries | A call can be followed by `identity.chars[0] = 'z'`, and an initializer by `String[] numericNames = ["Byte", "Int"]`, without semicolons. The Node fixture checks the element before and after the write and reads the second name. |
 | Bare typed locals | Consecutive `Int batches` and `Bool complete` declarations need no initializers. The Node fixture writes both from external JS and reads back `2 true`. |
 | Adjacent typed locals | The next typed local starts a new declaration rather than extending the preceding initializer. Node execution verifies source order and a single evaluation of the second initializer (`-1,4,1`). |

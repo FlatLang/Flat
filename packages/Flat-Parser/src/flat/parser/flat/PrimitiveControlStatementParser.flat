@@ -512,7 +512,7 @@ class {
             if (cursor + 1 < tokens.count && tokens[cursor + 1].value == "]") {
                 return next == "[" && initializedLocalSuffix(cursor)
             }
-            return indexedWrite(cursor)
+            return indexedStatement(cursor)
         }
         if (tokens[cursor].value == "(") return true
         if (tokens[cursor].value == "<") {
@@ -543,8 +543,8 @@ class {
             tokens[cursor + 1].value == "="
     }
 
-    // Only the operator after the matching bracket distinguishes a write from a read.
-    indexedWrite(Int start) -> Bool {
+    // A read alone is not a statement. Look past the matching index for a write or call.
+    indexedStatement(Int start) -> Bool {
         var Int cursor = start
         var Int depth
         while (cursor < tokens.count) {
@@ -553,7 +553,12 @@ class {
             if (token.value == "[") depth++
             else if (token.value == "]") {
                 depth--
-                if (depth == 0) return cursor < tokens.count && assignmentOperator(tokens[cursor].value)
+                if (depth == 0) {
+                    if (cursor >= tokens.count) return false
+                    if (assignmentOperator(tokens[cursor].value)) return true
+                    return cursor + 2 < tokens.count && tokens[cursor].value == "." &&
+                        tokens[cursor + 1].type == Token.Type.IDENTIFIER && tokens[cursor + 2].value == "("
+                }
             } else if (token.value == ";" || token.value == "}") return false
         }
         return false

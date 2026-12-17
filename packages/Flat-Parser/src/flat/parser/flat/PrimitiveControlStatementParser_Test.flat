@@ -4,6 +4,31 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `indexed receiver calls retain nested indices and following statements`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:indexed-call"), "one")
+        let stream = Lexer().lex("start()\nincoming[indices[0]].addAll(graph.parameterNames())\nindex = 1")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.map({ _.statementKind() })).toBe(["expression", "expression", "assignment"])
+        let second = parsed[1]
+        let statement = (PrimitiveExpressionStatementSyntax)second
+        let call = (PrimitiveMemberCallSyntax)statement.expression
+        expect(call.memberName).toBe("addAll")
+        expect(call.receiver.expressionKind()).toBe("array-access")
+        expect(call.range.startTokenIndex).toBe(23)
+        expect(call.range.endTokenIndex).toBe(parsed.last.range.startTokenIndex)
+    }
+
+    async test `indexed field read is not a call statement`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:indexed-read"), "one")
+        let stream = Lexer().lex("incoming[0].count")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-statement-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(20)
+    }
     async test `bare typed locals retain separate ranges and absent initializers`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bare-locals"), "one")
         let stream = Lexer().lex("start()\nInt batches\nBool complete\nreturn complete")
