@@ -46,6 +46,36 @@ testable class {
             expect(tokens[failure.diagnostic.range.startTokenIndex - 10].value).toBe("check")
         }
     }
+    async test `bare typed getter follows a nested lazy property expression`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bare-getter"), "one")
+        let stream = Lexer().lex("class Box { override lazy Pattern pattern => GroupTokenPattern<Node>([\n testClassesPattern, GroupTokenPattern([token])\n ])\n\n GroupTokenPattern testClassesPattern => GroupTokenPattern([token]) }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        expect(parsed.fieldValues().count).toBe(0)
+        expect(parsed.methodValues().map({ _.name })).toBe(["pattern", "testClassesPattern"])
+        let first = parsed.methodValues().first
+        let second = parsed.methodValues().last
+        expect(first.lazyProperty).toBe(true)
+        expect(first.range.endTokenIndex).toBe(second.range.startTokenIndex)
+        expect(second.range.start.lineNumber).toBe(5)
+        expect(second.range.start.column).toBe(2)
+        expect(second.propertyGetter).toBe(true)
+        expect(second.returnTypeName).toBe("GroupTokenPattern")
+    }
+
+    async test `same line typed getter cannot terminate an arrow expression`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:same-line-getter"), "one")
+        let stream = Lexer().lex("class Box { visible Int first => 1 Int second => 2 }")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(tokens, snapshot, 10) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(tokens[failure.diagnostic.range.startTokenIndex - 10].value).toBe("Int")
+        expect(failure.diagnostic.range.start.column).toBe(36)
+    }
+
     async test `let getter separates adjacent members without publishing storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:let-getter"), "one")
         let stream = Lexer().lex("class Box { visible Int first => 1\n let Node[] items => [Node()]\n let Int size => 1 }")

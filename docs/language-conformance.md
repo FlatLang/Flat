@@ -141,6 +141,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: let getter rejects writable arrows and incomplete headers
 - bind: primitive/PrimitiveClassBinder: let getter has no writable storage or setter
 - node: Es6ReceiverOverloadExecution: let array getter reads current receiver state under Node
+- README: Bare typed arrow getters
+- parse: PrimitiveClassParser: bare typed getter follows a nested lazy property expression
+- parse: PrimitiveClassParser: same line typed getter cannot terminate an arrow expression
 - README: Array-valued arrow getters
 - parse: PrimitiveClassParser: array getters retain declared types and following members
 - parse: PrimitiveClassParser: array getters reject incomplete types names and bodies
