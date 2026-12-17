@@ -48,6 +48,10 @@ class {
         return conditionalText(syntax, value, target, context, callables, hierarchy)
     }
 
+    static arrayStorageType(SemanticType parameter) -> SemanticType {
+        return parameter.kind() == "nullable" ? ((NullableSemanticType)parameter).underlyingType : parameter
+    }
+
     /** A literal may acquire selected declared collection storage; an existing
      * array expression is never reinterpreted by this operation. */
     public static materializeArrayLiteral(PrimitiveExpressionSyntax syntax, BoundExpression value,
@@ -164,7 +168,7 @@ class {
             for (source in sourceArguments) {
                 if (source.class.isOfType(PrimitiveArraySyntax.class) && candidates.any((candidate) =>
                     sourceIndex < candidate.parameterTypes().count &&
-                    candidate.parameterTypes()[sourceIndex].kind() == "generic-instance")) contextualArrays = true
+                    arrayStorageType(candidate.parameterTypes()[sourceIndex]).kind() == "generic-instance")) contextualArrays = true
                 sourceIndex++
             }
         }
@@ -186,10 +190,11 @@ class {
             for (argument in arguments) {
                 let required = candidate.parameterTypes()[index]
                 let contextualArray = sourceArguments && index < sourceArguments.count &&
-                    sourceArguments[index].class.isOfType(PrimitiveArraySyntax.class) && required.kind() == "generic-instance"
+                    sourceArguments[index].class.isOfType(PrimitiveArraySyntax.class) && arrayStorageType(required).kind() == "generic-instance"
                 if (contextualArray) {
                     try {
-                        adapted.add(materializeArrayLiteral(sourceArguments[index], argument, required, callables, hierarchy))
+                        adapted.add(materializeArrayLiteral(sourceArguments[index], argument,
+                            arrayStorageType(required), callables, hierarchy))
                     } catch (Exception error) { rejected = true }
                 } else if (TypeConversions.classify(argument.semanticType, required, hierarchy: hierarchy).applicable) {
                     adapted.add(argument)

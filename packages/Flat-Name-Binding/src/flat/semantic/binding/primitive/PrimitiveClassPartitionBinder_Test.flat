@@ -2996,6 +2996,37 @@ testable class {
         expect(call.target.identity.declaration.name).toBe("hashCodeLong")
     }
 
+    async test `constructor materializes array literals before nullable lift alongside native storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-array-literal"), "one")
+        let arrayStream = Lexer().lex("class Array<E> { visible native_array var E[] data; construct(native_array E[] values, Int count) { data = values; } }")
+        arrayStream.emit("start")
+        let array = PrimitiveClassParser().parse(arrayStream.consumeAll<Token>("data"), snapshot)
+        let readerStream = Lexer().lex("class Reader { construct(native_array Char[] raw, Char[]? values = null) {} use(Char value) -> Reader { return Reader([value], [value]); } }")
+        readerStream.emit("start")
+        let reader = PrimitiveClassParser().parse(readerStream.consumeAll<Token>("data"), snapshot, 100)
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [array, reader])
+        ]).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Reader" }).functionUnits().firstOrNull({ _.name == "use" })
+        let statements = method.statements()
+        Object returnSource = statements.first
+        BoundReturnStatement returned = (BoundReturnStatement)returnSource
+        Object callSource = returned.value
+        BoundCallExpression call = (BoundCallExpression)callSource
+        let arguments = call.argumentValues()
+        expect(arguments.first.semanticType.kind()).toBe("array")
+        expect(arguments.last.semanticType.kind()).toBe("nullable")
+        Object liftedSource = arguments.last
+        BoundConversionExpression lifted = (BoundConversionExpression)liftedSource
+        expect(lifted.conversion.conversionKind).toBe("nullable-lift")
+        expect(lifted.value.semanticType.kind()).toBe("generic-instance")
+        Object collectionSource = lifted.value
+        BoundCallExpression collection = (BoundCallExpression)collectionSource
+        expect(collection.target.name).toBe("Array")
+        expect(collection.argumentValues().first.semanticType.kind()).toBe("array")
+        expect(call.argumentConversions().last.conversionKind).toBe("identity")
+    }
+
     async test `named array literal constructs declared collection without converting native storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:named-array-literal"), "one")
         let arrayStream = Lexer().lex("class Array<E> { visible native_array var E[] data; construct(native_array E[] values, Int count) { data = values; } }")
