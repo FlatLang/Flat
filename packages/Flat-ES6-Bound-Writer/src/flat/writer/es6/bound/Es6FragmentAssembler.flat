@@ -2,6 +2,11 @@ package flat/writer/es6/bound
 
 /** Bounded canonical assembly for one explicitly finite artifact partition. */
 class {
+    // Shared with standalone type emission, where the fragment ordinal and
+    // parent need not describe a complete single-type partition.
+    public static String ASYNC_OPEN = "(async () => {\n"
+    public static String ASYNC_CLOSE = "\n})().catch(error => { console.error(error); process.exitCode = 1; });\n"
+
     public construct(visible Int maxFragments, visible Int maxArtifactCharacters = 33554432) {
         if (maxFragments <= 0 || maxArtifactCharacters <= 0) throw Exception("ES6 assembly capacity must be positive")
     }
@@ -24,6 +29,7 @@ class {
         var Int remaining = maxArtifactCharacters
         if (entryCode.count > remaining) return failure("es6.artifact-character-capacity", "ES6 artifact character capacity exceeded")
         remaining -= entryCode.count
+        var Bool asyncInitialization
         for (section in sections) {
             checkpoint()
             if (!section) throw Exception("ES6 section assembly requires non-null sections")
@@ -33,6 +39,14 @@ class {
             remaining -= section.metadata.count
             if (section.eagerInitializers.count > remaining) return failure("es6.artifact-character-capacity", "ES6 artifact character capacity exceeded")
             remaining -= section.eagerInitializers.count
+            if (section.asyncInitialization) asyncInitialization = true
+        }
+        // Only the finite artifact effect tail can suspend. Declarations and
+        // metadata remain synchronous and precede every dependency traversal.
+        let opening = asyncInitialization ? ASYNC_OPEN : ""
+        let closing = asyncInitialization ? ASYNC_CLOSE : ""
+        if (opening.count + closing.count > remaining) {
+            return failure("es6.artifact-character-capacity", "ES6 artifact character capacity exceeded")
         }
         checkpoint()
         let ordered = sections.sort({ _a.ordinal - _b.ordinal })
@@ -75,12 +89,14 @@ class {
             checkpoint()
             code += section.metadata
         }
+        code += opening
         for (section in ordered) {
             checkpoint()
             code += section.eagerInitializers
         }
         checkpoint()
         code += entryCode
+        code += closing
         checkpoint()
         return Es6AssemblyResult(code: code)
     }

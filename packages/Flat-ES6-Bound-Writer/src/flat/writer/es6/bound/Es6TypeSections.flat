@@ -10,7 +10,8 @@ data class {
         visible DeclarationIdentity parentIdentity = null,
         visible String declarations = "",
         visible String metadata = "",
-        visible String eagerInitializers = ""
+        visible String eagerInitializers = "",
+        visible Bool asyncInitialization = false
     ) {
         if (!identity || identity.trim().count == 0 || ordinal < 0 ||
             declarations == null || metadata == null || eagerInitializers == null) {

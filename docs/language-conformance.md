@@ -102,7 +102,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Semicolonless stored fields
 - README: Consecutive initialized mutable fields
 - README: Typed static lazy arrays
-- README: Synchronous static blocks
+- README: Static initialization blocks
+- parse: PrimitiveClassParser: async static scope retains its modifier and source range
+- emit: Es6FragmentAssembler: async bootstrap charges its wrapper and gates entry after roots
 - Java: StaticBlock.decodeStatement
 - parse: PrimitiveClassParser: static initializer scopes preserve order and distinct source ranges
 - parse: PrimitiveClassParser: static initializer reports an invalid local at its own range

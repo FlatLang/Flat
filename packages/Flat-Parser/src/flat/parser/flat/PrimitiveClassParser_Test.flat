@@ -40,6 +40,19 @@ testable class {
         }
     }
 
+    async test `async static scope retains its modifier and source range`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-block"), "one")
+        let stream = Lexer().lex("class Box { public static native Object path\nasync static { Int local = 1; } static {} }")
+        stream.emit("start")
+        let members = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10).methodValues()
+        expect(members.count).toBe(2)
+        expect(members.first.staticInitializer).toBe(true)
+        expect(members.first.asyncMethod).toBe(true)
+        expect(members.first.range.startTokenIndex).toBe(18)
+        expect(members.first.statements().first.range.startTokenIndex).toBe(21)
+        expect(members.last.asyncMethod).toBe(false)
+    }
+
     async test `static initializer scopes preserve order and distinct source ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:blocks"), "one")
         let stream = Lexer().lex("class Box { static { Int local = 1; } static {} public static run() {} }")
@@ -57,12 +70,12 @@ testable class {
 
     async test `static initializer reports an invalid local at its own range`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:broken"), "one")
-        let stream = Lexer().lex("class Box { static { let n = ; } }")
+        let stream = Lexer().lex("class Box { async static { let n = ; } }")
         stream.emit("start")
         var ParseFailure failure = null
         try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10) }
         catch (ParseFailure error) { failure = error }
-        expect(failure.diagnostic.range.startTokenIndex >= 15).toBe(true)
+        expect(failure.diagnostic.range.startTokenIndex >= 16).toBe(true)
     }
 
     async test `throwing getter retains its fallback call until overlay selection`() {

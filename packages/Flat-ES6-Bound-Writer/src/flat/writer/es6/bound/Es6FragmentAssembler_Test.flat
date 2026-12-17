@@ -6,6 +6,15 @@ import flat/system
 import flat/time/Time
 
 testable class {
+    test `async bootstrap charges its wrapper and gates entry after roots`() {
+        let section = Es6TypeSections("one", 0, null, "D", "M", "await init();", true)
+        let code = Es6FragmentAssembler(1).assembleTypeSections([section], "main();").code
+        expect(code.startsWith("DM(async () => {")).toBe(true)
+        expect(code.indexOf("main();") > code.indexOf("await init();")).toBe(true)
+        expect(Es6FragmentAssembler(1, code.count).assembleTypeSections([section], "main();").assembled).toBe(true)
+        expect(Es6FragmentAssembler(1, code.count - 1).assembleTypeSections([section], "main();").assembled).toBe(false)
+    }
+
     test `type sections order declarations before metadata and preserve eager ordinals`() {
         let fixture = Es6BoundWriter_TestFixture()
         let parent = fixture.declaration("class", "Parent", 910)

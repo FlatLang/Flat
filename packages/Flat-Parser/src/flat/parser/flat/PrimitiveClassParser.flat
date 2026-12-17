@@ -149,15 +149,17 @@ class {
         var Bool nativeFieldModifier
         var Int fieldModifierStart = -1
         while (index < tokens.count && tokens[index].value != "}") {
-            if (tokens[index].value == "static" && index + 1 < tokens.count && tokens[index + 1].value == "{") {
+            let asyncBlock = asyncStaticBlock(index)
+            if (asyncBlock || (tokens[index].value == "static" && index + 1 < tokens.count && tokens[index + 1].value == "{")) {
                 if (fieldModifierStart >= 0) syntax("Unexpected field modifier before static block", index)
                 let blockStart = index
+                if (asyncBlock) index++
                 index++
                 let body = parseScopedBody("static initializer")
                 // Non-spellable member key keeps distinct base and overlay scopes.
                 methods.add(PrimitiveFunctionSyntax(range(blockStart, index),
                     "<static:" + snapshot.source.value + ":" + (tokenIndexOffset + blockStart) + ">",
-                    PrimitiveFunctionParameterSyntax[], "Unit", body, staticMethod: true, staticInitializer: true))
+                    PrimitiveFunctionParameterSyntax[], "Unit", body, staticMethod: true, asyncMethod: asyncBlock, staticInitializer: true))
                 continue
             }
             var SourceRange equalsIgnore = null
@@ -1190,12 +1192,15 @@ class {
 
     dataFieldModifier(String value) -> Bool => value == "data_equals_ignore" || value == "data_tostring_ignore"
 
+    asyncStaticBlock(Int cursor) -> Bool => cursor + 2 < tokens.count &&
+        tokens[cursor].value == "async" && tokens[cursor + 1].value == "static" && tokens[cursor + 2].value == "{"
+
     fieldBoundary(Int cursor) -> Bool {
         let value = tokens[cursor].value
         // Member access (Box.class) and target-annotated native calls are expressions.
         if (cursor > 0 && (tokens[cursor - 1].value == "." || tokens[cursor - 1].value == "?.")) return false
         if (value == "native" && cursor + 1 < tokens.count && tokens[cursor + 1].value == "[") return false
-        return dataFieldModifier(value) || value == "native" || value == "native_array" ||
+        return asyncStaticBlock(cursor) || dataFieldModifier(value) || value == "native" || value == "native_array" ||
             value == "public" || value == "private" || value == "protected" || value == "visible" ||
             value == "static" || value == "override" || value == "var" || value == "construct" ||
             value == "constructor" || value == "class" || value == "}"
