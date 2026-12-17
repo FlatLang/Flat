@@ -26,9 +26,10 @@ testable class {
             Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
             let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
             expect(response.exitCode).toBe(0)
-            expect(response.stdout.join("")).toBe("TRACE 3 13\nDEBUG 4 1324\nundefined 4 132404\n")
+            expect(response.stdout.join("")).toBe("TRACE 3 13 42 true false false\nDEBUG 4 1324 0 false true false\nnull 4 132404 0 false true true\n")
         } finally { Es6ArtifactFiles.remove(root) }
-        let invalid = [source.replace("mark(4)", "missing()"), source.replace("mark(4)", "true")]
+        let invalid = [source.replace("mark(4)", "missing()"), source.replace("mark(4)", "true"),
+            source.replace("let absent = item == null", "let Box required = item")]
         for (text in invalid) {
             let rejected = MemoryCompilerArtifactSink()
             let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([

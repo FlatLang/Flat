@@ -917,10 +917,24 @@ class {
             }
         }
         if (!storage) throw Exception("Match local requires a result arm")
+        // A match without default may not write. Use Flat storage defaults and
+        // expose a nullable reference rather than promising an initialized object.
+        var BoundLiteralExpression initial
+        var TypeConversion initialization
+        if (!cases.any({ _.defaultCase })) {
+            if (storage.kind() == "primitive") {
+                let zero = storage.value() == SemanticTypes.boolType().value() ? "false" : "0"
+                initial = BoundLiteralExpression(syntax.range, storage, zero)
+            } else {
+                if (storage.kind() != "nullable" && storage.kind() != "null") storage = NullableSemanticType(storage)
+                initial = BoundLiteralExpression(syntax.range, SemanticTypes.nullType(), "null")
+            }
+            initialization = TypeConversions.classify(initial.semanticType, storage)
+        }
         let identity = SymbolIdentity(DeclarationIdentity(SyntaxIslandIdentity(syntax.range.snapshot,
             "local", syntax.range.startTokenIndex), "local", name), "local")
         let local = BoundReferenceExpression(syntax.range, storage, name, identity)
-        // A miss leaves the declaration uninitialized. Preserve throws and grouped labels.
+        // Preserve throws and grouped labels.
         let stores = BoundSwitchCase[]
         for (arm in cases) {
             let body = arm.statementValues()
@@ -932,7 +946,7 @@ class {
                     [BoundAssignmentStatement(expression.range, local, expression, conversion)], arm.defaultCase))
             } else stores.add(arm)
         }
-        result.add(BoundLocalDeclarationStatement(syntax.range, local))
+        result.add(BoundLocalDeclarationStatement(syntax.range, local, initial, initialization))
         result.add(BoundSwitchStatement(syntax.range, selector, stores))
         locals.add(LocalBinding(name, identity, storage, mutableStorage: false))
     }

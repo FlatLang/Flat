@@ -7,6 +7,21 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `unmatched local match initializes primitive and nullable reference storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:match-defaults"), "one")
+        let stream = Lexer().lex("let n = match (0) { 1 => 7 }\nlet text = match (0) { 1 => \"hit\" }")
+        stream.emit("start")
+        let syntax = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let body = PrimitiveControlStatementBinder().bind(syntax, snapshot).statements()
+        let first = (Object)body[0]
+        let third = (Object)body[2]
+        let number = (BoundLocalDeclarationStatement)first
+        let text = (BoundLocalDeclarationStatement)third
+        expect(((BoundLiteralExpression)number.initializer).sourceValue).toBe("0")
+        expect(text.local.semanticType.kind()).toBe("nullable")
+        expect(((BoundLiteralExpression)text.initializer).sourceValue).toBe("null")
+    }
+
     async test `local match arms initialize one inferred symbol and reject incompatible results`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:local-match"), "one")
         let source = "let level = match (1) { 1 => 3 default => 4 }"

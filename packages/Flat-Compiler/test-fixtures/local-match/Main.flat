@@ -1,4 +1,5 @@
 package app
+class Box { public construct(visible Int code) {} }
 class Main {
     static mark(Int n) -> Int { external js { globalThis.trace += #{n}; } return n }
     static log(Int level) {
@@ -7,7 +8,12 @@ class Main {
             2 => "DEBUG"
         }
         let colored = match (level) { 1 => mark(3) default => mark(4) }
-        external js { console.log(#{name}, #{colored}, globalThis.trace); }
+        let number = match (level) { 1 => 42 }
+        let flag = match (level) { 1 => true }
+        let item = match (level) { 1 => Box(7) }
+        let absent = item == null
+        let empty = name == null
+        external js { console.log(#{name}, #{colored}, globalThis.trace, #{number}, #{flag}, #{absent}, #{empty}); }
     }
     public static main() { external js { globalThis.trace = ''; } log(1); log(2); log(0); }
 }
