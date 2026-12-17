@@ -722,17 +722,9 @@ class {
             if (index < tokens.count && tokens[index].value == "=") {
                 index++
                 let defaultStart = index
-                var Int depth
-                while (index < tokens.count) {
-                    let value = tokens[index].value
-                    if (value == "(" || value == "[") depth++
-                    else if (value == ")" || value == "]") {
-                        if (depth == 0 && value == ")") break
-                        depth--
-                    }
-                    if (depth == 0 && (value == "," || value == ")")) break
-                    index++
-                }
+                index = PrimitiveFunctionParser.defaultExpressionEnd(
+                    tokens, defaultStart, (message, position) => syntax(message, position)
+                )
                 if (defaultStart == index) syntax("Default parameter requires a value", index)
                 defaultValue = PrimitiveExpressionParser().parse(
                     tokens.skip(defaultStart).take(index - defaultStart), snapshot,

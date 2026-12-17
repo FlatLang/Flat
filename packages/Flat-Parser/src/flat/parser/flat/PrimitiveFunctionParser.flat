@@ -355,21 +355,9 @@ class {
             if (index < tokens.count && tokens[index].value == "=") {
                 index++
                 let defaultStart = index
-                let delimiters = String[]
-                while (index < tokens.count) {
-                    let value = tokens[index].value
-                    if (delimiters.isEmpty && (value == "," || value == ")")) break
-                    if (value == "(" || value == "[" || value == "{") {
-                        delimiters.add(value == "(" ? ")" : value == "[" ? "]" : "}")
-                    } else if (value == ")" || value == "]" || value == "}") {
-                        if (delimiters.isEmpty || delimiters.last != value) {
-                            syntax("Mismatched default expression delimiter", index)
-                        }
-                        delimiters.removeLast()
-                    }
-                    index++
-                }
-                if (!delimiters.isEmpty) syntax("Unclosed default expression delimiter", index)
+                index = PrimitiveFunctionParser.defaultExpressionEnd(
+                    tokens, defaultStart, (message, position) => syntax(message, position)
+                )
                 if (defaultStart == index) syntax("Expected default parameter value", index)
                 defaultValue = PrimitiveExpressionParser().parse(
                     tokens.skip(defaultStart).take(index - defaultStart), snapshot,
@@ -520,6 +508,27 @@ class {
     require(String value, String message) {
         if (index >= tokens.count || tokens[index].value != value) syntax(message, index)
         index++
+    }
+
+    // Only a top-level comma or closing parenthesis belongs to the parameter list.
+    public static defaultExpressionEnd(Token[] values, Int start, fail(String message, Int position)) -> Int {
+        var Int cursor = start
+        let delimiters = String[]
+        while (cursor < values.count) {
+            let value = values[cursor].value
+            if (delimiters.isEmpty && (value == "," || value == ")")) break
+            if (value == "(" || value == "[" || value == "{") {
+                delimiters.add(value == "(" ? ")" : value == "[" ? "]" : "}")
+            } else if (value == ")" || value == "]" || value == "}") {
+                if (delimiters.isEmpty || delimiters.last != value) {
+                    fail("Mismatched default expression delimiter", cursor)
+                }
+                delimiters.removeLast()
+            }
+            cursor++
+        }
+        if (!delimiters.isEmpty) fail("Unclosed default expression delimiter", cursor)
+        return cursor
     }
 
     prepareTokens(Token[] tokenValues, Int sourceTokenIndexOffset) {
