@@ -52,8 +52,21 @@ runs:
           exit 1
         fi
 
+        # Keep the current asset intact until its replacement is ready to rename.
+        if [[ ! "$INPUT_FILE" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ || -d "$INPUT_FILE" ]]; then
+          echo 'Expected one release asset filename' >&2
+          exit 1
+        fi
+        stage=$(mktemp -d ./.airship-download.XXXXXXXX)
+        trap 'rm -rf "$stage"' EXIT
         echo "Downloading $INPUT_FILE from $INPUT_REPO@$tag"
         gh release download "$tag" \
           --repo "$INPUT_REPO" \
           --pattern "$INPUT_FILE" \
-          --clobber
+          --dir "$stage"
+        candidate="$stage/$INPUT_FILE"
+        [[ -f "$candidate" && ! -L "$candidate" && -s "$candidate" ]]
+        if [[ "$INPUT_FILE" == *.js ]]; then
+          node --check "$candidate"
+        fi
+        mv -f "$candidate" "./$INPUT_FILE"
