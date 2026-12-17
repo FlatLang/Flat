@@ -45,6 +45,11 @@ class {
 
     parseStatement() -> PrimitiveStatementSyntax {
         let word = tokens[index].value
+        if (startsReturnMatch()) {
+            let result = parseSwitch(true)
+            if (index < tokens.count && tokens[index].value == ";") index++
+            return result
+        }
         if (word == "if") return parseIf()
         if (word == "switch" || word == "match") return parseSwitch()
         if (word == "while") return parseWhile()
@@ -69,8 +74,25 @@ class {
         return PrimitiveIfSyntax(range(start, index), condition, thenValues, elseValues)
     }
 
-    parseSwitch() -> PrimitiveStatementSyntax {
+    // Keep ordinary return match(x) and identifier reads on the expression path.
+    startsReturnMatch() -> Bool {
+        if (index + 2 >= tokens.count || tokens[index].value != "return" ||
+            tokens[index + 1].value != "match") return false
+        var Int cursor = index + 2
+        while (cursor < tokens.count) {
+            let word = tokens[cursor].value
+            if (word == "{") return true
+            if (word == ";" || word == "}" || (cursor > index + 2 &&
+                tokens[cursor].location.lineNumber > tokens[cursor - 1].location.lineNumber &&
+                (controlStart(cursor) || statementStart(cursor)))) return false
+            cursor++
+        }
+        return false
+    }
+
+    parseSwitch(Bool returnsValue = false) -> PrimitiveStatementSyntax {
         let start = index++
+        if (returnsValue) index++
         let valueStart = index
         while (index < tokens.count && tokens[index].value != "{") index++
         if (index == valueStart || index >= tokens.count) {
@@ -108,6 +130,7 @@ class {
             }
             index++
             if (index < tokens.count && tokens[index].value == "{") {
+                if (returnsValue) syntax("Return match requires an arrow expression or throw", index)
                 index++
                 let statements = PrimitiveStatementSyntax[]
                 while (index < tokens.count && tokens[index].value != "}" && tokens[index].value != "fallthrough") {
@@ -129,6 +152,26 @@ class {
             }
             let bodyStart = index
             index = switchArmBodyEnd(bodyStart)
+            if (returnsValue) {
+                var Int end = index
+                if (end > bodyStart && tokens[end - 1].value == ";") end--
+                let results = PrimitiveStatementSyntax[]
+                if (end == bodyStart) {
+                    if (defaultCase || end != index || index >= tokens.count || tokens[index].value == "}") {
+                        syntax("Return match requires a result", bodyStart)
+                    }
+                } else {
+                    let throwing = tokens[bodyStart].value == "throw"
+                    let operand = throwing ? bodyStart + 1 : bodyStart
+                    if (operand == end) syntax("Throw requires a value", operand)
+                    let expression = PrimitiveExpressionParser().parse(
+                        tokens.skip(operand).take(end - operand), snapshot, operand + tokenIndexOffset)
+                    if (throwing) results.add(PrimitiveThrowSyntax(range(bodyStart, end), expression))
+                    else results.add(PrimitiveReturnSyntax(range(bodyStart, end), expression))
+                }
+                cases.add(PrimitiveSwitchCaseSyntax(range(caseStart, index), label, results, defaultCase, results.isEmpty))
+                continue
+            }
             let bodyTokens = tokens.skip(bodyStart).take(index - bodyStart)
             let explicitMarker = bodyTokens.count == 1 && bodyTokens.first.value == "fallthrough"
             if (explicitMarker && defaultCase) syntax("Fallthrough requires a non-default case", bodyStart)
@@ -147,6 +190,7 @@ class {
         }
         if (index >= tokens.count) syntax("Expected closing switch brace", start)
         index++
+        if (cases.isEmpty) syntax("Switch requires at least one case", index - 1)
         return PrimitiveSwitchSyntax(range(start, index), value, cases)
     }
 
@@ -401,6 +445,7 @@ class {
     }
 
     parseBody() -> PrimitiveStatementSyntax[] {
+        if (startsReturnMatch()) return [parseStatement()]
         if (index >= tokens.count || tokens[index].value != "{") {
             let statementStart = index
             // Newlines only end an inline body outside grouped expressions.
