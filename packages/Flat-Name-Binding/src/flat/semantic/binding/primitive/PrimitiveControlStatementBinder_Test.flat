@@ -7,6 +7,31 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `native Bool bridge and Flat read share the declared local`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:native-bool"), "one")
+        var String source = "native Bool valid\nexternal js { "
+        source += '#'
+        source += "{valid} = true; }\nlet check = valid"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let syntax = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let statements = PrimitiveControlStatementBinder().bind(syntax, snapshot).statements()
+        expect(statements.count).toBe(3)
+        let first = statements[0]
+        let declaration = (BoundLocalDeclarationStatement)first
+        expect(declaration.initializer == null).toBe(true)
+        expect(declaration.local.semanticType.value()).toBe(SemanticTypes.boolType().value())
+        let identity = declaration.local.symbolIdentity.value
+        let second = statements[1]
+        let bridge = (BoundExternalStatement)second
+        expect(bridge.nameBindingValues().first.storageReference().symbolIdentity.value).toBe(identity)
+        let hole = bridge.segmentValues().firstOrNull({ _.value != null }).value
+        expect(((BoundReferenceExpression)hole).symbolIdentity.value).toBe(identity)
+        let third = statements[2]
+        let read = (BoundLocalDeclarationStatement)third
+        expect(((BoundReferenceExpression)read.initializer).symbolIdentity.value).toBe(identity)
+    }
+
     test `nullable Bool call condition captures once at its operand site`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-bool-once"), "one")
         let range = SourceRange(snapshot, 10, 14, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 5))
