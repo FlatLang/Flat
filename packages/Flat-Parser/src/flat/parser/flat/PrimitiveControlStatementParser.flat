@@ -567,9 +567,13 @@ class {
                 if (depth == 0) {
                     if (cursor >= tokens.count) return false
                     if (assignmentOperator(tokens[cursor].value)) return true
-                    return cursor + 2 < tokens.count && tokens[cursor].value == "." &&
-                        tokens[cursor + 1].type == Token.Type.IDENTIFIER &&
-                        (tokens[cursor + 2].value == "(" || assignmentOperator(tokens[cursor + 2].value))
+                    // A call may follow several fields, but a bare path is still a read.
+                    let memberStart = cursor
+                    while (cursor + 1 < tokens.count && tokens[cursor].value == "." &&
+                        tokens[cursor + 1].type == Token.Type.IDENTIFIER) cursor += 2
+                    if (cursor == memberStart || cursor >= tokens.count) return false
+                    return tokens[cursor].value == "(" ||
+                        (cursor == memberStart + 2 && assignmentOperator(tokens[cursor].value))
                 }
             } else if (token.value == ";" || token.value == "}") return false
         }

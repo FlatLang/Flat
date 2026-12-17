@@ -73,6 +73,21 @@ testable class {
         }
     }
 
+    async test `indexed field chains ending in calls separate from decrement and each other`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:indexed-chain"), "one")
+        let stream = Lexer().lex("i--\nprovider.gates[indices[i]].release.complete(true)\nprovider.gates[i].settled.get()")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.map({ _.statementKind() })).toBe(["assignment", "expression", "expression"])
+        let second = parsed[1]
+        let statement = (PrimitiveExpressionStatementSyntax)second
+        let call = (PrimitiveMemberCallSyntax)statement.expression
+        expect(call.memberName).toBe("complete")
+        expect(call.receiver.expressionKind()).toBe("member-access")
+        expect(call.range.startTokenIndex).toBe(22)
+        expect(call.range.endTokenIndex).toBe(parsed.last.range.startTokenIndex)
+    }
+
     async test `indexed receiver calls retain nested indices and following statements`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:indexed-call"), "one")
         let stream = Lexer().lex("start()\nincoming[indices[0]].addAll(graph.parameterNames())\nindex = 1")

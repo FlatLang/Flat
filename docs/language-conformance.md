@@ -267,6 +267,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveControlStatementParser: indexed receiver writes separate calls and retain nested index ranges
 - parse: PrimitiveControlStatementParser: indexed member write without a value reports the operator
 - README: Indexed receiver calls
+- parse: PrimitiveControlStatementParser: indexed field chains ending in calls separate from decrement and each other
 - parse: PrimitiveControlStatementParser: indexed receiver calls retain nested indices and following statements
 - parse: PrimitiveControlStatementParser: indexed field read is not a call statement
 - README: Array statement boundaries
