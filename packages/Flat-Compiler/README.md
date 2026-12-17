@@ -396,8 +396,9 @@ reviewed digest from the pinned dispatch manifest; no receipt field or freshly
 computed hash substitutes for review. `validate_bootstrap_chain` reconstructs
 reviewed seeds and all three stages before public production evidence admission.
 Current bootstrap source requires three products (compiler, Airship, production
-driver), all seven ordinary suites, and separate guarded public workloads
-`airship-toolchain` and `core-lr` at each stage. Current producer repeats both in
+driver), [all eight ordinary suites](../../README.md#required-suites-and-commands)
+(including FuCli), and separate guarded public workloads
+`airship-toolchain` and `core-lr` at each stage. The producer repeats the ordinary suites and both public workloads in
 fresh scenario workspaces using stage2 tools. Workflow now explicitly validates
 bootstrap public evidence and both current producer and independent supplemental
 verdicts, with the independently pinned scaling hash forwarded to validators.
@@ -407,7 +408,7 @@ all required terminal outcomes, never from source-ready wiring alone.
 The toolchain group produces `dist/es6/toolchain-test.js` and requires
 `AIRSHIP_TEST_FLATC_SCRIPT` pointing to the independently bootstrapped compiler.
 Its expected failures need explicit owning guard/lifecycle admission; do not add
-it to the seven-suite list or execute it unguarded as acceptance. The full Core
+it to the ordinary suite list or execute it unguarded as acceptance. The full Core
 workload contract is `core/workloads/ProductionCoreWorkload`, artifact
 `production-core-workload.js`, exact stdout `production-core-workload:ok\n`, empty
 stderr and exit zero against the complete Core closure. See root README for
@@ -435,6 +436,6 @@ Source tests cover glob/dependency closure beyond 64 files, exclusions and finit
 limits, target overlay order, gated/reversed read completion at capacities 1/2,
 cancellation drain, generated CLI execution and reuse hit/change/removal/tool
 invalidation receipts. Tests/builds are intentionally not executed in the current
-source-first implementation wave. Full seven-suite production acceptance,
+source-first implementation wave. Production acceptance across all eight suites,
 Java-free Airship/compiler rebuilds, persistent incremental runtime verification and scaling
 acceptance remain unverified.

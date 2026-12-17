@@ -495,10 +495,12 @@ are documented in the harness module. Stage0 uses explicitly reviewed Java seed
 tools; that stage alone is **not** self-hosting evidence. Stages1/2 copy the prior
 stage's generated compiler and Airship into read-only independent input files.
 They select the compiler using `--flatc-script`, never a symlink over an output.
-Each stage builds the compiler and Airship through ordinary `install`, then uses
-the newly generated Airship for ordinary `install test` and `run test` across all
-seven required suites. Stage1/2 disallow Java launches and network admission.
-Stage1/2 compiler and Airship artifact bytes must match exactly. No entrypoint
+Each stage builds the compiler, production driver and Airship through `install`,
+then uses that newly built Airship for `install test` and `run test` on each of
+[the eight ordinary suites](../../README.md#required-suites-and-commands), including
+FuCli. The process companion gates and guarded public workloads `airship-toolchain`
+and `core-lr` run separately. Stage1/2 disallow Java launches and network admission.
+All three products must match byte for byte between stage1 and stage2. No entrypoint
 calls are appended to generated code.
 
 Stable outputs consumed by the acceptance driver:
@@ -511,14 +513,15 @@ Stable outputs consumed by the acceptance driver:
   subprocess policy, command argv/status, runner/compiler hashes, resolution/log
   hashes, fresh executed test artifact hashes, final product hashes and admission
   journal hash. Only `status: passed` is a completed stage.
-- `stageN/workspace/packages/Flat-Compiler/dist/es6/index.js` and
+- `stageN/workspace/packages/Flat-Compiler/dist/es6/index.js`,
+  `stageN/workspace/packages/Flat-Compiler/dist/es6/production-driver.js` and
   `stageN/workspace/packages/Airship/dist/airship.js`: fresh stage products.
 - `stageN/admissions.jsonl` and `stageN/logs/`: bounded, disk-backed subprocess
   evidence, retained for both success and failure.
 
 The harness terminates child process groups on timeout/cancellation. It does not
 automatically delete evidence or the output root; callers own retention cleanup.
-Hooks enforce trusted-build admission, **not an OS sandbox**. Seven-suite,
+Hooks enforce trusted-build admission, **not an OS sandbox**. Ordinary suite,
 self-rebuild and byte equality receipts do not establish all incremental/scaling
 or broader product acceptance gates. No pass is claimed until actual execution.
 

@@ -3,7 +3,8 @@
 Implemented but **unvalidated**. This is an opt-in in-process driver over the real
 CLI, persistent fingerprint producer, filesystem provider, package scheduler and
 session cancellation. It is not a bootstrap/Java fallback, production acceptance
-verdict, manifest change or replacement for seven-suite validation.
+verdict, manifest change or replacement for running the
+[eight ordinary suites](../../README.md#required-suites-and-commands), including FuCli.
 
 ## Invocation / coordinator wiring
 

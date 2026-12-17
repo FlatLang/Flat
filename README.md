@@ -23,7 +23,23 @@ Full dogfooding means ordinary Airship install/test/run workflows build and exec
 
 ### Required suites and commands
 
-The recovered seven-suite acceptance set is **Airship, Flat-Project-Loading, Flat-Parser, Flat-Name-Binding, Flat-Bound-IR, Flat-ES6-Bound-Writer, and Flat-Compiler**. This names required workloads, not seven verified passes. Historical provenance: canonical session `be12989b-866f-45c8-9ccf-96b55d08e7e2`, event 561.
+Bootstrap (`stage_bootstrap.py:REQUIRED_SUITES`) and production acceptance
+(`dogfood_acceptance.py:SUITES`) require the same eight ordinary package suites:
+
+- `Airship`
+- `Flat-Project-Loading`
+- `Flat-Parser`
+- `Flat-Name-Binding`
+- `Flat-Bound-IR`
+- `Flat-ES6-Bound-Writer`
+- `Flat-Compiler`
+- `FuCli`
+
+FuCli requires its own `install test` and `run test` evidence. Building it as a
+dependency does not count. The guarded `airship-toolchain` and `core-lr` workloads
+are additional requirements, not ordinary suites or substitutes. This inventory
+is not a pass report. The earlier inventory predates FuCli's inclusion (canonical
+session `be12989b-866f-45c8-9ccf-96b55d08e7e2`, event 561).
 
 From the repository root, substitute each package name and serialize builds that share generated outputs:
 
@@ -32,11 +48,13 @@ airship --use-links -f packages/<Package> install test -t es6
 airship --use-links -f packages/<Package> run test
 ```
 
-For explicit Flat-written compiler acceptance, select the runtime rather than relying on defaults:
+For stages 1 and 2, set `COMPILER_SEED` to the immutable copy of the previous
+stage's generated compiler. The harness uses the current stage's newly built
+Airship for both commands:
 
 ```sh
-airship --use-links -f packages/<Package> install test --flatc-runtime flat -t es6
-airship --use-links -f packages/<Package> run test
+airship --use-links -f packages/<Package> --flatc-runtime flat install test -t es6 --flatc-script "$COMPILER_SEED"
+airship --use-links -f packages/<Package> --flatc-runtime flat run test -t es6
 ```
 
 Use the built production Airship executable for its self-rebuild gate, as in [airship-build.yml](.github/workflows/airship-build.yml). Record source revision/dirty-input hashes, compiler and Airship identities, exact commands, exit status and generated execution assertions. Missing Flat artifacts must fail visibly, not trigger a Java fallback; stale generated files cannot establish a pass.
@@ -48,8 +66,8 @@ Use the built production Airship executable for its self-rebuild gate, as in [ai
 compiler API, or Java fallback. The bootstrap retains `sources.json`,
 `stageN/manifest.json`, stage workspaces and `acceptance.json`. Its schema-2
 stage receipts identify explicit runtime/compiler selection, runner/compiler
-hashes and generated products. The aggregator checks all three stages, all seven
-install/run suites and the three retained products: compiler `index.js`, Airship
+hashes and generated products. The aggregator checks all three stages, all eight
+ordinary suites (install and run) and the three retained products: compiler `index.js`, Airship
 `airship.js`, and compiler `production-driver.js`, including exact stage1/stage2
 product equality.
 A passed bootstrap alone is **not** full production acceptance.
@@ -91,7 +109,7 @@ adapters and provisioning remain pending. Its fields are:
   including package manifests; entries must match bootstrap sources).
 - `core`: an execution record with `package: "Flat-Core"`,
   `production_inputs: true`, and the observed `Double.equals(Object)` assertion.
-  `suites` maps each of the seven required suite names to an execution record.
+- `suites` maps exactly the eight ordinary package names above to execution records.
 - `incremental`: `cold`, `warm`, `changed`, `removed` records each contain
   `sources`, canonical `source_manifest_sha256`, matching `tools`, `dependencies`,
   `options_sha256`, and separate `incremental`/`clean` execution records. Output
@@ -228,7 +246,7 @@ lifecycle observations remain outstanding.
 Scoped Python verification: `python3 -B -m unittest discover -s
 packages/Airship/test -p test_dogfood_acceptance.py` passed **22 tests**; the scoped
 `git diff --check` also passed. These are receipt/mocked producer checks only;
-no production compiler, Core, seven-suite, or self-host acceptance was executed.
+no production compiler, Core, ordinary suite, or self-host acceptance was executed.
 
 ## Current structured diagnostic/lifecycle integration
 
@@ -275,7 +293,7 @@ this validates fixture capability provenance only, not production cancellation.
 
 | Gate                                          | Required evidence                                                                                                                                                                                                                                                                                                |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Real production packages and Core null safety | Fresh seven-suite results plus ordinary package install/test/run through the public CLI, not source-trimmed fixtures. Execute normal generated Node artifacts against production Char, nonempty String, collections and runtime dependencies; only targeted, reviewed Core null-safety migrations are permitted. |
+| Real production packages and Core null safety | Fresh results for all eight ordinary suites plus ordinary package install/test/run through the public CLI, not source-trimmed fixtures. Execute normal generated Node artifacts against production Char, nonempty String, collections and runtime dependencies; only targeted, reviewed Core null-safety migrations are permitted. |
 | Language closure                              | Valid/invalid syntax and ranges, deterministic declarations/imports, type/overload checks, lowering, ES6 emission and generated execution for required production features; include neighboring-feature interactions. Parsing alone is syntax support.                                                           |
 | String evaluation order                       | Production String concatenation must log exactly `LR`, evaluate each side once and assert exact contents for declared+declared, native+declared and declared+native. The recovered historical requirement was a C regression; ES6 needs its own execution evidence.                                              |
 | Self-hosting and bootstrap                    | Airship and the compiler rebuild with the Flat-written compiler; isolated stages identify seed/tool inputs and compare reproducible artifacts. Ordinary development requires no Java. **Full acceptance unverified.**                                                                                            |
@@ -313,7 +331,7 @@ Current source has separate mandatory workloads, not replacements for suites:
 
 | Contract                    | Current CI coverage                                                                                                              | Remaining prerequisite                                                                                                                 |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Seven bootstrap suites      | Airship ordinary `test` plus the other six packages; prerequisites build compiler, production driver, then Airship               | Actual fresh runs and three-product stage equality unobserved                                                                          |
+| Eight ordinary suites       | Each [required package](#required-suites-and-commands) runs `test` after builds of the compiler, production driver and Airship               | Actual fresh runs and three-product stage equality unobserved                                                                          |
 | Generated Airship toolchain | `sources.toolchain-test` -> `AirshipToolchain_TestSuite` -> `dist/es6/toolchain-test.js`; separate from Airship_TestSuite        | Current `stage_public_workloads` and producer both run guarded `airship-toolchain` in separate fresh workspaces; execution UNVALIDATED |
 | Full Core workload          | `Flat-Core/workloads/ProductionCoreWorkload.flat`, public name `core-lr`, plus independent char_integration test                 | Current stage and producer public workload paths compile/execute this separately; execution UNVALIDATED                                |
 | Scaling                     | Producer measures real ordinary builds with generated driver and pinned timer/plan; hosted CI includes `test_dogfood_scaling.py` | L23 ceilings are proposals only; final source binding, actual timer hash and independent review/hash required                          |
@@ -337,7 +355,7 @@ generated compiler. Current harness code owns exact fixture admission, source an
 artifact identities and expected-negative exit observations. Do not replace it
 with unguarded shell execution or append it as an ordinary package suite. Current
 stage implementation runs public workloads alongside every stage, retaining
-three stage products and seven ordinary suites unchanged. Producer repeats both
+three stage products and all eight ordinary suites. Producer repeats both
 public workloads with stage2 tools in independent workspaces. Compiler/driver,
 Airship, source snapshots, HOME/FLAT_HOME, logs and subprocess policies remain
 scenario-local; no shared generated output is reused as acceptance authority.
@@ -408,7 +426,7 @@ remains historical; current source readiness is not completion.
 | Owning bootstrap regressions    | `test_stage_bootstrap.py`; Node subprocess guard/lifecycle fixtures; no production acceptance claim                                                                                                                                | Wired, NOT RUN                                           |
 | Receipt/CLI failure propagation | `test_dogfood_acceptance.py` plus workflow-authored mocked producer cases for blocked/unknown/running/failed/unsupported/missing status and exceptions                                                                             | Authored/wired, NOT RUN                                  |
 | Public workload regressions     | `test_public_acceptance_contracts.py`: separate stage workloads, exact source-group/compiler selection and expected-negative fixture evidence                                                                                      | Wired, NOT RUN                                           |
-| Clean bootstrap                 | Reviewed seed manifest + independently pinned review; fresh snapshots, guarded stage0 Java seed, Java-free stage1/2; retained seven-suite commands, public toolchain/Core workloads, source/tool hashes and three-product equality | Wired, NOT RUN                                           |
+| Clean bootstrap                 | Reviewed seed manifest + independently pinned review; fresh snapshots, guarded stage0 Java seed, Java-free stage1/2; retained commands for all eight ordinary suites, public toolchain/Core workloads, source/tool hashes and three-product equality | Wired, NOT RUN                                           |
 | Stage2 production               | Fresh accepted bootstrap and exact dispatched revision; independently pinned source-bound scaling plan/timer; real Core install/run and incremental probes                                                                         | Wired, NOT RUN; unsupported producer contracts must fail |
 | Full completion evidence        | Independently reviewed supplemental evidence and referenced files plus producer success; exact prerequisite outcomes and artifact upload success                                                                                   | NOT ACCEPTED; absent/unknown is not success              |
 

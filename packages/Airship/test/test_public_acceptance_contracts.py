@@ -62,6 +62,13 @@ class PublicAcceptanceContracts(unittest.TestCase):
         for name in gate.INVALIDATIONS:
             self.assertFalse(verdict['gates']['incremental-' + name])
 
+    def test_readme_ordinary_suites_match_both_inventories(self):
+        readme = (Path(__file__).resolve().parents[3] / 'README.md').read_text(encoding='utf-8')
+        section = readme.split('### Required suites and commands', 1)[1].split('### ', 1)[0]
+        packages = tuple(line[2:].strip('`') for line in section.splitlines() if line.startswith('- '))
+        self.assertEqual(packages, gate.SUITES)
+        self.assertEqual(packages, gate.bootstrap.REQUIRED_SUITES)
+
     def test_stage_public_workloads_are_separate_and_not_suite_replacements(self):
         import stage_bootstrap as bootstrap
         with mock.patch.object(gate, 'create_production_workspace', side_effect=[{'id': 1}, {'id': 2}]) as create, \
