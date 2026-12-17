@@ -160,7 +160,8 @@ class {
                     return contents.indexOf('\n', start: index + 2)
                 } else if (contents[index + 1] == '*') {
                     // Handle multi-line comment
-                    return contents.indexOf("*/", start: index + 2) + 2
+                    let close = contents.indexOf("*/", start: index + 2)
+                    return close < 0 || close + 2 == contents.count ? -1 : close + 2
                 }
             }
             '.' => {
