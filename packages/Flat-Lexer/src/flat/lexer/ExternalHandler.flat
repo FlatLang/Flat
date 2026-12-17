@@ -34,23 +34,26 @@ class {
 
     static String EXTERNAL_BLOCK_VALUE = "external"
 
-    var Int externalBlock = 0
+    static Int IDLE = 0
+    static Int KEYWORD = 1
+    static Int TARGET = 2
+    static Int CODE = 3
+    var Int externalBlock = IDLE
 
-    public isExternalCode() => externalBlock == 2
+    public isExternalCode() => externalBlock == CODE
 
     public checkExternalBlock(String value) {
-        if (value == EXTERNAL_BLOCK_VALUE) {
-            externalBlock = 1
-        } else if (externalBlock == 1 && value == "{") {
-            externalBlock = 2
-        } else if (externalBlock == 1) {
-            return
-        } else {
-            externalBlock = 0
+        if (value == EXTERNAL_BLOCK_VALUE) externalBlock = KEYWORD
+        else if (externalBlock == KEYWORD || externalBlock == TARGET) {
+            // Only whitespace and one optional target may precede the brace.
+            if (value.isWhitespace()) return
+            if (value == "{") externalBlock = CODE
+            else if (externalBlock == KEYWORD && !value.isSymbol() && !value.startsWith("/")) externalBlock = TARGET
+            else externalBlock = IDLE
         }
     }
 
     public reset() {
-        externalBlock = 0
+        externalBlock = IDLE
     }
 }

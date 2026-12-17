@@ -473,6 +473,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - driver: CompilerPackage: Node selects runtime guarded blocks and rejects errors only in active members
 - Java: annotations/ExternalNameAnnotation.decodeStatement
 - Java: ExternalCodeBlock.decodeStatement
+- lex: IncrementalExternalSplit: external local cannot consume a later else block
 - lex: IncrementalExternalSplit: external comments cannot close a block or open a quote
 - driver: FlatEs6SourceCompiler: source eager constructor waits for later declaration and metadata
 - parse: PrimitiveExternalStatementParser: parses target and source range

@@ -3,6 +3,20 @@ package flat/lexer
 import flat/compiler/models/Token
 
 testable class {
+    async test `external local cannot consume a later else block`() {
+        let contents = "let external = 1\nuse(external.value)\n} else { return 2 } external js { run(); }"
+        let stream = Lexer().lex(contents)
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        let code = tokens.filter({ _.type == Token.Type.CODE })
+        expect(code.count).toBe(1)
+        expect(code.first.value).toBe(" run(); ")
+        let returned = tokens.firstOrNull({ _.value == "return" })
+        expect(returned.location.lineNumber).toBe(3)
+        expect(returned.location.column).toBe(10)
+        IncrementalLexerChecks().verifyEverySplit(contents)
+    }
+
     async test `external comments cannot close a block or open a quote`() {
         let body = " // caller's }\n/* { */ run('//');\n"
         let contents = "external js {" + body + "}next"

@@ -61,6 +61,44 @@ class Option {
                                  (7, column, column + 1))
                 self.assertEqual(span['endTokenIndex'], span['startTokenIndex'] + 1)
 
+    def test_external_local_before_else(self):
+        source = '''package probe
+class Main {
+    static choose(Bool flag) -> Int {
+        if (flag) {
+            let external = 42
+            return external
+        } else { return 7 }
+    }
+    public static main() {
+        let a = choose(true)
+        let b = choose(false)
+        external js { console.log(#{a}, #{b}); }
+    }
+}
+'''
+        for value in ('7', '+'):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp:
+                src = Path(tmp) / 'Main.flat'
+                src.write_text(source.replace('return 7', 'return ' + value))
+                output = Path(tmp) / 'main.js'
+                result = subprocess.run(['node', COMPILER, src, '-target', 'es6', '-main', 'probe/Main',
+                                         '-o', output], cwd=tmp, timeout=60, text=True, capture_output=True)
+                log = result.stdout + result.stderr
+                if value == '7':
+                    self.assertEqual(result.returncode, 0, log[-900:])
+                    self.assertEqual(subprocess.check_output(['node', output], text=True, timeout=10), '42 7\n')
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(output.exists())
+                    report = next(json.loads(row) for row in log.splitlines()
+                                  if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                    record, = report['records']
+                    self.assertEqual(record['code'], 'invalid-expression-syntax')
+                    span = record['range']
+                    # Unary + is valid; the missing operand is at the end of the expression.
+                    self.assertEqual((span['startLine'], span['startColumn'], span['endColumn']), (7, 26, 26))
+
     def test_external_member_suppression(self):
         self.assertEqual(self.compile_probe('''(() => {
             const result = #{stream.emit(41)$};
