@@ -4,6 +4,28 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `static block getter retains static dispatch and body`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:getter"), "one")
+        let stream = Lexer().lex("class Clock { visible static Long ticks { get { return 1; } } }")
+        stream.emit("start")
+        let getter = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot).methodValues().first
+        expect(getter.staticMethod).toBe(true)
+        expect(getter.propertyGetter).toBe(true)
+        expect(getter.lazyProperty).toBe(false)
+        expect(getter.range.startTokenIndex).toBe(3)
+        expect(getter.statements().first.statementKind()).toBe("return")
+    }
+
+    async test `static block getter requires a closed accessor`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:incomplete-getter"), "one")
+        let stream = Lexer().lex("class Clock { visible static Long ticks { get { return 1;")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+    }
+
     async test `constructor callback preserves inputs and default boundaries`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callbacks"), "one")
         let stream = Lexer().lex("class Options { construct(visible Int limit, check(Int a, Int b) -> Bool, cancelled() -> Bool = { false }, Int depth = 1) {} }")

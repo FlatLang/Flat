@@ -23,7 +23,8 @@ data class {
         visible Bool lazyProperty = false,
         visible SourceRange nativeReturnModifierRange = null,
         visible SourceRange nativeArrayReturnModifierRange = null,
-        visible PrimitiveTypeReferenceSyntax extensionReceiver = null
+        visible PrimitiveTypeReferenceSyntax extensionReceiver = null,
+        visible Bool propertyGetter = false
     ) {
         if (!range || !name || name.trim().count == 0 || !parameterValues ||
             parameterValues.any({ !_ }) || !returnTypeName ||

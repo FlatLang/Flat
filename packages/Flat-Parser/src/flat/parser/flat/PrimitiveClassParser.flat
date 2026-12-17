@@ -352,11 +352,13 @@ class {
                 }
             }
             if (tokens[index].value == "visible" || tokens[index].value == "var") {
-                let nameIndex = fieldTypeEnd(index + 1)
-                if (nameIndex > index + 1 && nameIndex + 2 < tokens.count &&
+                let staticGetter = tokens[index].value == "visible" && index + 1 < tokens.count && tokens[index + 1].value == "static"
+                let typeStart = index + (staticGetter ? 2 : 1)
+                let nameIndex = fieldTypeEnd(typeStart)
+                if (nameIndex > typeStart && nameIndex + 2 < tokens.count &&
                     tokens[nameIndex].type == Token.Type.IDENTIFIER &&
                     tokens[nameIndex + 1].value == "{" && tokens[nameIndex + 2].value == "get") {
-                    parseBlockProperty(nameIndex, methods)
+                    parseBlockProperty(nameIndex, methods, staticGetter)
                     continue
                 }
             }
@@ -975,9 +977,10 @@ class {
         }
     }
 
-    parseBlockProperty(Int nameIndex, PrimitiveFunctionSyntax[] methods) {
+    parseBlockProperty(Int nameIndex, PrimitiveFunctionSyntax[] methods, Bool staticGetter) {
         let start = index
         let writable = tokens[index++].value == "var"
+        if (staticGetter) index++
         let returnType = PrimitiveFunctionParser().parseTypeTokens(
             tokens.skip(index).take(nameIndex - index), snapshot, tokenIndexOffset + index
         )
@@ -994,13 +997,13 @@ class {
             let setter = parseAccessorBody()
             require("}")
             methods.add(PrimitiveFunctionSyntax(range(start, getterEnd), name,
-                PrimitiveFunctionParameterSyntax[], returnType, getter))
+                PrimitiveFunctionParameterSyntax[], returnType, getter, staticMethod: staticGetter, propertyGetter: true))
             methods.add(PrimitiveFunctionSyntax(range(setterStart, index - 1),
                 name + "=", [parameter], "Unit", setter))
         } else {
             require("}")
             methods.add(PrimitiveFunctionSyntax(range(start, index), name,
-                PrimitiveFunctionParameterSyntax[], returnType, getter))
+                PrimitiveFunctionParameterSyntax[], returnType, getter, staticMethod: staticGetter, propertyGetter: true))
         }
     }
 
