@@ -337,7 +337,7 @@ class {
                         tokens[parameterCursor].value == "(") {
                         let abstractMethod = tokens.skip(index).take(modifierCursor - index)
                             .any({ _.value == "abstract" })
-                        let end = abstractMethod ? abstractDeclarationEnd(index) : declarationEnd(index)
+                        let end = abstractMethod ? abstractDeclarationEnd(parameterCursor) : declarationEnd(index)
                         let parsed = parseMethod(index, end, "modified method")
                         if (parsed.count != 1) syntax("Expected one modified method", index)
                         methods.add(parsed.first)
@@ -870,20 +870,24 @@ class {
         return PrimitiveTypeReferenceSyntax(referenceRange, name, arguments, dimensions, nullableType)
     }
 
-    abstractDeclarationEnd(Int start) -> Int {
-        var Int cursor = start
-        var Int depth
-        while (cursor < tokens.count) {
-            let value = tokens[cursor].value
+    // Stop at the outer parameter list, not the return arrow of a later member.
+    abstractDeclarationEnd(Int parameterStart) -> Int {
+        var Int cursor = parameterStart + 1
+        var Int depth = 1
+        while (cursor < tokens.count && depth > 0) {
+            let value = tokens[cursor++].value
             if (value == "(") depth++
             else if (value == ")") depth--
-            else if (depth == 0 && value == "->") break
-            else if (depth == 0 && (value == "}" || value == "{")) break
-            cursor++
+            else if (value == "}") syntax("Expected closing parameter parenthesis", cursor - 1)
         }
-        if (cursor >= tokens.count || tokens[cursor].value != "->") syntax("Abstract method requires return type", start)
-        parseTypeNameAt(cursor + 1)
-        return fieldTypeEnd(cursor + 1)
+        if (depth != 0) syntax("Expected closing parameter parenthesis", cursor)
+        if (cursor < tokens.count && tokens[cursor].value == "->") {
+            parseTypeNameAt(cursor + 1)
+            cursor = fieldTypeEnd(cursor + 1)
+        }
+        if (cursor < tokens.count && (tokens[cursor].value == "{" || tokens[cursor].value == "=>"))
+            syntax("Abstract method cannot have a body", cursor)
+        return cursor
     }
 
     implementedTypeName() -> String {

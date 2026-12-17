@@ -149,9 +149,6 @@ class {
             syntax("Native return modifier requires an explicit return type",
                 nativeReturnModifierRange.startTokenIndex - tokenIndexOffset)
         if (abstractMethod || (allowBodylessDeclaration && index == tokens.count)) {
-            if (abstractMethod && returnType == "Unit") {
-                syntax("Abstract method requires explicit return type", index)
-            }
             return PrimitiveFunctionSyntax(
                 range(start, index), name, parameters, returnType,
                 PrimitiveStatementSyntax[],

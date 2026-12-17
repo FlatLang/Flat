@@ -340,6 +340,36 @@ testable class {
         expect(getter.parameterValues().isEmpty).toBe(true)
     }
 
+    async test `abstract visitor stops at its parameter list`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:VisitorBase.flat"), "one")
+        let stream = Lexer().lex("abstract class { public abstract visit(Node node)\n public abstract done(async action())\n public abstract count() -> Int }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 12, "VisitorBase")
+        let methods = parsed.methodValues()
+        expect(methods.map({ _.name })).toBe(["visit", "done", "count"])
+        expect(methods.map({ _.returnTypeName })).toBe(["Unit", "Unit", "Int"])
+        expect(methods.first.abstractMethod).toBe(true)
+        expect(methods.first.parameterValues().first.typeName).toBe("Node")
+        expect(methods.first.statements().isEmpty).toBe(true)
+        expect(methods.first.range.startTokenIndex).toBe(15)
+        expect(methods.first.range.endTokenIndex).toBe(22)
+        expect(methods[1].range.endTokenIndex).toBe(methods.last.range.startTokenIndex)
+    }
+
+    async test `visitor contracts reject incomplete signatures and bodies`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:VisitorBase.flat"), "one")
+        let invalid = ["visit(Node node) -> }", "visit(Node node) {} }",
+            "visit(Node node) => true }", "visit(Node node }"]
+        for (source in invalid) {
+            let stream = Lexer().lex("abstract class { public abstract " + source)
+            stream.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 12, "VisitorBase") }
+            catch (ParseFailure error) { failure = error }
+            expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+        }
+    }
+
     async test `abstract callback method keeps applied result before next method`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:executor"), "one")
         let stream = Lexer().lex("abstract class Executor { public abstract submit(async action()) -> Future<ExecutorTaskResult>\n public ready() -> Bool { return true; } }")
