@@ -78,6 +78,19 @@ class {
 
     parseStatement(Int start, Int end) -> PrimitiveStatementSyntax {
         let first = tokens[start].value
+        // Native calls begin with a target annotation. A bare native scalar
+        // instead needs both identifiers on the modifier's line.
+        if (first == "native" && start + 1 < end && tokens[start + 1].type == Token.Type.IDENTIFIER &&
+            tokens[start + 1].value != "var") {
+            if (start + 2 >= end || tokens[start + 2].type != Token.Type.IDENTIFIER ||
+                tokens[start + 1].location.lineNumber != tokens[start].endLineNumber ||
+                tokens[start + 2].location.lineNumber != tokens[start + 1].endLineNumber ||
+                tokens[start + 1].value == "let" || tokens[start + 1].value == "native" ||
+                tokens[start + 1].value == "native_array") {
+                syntax("Native local requires a type and name on the same line", start, end)
+            }
+            return parseLocal(start, end)
+        }
         if (first == "let" || first == "var" || directSuffixLocal(start, end) ||
             first == "native_array" || (first == "native" && start + 1 < end &&
                 tokens[start + 1].value == "var")) {

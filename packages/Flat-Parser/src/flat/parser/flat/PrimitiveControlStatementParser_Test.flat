@@ -65,6 +65,40 @@ testable class {
         expect(failure.diagnostic.code).toBe("invalid-statement-syntax")
         expect(failure.diagnostic.range.startTokenIndex).toBe(20)
     }
+    async test `native typed locals preserve scalar intent and statement boundaries`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:native-bare"), "one")
+        let stream = Lexer().lex("start()\nnative Bool valid\nnative Int number = 1\nreturn valid")
+        stream.emit("start")
+        let statements = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(statements.map({ _.statementKind() })).toBe(["expression", "local-declaration", "local-declaration", "return"])
+        let second = statements[1]
+        let local = (PrimitiveLocalDeclarationSyntax)second
+        expect(local.nativeScalarStorage).toBe(true)
+        expect(local.nativeArrayStorage).toBe(false)
+        expect(local.declaredTypeName).toBe("Bool")
+        expect(local.name).toBe("valid")
+        expect(local.initializer == null).toBe(true)
+        expect(local.range.startTokenIndex).toBe(23)
+        expect(local.range.endTokenIndex).toBe(26)
+        let third = statements[2]
+        expect(((PrimitiveLocalDeclarationSyntax)third).initializer != null).toBe(true)
+    }
+
+    async test `native local requires a complete same line type and name`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:native-incomplete"), "one")
+        String[] invalid = ["native Bool", "native Bool\nvalid", "native\nBool valid", "native flag = true", "native Bool valid ="]
+        for (source in invalid) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure
+            try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure != null).toBe(true)
+            expect(failure.diagnostic.range.snapshot).toBe(snapshot)
+            expect(failure.diagnostic.range.startTokenIndex >= 20).toBe(true)
+        }
+    }
+
     async test `bare typed locals retain separate ranges and absent initializers`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bare-locals"), "one")
         let stream = Lexer().lex("start()\nInt batches\nBool complete\nreturn complete")
