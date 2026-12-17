@@ -220,6 +220,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - type: TypeOperations: null fallback selects compatible nonnull result
 - ir: BoundIR: safe call lowering retains argument local capture
 - node: Es6ExceptionExecution: fallback awaits array index only for null left
+- driver: CompilerPackage: explicit nullable local guards fallback and parameter execute absent and present paths
+- driver: CompilerPackage: nullable guard cannot authorize reassigned or unguarded dereference or nonnullable argument
+- driver: CompilerPackage: safe nullable callback skips null receiver arguments and evaluates live receiver once
 - Open: Does a generic guard preserve false and zero through a safe callback with a throwing fallback?
 
 ## Locals, assignments and loops

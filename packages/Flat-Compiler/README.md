@@ -312,10 +312,14 @@ Repeated mutable-field reads are not treated as local flow facts.
 
 `CompilerPackage_Test` adds generated execution for explicit `Item?` null/present
 locals, nullable parameter dispatch, guarded field read and captured `?:` fallback,
-checking exact `0 7 true true\\n`, empty stderr and exit zero. Negative compilation
-cases retain zero-artifact requirements for reassignment after a guard, unguarded
-nullable dereference and nullable-to-nonnullable argument use. These tests were
-authored before Exception repair; executed fail-first/green is NOT RUN.
+checking exact `0 7 true true\n`, empty stderr and exit zero. The present case
+passes a distinct replacement so always choosing the fallback fails the identity
+check. Negative compilation cases require zero artifacts for reassignment after a
+guard, unguarded nullable dereference and nullable-to-nonnullable argument use.
+
+The safe-call fixture defaults `Item?` to null. Its `Rnull`, `RAPtrue`, `RAPfalse`
+trace checks receiver evaluation (`R`), argument effects (`A`), method entry (`P`)
+and the captured comparison result. It does not count closure allocations.
 
 The Binder subset deliberately forgets facts at member/property reads and calls,
 and never assumes mutable-field stability. Remaining Core shapes are therefore

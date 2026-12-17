@@ -459,10 +459,10 @@ testable class {
         interpolation += '#'
         interpolation += '{'
         let source = "package app\nclass Item { construct(visible Int code) {} } " +
-            "class Main { static read(Item? value) -> Int { if (value != null) return value.code; return 0; } " +
+            "class Main { static read(Item? value) -> Int { if (value != null) { return value.code; } return 0; } " +
             "static fallback(Item? value, Item replacement) -> Item { let captured = value; return captured ?: replacement; } " +
             "public static main() { let Item? absent = null; let value = Item(7); let Item? present = value; " +
-            "let a = read(absent); let b = read(present); let c = fallback(absent, value); let d = fallback(present, value); " +
+            "let a = read(absent); let b = read(present); let c = fallback(absent, value); let d = fallback(present, Item(9)); " +
             "external js { console.log(" + interpolation + "a}, " + interpolation + "b}, " +
             interpolation + "c} === " + interpolation + "value}, " + interpolation + "d} === " + interpolation + "value}); } } }"
         let sink = MemoryCompilerArtifactSink()
@@ -509,7 +509,7 @@ testable class {
         interpolation += '{'
         let source = "package app\nclass Item { construct(visible Int code) {} " +
             "apply(Int marker, func(Item)->Bool predicate) -> Bool { external js { process.stdout.write('P'); } return predicate(this); } } " +
-            "class Owner { construct(visible Item value = null) {} " +
+            "class Owner { construct(visible Item? value = null) {} " +
             "get() => value { external js { process.stdout.write('R'); } } " +
             "effect() -> Int { external js { process.stdout.write('A'); } return 1; } " +
             "run(Int wanted) { let result = get()?.apply(effect(), { _.code == wanted }); " +
