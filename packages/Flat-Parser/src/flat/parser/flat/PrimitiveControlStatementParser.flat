@@ -452,12 +452,20 @@ class {
             // PrimitiveStatementParser validates delimiter kinds and reports mismatches.
             var Int depth
             var Int line
+            var Int pendingChoices
             while (index < tokens.count) {
                 let token = tokens[index]
-                if (depth == 0 && index > statementStart && token.location.lineNumber > line) break
+                if (depth == 0 && index > statementStart && token.location.lineNumber > line) {
+                    let previous = tokens[index - 1].value
+                    let separator = pendingChoices > 0 && token.value == ":"
+                    if (previous == ";") break
+                    if (!separator && token.value != "?" && previous != "?" && previous != ":") break
+                }
                 line = token.location.lineNumber
                 if (token.type == Token.Type.SYMBOL) {
                     let value = token.value
+                    if (depth == 0 && value == "?") pendingChoices++
+                    else if (depth == 0 && value == ":" && pendingChoices > 0) pendingChoices--
                     if (value == "}" && depth == 0) break
                     if (value == "(" || value == "[" || value == "{") depth++
                     else if (value == ")" || value == "]" || value == "}") {

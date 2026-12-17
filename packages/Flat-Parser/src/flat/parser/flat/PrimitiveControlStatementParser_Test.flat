@@ -4,6 +4,34 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `inline assignment keeps conditional arms before else and the next return`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inline-choice"), "one")
+        let stream = Lexer().lex("if (active) result = published\n ? make(1)\n : fallback\nelse result = other\nreturn result")
+        stream.emit("start")
+        let statements = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(statements.map({ _.statementKind() })).toBe(["if", "return"])
+        let first = statements.first
+        let branch = (PrimitiveIfSyntax)first
+        let body = branch.thenValues().first
+        let assignment = (PrimitiveAssignmentSyntax)body
+        expect(assignment.value.expressionKind()).toBe("conditional")
+        expect(assignment.value.range.startTokenIndex).toBe(26)
+        expect(assignment.value.range.end.lineNumber).toBe(3)
+        expect(branch.elseValues().first.range.start.lineNumber).toBe(4)
+        expect(first.range.endTokenIndex).toBe(statements.last.range.startTokenIndex)
+    }
+
+    async test `inline conditional rejects a missing true arm at the colon`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-choice"), "one")
+        let stream = Lexer().lex("if (active) result = published\n ? : fallback")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(28)
+        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+    }
     async test `indexed member writes start new statements after calls`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:member-write"), "one")
         let stream = Lexer().lex("memory.write(artifact)\nidentity.chars[0] = 'z'\nsnapshot.code.chars[indices[0]] += 1")

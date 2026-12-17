@@ -297,6 +297,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Locals, assignments and loops
 
+- README: Inline conditional assignments
+- parse: PrimitiveControlStatementParser: inline assignment keeps conditional arms before else and the next return
+- parse: PrimitiveControlStatementParser: inline conditional rejects a missing true arm at the colon
 - README: Multiline inline control bodies
 - parse: PrimitiveControlStatementParser: inline return owns nested multiline arguments but not the following local
 - parse: PrimitiveControlStatementParser: inline call identifies a mismatched closer on its continuation line
