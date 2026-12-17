@@ -867,9 +867,10 @@ testable class {
             let source = File(root, "Main.flat")
             var String reference = ""
             reference += '#'
-            reference += "{Char.repeat('a', 3)}"
+            reference += "{repeated.chars.data}"
             Es6ArtifactCommitter().commit(source,
-                "package app\nimport flat/primitive/number/Char\nclass Main { public static main() { external js { console.log(" + reference + "); } } }")
+                "package app\nimport flat/primitive/number/Char\nclass Main { public static main() { " +
+                "let repeated = Char.repeat('a', 3); external js { console.log(" + reference + "); } } }")
             let output = File(root, "dist/es6/index.js")
             let arguments = String[]
             for (argument in realArguments(output)) {
