@@ -246,6 +246,7 @@ class {
             else if (depth == 0 && assignmentOperator(value)) {
                 let target = expression(start, cursor)
                 if (target.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
+                    if (cursor + 1 == end) syntax("Member assignment requires a value", cursor, end)
                     return PrimitiveMemberAssignmentSyntax(range(start, end),
                         (PrimitiveMemberAccessSyntax)target, expression(cursor + 1, end), value)
                 }

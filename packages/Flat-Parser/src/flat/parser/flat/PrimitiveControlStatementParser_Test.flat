@@ -88,6 +88,35 @@ testable class {
         expect(call.range.endTokenIndex).toBe(parsed.last.range.startTokenIndex)
     }
 
+    async test `indexed receiver writes separate calls and retain nested index ranges`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:indexed-member-write"), "one")
+        let stream = Lexer().lex("before()\nroot[\"--target\"].value = rhs()\nitems[keys[0]].count += 1\nafter()")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(parsed.map({ _.statementKind() })).toBe(["expression", "member-assignment", "member-assignment", "expression"])
+        let second = parsed[1]
+        let write = (PrimitiveMemberAssignmentSyntax)second
+        expect(write.target.receiver.expressionKind()).toBe("array-access")
+        expect(write.target.memberName).toBe("value")
+        expect(write.range.startTokenIndex).toBe(23)
+        expect(write.range.endTokenIndex).toBe(parsed[2].range.startTokenIndex)
+        let third = parsed[2]
+        let compound = (PrimitiveMemberAssignmentSyntax)third
+        expect(compound.assignmentOperator).toBe("+=")
+        expect(compound.range.endTokenIndex).toBe(parsed.last.range.startTokenIndex)
+    }
+
+    async test `indexed member write without a value reports the operator`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-member-value"), "one")
+        let stream = Lexer().lex("before()\nitems[0].count =;")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-statement-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(29)
+    }
+
     async test `indexed field read is not a call statement`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:indexed-read"), "one")
         let stream = Lexer().lex("incoming[0].count")

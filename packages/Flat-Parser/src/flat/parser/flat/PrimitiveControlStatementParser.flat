@@ -567,7 +567,8 @@ class {
                     if (cursor >= tokens.count) return false
                     if (assignmentOperator(tokens[cursor].value)) return true
                     return cursor + 2 < tokens.count && tokens[cursor].value == "." &&
-                        tokens[cursor + 1].type == Token.Type.IDENTIFIER && tokens[cursor + 2].value == "("
+                        tokens[cursor + 1].type == Token.Type.IDENTIFIER &&
+                        (tokens[cursor + 2].value == "(" || assignmentOperator(tokens[cursor + 2].value))
                 }
             } else if (token.value == ";" || token.value == "}") return false
         }

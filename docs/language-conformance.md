@@ -256,6 +256,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: constructor materializes array literals before nullable lift alongside native storage
 - README: Braced indexer following stored fields
 - README: Expression-bodied indexed assignment
+- README: Indexed receiver writes
+- parse: PrimitiveControlStatementParser: indexed receiver writes separate calls and retain nested index ranges
+- parse: PrimitiveControlStatementParser: indexed member write without a value reports the operator
 - README: Indexed receiver calls
 - parse: PrimitiveControlStatementParser: indexed receiver calls retain nested indices and following statements
 - parse: PrimitiveControlStatementParser: indexed field read is not a call statement
