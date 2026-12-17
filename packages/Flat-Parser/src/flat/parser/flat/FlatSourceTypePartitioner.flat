@@ -85,7 +85,9 @@ class {
                     }
                     cursor++
                 }
+                // cursor already points past ')'; the next token can name a bare method.
                 index = cursor
+                continue
             }
             index++
         }

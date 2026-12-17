@@ -6,6 +6,23 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `bare method defaults survive an adjacent expression body call`() {
+        let source = "class A { previous() -> Int => wrap(2)\n" +
+            "token(\nInt column,\nInt explicitType = Token.Type.IDENTIFIER\n) -> Int { return column }\n}\nclass B {}"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:adjacent-default"), "one")
+        let parts = FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot)
+        expect(parts.count).toBe(2)
+        let tokens = parts.first.tokenValues()
+        expect(tokens[20].value).toBe("=")
+        expect(tokens[20].location.lineNumber).toBe(4)
+        expect(tokens[25].value).toBe("IDENTIFIER")
+        expect(tokens.last.location.lineNumber).toBe(6)
+        expect(parts.last.startTokenIndex).toBe(tokens.count)
+        expect(parts.last.name).toBe("B")
+    }
+
     async test `callback arrows in method calls preserve both type boundaries`() {
         checkCallbackBoundary("accept((value) => value)")
     }
