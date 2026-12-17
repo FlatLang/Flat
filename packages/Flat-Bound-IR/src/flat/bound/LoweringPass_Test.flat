@@ -27,14 +27,20 @@ testable class {
         let type = SemanticTypes.objectType()
         let call = BoundNativeCallExpression(range, type, "foreign.read", BoundExpression[])
         let raised = BoundThrowStatement(range, BoundExternalExpression(range, type, "external", call))
+        let returned = BoundReturnStatement(range, type, BoundExternalExpression(range, type, "external", call),
+            TypeConversions.classify(type, type))
         let opaque = BoundExternalStatement(range, "es6", [
             BoundExternalCodeSegment(range, "before;"),
+            BoundExternalCodeSegment(range, "", statement: returned),
             BoundExternalCodeSegment(range, "", statement: raised)
         ])
         let result = ExternalNativeLoweringPass().lowerStatements([opaque])
         expect(result.count).toBe(1)
         let pieces = ((BoundExternalStatement)result.first).segmentValues()
         expect(pieces.first.text).toBe("before;")
+        let lowered = (BoundReturnStatement)pieces[1].statement
+        expect(lowered.requiredType).toBe(type)
+        expect(lowered.value.expressionKind()).toBe(call.expressionKind())
         expect(pieces.last.statement.range).toBe(range)
         expect(((BoundThrowStatement)pieces.last.statement).value.expressionKind()).toBe(call.expressionKind())
         var Bool rejected

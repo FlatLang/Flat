@@ -120,9 +120,23 @@ testable class {
         expect(found).toBe(2)
     }
 
+    test `external return retains the operand span inside CODE`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-return"), "one")
+        var String code = ""
+        code += '#'
+        code += "{return String(data)}"
+        let range = SourceRange(snapshot, 9, 10, Location(lineNumber: 1, column: 12),
+            Location(lineNumber: 1, column: 12 + code.count))
+        let pieces = PrimitiveExternalCodeSegmentParser().parse(token(code, Token.Type.CODE, 12), range, 9)
+        let returned = (PrimitiveReturnSyntax)pieces.first.statement
+        expect(returned.range.startTokenIndex).toBe(9)
+        expect(returned.value.range.start.column).toBe(21)
+        expect(returned.value.range.end.column).toBe(33)
+    }
+
     test `missing assignment and throw operands point inside the opaque token`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-operand"), "one")
-        let inputs = ["{x =}", "{throw}"]
+        let inputs = ["{x =}", "{throw}", "{return}"]
         for (input in inputs) {
             var String code = ""
             code += '#'

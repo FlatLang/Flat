@@ -1,0 +1,16 @@
+package app
+class Box { public construct(visible Int value) {} }
+class Main {
+    static choose(Int input) -> Box {
+        if (input > 0) {
+            let n = input + 1
+            external js { if (#{n} > 2) { #{return Box(n)}; } }
+        }
+        return Box(0)
+    }
+    public static main() {
+        let a = choose(5).value
+        let b = choose(1).value
+        external js { console.log(#{a}, #{b}); }
+    }
+}
