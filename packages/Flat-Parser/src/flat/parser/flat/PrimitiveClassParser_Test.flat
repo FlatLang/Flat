@@ -543,6 +543,26 @@ testable class {
         expect(merged.fieldValues()[1].dataToStringIgnoreRange).toBe(fields[1].dataToStringIgnoreRange)
     }
 
+    async test `selected target children retain their declaration source under the base owner`() {
+        let baseSnapshot = SourceSnapshotIdentity(SourceIdentity("probe/File.flat"), "one")
+        let targetSnapshot = SourceSnapshotIdentity(SourceIdentity("probe/File.js.flat"), "one")
+        let stream = Lexer().lex("class File { class Existing {} }")
+        stream.emit("start")
+        let base = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), baseSnapshot)
+        let target = Lexer().lex("class File { public static class FileGlobal { public static native Object fs } }")
+        target.emit("start")
+        let overlay = PrimitiveClassParser().parse(target.consumeAll<Token>("data"), targetSnapshot)
+        let merged = base.mergedWith(overlay, targetSnapshot)
+        expect(merged.range.snapshot).toBe(baseSnapshot)
+        expect(base.nestedClasses().count).toBe(1)
+        expect(merged.nestedClasses().count).toBe(2)
+        let child = merged.nestedClasses().last
+        expect(child.declarationPath()).toBe("File/FileGlobal")
+        expect(child.range).toBe(overlay.nestedClasses().first.range)
+        expect(child.range.snapshot).toBe(targetSnapshot)
+        expect(child.fieldValues().first.range.snapshot).toBe(targetSnapshot)
+    }
+
     async test `nested overlays require the same owner and declaration shape`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nested-overlay"), "one")
         let stream = Lexer().lex("class Box { class First {} public static class Item<T> extends Base<List<T[]>> {} }")

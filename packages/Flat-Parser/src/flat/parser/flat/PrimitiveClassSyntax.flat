@@ -97,8 +97,9 @@ data class {
         return true
     }
 
-    /** Nested overlays repeat a declaration header, not a new inheritance edge. */
-    public mergedWith(PrimitiveClassSyntax overlay) -> PrimitiveClassSyntax {
+    /** Existing children repeat the canonical header. Only a selected declaration
+     * source may introduce new children, retaining their own syntax identities. */
+    public mergedWith(PrimitiveClassSyntax overlay, SourceSnapshotIdentity declarationSource = null) -> PrimitiveClassSyntax {
         if (!overlay || overlay.name != name || overlay.enclosingPath != enclosingPath) {
             throw Exception("Class overlay merge requires same-name syntax under the same owner")
         }
@@ -118,10 +119,12 @@ data class {
         for (child in overlay.nestedClasses()) {
             var Int index = 0
             while (index < mergedChildren.count && mergedChildren[index].name != child.name) index++
-            if (index == mergedChildren.count || child.enclosingPath != declarationPath()) {
+            if (child.enclosingPath != declarationPath() || (index == mergedChildren.count &&
+                (!declarationSource || child.range.snapshot != declarationSource))) {
                 throw Exception("Unmatched nested class overlay '#{child.declarationPath()}'")
             }
-            mergedChildren[index] = mergedChildren[index].mergedWith(child)
+            if (index == mergedChildren.count) mergedChildren.add(child)
+            else mergedChildren[index] = mergedChildren[index].mergedWith(child, declarationSource)
         }
         let fields = fieldValues()
         for (field in overlay.fieldValues()) {

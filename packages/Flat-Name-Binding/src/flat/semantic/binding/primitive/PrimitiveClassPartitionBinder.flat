@@ -393,7 +393,7 @@ class {
                             rootContractFunctions: units.firstOrNull({ _.identity.name == "Object" })?.functionUnits() ?: BoundFunctionUnit[],
                             parentContext: scope.scopeFor(parentIdentity), childContext: scope)
                         units.add(inherited.childType)
-                    } else units.add(PrimitiveClassBinder().bind(syntax, source.snapshot,
+                    } else units.add(PrimitiveClassBinder().bind(syntax, syntax.range.snapshot,
                         availableConstructors: signatures, availableFields: fields,
                         interfaceSyntaxValues: contracts, hierarchy: contextHierarchy, resolvedContext: scope).typeUnit)
                     let justBound = units.last

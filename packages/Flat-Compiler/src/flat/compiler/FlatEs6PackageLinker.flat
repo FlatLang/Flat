@@ -195,7 +195,11 @@ class {
                                 if (owned[classIndex].name == parsed.name &&
                                     Es6SourceSelection.baseLocation(owned[classIndex].range.snapshot.source.value) ==
                                         Es6SourceSelection.baseLocation(source.identity)) {
-                                    owned[classIndex] = owned[classIndex].mergedWith(parsed)
+                                    // Only the shared JS source paired with its real base may add
+                                    // nested declarations. ES6 refinements still match existing headers.
+                                    let additions = source.identity.endsWith(".js.flat") &&
+                                        owner.snapshot.source.value == Es6SourceSelection.baseLocation(source.identity)
+                                    owned[classIndex] = owned[classIndex].mergedWith(parsed, additions ? snapshot : null)
                                     contexts[contextIndex] = PrimitiveSourceBindingContext(
                                         owner.namespaceName, owner.snapshot, owned,
                                         owner.interfaceValues(), owner.importValues(), owner.defaultImportValues()

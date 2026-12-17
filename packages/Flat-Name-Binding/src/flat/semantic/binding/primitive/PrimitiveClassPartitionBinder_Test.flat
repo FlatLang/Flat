@@ -898,6 +898,29 @@ testable class {
         expect(callback.resultBoxingConstructor.ownerType.declarationIdentity.name).toBe("Int")
     }
 
+    async test `target child identity and lexical membership survive context binding`() {
+        let base = SourceSnapshotIdentity(SourceIdentity("app/File.flat"), "one")
+        let target = SourceSnapshotIdentity(SourceIdentity("app/File.js.flat"), "one")
+        let stream = Lexer().lex("class File {}")
+        stream.emit("start")
+        let owner = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), base)
+        let overlay = Lexer().lex("class File { public static class FileGlobal { visible static Int n = 7; } }")
+        overlay.emit("start")
+        let selected = PrimitiveClassParser().parse(overlay.consumeAll<Token>("data"), target)
+        let merged = owner.mergedWith(selected, target)
+        let source = PrimitiveSourceBindingContext("app", base, [merged])
+        let contexts = [source, PrimitiveSourceBindingContext("app", target, PrimitiveClassSyntax[])]
+        let scope = PrimitiveResolvedDeclarationContext(source, contexts, lexicalType: merged)
+        let child = scope.scopeForSnapshot(target).resolve("FileGlobal", selected.range)
+        expect(child.syntaxIdentity.snapshot).toBe(target)
+        expect(scope.qualifiedName(child)).toBe("app/File/FileGlobal")
+        expect(scope.candidates("app/FileGlobal").count).toBe(0)
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts.reverse()).typeUnits()
+        expect(units.count).toBe(2)
+        let nested = units.firstOrNull({ _.identity.value == child.value })
+        expect(nested.fieldUnits().first.canonicalOwner().value).toBe(child.value)
+    }
+
     async test `member lexical scopes keep configured defaults separate while canonical members remain shared`() {
         let baseSnapshot = SourceSnapshotIdentity(SourceIdentity("app/Owner.flat"), "one")
         let overlaySnapshot = SourceSnapshotIdentity(SourceIdentity("app/Owner.js.flat"), "one")

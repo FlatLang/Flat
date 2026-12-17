@@ -207,10 +207,13 @@ class {
 
     public scopeForSnapshot(SourceSnapshotIdentity snapshot) -> PrimitiveResolvedDeclarationContext {
         let source = sources.firstOrNull({ _.snapshot == snapshot })
-        if (!source || source == owner) return this
+        if (!source || (lexicalSources.count == 1 && lexicalSources.first == source)) return this
         // Canonical type membership is global to the admitted component, but imports
         // and configured defaults are lexical to the source that wrote this member.
         // Merging target declarations must never merge their import namespaces.
+        if (lexicalType && source.namespaceName == owner.namespaceName) {
+            return PrimitiveResolvedDeclarationContext(owner, sources, [source], lexicalType)
+        }
         return PrimitiveResolvedDeclarationContext(source, sources)
     }
 

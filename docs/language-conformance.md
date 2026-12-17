@@ -64,6 +64,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: nested type is not an outer field
 - parse: FlatSourceTypePartitioner: real Future overlay replaces nested methods but not the owner or super constructor
 - parse: PrimitiveClassParser: nested overlays require the same owner and declaration shape
+- parse: PrimitiveClassParser: selected target children retain their declaration source under the base owner
+- bind: primitive/PrimitiveClassPartitionBinder: target child identity and lexical membership survive context binding
 - bind: primitive/PrimitiveInheritanceBinder: rejects mismatched callback signature on implemented trait
 - bind: primitive/PrimitiveClassPartitionBinder: trait substitution resolves imported concrete type in implementation source scope
 - node: Es6InheritanceExecution: child override dispatches virtually through parent method slot
