@@ -919,6 +919,23 @@ testable class {
         expect(callback.resultBoxingConstructor.ownerType.declarationIdentity.name).toBe("Int")
     }
 
+    async test `binds eager shared fields to one canonical owner`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("probe/Shared.flat"), "one")
+        let stream = Lexer().lex("trait Shared { visible static Int answer = 42 }")
+        stream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let source = PrimitiveSourceBindingContext("probe", snapshot, PrimitiveClassSyntax[], [contract])
+        let units = PrimitiveClassPartitionBinder().bindContexts([source], maxTypes: 1).typeUnits()
+        expect(units.count).toBe(1)
+        let owner = PrimitiveResolvedDeclarationContext(source, [source]).interfaceIdentity(contract)
+        expect(units.first.identity.value).toBe(owner.value)
+        let field = units.first.fieldUnits().first
+        expect(field.canonicalOwner().value).toBe(owner.value)
+        expect(field.range).toBe(contract.staticFields().first.range)
+        expect(field.staticField && field.visibleField && !field.mutableField).toBe(true)
+        expect(field.initializer.semanticType.value()).toBe(SemanticTypes.intType().value())
+    }
+
     async test `target child identity and lexical membership survive context binding`() {
         let base = SourceSnapshotIdentity(SourceIdentity("app/File.flat"), "one")
         let target = SourceSnapshotIdentity(SourceIdentity("app/File.js.flat"), "one")

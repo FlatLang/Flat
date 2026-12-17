@@ -1797,6 +1797,23 @@ testable class {
         expect(failure != null).toBe(true)
     }
 
+    async test `parses eager shared fields beside instance methods`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:OutputStream"), "one")
+        let stream = Lexer().lex("trait OutputStream {\nvisible static EmptyOutputStream EMPTY = EmptyOutputStream()\npublic close() => false\n}")
+        stream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let fields = contract.staticFields()
+        expect(fields.count).toBe(1)
+        expect(fields.first.name).toBe("EMPTY")
+        expect(fields.first.staticField && fields.first.visibleField).toBe(true)
+        expect(fields.first.range.start.lineNumber).toBe(2)
+        expect(fields.first.initializer.range.start.column).toBe(42)
+        expect(fields.first.initializer.range.end.lineNumber).toBe(2)
+        expect(contract.methodValues().map({ _.name })).toBe(["close"])
+        fields.clear()
+        expect(contract.staticFields().count).toBe(1)
+    }
+
     async test `parses computed defaults separately from instance contracts`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-static-property"), "one")
         let stream = Lexer().lex("trait Modifier {\nstatic visible lazy String[] aliases => Array<String>()\nvisible Token aliasUsed\n}")

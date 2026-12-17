@@ -139,6 +139,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: array getters reject incomplete types names and bodies
 - node: Es6ReceiverOverloadExecution: array getter reads dispatch through the base receiver under Node
 - README: Visible block getter with generic return
+- README: Eager static trait fields
+- parse: PrimitiveClassParser: parses eager shared fields beside instance methods
+- bind: primitive/PrimitiveClassPartitionBinder: binds eager shared fields to one canonical owner
 - README: Static lazy trait defaults
 - README: Concrete `override visible` stored fields
 - Java: PropertyMethod.validate

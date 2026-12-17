@@ -7,6 +7,7 @@ data class {
     var PrimitiveInterfaceMethodSyntax[] methods
     var String[] parameterNames
     var PrimitiveFunctionSyntax[] staticDefaults
+    var PrimitiveFieldSyntax[] storage
     var String[] parents
 
     public construct(
@@ -16,7 +17,8 @@ data class {
         PrimitiveInterfaceMethodSyntax[] methodValues,
         String[] genericParameters = String[],
         String[] parentTypes = String[],
-        PrimitiveFunctionSyntax[] staticPropertyDefaults = PrimitiveFunctionSyntax[]
+        PrimitiveFunctionSyntax[] staticPropertyDefaults = PrimitiveFunctionSyntax[],
+        PrimitiveFieldSyntax[] fieldValues = PrimitiveFieldSyntax[]
     ) {
         if (!range || !name || name.trim().isEmpty ||
             (genericParameterName && genericParameterName.trim().isEmpty) ||
@@ -38,11 +40,17 @@ data class {
         if (!staticPropertyDefaults || staticPropertyDefaults.any((property) => !property || !property.staticMethod || !property.lazyProperty)) {
             throw Exception("Interface static defaults must be static lazy properties")
         }
+        if (!fieldValues || fieldValues.any((field) => !field || !field.staticField || !field.visibleField || !field.initializer)) {
+            throw Exception("Trait storage requires visible initialized static fields")
+        }
+        storage = PrimitiveFieldSyntax[]:addAll(fieldValues)
         staticDefaults = PrimitiveFunctionSyntax[]:addAll(staticPropertyDefaults)
         parents = String[]:addAll(parentTypes)
         methods = PrimitiveInterfaceMethodSyntax[]
         methods.addAll(methodValues)
     }
+
+    public staticFields() -> PrimitiveFieldSyntax[] => PrimitiveFieldSyntax[]:addAll(storage)
 
     public staticPropertyDefaults() -> PrimitiveFunctionSyntax[] => PrimitiveFunctionSyntax[]:addAll(staticDefaults)
 

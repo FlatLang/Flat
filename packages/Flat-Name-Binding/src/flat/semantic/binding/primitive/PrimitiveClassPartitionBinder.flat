@@ -4,6 +4,7 @@ import flat/parser/flat
 import flat/compiler/models
 import flat/bound
 import flat/semantic/types
+import flat/semantic/binding/BindingDiagnostic
 
 /**
  * Binds a finite source/package class partition after all class signatures are
@@ -366,6 +367,37 @@ class {
             contextHierarchy.seal()
             if (!contextHierarchy.valid) throw Exception("Invalid source component hierarchy")
         }
+        // The trait itself owns eager storage. Bind against the existing component
+        // signatures once, not once per implementation. Trait declarations already
+        // count toward maxTypes; their storage is not class-binding work.
+        let storageUnits = BoundTypeUnit[]
+        for (contract in contracts) {
+            let declarations = contract.staticFields()
+            if (declarations.isEmpty) continue
+            let source = ordered.firstOrNull({ _.snapshot == contract.range.snapshot })
+            let scope = PrimitiveResolvedDeclarationContext(source, ordered)
+            let owner = scope.resolve(contract.name, contract.range)
+            let storage = BoundFieldUnit[]
+            for (field in declarations) {
+                let resolver = PrimitiveStructuralTypeResolver(interfaces: contracts,
+                    declarationContext: scope, lookupRange: field.range)
+                let fieldType = resolver.resolve(field.typeName)
+                let value = PrimitiveExpressionBinder().bind(field.initializer, requiredType: fieldType,
+                    callables: signatures, hierarchy: contextHierarchy, declarationContext: scope)
+                if (!value.succeeded) {
+                    throw PrimitiveContextBindingException(BindingDiagnostic("binding.trait-field-initializer",
+                        "Invalid trait field initializer '#{field.name}': #{value.diagnostic.message}",
+                        SyntaxIslandIdentity(field.range.snapshot, "field", field.range.startTokenIndex),
+                        field.initializer.range))
+                }
+                storage.add(BoundFieldUnit(field.name, PrimitiveFieldIdentity.create(owner, field.name, field.range),
+                    fieldType, field.range, visibleField: true, initializer: value.expression,
+                    staticField: true, ownerIdentity: owner))
+            }
+            fields.addAll(storage)
+            storageUnits.add(BoundTypeUnit(owner, UserClassSemanticType(owner), BoundFunctionUnit[],
+                contract.range, fieldValues: storage))
+        }
         let units = BoundTypeUnit[]
         let completed = String[]
         while (units.count < syntaxes.count) {
@@ -435,7 +467,8 @@ class {
         if (arrayDeclaration && units.none({ _.identity.value == arrayDeclaration.value })) {
             throw Exception("Selected Array declaration is outside the admitted component")
         }
-        return PrimitiveClassPartitionBindingResult(units)
+        storageUnits.addAll(units)
+        return PrimitiveClassPartitionBindingResult(storageUnits)
     }
 
     // Follow only unique forwarding edges; leave cycles and ambiguity to typed binding.
