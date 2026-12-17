@@ -722,6 +722,30 @@ testable class {
         expect(method.returnType.value()).toBe("primitive:Double")
     }
 
+    async test `abstract visitor requires a concrete implementation of the same slot`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:visitor"), "one")
+        let stream = Lexer().lex("abstract class Base { public abstract visit(Int node) }")
+        stream.emit("start")
+        let parent = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let valid = Lexer().lex("class Child extends Base { override public visit(Int node) {} }")
+        valid.emit("start")
+        let child = PrimitiveClassParser().parse(valid.consumeAll<Token>("data"), snapshot, 50)
+        let result = PrimitiveInheritanceBinder().bind(parent, child, snapshot)
+        let contract = result.parentType.functionUnits().last
+        expect(contract.abstractFunction).toBe(true)
+        expect(contract.returnType.value()).toBe("unit")
+        expect(contract.statements().isEmpty).toBe(true)
+        expect(result.childType.functionUnits().last.dispatchIdentity).toBe(contract.dispatchIdentity)
+
+        let invalid = Lexer().lex("class Child extends Base { public visit(Bool node) {} }")
+        invalid.emit("start")
+        let overload = PrimitiveClassParser().parse(invalid.consumeAll<Token>("data"), snapshot, 50)
+        var String failure
+        try { PrimitiveInheritanceBinder().bind(parent, overload, snapshot) }
+        catch (Exception error) { failure = error.message }
+        expect(failure).toBe("Class 'Child' must implement abstract method 'visit'")
+    }
+
     async test `refines inferred switch override to parent contract`() {
         let source = "abstract class Parent { public abstract check(Char value) -> Bool } " +
             "class Child extends Parent { check(Char value) => false { " +

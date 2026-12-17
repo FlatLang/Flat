@@ -74,6 +74,16 @@ class {
             child.functionUnits(), parentContracts, childSyntax,
             interfaceSyntaxValues, availableConstructors, child.semanticType, childContext
         )
+        // Only a validated override shares the contract's dispatch slot. An
+        // overload with the same name is not an implementation.
+        if (!childSyntax.abstractClass) {
+            for (contract in parentFunctions) {
+                if (contract.abstractFunction && childFunctions.none((method) =>
+                    method.dispatchIdentity == contract.dispatchIdentity)) {
+                    throw Exception("Class '#{childSyntax.name}' must implement abstract method '#{contract.name}'")
+                }
+            }
+        }
         return PrimitiveInheritanceBindingResult(
             BoundTypeUnit(
                 parent.identity, parent.semanticType, parentFunctions, parent.range,

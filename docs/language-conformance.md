@@ -40,6 +40,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Classes, inheritance, traits and interfaces
 
+- README: Abstract methods with implicit Unit
 - README: Abstract data bases
 - README: Nested class names in lexical scope
 - README: Same-owner nested class overlays
@@ -49,6 +50,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Java: Trait.decodeStatement
 - Java: InterfaceDeclaration.decodeStatement
 - Java: DataClassDeclaration.checkAddDataClassFunctionality
+- parse: PrimitiveClassParser: abstract visitor stops at its parameter list
+- parse: PrimitiveClassParser: visitor contracts reject incomplete signatures and bodies
+- bind: primitive/PrimitiveInheritanceBinder: abstract visitor requires a concrete implementation of the same slot
 - parse: PrimitiveClassParser: retains field inputs and method contract on a data base
 - parse: PrimitiveClassParser: data constructor uses only uninitialized visible instance storage
 - parse: PrimitiveClassParser: rejects repeated or reversed data modifiers at the offending token

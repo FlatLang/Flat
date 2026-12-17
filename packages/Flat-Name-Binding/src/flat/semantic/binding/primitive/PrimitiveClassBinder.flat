@@ -182,6 +182,8 @@ class {
             }
         }
         for (method in syntax.methodValues()) {
+            if (method.abstractMethod && !syntax.abstractClass)
+                throw Exception("Abstract method '#{method.name}' requires an abstract class")
             let methodKind = method.staticMethod ? "static-method" : "instance-method"
             let methodIdentity = DeclarationIdentity(
                 SyntaxIslandIdentity(
