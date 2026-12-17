@@ -1,0 +1,34 @@
+package probe
+class Platform {
+    visible static Int WINDOWS = 1
+    visible static Int OS_INT = 1
+}
+class Main {
+    static mark(Int value) -> Int {
+        external js { globalThis.trace += #{value}; }
+        return value
+    }
+    static path(Int offset) -> Int {
+        return match Platform.OS_INT + offset {
+            Platform.WINDOWS => mark(8)
+            default => mark(9)
+        }
+    }
+    static select(Int input) -> Int {
+        return match (mark(input)) {
+            1 => mark(4)
+            1 => mark(5)
+            2 => throw "stop"
+        }
+        return mark(6)
+    }
+    public static main() {
+        external js { globalThis.trace = ''; }
+        mark(path(0))
+        mark(path(1))
+        mark(select(1))
+        mark(select(0))
+        try { mark(select(2)) } catch (String error) { mark(7) }
+        external js { console.log(globalThis.trace); }
+    }
+}

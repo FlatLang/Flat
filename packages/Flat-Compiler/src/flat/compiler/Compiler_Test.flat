@@ -49,6 +49,26 @@ testable class {
         expect(sink.artifacts().count).toBe(1)
     }
 
+    async test `package linker executes ordered return match arms throws and unmatched continuation`() {
+        let source = Es6ArtifactFiles.read(File("test-fixtures/return-match/Main.flat"))
+        let sink = MemoryCompilerArtifactSink()
+        let summary = CompilerEngine(maxActiveSources: 2).compilePackage(
+            MemoryCompilerSourceProvider([CompilerSource("probe/Main.flat", source)]),
+            sink, "program.js", "probe/Main").completion.get()
+        expect(summary.diagnosticCount).toBe(0)
+        expect(summary.artifactCount).toBe(1)
+        let root = File(".flat-return-match-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "program.js")
+            Es6ArtifactFiles.write(output, sink.artifacts().first.code)
+            let response = System.execute(["node", output.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            // Hit and default, first duplicate wins, miss resumes, throw reaches catch.
+            expect(response.stdout.join("")).toBe("889914406627\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `package linker executes a dotted generic call after a call with constructor defaults`() {
         var String reference = ""
         reference += '#'

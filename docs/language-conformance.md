@@ -265,9 +265,13 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Match, labels and fallthrough
 
 - README: Match after an indexed initializer
+- README: Arrow return match
 - README: Qualified member labels in match arms
 - README: Chained-label statement match
 - Java: match/Match.decodeStatement
+- parse: PrimitiveControlStatementParser: return match owns selector labels and terminal arm ranges without adding a default
+- parse: PrimitiveControlStatementParser: return match rejects a missing result at the closing brace
+- driver: Compiler: package linker executes ordered return match arms throws and unmatched continuation
 - parse: PrimitiveControlStatementParser: match separates qualified labels without splitting arrows in arguments
 - parse: PrimitiveControlStatementParser: rejects incomplete chained match label
 - bind: primitive/PrimitiveClassPartitionBinder: binds chained match continuation
