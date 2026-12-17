@@ -150,6 +150,12 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Calls, labels, defaults and overloads
 
+- README: Mixed argument shorthand
+- Java: MethodCall.decodeArguments
+- parse: PrimitiveExpressionParser: bare references after a label supply their own names and ranges
+- parse: PrimitiveExpressionParser: named shorthand rejects duplicate labels and nonreference expressions
+- parse: PrimitiveExpressionParser: rejects positional argument after ordinary named argument
+- bind: primitive/PrimitiveClassBinder: mixed constructor shorthand starts at each candidate named boundary
 - README: Contextual `named`
 - README: Bare positional generic instance call
 - Java: MethodCall.decodeStatement

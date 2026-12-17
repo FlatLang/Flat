@@ -19,25 +19,45 @@ class {
             named: site.namedArgumentValues())
     }
 
+    static slotsFor(String[] names, PrimitiveExpressionSyntax[] prefix, PrimitiveMixedNamedArgumentSyntax[] labels,
+        Int positional) -> Int[] {
+        // Bound calls may omit only a trailing optional suffix. Match a
+        // permutation of the supplied prefix, rejecting repeated slots.
+        let count = prefix.count + labels.count
+        let slots = Int[]
+        for (index in 0..positional) slots.add(index)
+        for (index in positional..prefix.count) {
+            let syntax = prefix[index]
+            if (!syntax.class.isOfType(PrimitiveReferenceSyntax.class)) return null
+            let reference = (PrimitiveReferenceSyntax)syntax
+            if (reference.suppressImplicitAwait || !names.contains(reference.name)) return null
+            let slot = names.indexOf(reference.name)
+            if (slot >= count || slots.contains(slot)) return null
+            slots.add(slot)
+        }
+        for (label in labels) {
+            if (!names.contains(label.name)) return null
+            let slot = names.indexOf(label.name)
+            if (slot >= count || slots.contains(slot)) return null
+            slots.add(slot)
+        }
+        return slots
+    }
+
     public static bind(PrimitiveConstructionSyntax site, CallableSignature[] candidates,
         BoundExpression[] inputs, TypeHierarchyComponent hierarchy = null) -> BoundExpression {
-        let positional = site.argumentValues().count
+        let prefix = site.argumentValues()
         let labels = site.namedArgumentValues()
         let checks = CallCheckResult[]
         for (candidate in candidates) {
             let names = candidate.parameterNames()
             if (names.count != candidate.parameterTypes().count || inputs.count > names.count) continue
-            // Bound calls can omit only a trailing optional suffix. Require a
-            // permutation of the supplied prefix before indexing any operands.
-            let slots = Int[]
-            for (index in 0..positional) slots.add(index)
-            for (label in labels) {
-                if (!names.contains(label.name)) break
-                let slot = names.indexOf(label.name)
-                if (slot >= inputs.count || slots.contains(slot)) break
-                slots.add(slot)
-            }
-            if (slots.count != inputs.count) continue
+            // The first named-only slot depends on the overload, not on the
+            // spelling of the call. Bare references from there supply labels.
+            let positional = candidate.positionalLimit < 0 ? prefix.count :
+                Math.min(prefix.count, candidate.positionalLimit)
+            let slots = slotsFor(names, prefix, labels, positional)
+            if (!slots) continue
             let sourceTypes = SemanticType[]
             for (slot in 0..inputs.count) sourceTypes.add(inputs[slots.indexOf(slot)].semanticType)
             let checked = CallTypeChecker.check(candidate, null, sourceTypes, site.range, hierarchy, positional)
@@ -50,21 +70,20 @@ class {
         let result = OverloadResolver.resolveChecked(site.typeName, candidates, checks, site.range)
         if (!result.resolved) throw Exception(result.diagnostic.message)
         let selected = checks.firstOrNull({ _.target.identity.value == result.selected.identity.value })
-        let names = selected.target.parameterNames()
+        let limit = selected.target.positionalLimit
+        let slots = slotsFor(selected.target.parameterNames(), prefix, labels,
+            limit < 0 ? prefix.count : Math.min(prefix.count, limit))
         let conversions = selected.argumentConversions()
         let declaration = DeclarationIdentity(SyntaxIslandIdentity(site.range.snapshot,
             "constructor-argument", site.range.startTokenIndex), "constructor-argument", site.typeName)
         let setup = BoundStatement[]
         let references = BoundExpression[]
-        let slots = Int[]
         var Int i
         for (input in inputs) {
-            let slot = i < positional ? i : names.indexOf(labels[i - positional].name)
             let identity = SymbolIdentity(declaration, "argument", i)
             let local = BoundReferenceExpression(input.range, conversions[i].toType, "argument#i", identity)
             setup.add(BoundLocalDeclarationStatement(input.range, local, input, conversions[i], evaluationLocal: true))
             references.add(local)
-            slots.add(slot)
             i++
         }
         let ordered = BoundExpression[]

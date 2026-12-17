@@ -82,7 +82,7 @@ testable class {
 
     async test `rejects incomplete masks and malformed generic named arguments`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-expression"), "one")
-        let sources = ["bits &", "Box<T>(item: x, item: y)", "Box<T>(item: x, y)"]
+        let sources = ["bits &", "Box<T>(item: x, item: y)", "Box<T>(item: x, y + 1)", "Box<T>(item: x, item)"]
         for (source in sources) {
             let stream = Lexer().lex(source)
             stream.emit("start")
@@ -948,6 +948,47 @@ testable class {
         expect(expression.argumentValues().count).toBe(2)
         expect(namedArguments.map({ _.name })).toBe(["searchCount"])
         expect(namedArguments.first.value.expressionKind()).toBe("literal")
+    }
+
+    async test `bare references after a label supply their own names and ranges`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:shorthand"), "one")
+        let stream = Lexer().lex("CliArg(name, count, wildcard: true, greedy, hidden)")
+        stream.emit("start")
+        let callSyntax = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let call = (PrimitiveCallSyntax)callSyntax
+        let labels = call.namedArgumentValues()
+        expect(call.argumentValues().count).toBe(2)
+        expect(labels.map({ _.name })).toBe(["wildcard", "greedy", "hidden"])
+        expect(((PrimitiveReferenceSyntax)labels[1].value).name).toBe("greedy")
+        expect(labels[1].range.start.column).toBe(37)
+        expect(labels[1].value.range.end.column).toBe(43)
+
+        // Whether y names a parameter is checked against the constructor, not by the parser.
+        let generic = Lexer().lex("Box<T>(item: x, y)")
+        generic.emit("start")
+        let application = PrimitiveExpressionParser().parse(generic.consumeAll<Token>("data"), snapshot)
+        let box = (PrimitiveConstructionSyntax)application
+        expect(box.namedArgumentValues().map({ _.name })).toBe(["item", "y"])
+
+        let member = Lexer().lex("obj.run(first: 1, other, last: 3)")
+        member.emit("start")
+        let methodSyntax = PrimitiveExpressionParser().parse(member.consumeAll<Token>("data"), snapshot)
+        let method = (PrimitiveMemberCallSyntax)methodSyntax
+        expect(method.namedArgumentValues().map({ _.name })).toBe(["first", "other", "last"])
+    }
+
+    async test `named shorthand rejects duplicate labels and nonreference expressions`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-shorthand"), "one")
+        let cases = ["first", "x.y", "x()", "x + 1", "(x)", "true", "null"]
+        for (suffix in cases) {
+            let stream = Lexer().lex("obj.run(first: 1, #suffix)")
+            stream.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure).toNotBe(null)
+            expect(failure.diagnostic.range.start.column).toBe(19)
+        }
     }
 
     test `rejects positional argument after ordinary named argument`() {

@@ -578,25 +578,7 @@ class {
                 let namedArguments = PrimitiveMixedNamedArgumentSyntax[]
                 if (index < tokens.count && tokens[index].value != ")") {
                     while (true) {
-                        if (tokens[index].type == Token.Type.IDENTIFIER &&
-                            index + 1 < tokens.count && tokens[index + 1].value == ":") {
-                            let argumentStart = index
-                            let argumentName = tokens[index++].value
-                            index++
-                            if (namedArguments.any({ _.name == argumentName })) {
-                                syntax("Duplicate named argument '#argumentName'", argumentStart)
-                            }
-                            let argumentValue = parseConditional()
-                            namedArguments.add(PrimitiveMixedNamedArgumentSyntax(
-                                range(argumentStart, index),
-                                argumentName, argumentValue
-                            ))
-                        } else {
-                            if (namedArguments.isNotEmpty) {
-                                syntax("Positional member argument cannot follow a named argument", index)
-                            }
-                            arguments.add(parseConditional())
-                        }
+                        parseArgument(arguments, namedArguments, "Positional member argument cannot follow a named argument")
                         if (index >= tokens.count || tokens[index].value == ")") break
                         if (tokens[index].value != ",") {
                             syntax("Expected member call argument boundary", index)
@@ -810,6 +792,28 @@ class {
         }
     }
 
+    parseArgument(PrimitiveExpressionSyntax[] arguments, PrimitiveMixedNamedArgumentSyntax[] namedArguments,
+        String positionalError) {
+        let start = index
+        let identifier = index < tokens.count && tokens[index].type == Token.Type.IDENTIFIER
+        let explicitLabel = identifier && index + 1 < tokens.count && tokens[index + 1].value == ":"
+        if (!explicitLabel && namedArguments.isEmpty) {
+            arguments.add(parseConditional())
+            return
+        }
+        // After a label only a bare variable can stand for `name: name`.
+        if (!explicitLabel && (!identifier || index + 1 >= tokens.count ||
+            (tokens[index + 1].value != "," && tokens[index + 1].value != ")"))) {
+            syntax(positionalError, start)
+        }
+        let name = tokens[start].value
+        if (namedArguments.any({ _.name == name })) syntax("Duplicate named argument '#name'", start)
+        if (explicitLabel) index += 2
+        let value = parseConditional()
+        if (!explicitLabel && !value.class.isOfType(PrimitiveReferenceSyntax.class)) syntax(positionalError, start)
+        namedArguments.add(PrimitiveMixedNamedArgumentSyntax(range(start, index), name, value))
+    }
+
     parseCall(Int start, String name) -> PrimitiveExpressionSyntax {
         index++
         let arguments = PrimitiveExpressionSyntax[]
@@ -820,25 +824,7 @@ class {
         }
         while (true) {
             if (index >= tokens.count) syntax("Expected closing call parenthesis", index)
-            if (tokens[index].type == Token.Type.IDENTIFIER &&
-                index + 1 < tokens.count && tokens[index + 1].value == ":") {
-                let argumentStart = index
-                let argumentName = tokens[index++].value
-                index++
-                if (namedArguments.any({ _.name == argumentName })) {
-                    syntax("Duplicate named argument '#argumentName'", argumentStart)
-                }
-                let value = parseConditional()
-                namedArguments.add(PrimitiveMixedNamedArgumentSyntax(
-                    range(argumentStart, index),
-                    argumentName, value
-                ))
-            } else {
-                if (namedArguments.isNotEmpty) {
-                    syntax("Positional argument cannot follow a named argument", index)
-                }
-                arguments.add(parseConditional())
-            }
+            parseArgument(arguments, namedArguments, "Positional argument cannot follow a named argument")
             if (index >= tokens.count) syntax("Expected closing call parenthesis", index)
             if (tokens[index].value == ")") {
                 index++

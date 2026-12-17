@@ -27,6 +27,23 @@ testable class {
         expect(rejected).toBe(true)
     }
 
+    async test `mixed constructor shorthand starts at each candidate named boundary`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mixed-constructor"), "one")
+        let cases = ["count", "other", "1", "count + 1", "end"]
+        for (argument in cases) {
+            let source = "class Box { construct(Int key, Int: count, Int: end) {} " +
+                "make(Int count, Int other, Int end) -> Box { return Box(0, #argument, end: 2); } }"
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var String failure = null
+            try { PrimitiveClassBinder().bind(syntax, snapshot) }
+            catch (Exception error) { failure = error.message }
+            if (argument == "count") expect(failure).toBe(null)
+            else expect(failure.contains("No overload of 'Box'")).toBe(true)
+        }
+    }
+
     async test `delegating constructor cannot pass a named parameter positionally`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:label-required"), "one")
         let stream = Lexer().lex("class Box { construct(Int: size) {} construct() => this(2) }")
