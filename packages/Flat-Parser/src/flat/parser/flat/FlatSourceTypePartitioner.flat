@@ -205,28 +205,51 @@ class {
         }
     }
 
-    normalizeTargetAnnotatedMembers(Token[] tokens) -> Token[] {
-        return normalizeTargetAnnotatedMembers(tokens, preserveTarget: null)
+    runtimeMatches(Token[] tokens, Int start, Int end, String runtime, SourceSnapshotIdentity snapshot) -> Bool {
+        var Int cursor = start + 2
+        let negated = cursor < end && tokens[cursor].value == "not"
+        if (negated) cursor++
+        if (cursor >= end || end >= tokens.count) {
+            throw ParseFailure.atTokens("invalid-target-runtime", "Expected runtime name and closing bracket",
+                snapshot, tokens, start)
+        }
+        var Bool matches
+        while (cursor < end) {
+            if (tokens[cursor].type != Token.Type.IDENTIFIER || tokens[cursor].value == "not") {
+                throw ParseFailure.atTokens("invalid-target-runtime", "Expected runtime name",
+                    snapshot, tokens, cursor)
+            }
+            if (tokens[cursor].value.toLowerCase() == runtime) matches = true
+            cursor++
+        }
+        return runtime && matches != negated
     }
 
-    normalizeTargetAnnotatedMembers(
-        Token[] tokens,
-        String preserveTarget
-    ) -> Token[] {
-        let result = Token[]
-        result.addAll(tokens)
+    // Mask once before scanner normalization so both views retain the same source indexes.
+    selectMembers(Token[] result, SourceSnapshotIdentity snapshot, String preserveTarget, String runtime) {
         var Int index
-        while (index + 4 < result.count) {
-            if (result[index].value == "[" && result[index + 1].value == "Target") {
+        var Int depth
+        while (index + 1 < result.count) {
+            if (result[index].type == Token.Type.SYMBOL) {
+                if (result[index].value == "{") depth++
+                else if (result[index].value == "}") depth--
+            }
+            if (depth <= 1 && result[index].value == "[" &&
+                (result[index + 1].value == "Target" || result[index + 1].value == "TargetRuntime")) {
                 var Int annotationEnd = index + 2
                 while (annotationEnd < result.count && result[annotationEnd].value != "]") {
                     annotationEnd++
                 }
-                if (annotationEnd >= result.count) break
-                let targetMatches = preserveTarget &&
-                    ((annotationEnd == index + 3 && result[index + 2].value == preserveTarget) ||
-                     (annotationEnd == index + 4 && result[index + 2].value == "not" &&
-                      result[index + 3].value != preserveTarget))
+                var Bool targetMatches
+                if (result[index + 1].value == "TargetRuntime") {
+                    targetMatches = runtimeMatches(result, index, annotationEnd, runtime, snapshot)
+                } else {
+                    if (annotationEnd >= result.count) break
+                    targetMatches = preserveTarget &&
+                        ((annotationEnd == index + 3 && result[index + 2].value == preserveTarget) ||
+                         (annotationEnd == index + 4 && result[index + 2].value == "not" &&
+                          result[index + 3].value != preserveTarget))
+                }
                 if (targetMatches) {
                     var Int annotationCursor = index
                     while (annotationCursor <= annotationEnd) {
@@ -269,57 +292,10 @@ class {
                 index = closingBrace
             } else index++
         }
-        return result
     }
 
-    maskTargetAnnotatedMembers(Token[] tokens) {
-        var Int index
-        while (index + 4 < tokens.count) {
-            if (tokens[index].value == "[" && tokens[index + 1].value == "Target") {
-                var Int annotationEnd = index + 2
-                while (annotationEnd < tokens.count && tokens[annotationEnd].value != "]") {
-                    annotationEnd++
-                }
-                if (annotationEnd >= tokens.count) return
-                var Int openingBrace = annotationEnd + 1
-                var Int parenthesisDepth
-                while (openingBrace < tokens.count) {
-                    if (tokens[openingBrace].value == "(") parenthesisDepth++
-                    else if (tokens[openingBrace].value == ")") parenthesisDepth--
-                    else if (parenthesisDepth == 0 && tokens[openingBrace].value == "{") break
-                    openingBrace++
-                }
-                if (openingBrace >= tokens.count) return
-                var Int closingBrace = openingBrace + 1
-                var Int braceDepth = 1
-                while (closingBrace < tokens.count && braceDepth > 0) {
-                    if (tokens[closingBrace].type != Token.Type.CODE) {
-                        if (tokens[closingBrace].value == "{") braceDepth++
-                        else if (tokens[closingBrace].value == "}") braceDepth--
-                    }
-                    closingBrace++
-                }
-                if (braceDepth != 0) return
-                var Int cursor = index
-                while (cursor < closingBrace) {
-                    tokens[cursor] = Token(
-                        value: " ", type: Token.Type.WHITESPACE,
-                        location: tokens[cursor].location
-                    )
-                    cursor++
-                }
-                index = closingBrace
-            } else index++
-        }
-    }
-
-    normalizeScannerTokens(Token[] tokens, String preserveTarget = null) -> Token[] {
+    normalizeScannerTokens(Token[] tokens) -> Token[] {
         let result = normalizeDelegatedConstructors(normalizeDefaultParameters(tokens))
-        if (preserveTarget) {
-            let selected = normalizeTargetAnnotatedMembers(result, preserveTarget)
-            result.clear()
-            result.addAll(selected)
-        } else maskTargetAnnotatedMembers(result)
         normalizeExpressionBodiedMembers(result)
         var Int depth
         var Int index
@@ -418,20 +394,22 @@ class {
         return result
     }
 
+    /** Target and runtime are independent selectors. Omitted selectors exclude guarded members. */
     public partition(
         Token[] tokenValues,
         SourceSnapshotIdentity snapshot,
-        String preserveTarget = null
+        String preserveTarget = null,
+        String runtime = null
     ) -> FlatSourceTypePartition[] {
         if (!tokenValues || !snapshot || tokenValues.any({ !_ })) {
             throw Exception("Flat source partitioning requires tokens and snapshot")
         }
-        let tokens = tokenValues.filter({
+        let partitionTokens = tokenValues.filter({
             let type = _.type
             return type != Token.Type.WHITESPACE && type != Token.Type.COMMENT
         })
-        let partitionTokens = normalizeTargetAnnotatedMembers(tokens, preserveTarget)
-        let scanTokens = normalizeScannerTokens(tokens, preserveTarget)
+        selectMembers(partitionTokens, snapshot, preserveTarget, runtime)
+        let scanTokens = normalizeScannerTokens(partitionTokens)
         if (scanTokens.count != partitionTokens.count) {
             throw Exception("Flat source scanner normalization must preserve token count")
         }

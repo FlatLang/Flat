@@ -145,7 +145,7 @@ class {
             let interfaces = PrimitiveInterfaceSyntax[]
             let partitions = FlatSourceTypePartitioner(
                 maxTypeTokens: maxTokensPerSource, maxTypes: maxTypes
-            ).partition(tokens, snapshot, "js")
+            ).partition(tokens, snapshot, "js", "node")
             for (partition in partitions) {
                 provider.checkpoint()
                 if (partition.declarationKind != "class" &&

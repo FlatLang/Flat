@@ -70,7 +70,7 @@ class {
         let partitions = FlatSourceTypePartitioner(
             maxTypeTokens: maxTokens,
             maxTypes: maxTypes
-        ).partition(tokens, snapshot, "js")
+        ).partition(tokens, snapshot, "js", "node")
         let syntaxes = PrimitiveClassSyntax[]
         for (partition in partitions) {
             if (partition.declarationKind != "class") {

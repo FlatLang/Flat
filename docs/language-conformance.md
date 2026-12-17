@@ -442,6 +442,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Web: posts/target-specific-code: WHEN DO YOU NEED TO WRITE TARGET SPECIFIC CODE?
 - Web: posts/automated-api-importing: WORKING WITH EXTERNAL APIS
 - Java: annotations/TargetAnnotation.targetMatches
+- Java: annotations/TargetRuntimeAnnotation.currentTargetRuntime
+- parse: FlatSourceTypePartitioner: runtime guards select complementary blocks independently of target
+- parse: FlatSourceTypePartitioner: missing runtime name reports the guard without dropping its body
+- driver: CompilerPackage: Node selects runtime guarded blocks and rejects errors only in active members
 - Java: annotations/ExternalNameAnnotation.decodeStatement
 - Java: ExternalCodeBlock.decodeStatement
 - lex: IncrementalExternalSplit: external comments cannot close a block or open a quote
