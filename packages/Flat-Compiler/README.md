@@ -451,3 +451,14 @@ invalidation receipts. Tests/builds are intentionally not executed in the curren
 source-first implementation wave. Production acceptance across all eight suites,
 Java-free Airship/compiler rebuilds, persistent incremental runtime verification and scaling
 acceptance remain unverified.
+
+### Test runner coverage matrix (ES6 package linker)
+
+| Contract | Executable coverage |
+| --- | --- |
+| `testable class`, named and quoted zero-argument `test`, both async modifier orders | `PrimitiveClassParser_Test` retains ordered cases and labels; malformed declarations fail locally. |
+| `[TestSuite [A, B]]` | Ordered class references resolve in the suite's scope. Empty lists and non-testable members are rejected. |
+| `runTests(onResult)` | `TestRunnerProbe.flat` links real Core, Time and Test declarations. Node observes three ordered callbacks, including an awaited assertion failure, and a separate exception escaping without a callback. |
+
+This slice covers the callback form, not runner models, lifecycle hooks,
+output-stream overloads or execution of the full Airship and Bound-IR suites.

@@ -1,0 +1,45 @@
+package probe
+
+import flat/test
+import flat/exception
+
+testable class Cases {
+    test async `delayed success`() {
+        external js { await Promise.resolve(); console.log('body'); }
+    }
+
+    async test rejected() {
+        external js { await Promise.resolve(); }
+        throw TestException("assertion")
+    }
+}
+
+testable class More {
+    test next() { external js { console.log('next'); } }
+}
+
+testable class Broken {
+    test unexpected() { throw Exception("unexpected") }
+}
+
+[TestSuite [Cases, More]]
+class Main {
+    static report(TestResult result) {
+        let ok = result.success
+        let id = result.testCase.id
+        let error = result.exception
+        let started = result.timer.startTime
+        let stopped = result.timer.endTime
+        external js {
+            if (!(#{started} > 0 && #{stopped} >= #{started})) throw Error('timer');
+            if (#{ok} === Boolean(#{error})) throw Error('exception');
+            console.log(#{id}, #{ok});
+        }
+    }
+
+    public static async main() {
+        Main().runTests({ report(_) })
+        try { Broken().runTests({ report(_) }) }
+        catch (Exception error) { external js { console.log('propagated'); } }
+    }
+}

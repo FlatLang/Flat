@@ -941,7 +941,8 @@ class {
         let locals = PrimitiveNullableLocalFlow.expressionLocals(syntax, incomingLocals)
         if (syntax.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class) ||
             (syntax.class.isOfType(PrimitiveConstructionSyntax.class) &&
-                ((PrimitiveConstructionSyntax)syntax).namedArgumentValues().isNotEmpty)) {
+                (((PrimitiveConstructionSyntax)syntax).namedArgumentValues().isNotEmpty ||
+                 ((PrimitiveConstructionSyntax)syntax).typeName.contains("/")))) {
             return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
                 currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
         }

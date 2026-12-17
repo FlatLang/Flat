@@ -3005,7 +3005,7 @@ class {
                 return BoundArrayExpression(value.range,
                     ArraySemanticType(typeOf(typeArguments.first)), arguments.first)
             }
-            return PrimitiveStringAdapter.call(value.typeName, candidates, null, arguments,
+            return PrimitiveStringAdapter.call(resolvedOwner ? resolvedOwner.name : value.typeName, candidates, null, arguments,
                 declarationContext, constructors, typeHierarchy, callRange: value.range,
                 sourceArguments: value.argumentValues())
         }

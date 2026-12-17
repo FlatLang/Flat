@@ -1981,6 +1981,29 @@ testable class {
         } finally { Es6ArtifactFiles.remove(root) }
     }
 
+    async test `generated test suite awaits cases reports three results and propagates exceptions`() {
+        let sources = realCoreExecutionSources()
+        let paths = ["Test/src/flat/test/TestCase.flat", "Test/src/flat/test/TestResult.flat",
+            "Test/src/flat/test/TestException.flat", "Time/src/flat/time/Time.flat",
+            "Time/src/flat/time/Time.js.flat", "Time/src/flat/time/Timer.flat"]
+        for (path in paths) {
+            sources.add(CompilerSource(path, Es6ArtifactFiles.read(File("../" + path))))
+        }
+        sources.add(CompilerSource("probe/TestRunnerProbe.flat",
+            Es6ArtifactFiles.read(File("test-fixtures/TestRunnerProbe.flat"))))
+        let code = FlatEs6PackageLinker().linkSources(MemoryCompilerSourceProvider(sources),
+            sources.map({ _.identity }), mainClass: "probe/Main")
+        let root = File(".flat-compiler-test-runner-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let destination = File(root, "program.js")
+            Es6ArtifactCommitter().commit(destination, code)
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("body\n1 true\n2 false\nnext\n3 true\npropagated\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `package linker executes real Exception constructor and StackTrace under Node`() {
         assertCoreStringProbe("ExceptionProbe", "true\nforwarded\n\ntrue\ntrue\n")
     }
