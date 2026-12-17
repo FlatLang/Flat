@@ -24,10 +24,11 @@ data class {
         visible String externalName = null,
         visible String dispatchIdentity = null,
         visible Bool staticLazyProperty = false,
-        visible Int positionalLimit = -1
+        visible Int positionalLimit = -1,
+        visible Bool staticGetter = false
     ) {
-        if (staticLazyProperty && (!callableKind || callableKind.value != "static-method" || !parameterTypes || parameterTypes.isNotEmpty)) {
-            throw Exception("Static lazy getters require a zero-parameter static signature")
+        if ((staticLazyProperty || staticGetter) && (!callableKind || callableKind.value != "static-method" || !parameterTypes || parameterTypes.isNotEmpty)) {
+            throw Exception("Static getters require a zero-parameter static signature")
         }
         if (!identity || !name || name.trim().count == 0 || !callableKind ||
             !parameterTypes || parameterTypes.any({ !_ }) || !returnType ||
@@ -120,7 +121,8 @@ data class {
         let substitution = GenericSubstitution(ownerGenericDeclaration.genericParameters(), receiver.typeArguments())
         return CallableSignature(identity, name, callableKind, parameters.map({ substitution.apply(_) }),
             substitution.apply(returnType), ownerType, optionalParameterCount, parameterNames(),
-            genericParameters(), ownerGenericDeclaration, receiver, asyncFunction, externalName, dispatchIdentity, staticLazyProperty, positionalLimit)
+            genericParameters(), ownerGenericDeclaration, receiver, asyncFunction, externalName, dispatchIdentity, staticLazyProperty,
+            positionalLimit: positionalLimit, staticGetter: staticGetter)
     }
 
     public genericParameters() -> GenericParameterSemanticType[] {

@@ -409,7 +409,8 @@ class {
                                 signature.returnType.kind() == "unknown" ? function.returnType : signature.returnType, signature.ownerType,
                                 signature.optionalParameterCount, signature.parameterNames(), signature.genericParameters(),
                                 signature.ownerGenericDeclaration, signature.ownerInstance,
-                                signature.asyncFunction, signature.externalName, function.dispatchIdentity, signature.staticLazyProperty)
+                                signature.asyncFunction, signature.externalName, function.dispatchIdentity, signature.staticLazyProperty,
+                                positionalLimit: signature.positionalLimit, staticGetter: signature.staticGetter)
                         }
                         signatureIndex++
                     }
@@ -1379,7 +1380,8 @@ class {
                     method.parameterValues().map({ _.name }), methodGenerics,
                     classGeneric.isNotEmpty ? GenericDeclaration(owner.declarationIdentity, classGeneric, owner) : null,
                     asyncFunction: method.asyncMethod, externalName: method.externalName,
-                staticLazyProperty: method.staticMethod && method.lazyProperty
+                staticLazyProperty: method.staticMethod && method.lazyProperty,
+                staticGetter: method.staticMethod && method.propertyGetter
                 ))
                 ordinal++
             }

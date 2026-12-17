@@ -1,6 +1,16 @@
 package flat/semantic/types
 
 testable class {
+    test `static getter evidence rejects method inputs`() {
+        let fixture = TypeSystem_TestFixture()
+        var Exception failure
+        try {
+            CallableSignature(fixture.symbolIdentity("ticks", "static-method"), "ticks", CallableKind("static-method"),
+                [SemanticTypes.intType()], SemanticTypes.intType(), fixture.userType("Clock", 70), staticGetter: true)
+        } catch (Exception error) { failure = error }
+        expect(failure.message.contains("zero-parameter")).toBe(true)
+    }
+
     test `canonical Double toFixed receiver requires explicit primitive declaration evidence`() {
         let fixture = TypeSystem_TestFixture()
         let owner = fixture.userType("Double", 70)

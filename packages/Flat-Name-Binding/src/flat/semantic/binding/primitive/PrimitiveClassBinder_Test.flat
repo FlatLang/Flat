@@ -18,6 +18,20 @@ testable class {
         expect(rejected).toBe(true)
     }
 
+    async test `instance initializer prefix update stores through the declaring static field`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:serial"), "one")
+        let stream = Lexer().lex("class Serial { static Int counter = 0; visible Int serial = ++counter; }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let fields = unit.fieldUnits()
+        Object stored = fields.last.initializer
+        let update = (BoundAssignmentValueExpression)stored
+        expect(update.target.staticOwner.value).toBe(unit.identity.value)
+        expect(update.target.symbolIdentity.value).toBe(fields.first.identity.value)
+        expect(update.semanticType.value()).toBe("primitive:Int")
+    }
+
     async test `block property writes select the setter unless a local shadows it`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:property-write"), "one")
         let stream = Lexer().lex("class Box { Int stored; var Int size { get { return stored; } set { stored = value; } } " +

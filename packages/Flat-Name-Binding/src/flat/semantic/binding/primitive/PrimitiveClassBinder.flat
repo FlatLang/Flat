@@ -253,7 +253,8 @@ class {
                 method.parameterValues().map({ _.name }), methodGenerics,
                 classParameters.isNotEmpty ? GenericDeclaration(typeIdentity, classParameters, type) : null,
                 asyncFunction: method.asyncMethod, externalName: method.externalName,
-                staticLazyProperty: method.staticMethod && method.lazyProperty
+                staticLazyProperty: method.staticMethod && method.lazyProperty,
+                staticGetter: method.staticMethod && method.propertyGetter
             ))
         }
         let fields = BoundFieldUnit[]
@@ -289,7 +290,15 @@ class {
             let fieldRange = field.range
             var SemanticType fieldType = typeOf(field.typeName, field.nativeArrayStorage, field.nativeScalarStorage)
             var BoundExpression initializer
-            if (field.initializer) {
+            if (field.initializer && field.initializer.class.isOfType(PrimitiveUnarySyntax.class)) {
+                // Initializers have no constructor locals or receiver. Resolve earlier
+                // static fields through their canonical owner, as in static methods.
+                let value = expression(field.initializer, null, fields, LocalBinding[], fieldType)
+                let conversion = TypeConversions.classify(value.semanticType, fieldType, hierarchy: typeHierarchy)
+                if (!conversion.applicable || !conversion.implicit) throw Exception("Incompatible unary field initializer '#{field.name}'")
+                initializer = conversion.conversionKind == "identity" ? value :
+                    BoundConversionExpression(fieldRange, fieldType, value, conversion)
+            } else if (field.initializer) {
                 let untyped = PrimitiveExpressionBinder().bind(
                     field.initializer, callables: constructors, declarationContext: declarationContext
                 )
@@ -3380,7 +3389,7 @@ class {
                     )
                     if (staticCandidates.count == 1) {
                         let target = staticCandidates.first
-                        if (target.staticLazyProperty) return BoundCallExpression(access.range, target.returnType, target, null, BoundExpression[], TypeConversion[])
+                        if (target.staticLazyProperty || target.staticGetter) return BoundCallExpression(access.range, target.returnType, target, null, BoundExpression[], TypeConversion[])
                         var FunctionSemanticType functionType = FunctionSemanticType(
                             target.parameterTypes(), target.returnType
                         )
