@@ -7,6 +7,27 @@ import flat/bound
 import flat/lexer/Lexer
 
 testable class {
+    async test `callback try checks returns and fallthrough across handlers`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-try"), "one")
+        let contract = FunctionSemanticType(SemanticType[], SemanticTypes.intType(), true)
+        let bodies = ["try { return 1 } catch (Object error) { return 2 }",
+            "try { let n = 1 } finally { return 2 }",
+            "try { return 1 } catch (Object error) { let n = 2 }",
+            "try { return 1 } catch (Object error) { return false }",
+            "try { return 1 } finally { return false }"]
+        var Int index
+        for (body in bodies) {
+            let stream = Lexer().lex("async { " + body + " }")
+            stream.emit("start")
+            let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let syntax = (PrimitiveLambdaSyntax)parsed
+            let result = PrimitiveExpressionBinder().bindCallback(syntax, contract, LocalBinding[], CallableSignature[])
+            expect(result.succeeded).toBe(index < 2)
+            if (!result.succeeded) expect(result.diagnostic.range).toBe(syntax.range)
+            index++
+        }
+    }
+
     async test `explicit async blocks require async contracts and preserve callback ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-contract"), "one")
         let sources = ["async { 1 }", "async { return 1 }", "async {}"]

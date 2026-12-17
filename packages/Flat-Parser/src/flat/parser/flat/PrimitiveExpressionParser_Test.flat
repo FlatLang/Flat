@@ -70,6 +70,34 @@ testable class {
         }
     }
 
+    async test `async callback keeps try catch and finally inside its own range`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-try"), "one")
+        let stream = Lexer().lex("async { try { return item } catch (Object error) { return fallback } finally { stop() } }")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 30)
+        let callback = (PrimitiveLambdaSyntax)parsed
+        expect(callback.explicitAsync).toBe(true)
+        expect(callback.statementValues().count).toBe(1)
+        let statement = callback.statementValues().first
+        PrimitiveTrySyntax attempt = (PrimitiveTrySyntax)statement
+        expect(attempt.range.startTokenIndex).toBe(32)
+        expect(attempt.range.endTokenIndex).toBe(callback.range.endTokenIndex - 1)
+        expect(attempt.catchValues().first.name).toBe("error")
+        expect(attempt.finallyValues().count).toBe(1)
+    }
+
+    async test `callback try without a handler reports the try keyword`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-try"), "one")
+        let stream = Lexer().lex("{ try { return item } }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 30) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-control-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(31)
+        expect(failure.diagnostic.range.start.column).toBe(3)
+    }
+
     async test `async block retains callback intent and statement ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-block"), "one")
         let stream = Lexer().lex("async { return item }")

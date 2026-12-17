@@ -90,6 +90,12 @@ class {
                 if (boundReferences(branch.condition, identity) || statementReferences(branch.thenValues(), identity) ||
                     statementReferences(branch.elseValues(), identity)) return true
             }
+            if (statement.class.isOfType(BoundTryStatement.class)) {
+                let attempt = (BoundTryStatement)statement
+                if (statementReferences(attempt.tryValues(), identity) ||
+                    attempt.catchValues().any({ statementReferences(_.statements(), identity) }) ||
+                    statementReferences(attempt.finallyValues(), identity)) return true
+            }
             if (statement.class.isOfType(BoundWhileStatement.class)) {
                 let loop = (BoundWhileStatement)statement
                 if (boundReferences(loop.condition, identity) || statementReferences(loop.bodyValues(), identity)) return true
@@ -132,6 +138,11 @@ class {
                 let branch = (BoundIfStatement)statement
                 result.addAll(statementReturns(branch.thenValues()))
                 result.addAll(statementReturns(branch.elseValues()))
+            } else if (statement.class.isOfType(BoundTryStatement.class)) {
+                let attempt = (BoundTryStatement)statement
+                result.addAll(statementReturns(attempt.tryValues()))
+                for (clause in attempt.catchValues()) result.addAll(statementReturns(clause.statements()))
+                result.addAll(statementReturns(attempt.finallyValues()))
             }
         }
         return result
@@ -157,6 +168,15 @@ class {
                 result.add(BoundIfStatement(branch.range, branch.condition,
                     typedCallbackReturns(branch.thenValues(), resultType),
                     typedCallbackReturns(branch.elseValues(), resultType)))
+            } else if (statement.class.isOfType(BoundTryStatement.class)) {
+                let attempt = (BoundTryStatement)statement
+                let catches = BoundCatchClause[]
+                for (clause in attempt.catchValues()) {
+                    catches.add(BoundCatchClause(clause.range, clause.local,
+                        typedCallbackReturns(clause.statements(), resultType), clause.acceptsSoftExceptions))
+                }
+                result.add(BoundTryStatement(attempt.range, typedCallbackReturns(attempt.tryValues(), resultType),
+                    catches, typedCallbackReturns(attempt.finallyValues(), resultType)))
             } else result.add(statement)
         }
         return result
@@ -168,6 +188,11 @@ class {
             if (statement.class.isOfType(BoundIfStatement.class)) {
                 let branch = (BoundIfStatement)statement
                 if (terminalStatements(branch.thenValues()) && terminalStatements(branch.elseValues())) return true
+            }
+            if (statement.class.isOfType(BoundTryStatement.class)) {
+                let attempt = (BoundTryStatement)statement
+                if (terminalStatements(attempt.finallyValues()) || (terminalStatements(attempt.tryValues()) &&
+                    attempt.catchValues().all({ terminalStatements(_.statements()) }))) return true
             }
         }
         return false

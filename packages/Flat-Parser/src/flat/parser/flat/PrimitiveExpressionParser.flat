@@ -736,7 +736,8 @@ class {
         let bodyStart = index
         var Int cursor = index
         var Int depth = 1
-        var Bool statementBody = tokens[bodyStart].value == "throw"
+        var Bool statementBody = tokens[bodyStart].value == "throw" ||
+            (tokens[bodyStart].value == "try" && bodyStart + 1 < tokens.count && tokens[bodyStart + 1].value == "{")
         while (cursor < tokens.count && depth > 0) {
             let value = tokens[cursor].value
             if (value == "{") depth++

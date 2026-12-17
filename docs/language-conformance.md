@@ -253,6 +253,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Postfix dollar suffix (`$`)
 - Java: annotations/AsyncAnnotation.decodeStatement
 - lex: Lexer: dollar separates identifier suffix with exact adjacent ranges
+- parse: PrimitiveExpressionParser: async callback keeps try catch and finally inside its own range
+- parse: PrimitiveExpressionParser: callback try without a handler reports the try keyword
+- bind: primitive/PrimitiveExpressionBinder: callback try checks returns and fallthrough across handlers
 - parse: PrimitiveExpressionParser: async block retains callback intent and statement ranges
 - parse: PrimitiveExpressionParser: incomplete async block reports observed end
 - bind: primitive/PrimitiveExpressionBinder: explicit async blocks require async contracts and preserve callback ranges

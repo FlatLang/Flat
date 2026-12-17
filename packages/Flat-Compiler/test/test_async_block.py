@@ -14,6 +14,36 @@ class AsyncBlockTests(unittest.TestCase):
                                '-main', 'probe/Main', '-o', output], cwd=output.parent,
                               timeout=30, capture_output=True, text=True)
 
+    def test_try_callback_returns_after_cleanup(self):
+        template = '''package probe
+class Marker {}
+class Main {
+    static async from<T>(async action() -> T) -> T { return action() }
+    public static async main() {
+        let marker = Marker()
+        let result = Main.from<Marker>(async {
+            try { BODY } catch (Object error) { return marker }
+            finally { external js { console.log('cleanup'); } }
+        })
+        external js { console.log(#{result} === #{marker}); }
+    }
+}
+'''
+        for body in ('return marker', 'throw marker', 'return false', 'missing()'):
+            with self.subTest(body=body), tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp) / 'Main.flat'
+                source.write_text(template.replace('BODY', body))
+                output = Path(tmp) / 'main.js'
+                result = self.compile_fixture(source, output)
+                if body in ('return marker', 'throw marker'):
+                    self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-900:])
+                    self.assertEqual(subprocess.check_output(['node', '--unhandled-rejections=strict', output],
+                                                             text=True, timeout=10), 'cleanup\ntrue\n')
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("No overload of 'from'", result.stdout + result.stderr)
+                    self.assertFalse(output.exists())
+
     def test_deferred_invocation_capture_and_rejection(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / 'main.js'
