@@ -383,6 +383,26 @@ testable class {
         expect(selected.first.tokenValues().any({ _.value == "run" })).toBe(true)
     }
 
+    async test `excluded expressions stop before adjacent members and balance nested bodies`() {
+        let source = "class Sample {\n" +
+            "[TargetRuntime browser] hidden() => missing()\n" +
+            "keep() {}\n" +
+            "[Target not js] static Int ignored = wrap([{ nested(); }]); public next() {}\n" +
+            "[TargetRuntime browser] static { if (true) { external js { console.log('}'); } } }\n" +
+            "[TargetRuntime browser] last() => if (true) { 1 } else { 2 }\n" +
+            "[TargetRuntime node] public finalMethod() {}\n" +
+            "[TargetRuntime browser] end() => 3 } class After {}"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:excluded-expression"), "one")
+        let parts = FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js", "node")
+        expect(parts.count).toBe(2)
+        expect(parts.last.name).toBe("After")
+        let syntax = PrimitiveClassParser().parse(parts.first.tokenValues(), snapshot)
+        expect(syntax.methodValues().map({ _.name })).toBe(["keep", "next", "finalMethod"])
+        expect(syntax.methodValues().first.range.start.lineNumber).toBe(3)
+    }
+
     async test `runtime guards select complementary blocks independently of target`() {
         let source = "class Sample { public static Int level = 4\n" +
             "[TargetRuntime not browser] static { level = server; }\n" +

@@ -20,7 +20,9 @@ testable class {
             "    [Target js] [TargetRuntime node] public static run() { external js { console.log('node'); } }\n" +
             "    [Target node] public static run() { missingTarget(); }\n" +
             "    [TargetRuntime js] public static run() { missingRuntime(); }\n" +
-            "    public static main() { run(); }\n}"
+            "    [TargetRuntime browser] public static hidden() => missing()\n" +
+            "    public static keep() { external js { console.log('kept'); } }\n" +
+            "    public static main() { keep(); run(); }\n}"
         let sink = MemoryCompilerArtifactSink()
         let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
             CompilerSource("app/Main.flat", source)]), sink, "runtime.js", mainClass: "app/Main").completion.get()
@@ -33,16 +35,21 @@ testable class {
             Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
             let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
             expect(response.exitCode).toBe(0)
-            expect(response.stdout.join("")).toBe("server\nnode\n")
+            expect(response.stdout.join("")).toBe("server\nkept\nnode\n")
             expect(response.stderr.join("")).toBe("")
         } finally { Es6ArtifactFiles.remove(root) }
-        let invalid = source.replace("[TargetRuntime browser]", "[TargetRuntime node]")
-        let rejected = MemoryCompilerArtifactSink()
-        let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
-            CompilerSource("app/Main.flat", invalid)]), rejected, "invalid.js", mainClass: "app/Main").completion.get()
-        expect(failure.succeeded).toBe(false)
-        expect(failure.diagnosticCount > 0).toBe(true)
-        expect(rejected.artifacts().count).toBe(0)
+        // Even an uncalled neighbor must still be bound and diagnosed.
+        let neighbor = source.replace("keep(); run();", "run();")
+            .replace("external js { console.log('kept'); }", "badNeighbor();")
+        let variants = [neighbor, source.replace("[TargetRuntime browser]", "[TargetRuntime node]")]
+        for (invalid in variants) {
+            let rejected = MemoryCompilerArtifactSink()
+            let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
+                CompilerSource("app/Main.flat", invalid)]), rejected, "invalid.js", mainClass: "app/Main").completion.get()
+            expect(failure.succeeded).toBe(false)
+            expect(failure.diagnosticCount > 0).toBe(true)
+            expect(rejected.artifacts().count).toBe(0)
+        }
     }
 
     async test `static block property executes both setter effects and rejects invalid writes`() {
