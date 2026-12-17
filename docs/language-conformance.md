@@ -91,6 +91,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Consecutive initialized mutable fields
 - README: Typed static lazy arrays
 - README: Mutable block property
+- parse: PrimitiveClassParser: static block getter retains static dispatch and body
+- parse: PrimitiveClassParser: static block getter requires a closed accessor
+- type: CallTypeChecker: static getter evidence rejects method inputs
+- bind: primitive/PrimitiveClassBinder: instance initializer prefix update stores through the declaring static field
 - parse: PrimitiveClassParser: mutable block property retains both accessors and following field
 - parse: PrimitiveClassParser: mutable block property rejects a missing setter body
 - bind: primitive/PrimitiveClassBinder: block property writes select the setter unless a local shadows it
@@ -315,6 +319,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - node: Es6ExceptionExecution: typed catch admits subclasses and rethrows unrelated values by identity
 - driver: Compiler: generated test suite awaits cases reports three results and propagates exceptions
 - parse: AnnotationParser: does not parse invalid annotation
+- Open: Can the same runner link the base `Time.flat` throw fallback as well as the production ES6 getter? The probe supplies `Time.js.flat` and `Timer.flat` directly and checks the original `++staticId` sequence.
 - Open: Are async test methods inherited through traits discovered once and failures propagated by a generated suite?
 
 ## Thread-local storage
