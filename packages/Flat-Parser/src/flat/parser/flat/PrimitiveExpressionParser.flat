@@ -453,72 +453,7 @@ class {
             } else expression = PrimitiveReferenceSyntax(
                 range(tokenIndex, tokenIndex + 1), token.value
             )
-            if (index < tokens.count && tokens[index].value == ":" && !expectsConditionalSeparator) {
-                return parsePostfix(tokenIndex, expression, true)
-            }
-            while (index < tokens.count && (tokens[index].value == "." || safeMemberOperator() || tokens[index].value == "[")) {
-                if (tokens[index].value == "[") {
-                    index++
-                    let accessIndex = parseConditional()
-                    if (index >= tokens.count || tokens[index].value != "]") {
-                        syntax("Expected closing array bracket", index)
-                    }
-                    index++
-                    expression = PrimitiveArrayAccessSyntax(
-                        range(tokenIndex, index), expression, accessIndex
-                    )
-                    continue
-                }
-                let safeAccess = consumeMemberOperator()
-                if (index >= tokens.count || tokens[index].type != Token.Type.IDENTIFIER) {
-                    syntax("Expected member name after '.'", index)
-                }
-                let member = tokens[index++].value
-                let typeArguments = memberTypeArguments()
-                if (index < tokens.count && tokens[index].value == "(") {
-                    index++
-                    let arguments = PrimitiveExpressionSyntax[]
-                    let namedArguments = PrimitiveMixedNamedArgumentSyntax[]
-                    if (index < tokens.count && tokens[index].value != ")") {
-                        while (true) {
-                            if (tokens[index].type == Token.Type.IDENTIFIER &&
-                                index + 1 < tokens.count && tokens[index + 1].value == ":") {
-                                let argumentStart = index
-                                let argumentName = tokens[index++].value
-                                index++
-                                if (namedArguments.any({ _.name == argumentName })) {
-                                    syntax("Duplicate named argument '#argumentName'", argumentStart)
-                                }
-                                let argumentValue = parseConditional()
-                                namedArguments.add(PrimitiveMixedNamedArgumentSyntax(
-                                    range(argumentStart, index),
-                                    argumentName, argumentValue
-                                ))
-                            } else {
-                                if (namedArguments.isNotEmpty) {
-                                    syntax("Positional member argument cannot follow a named argument", index)
-                                }
-                                arguments.add(parseConditional())
-                            }
-                            if (index >= tokens.count || tokens[index].value == ")") break
-                            if (tokens[index].value != ",") {
-                                syntax("Expected member call argument boundary", index)
-                            }
-                            index++
-                        }
-                    }
-                    if (index >= tokens.count || tokens[index].value != ")") {
-                        syntax("Expected closing member call parenthesis", index)
-                    }
-                    index++
-                    expression = PrimitiveMemberCallSyntax(
-                        range(tokenIndex, index), expression, member, arguments,
-                        namedArguments, typeArguments, safeAccess
-                    )
-                } else expression = PrimitiveMemberAccessSyntax(
-                    range(tokenIndex, index), expression, member, safeAccess
-                )
-            }
+            expression = parsePostfix(tokenIndex, expression, true)
             if (index < tokens.count &&
                 (tokens[index].value == "++" || tokens[index].value == "--")) {
                 let operator = tokens[index++].value
@@ -622,19 +557,11 @@ class {
                 syntax("Expected member name after '.'", index)
             }
             let member = tokens[index++].value
+            let typeArguments = memberTypeArguments()
             if (chainNavigation && (index >= tokens.count || tokens[index].value != "("))
                 syntax("Colon navigation requires a method call", index)
             if (index < tokens.count && tokens[index].value == "(") {
                 index++
-                if (index < tokens.count && tokens[index].value == ")") {
-                    index++
-                    expression = PrimitiveMemberCallSyntax(
-                        range(tokenIndex, index), expression, member,
-                        PrimitiveExpressionSyntax[], safeAccess: safeAccess,
-                        chainNavigation: chainNavigation
-                    )
-                    continue
-                }
                 let arguments = PrimitiveExpressionSyntax[]
                 let namedArguments = PrimitiveMixedNamedArgumentSyntax[]
                 if (index < tokens.count && tokens[index].value != ")") {
@@ -671,7 +598,7 @@ class {
                 index++
                 expression = PrimitiveMemberCallSyntax(
                     range(tokenIndex, index), expression, member, arguments,
-                    namedArguments, safeAccess: safeAccess, chainNavigation: chainNavigation
+                    namedArguments, typeArguments, safeAccess, chainNavigation: chainNavigation
                 )
             } else expression = PrimitiveMemberAccessSyntax(
                 range(tokenIndex, index), expression, member, safeAccess

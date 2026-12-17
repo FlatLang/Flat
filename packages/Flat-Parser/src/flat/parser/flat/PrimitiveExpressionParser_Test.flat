@@ -622,6 +622,33 @@ testable class {
         expect(dot.chainNavigation).toBe(false)
     }
 
+    async test `colon follows a dotted call inside an argument`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:dotted-chain"), "one")
+        let stream = Lexer().lex("read(make().open(x):start(2), y)")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let outer = (PrimitiveCallSyntax)parsed
+        expect(outer.argumentValues().count).toBe(2)
+        let firstArgument = outer.argumentValues()[0]
+        let chain = (PrimitiveMemberCallSyntax)firstArgument
+        expect(chain.chainNavigation).toBe(true)
+        expect(chain.range.startTokenIndex).toBe(2)
+        expect(chain.range.endTokenIndex).toBe(15)
+        let opened = (PrimitiveMemberCallSyntax)chain.receiver
+        expect(opened.chainNavigation).toBe(false)
+        expect(opened.range.endTokenIndex).toBe(10)
+    }
+
+    async test `colon after a dotted call rejects a field`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:dotted-field"), "one")
+        let stream = Lexer().lex("read(make().open():field)")
+        stream.emit("start")
+        var String failure
+        try { PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (Exception error) { failure = error.message }
+        expect(failure).toBe("Primitive expression syntax error at token 11: Colon navigation requires a method call")
+    }
+
     async test `colon requires a callable member`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-colon"), "one")
         let stream = Lexer().lex("Array<Char>():")

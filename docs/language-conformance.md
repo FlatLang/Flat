@@ -146,6 +146,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Web: posts/chaining-operator: INTRODUCING THE CHAINING OPERATOR
 - Java: Accessible.isChainNavigation
 - parse: PrimitiveExpressionParser: colon call retains navigation intent distinct from dot
+- parse: PrimitiveExpressionParser: colon follows a dotted call inside an argument
+- parse: PrimitiveExpressionParser: colon after a dotted call rejects a field
+- node: Es6ReceiverOverloadExecution: argument retains dotted result and invokes both methods once
 - bind: primitive/PrimitiveClassPartitionBinder: colon returns retained receiver while dot returns method result
 - node: Es6ReceiverOverloadExecution: colon invocation retains receiver once with dot result distinct
 - Open: Does a safe chain skip a colon call's side-effecting arguments for null while retaining the original receiver otherwise?

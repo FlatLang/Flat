@@ -475,6 +475,30 @@ testable class {
         expect(response.stdout.join("")).toBe("22\n")
     }
 
+    async test `argument retains dotted result and invokes both methods once`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:dotted-chain"), "one")
+        let stream = Lexer().lex("class Counter { visible var Int count; construct() { count = 0; } " +
+            "public open(Int n) -> Counter { count += n; return this; } " +
+            "public add(Int n) -> Int { count += n; return 99; } " +
+            "public read(Counter item, Int bias) -> Int { return item.count + bias; } " +
+            "public run() -> Int { return read(this.open(10):add(2), 1); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let owner = Es6NameMangler.mangle(unit.identity.value)
+        let run = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "run" }).identity.value)
+        let root = File(".flat-es6-dotted-chain-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let destination = File(root, "chain.js")
+            Es6ArtifactFiles.write(destination, code + "console.log(new " + owner + "()." + run + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("13\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `colon invocation retains receiver once with dot result distinct`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:colon-execution"), "one")
         let stream = Lexer().lex("class Box<E> { visible var Int count; construct() { count = 0; } public add(Int value) -> Int { count += value; return 99; } public static chained() -> Int { let box = Box<Int>():add(3); return box.count; } public static dotted() -> Int { return Box<Int>().add(3); } }")
