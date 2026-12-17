@@ -274,11 +274,26 @@ class {
                 throw Exception("Executable main class '#mainClass' requires exactly one static main method")
             }
             var CallableSignature nativeStringConstructor
+            var CallableSignature arrayConstructor
             let parameters = methods.first.parameterValues()
-            if (parameters.count == 1 && parameters.first.semanticType.kind() == "array") {
-                let array = (ArraySemanticType)parameters.first.semanticType
-                if (array.elementType.kind() == "user-class") {
-                    let element = (UserClassSemanticType)array.elementType
+            if (parameters.count == 1) {
+                let type = parameters.first.semanticType
+                var SemanticType elementType
+                if (type.kind() == "array") {
+                    elementType = ((ArraySemanticType)type).elementType
+                } else if (type.kind() == "generic-instance") {
+                    let instance = (GenericInstanceSemanticType)type
+                    let arrays = declarations.candidates("flat/datastruct/list/Array")
+                    if (arrays.count != 1 || arrays.first.value != instance.declarationType.declarationIdentity.value ||
+                        instance.typeArguments().count != 1) {
+                        throw Exception("Executable String[] arguments require canonical flat/datastruct/list/Array")
+                    }
+                    let array = types.firstOrNull({ _.identity.value == arrays.first.value })
+                    arrayConstructor = selectArrayConstructor(array, instance)
+                    elementType = instance.typeArguments().first
+                }
+                if (elementType && elementType.kind() == "user-class") {
+                    let element = (UserClassSemanticType)elementType
                     // Only the canonical production String declaration is an argv wrapper.
                     let strings = declarations.candidates("flat/String")
                     if (strings.count != 1 || strings.first.value != element.declarationIdentity.value) {
@@ -298,7 +313,7 @@ class {
                         element, element, names: selected.parameterValues().map({ _.name }))
                 }
             }
-            let entrypoint = Es6EntrypointEmitter().emit(owner, methods.first, nativeStringConstructor)
+            let entrypoint = Es6EntrypointEmitter().emit(owner, methods.first, nativeStringConstructor, arrayConstructor)
             if (!entrypoint.emitted) {
                 throw Exception("#{entrypoint.diagnostic.code}: #{entrypoint.diagnostic.message}")
             }
@@ -310,6 +325,29 @@ class {
         provider.checkpoint()
         if (!assembly.assembled) throw Exception("#{assembly.diagnostic.code}: #{assembly.diagnostic.message}")
         return assembly.code
+    }
+
+    // Select the declared Array storage and count constructor.
+    selectArrayConstructor(BoundTypeUnit array, GenericInstanceSemanticType instance) -> CallableSignature {
+        if (!array) throw Exception("Executable Array has no bound declaration")
+        var CallableSignature selected
+        for (method in array.functionUnits()) {
+            if (!method.constructorFunction) continue
+            let inputs = method.parameterValues()
+            if (inputs.count != 2 || inputs.first.semanticType.kind() != "array" ||
+                inputs.last.semanticType.value() != SemanticTypes.intType().value()) continue
+            let storage = (ArraySemanticType)inputs.first.semanticType
+            if (storage.dimensions != 1 || storage.elementType.kind() != "generic-parameter") continue
+            let parameter = (GenericParameterSemanticType)storage.elementType
+            if (parameter.ownerIdentity.value != array.identity.value || parameter.ordinal != 0) continue
+            if (selected) throw Exception("Executable Array has ambiguous storage constructors")
+            let signature = CallableSignature(SymbolIdentity(method.identity, "constructor"), array.identity.name,
+                CallableKind("constructor"), [storage, inputs.last.semanticType], array.semanticType, array.semanticType,
+                ownerGenericDeclaration: GenericDeclaration(array.semanticType.declarationIdentity, [parameter], array.semanticType))
+            selected = signature.instantiateConstructor(instance.typeArguments())
+        }
+        if (!selected) throw Exception("Executable Array requires a native storage and count constructor")
+        return selected
     }
 
     chargeCharacters(Int retained, Int additional) -> Int {

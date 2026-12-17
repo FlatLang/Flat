@@ -32,6 +32,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Web: docs/getting-started/hello-world: public static main(String[] args)
 - Java: ClassDeclaration.decodeStatement
 - emit: Es6EntrypointEmitter: rejects incompatible signatures and wrapper representations
+- emit: Es6EntrypointEmitter: declared array argv requires matching storage constructor evidence
+- driver: CompilerPackage: rejects noncanonical argument collection
+- driver: CompilerCli: production String wrapper argv uses its selected native-string constructor
 - node: Es6HelloExecution: assembles commits and executes minimal Hello Flat artifact under Node
 - Open: Can an overloaded main receive the documented String array with empty and non-ASCII CLI arguments intact?
 
@@ -289,6 +292,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExternalStatementParser: Future statement holes retain CODE indexes and operand locations
 - parse: PrimitiveExternalStatementParser: missing assignment and throw operands point inside the opaque token
 - bind: primitive/PrimitiveOpaqueCodeBinder: statement holes select mutable receiver storage and reject a shadowing local
+- bind: primitive/PrimitiveOpaqueCodeBinder: indexed interpolation selects only the element owner instance field
+- driver: CompilerPackage: executes indexed field interpolation
 - ir: LoweringPass: external statement segments lower their operands without moving them outside the hole
 - node: Es6NativeExecution: external throw stays inside the selected native branch
 - bind: primitive/PrimitiveOpaqueCodeBinder: opaque field lookup retains instance receiver and exact overlay member identity

@@ -49,6 +49,38 @@ testable class {
         expect(foundMixed).toBe(true)
     }
 
+    async test `rejects noncanonical argument collection`() {
+        let source = CompilerSource("app/Main.flat", "package app\nclass Array<E> { public construct(native_array E[] data, Int count) {} }\n" +
+            "class Main { public static main(String[] args) {} }")
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([source]), sink, "main.js", mainClass: "app/Main").completion.get()
+        expect(summary.succeeded).toBe(false)
+        expect(summary.packageDiagnostic.contains("canonical flat/datastruct/list/Array")).toBe(true)
+        expect(sink.artifacts().count).toBe(0)
+    }
+
+    async test `executes indexed field interpolation`() {
+        var String reference = ""
+        reference += '#'
+        reference += "{items[pos].score}"
+        let source = CompilerSource("app/Main.flat", "package app\nclass Item { public construct(visible Int score) {} }\n" +
+            "class Main { public static main() { Item[] items = [Item(5), Item(17)]; let pos = 1; " +
+            "external js { console.log(" + reference + "); } } }")
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([source]), sink, "main.js", mainClass: "app/Main").completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+        expect(summary.succeeded).toBe(true)
+        let root = File(".flat-indexed-interpolation-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "main.js")
+            Es6ArtifactFiles.write(output, sink.artifacts().first.code)
+            let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("17\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `public package API selects main without turning library loading into execution`() {
         let sources = [CompilerSource("app/Main.flat",
             "package app class Main { public static main() { external js { console.log('package-main'); } } }")]
