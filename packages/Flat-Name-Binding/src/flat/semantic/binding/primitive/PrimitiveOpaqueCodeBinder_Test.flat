@@ -7,6 +7,33 @@ import flat/semantic/types
 
 /** Focused binding coverage for selected opaque statements and interpolation. */
 testable class PrimitiveOpaqueCodeBinder_Test {
+    test `computed text selects canonical backing without unboxing other declarations`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:computed-text"), "one")
+        let range = SourceRange(snapshot, 0, 1, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 2))
+        let ctor = PrimitiveConstructorSyntax(range, PrimitiveFunctionParameterSyntax[], PrimitiveStatementSyntax[])
+        let text = PrimitiveClassSyntax(range, "String", null, null, PrimitiveFieldSyntax[], ctor, PrimitiveFunctionSyntax[])
+        let backing = PrimitiveClassSyntax(range, "StringCharArray", null, null, PrimitiveFieldSyntax[], ctor, PrimitiveFunctionSyntax[])
+        let storage = PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [backing])
+        for (order in 0..2) {
+            let source = PrimitiveSourceBindingContext(order == 0 ? "flat" : "other", snapshot, [text])
+            let context = PrimitiveResolvedDeclarationContext(source, [source, storage])
+            let owner = context.classIdentity(text)
+            let buffer = context.classIdentity(backing)
+            let chars = BoundFieldUnit("chars", SymbolIdentity(owner, "field"), UserClassSemanticType(buffer), range, visibleField: true)
+            let data = BoundFieldUnit("data", SymbolIdentity(buffer, "field"), ArraySemanticType(SemanticTypes.charType()), range,
+                visibleField: true, nativeArrayStorage: true)
+            let callback = LocalBinding("read", SymbolIdentity(owner, "local"), FunctionSemanticType(SemanticType[], UserClassSemanticType(owner)))
+            let call = PrimitiveCallSyntax(range, "read", PrimitiveExpressionSyntax[])
+            let piece = PrimitiveExternalCodeSegmentSyntax(range, "", String[], expression: call)
+            let syntax = PrimitiveExternalStatementSyntax(range, "js", "read", [piece])
+            let result = PrimitiveOpaqueCodeBinder().bind(syntax, [callback], availableFields: [chars, data],
+                typeResolver: PrimitiveStructuralTypeResolver(declarationContext: context))
+            let segment = result.segmentValues().first
+            expect(segment.rendering).toBe(order == 0 ? "es6-string-backing" : "identity")
+            expect(segment.value.semanticType.kind()).toBe(order == 0 ? "array" : "user-class")
+        }
+    }
+
     test `indexed interpolation selects only the element owner instance field`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-index"), "one")
         let range = SourceRange(snapshot, 3, 4, Location(lineNumber: 2, column: 5), Location(lineNumber: 2, column: 30))

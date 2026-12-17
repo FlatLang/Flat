@@ -29,6 +29,13 @@ class {
                 if (!emitted.emitted) return emitted
                 if (emitted.setup.count > 0) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
                     "es6.external-evaluation-context", "Opaque external code requires a structured evaluation insertion point", segment.range))
+                if (segment.rendering == "es6-string-backing") {
+                    if (segment.value.semanticType.value() != ArraySemanticType(SemanticTypes.charType()).value())
+                        return Es6CodeResult(diagnostic: Es6BackendDiagnostic("es6.invalid-string-backing",
+                            "String projection requires native character storage", segment.range))
+                    code += "((data) => Array.isArray(data) ? data.join('') : data)(" + emitted.code + ")"
+                    continue
+                }
                 if (segment.rendering != "identity" &&
                     segment.rendering != "es6-native-string") {
                     throw Exception("Unsupported ES6 external interpolation rendering")

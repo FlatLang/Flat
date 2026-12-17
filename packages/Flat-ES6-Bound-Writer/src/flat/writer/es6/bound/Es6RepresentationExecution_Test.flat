@@ -9,6 +9,21 @@ import flat/time/Time
 
 /** Backend representation and evaluation-order regressions. Execution is deferred to the suite. */
 testable class {
+    async test `computed String backing renders native text once for both storage forms`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let data = BoundNativeCallExpression(fixture.range(), ArraySemanticType(SemanticTypes.charType()),
+            "readBacking", BoundExpression[])
+        let statement = BoundExternalStatement(fixture.range(), "es6", [
+            BoundExternalCodeSegment(fixture.range(), "values.push("),
+            BoundExternalCodeSegment(fixture.range(), "", data, "es6-string-backing"),
+            BoundExternalCodeSegment(fixture.range(), ");")])
+        let emitted = Es6StatementOrchestrator().emit(statement)
+        expect(emitted.emitted).toBe(true)
+        execute("const values = []; let reads = 0; globalThis.readBacking = () => ['ä', ['a','b'], ''][reads++];\n" +
+            emitted.code + emitted.code + emitted.code +
+            "if (reads !== 3 || values.join(':') !== 'ä:ab:') throw Error('text'); console.log('ok');\n")
+    }
+
     async test `declared metadata constructs once per owner without replacing type tokens`() {
         let fixture = Es6BoundWriter_TestFixture()
         let root = UserClassSemanticType(fixture.declaration("class", "Root", 70))

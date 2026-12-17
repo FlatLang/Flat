@@ -44,9 +44,9 @@ class PrimitiveOpaqueCodeBinder {
                 let bound = bindExpression(
                     piece.expression, locals, receiver, fields, callables, piece.suppressAwait
                 )
-                pieces.add(BoundExternalCodeSegment(
-                    piece.range, "", bound, "identity"
-                ))
+                let backing = piece.suppressAwait ? null : computedTextBacking(bound, fields)
+                pieces.add(BoundExternalCodeSegment(piece.range, "", backing ?: bound,
+                    backing ? "es6-string-backing" : "identity"))
             } else {
                 let path = piece.pathValues()
                 if (path.count == 1 && path.first == "null") {
@@ -411,6 +411,26 @@ class PrimitiveOpaqueCodeBinder {
         let result = PrimitiveExpressionBinder().bind(syntax, locals: locals, callables: callables)
         if (!result.succeeded) throw Exception(result.diagnostic.message)
         return result.expression
+    }
+
+    /** Project a computed text result only at the external value boundary.
+     * Explicit paths, writable storage and nested Flat arguments retain their ABI. */
+    computedTextBacking(BoundExpression value, BoundFieldUnit[] fields) -> BoundExpression {
+        if (!currentTypeResolver || !currentTypeResolver.declarationContext ||
+            value.semanticType.kind() != "user-class") return null
+        let context = currentTypeResolver.declarationContext
+        let strings = context.candidates("flat/String")
+        if (strings.count != 1 || UserClassSemanticType(strings.first).value() != value.semanticType.value()) return null
+        let buffers = context.candidates("flat/datastruct/list/StringCharArray")
+        if (buffers.count != 1) return null
+        let chars = ownerField(value.semanticType, "chars", fields, currentAvailableFields)
+        if (!chars || chars.staticField || !chars.visibleField ||
+            chars.semanticType.value() != UserClassSemanticType(buffers.first).value()) return null
+        let data = ownerField(chars.semanticType, "data", fields, currentAvailableFields)
+        if (!data || data.staticField || !data.visibleField || !data.nativeArrayStorage ||
+            data.semanticType.value() != ArraySemanticType(SemanticTypes.charType()).value()) return null
+        let buffer = BoundMemberAccessExpression(value.range, chars.semanticType, value, chars.name, chars.identity)
+        return BoundMemberAccessExpression(value.range, data.semanticType, buffer, data.name, data.identity)
     }
 
     ownerField(
