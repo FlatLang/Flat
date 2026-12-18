@@ -1,0 +1,16 @@
+package app
+trait Runner {
+    visible Int model => 4
+    visible Int[] cases => [7, 9]
+    visible Int description => 3
+}
+class Concrete implements Runner {}
+class Main {
+    public static main() {
+        let r = Concrete()
+        let a = r.model
+        let b = r.cases[1]
+        let c = r.description
+        external js { console.log(#{a}, #{b}, #{c}); }
+    }
+}
