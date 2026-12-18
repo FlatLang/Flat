@@ -12,6 +12,36 @@ import flat/semantic/binding/primitive/PrimitiveDefaultImport
 
 /** Public package API acceptance, separate from direct linker feature tests. */
 testable class {
+    async test `external declarations preserve selected JS neighbors and reject malformed prototypes`() {
+        let source = Es6ArtifactFiles.read(File("test-fixtures/external-declarations/Main.flat"))
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
+            CompilerSource("app/Main.flat", source)]), sink, "foreign.js", mainClass: "app/Main").completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+        expect(summary.succeeded).toBe(true)
+        let root = File(".flat-external-declarations-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "foreign.js")
+            Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
+            let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("js 7\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+        let invalid = [source.replace("external type FILE", "external type"),
+            source.replace("external type FILE", "external type FILE extra"),
+            source.replace("char command[]", "char command["),
+            source.replace("as externalExit", "as"), source.replace("exit(Int, String, Bool)", "exit(Int,, Bool)"),
+            source.replace("let n = count", "let n = missing"), source.replace("select() }", "externalExit(0) }")]
+        for (text in invalid) {
+            let rejected = MemoryCompilerArtifactSink()
+            let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
+                CompilerSource("app/Main.flat", text)]), rejected, "invalid.js", mainClass: "app/Main").completion.get()
+            expect(failure.succeeded).toBe(false)
+            expect(rejected.artifacts().count).toBe(0)
+        }
+    }
+
     async test `standalone getter after a store runs once only on the taken branch`() {
         let source = Es6ArtifactFiles.read(File("test-fixtures/getter-effect/Main.flat"))
         let sink = MemoryCompilerArtifactSink()

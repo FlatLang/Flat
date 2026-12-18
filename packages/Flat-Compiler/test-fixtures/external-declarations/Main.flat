@@ -1,0 +1,17 @@
+package app
+class Main {
+    static Int count = 7
+    external type FILE
+    external type thing
+
+    external int NULL
+
+    external void exit(int code) as externalExit
+    external int system(char command[])
+    external FILE* getPipe(char command[], exit(Int, String, Bool))
+    external bool fgets(char buffer[], int length, FILE* pipe)
+    external bool feof(FILE* pipe)
+    [Target c] public static select() { external c { unused(); } }
+    [Target js] public static select() { let n = count; external js { console.log('js', #{n}); } }
+    public static main() { select() }
+}

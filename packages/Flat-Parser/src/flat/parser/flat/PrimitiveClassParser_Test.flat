@@ -4,6 +4,34 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `external declarations retain aliases and pointer prototypes without owning adjacent members`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:foreign"), "one")
+        let stream = Lexer().lex("class Host { static Int n = 1\nexternal type Handle\n" +
+            "external Handle* open(char path[], done(Int, Bool)) as acquire\nexternal int NULL\npublic next() {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let declarations = parsed.externalDeclarations()
+        expect(declarations.map({ _.name })).toBe(["Handle", "acquire", "NULL"])
+        expect(declarations[1].nativeName).toBe("open")
+        expect(declarations[1].range.start.lineNumber).toBe(3)
+        expect(declarations[1].range.end.lineNumber).toBe(3)
+        declarations.clear()
+        expect(parsed.externalDeclarations().count).toBe(3)
+        expect(parsed.fieldValues().count).toBe(1)
+        expect(parsed.methodValues().first.name).toBe("next")
+    }
+
+    async test `incomplete external type cannot consume a following method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-foreign"), "one")
+        let stream = Lexer().lex("class Host { external type\npublic next() {} }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+        expect(failure.diagnostic.range.start.lineNumber).toBe(1)
+    }
+
     async test `parent delegation owns its nested body but not the next method`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-body"), "one")
         let stream = Lexer().lex("class Child extends Parent { construct(Int n, func(Int) -> Bool) => super((n)) { if (n > 0) { func(n); } }\n public next() {} }")
