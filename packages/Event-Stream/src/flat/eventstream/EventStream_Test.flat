@@ -1,6 +1,24 @@
 package flat/eventstream
 
 testable class {
+    test `signals preserve absent payloads and closed streams do not dispatch`() {
+        let stream = EventStream(backlogMissedEvents: true)
+        stream.emit("signal")
+        var Int absent = 0
+        stream.on<String>("signal", {
+            if (_data == null) absent++
+        })
+        expect(absent).toBe(1)
+        let missing = stream.emit<String>("signal", null)
+        expect(missing == null).toBe(true)
+        expect(absent).toBe(2)
+        expect(stream.emit("signal", "live")).toBe("live")
+        stream.close()
+        expect(stream.emit("signal", "closed") == null).toBe(true)
+        stream.emit("signal")
+        expect(absent).toBe(2)
+    }
+
     test `can send event to nobody`() {
         let stream = EventStream()
 
