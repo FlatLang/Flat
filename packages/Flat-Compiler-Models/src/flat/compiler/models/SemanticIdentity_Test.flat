@@ -34,6 +34,27 @@ testable class {
         expect(scope.value).toBe("memory:source@revision:1:scope:source:0")
     }
 
+    test `scope provenance is exclusive and owner precedence is stable`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:scope"), "one")
+        let declaration = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "header", 2), "class", "Box")
+        let project = PackageIdentity("workspace", "example")
+        let root = ScopeIdentity(project, "package")
+        let file = ScopeIdentity(snapshot, "file", 1, null)
+        let member = ScopeIdentity(snapshot, "member", 2, declaration)
+        expect(root.snapshot == null).toBe(true)
+        expect(root.owner == null).toBe(true)
+        expect(root.packageIdentity).toBe(project)
+        expect(root.ownerValue).toBe(project.value)
+        expect(file.packageIdentity == null).toBe(true)
+        expect(file.owner == null).toBe(true)
+        expect(file.snapshot).toBe(snapshot)
+        expect(file.ownerValue).toBe(snapshot.value)
+        expect(member.packageIdentity == null).toBe(true)
+        expect(member.snapshot).toBe(snapshot)
+        expect(member.owner).toBe(declaration)
+        expect(member.ownerValue).toBe(declaration.value)
+    }
+
     test `semantic identities reject invalid ownership and components`() {
         let first = SourceSnapshotIdentity(SourceIdentity("memory:first"), "revision:1")
         let second = SourceSnapshotIdentity(SourceIdentity("memory:second"), "revision:1")
