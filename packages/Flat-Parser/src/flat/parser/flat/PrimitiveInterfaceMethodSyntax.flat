@@ -6,20 +6,19 @@ import flat/compiler/models
 data class {
     var String[] parameterTypes
     var Token[] implementationTokens
-    var SourceRange implementationRange
     var Token[] declarationTokens
 
     public construct(
         visible String name,
         String[] parameterTypeNames,
         visible String returnTypeName,
-        visible SourceRange range = null,
-        visible PrimitiveExpressionSyntax defaultValue = null,
+        visible SourceRange? range = null,
+        visible PrimitiveExpressionSyntax? defaultValue = null,
         Token[] bodyDeclarationTokens = Token[],
         visible Bool storageProperty = false,
         Token[] signatureTokens = Token[],
-        visible SourceRange nativeReturnModifierRange = null,
-        visible SourceRange nativeArrayReturnModifierRange = null
+        visible SourceRange? nativeReturnModifierRange = null,
+        visible SourceRange? nativeArrayReturnModifierRange = null
     ) {
         if (!name || name.trim().isEmpty || !parameterTypeNames ||
             parameterTypeNames.any((parameterTypeName) =>
@@ -38,7 +37,6 @@ data class {
         }
         declarationTokens = Token[]:addAll(signatureTokens)
         implementationTokens = Token[]:addAll(bodyDeclarationTokens)
-        implementationRange = range
         parameterTypes = String[]
         parameterTypes.addAll(parameterTypeNames)
     }
@@ -47,13 +45,17 @@ data class {
     public implementation() -> PrimitiveFunctionSyntax {
         // Property expressions are already parsed. Publish a getter rather
         // than fabricating method tokens or turning a read into stored state.
-        if (implementationTokens.isEmpty && defaultValue && !storageProperty && declarationTokens.isEmpty) {
-            return PrimitiveFunctionSyntax(range, name, PrimitiveFunctionParameterSyntax[], returnTypeName,
-                [PrimitiveReturnSyntax(defaultValue.range, defaultValue)], propertyGetter: true,
+        let propertyValue = defaultValue
+        let implementationRange = range
+        if (implementationTokens.isEmpty && propertyValue != null && !storageProperty && declarationTokens.isEmpty) {
+            if (implementationRange == null) throw Exception("Interface getter requires a source range")
+            return PrimitiveFunctionSyntax(implementationRange, name, PrimitiveFunctionParameterSyntax[], returnTypeName,
+                [PrimitiveReturnSyntax(propertyValue.range, propertyValue)], propertyGetter: true,
                 nativeReturnModifierRange: nativeReturnModifierRange,
                 nativeArrayReturnModifierRange: nativeArrayReturnModifierRange)
         }
         if (implementationTokens.isEmpty) return null
+        if (implementationRange == null) throw Exception("Interface implementation requires a source range")
         try {
             return PrimitiveFunctionParser().parse(implementationTokens,
                 implementationRange.snapshot, implementationRange.startTokenIndex).functionValues().first
@@ -65,6 +67,8 @@ data class {
     /** Full callable contract, including bodyless declarations; never fabricates a default body. */
     public declaration() -> PrimitiveFunctionSyntax {
         if (implementationTokens.isNotEmpty || declarationTokens.isEmpty) return implementation()
+        let implementationRange = range
+        if (implementationRange == null) throw Exception("Interface declaration requires a source range")
         try {
             return PrimitiveFunctionParser().parse(declarationTokens,
                 implementationRange.snapshot, implementationRange.startTokenIndex,

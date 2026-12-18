@@ -225,11 +225,12 @@ class {
                 returnAnchor.class.isOfType(PrimitiveReturnSyntax.class)) {
                 let inferredObject = (Object)returnAnchor
                 let inferredSyntax = (PrimitiveReturnSyntax)inferredObject
-                if (inferredSyntax.value && inferredSyntax.value.class.isOfType(PrimitiveReferenceSyntax.class) &&
-                    ((PrimitiveReferenceSyntax)inferredSyntax.value).name == "this") inferredMethodReturn = selfType(type)
-                if (inferredSyntax.value &&
-                    inferredSyntax.value.class.isOfType(PrimitiveReferenceSyntax.class)) {
-                    let reference = (PrimitiveReferenceSyntax)inferredSyntax.value
+                let inferredValue = inferredSyntax.value
+                if (inferredValue && inferredValue.class.isOfType(PrimitiveReferenceSyntax.class) &&
+                    ((PrimitiveReferenceSyntax)inferredValue).name == "this") inferredMethodReturn = selfType(type)
+                if (inferredValue &&
+                    inferredValue.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                    let reference = (PrimitiveReferenceSyntax)inferredValue
                     var Int parameterIndex
                     for (parameter in method.parameterValues()) {
                         if (parameter.name == reference.name) {
@@ -239,10 +240,10 @@ class {
                         parameterIndex++
                     }
                 }
-                if (inferredMethodReturn.kind() == "unknown" && inferredSyntax.value)
-                    inferredMethodReturn = methodTypeResolver(method).constructorResult(inferredSyntax.value)
-                if (inferredMethodReturn.kind() == "unknown" && inferredSyntax.value) {
-                    let inferred = PrimitiveExpressionBinder().bind(inferredSyntax.value,
+                if (inferredMethodReturn.kind() == "unknown" && inferredValue)
+                    inferredMethodReturn = methodTypeResolver(method).constructorResult(inferredValue)
+                if (inferredMethodReturn.kind() == "unknown" && inferredValue) {
+                    let inferred = PrimitiveExpressionBinder().bind(inferredValue,
                         declarationContext: declarationContext)
                     if (inferred.succeeded) inferredMethodReturn = methodTypeResolver(method).inferredExpressionResult(inferred.expression.semanticType)
                 }
@@ -302,17 +303,18 @@ class {
             let fieldRange = field.range
             var SemanticType fieldType = typeOf(field.typeName, field.nativeArrayStorage, field.nativeScalarStorage)
             var BoundExpression initializer
-            if (field.initializer && field.initializer.class.isOfType(PrimitiveUnarySyntax.class)) {
+            let fieldSource = field.initializer
+            if (fieldSource != null && fieldSource.class.isOfType(PrimitiveUnarySyntax.class)) {
                 // Initializers have no constructor locals or receiver. Resolve earlier
                 // static fields through their canonical owner, as in static methods.
-                let value = expression(field.initializer, null, fields, LocalBinding[], fieldType)
+                let value = expression(fieldSource, null, fields, LocalBinding[], fieldType)
                 let conversion = TypeConversions.classify(value.semanticType, fieldType, hierarchy: typeHierarchy)
                 if (!conversion.applicable || !conversion.implicit) throw Exception("Incompatible unary field initializer '#{field.name}'")
                 initializer = conversion.conversionKind == "identity" ? value :
                     BoundConversionExpression(fieldRange, fieldType, value, conversion)
-            } else if (field.initializer) {
+            } else if (fieldSource != null) {
                 let untyped = PrimitiveExpressionBinder().bind(
-                    field.initializer, callables: constructors, declarationContext: declarationContext
+                    fieldSource, callables: constructors, declarationContext: declarationContext
                 )
                 if (!untyped.succeeded) throw Exception(untyped.diagnostic.message)
                 if (untyped.expression.semanticType.kind() == "null") {
@@ -326,7 +328,7 @@ class {
                     initializer = adaptText(untyped.expression, fieldType)
                 } else {
                     let bound = PrimitiveExpressionBinder().bind(
-                        field.initializer, requiredType: fieldType,
+                        fieldSource, requiredType: fieldType,
                         callables: constructors, declarationContext: declarationContext
                     )
                     if (!bound.succeeded) throw Exception(bound.diagnostic.message)
@@ -884,7 +886,7 @@ class {
         return false
     }
 
-    awaitSameOwnerExpression(PrimitiveExpressionSyntax value, UserClassSemanticType type,
+    awaitSameOwnerExpression(PrimitiveExpressionSyntax? value, UserClassSemanticType type,
         String[] shadowed) -> Bool {
         if (!value) return false
         if (value.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class)) {
@@ -1035,12 +1037,14 @@ class {
             if (statement.class.isOfType(PrimitiveExternalStatementSyntax.class)) {
                 let block = (PrimitiveExternalStatementSyntax)statement
                 for (piece in block.segmentValues()) {
-                    if (piece.statement && piece.statement.class.isOfType(PrimitiveReturnSyntax.class)) structured = true
+                    let statementSource = piece.statement
+                    if (statementSource != null && statementSource.class.isOfType(PrimitiveReturnSyntax.class)) structured = true
                 }
             } else if (!statement.class.isOfType(PrimitiveReturnSyntax.class)) structured = true
             else {
                 let returned = (PrimitiveReturnSyntax)statement
-                if (returned.value && returned.value.class.isOfType(PrimitiveAssignmentValueSyntax.class)) structured = true
+                let returnSource = returned.value
+                if (returnSource != null && returnSource.class.isOfType(PrimitiveAssignmentValueSyntax.class)) structured = true
             }
         }
         if (structured) {
@@ -1078,9 +1082,10 @@ class {
                 continue
             }
             let returned = (PrimitiveReturnSyntax)statement
-            if (!returned.value) throw Exception("Reduced method requires return value")
+            let returnSource = returned.value
+            if (returnSource == null) throw Exception("Reduced method requires return value")
             var BoundExpression value = expression(
-                returned.value, receiver, allFields, opaqueLocals,
+                returnSource, receiver, allFields, opaqueLocals,
                 syntax.inferredReturnType && !publishedInferredReturn ? null : returnType
             )
             if (syntax.inferredReturnType && !publishedInferredReturn) {
@@ -1180,9 +1185,11 @@ class {
     }
 
     normalizeConditionalReturn(PrimitiveReturnSyntax returned) -> PrimitiveStatementSyntax {
-        if (!returned.value.class.isOfType(PrimitiveConditionalSyntax.class) ||
-            !conditionalReturnContainsNull(returned.value)) return returned
-        let conditional = (PrimitiveConditionalSyntax)returned.value
+        let source = returned.value
+        if (source == null) return returned
+        if (!source.class.isOfType(PrimitiveConditionalSyntax.class) ||
+            !conditionalReturnContainsNull(source)) return returned
+        let conditional = (PrimitiveConditionalSyntax)source
         return PrimitiveIfSyntax(conditional.range, conditional.condition,
             [normalizeConditionalReturn(PrimitiveReturnSyntax(conditional.whenTrue.range, conditional.whenTrue, returned.arrowFallback))],
             [normalizeConditionalReturn(PrimitiveReturnSyntax(conditional.whenFalse.range, conditional.whenFalse, returned.arrowFallback))])
@@ -1411,7 +1418,8 @@ class {
             requireNullableDefault(value, type)
             if (method) type = PrimitiveStructuralTypeResolver(interfaces: interfaces).specializedParameterType(method, index, type)
             var BoundExpression defaultValue
-            if (value.defaultValue) {
+            let defaultSource = value.defaultValue
+            if (defaultSource != null) {
                 var PrimitiveExpressionBindingResult bound
                 let defaultLocals = LocalBinding[]
                 for (parameter in result) {
@@ -1419,35 +1427,35 @@ class {
                         parameter.name, parameter.identity, parameter.semanticType
                     ))
                 }
-                if (value.defaultValue.class.isOfType(PrimitiveLambdaSyntax.class)) {
+                if (defaultSource.class.isOfType(PrimitiveLambdaSyntax.class)) {
                     bound = PrimitiveExpressionBinder().bind(
-                        value.defaultValue, requiredType: type, locals: defaultLocals,
+                        defaultSource, requiredType: type, locals: defaultLocals,
                         declarationContext: declarationContext
                     )
                     if (!bound.succeeded) throw Exception(bound.diagnostic.message)
                     defaultValue = bound.expression
-                } else if (receiver || (!method && value.defaultValue.class.isOfType(PrimitiveMemberCallSyntax.class))) {
+                } else if (receiver || (!method && defaultSource.class.isOfType(PrimitiveMemberCallSyntax.class))) {
                     // Constructor defaults have no receiver, but qualified calls still
                     // need class lookup and the previously bound parameter scope.
                     defaultValue = expression(
-                        value.defaultValue, receiver, fields, defaultLocals, requiredType: type
+                        defaultSource, receiver, fields, defaultLocals, requiredType: type
                     )
                 } else {
-                    var Bool sourceText = value.defaultValue.class.isOfType(PrimitiveInterpolatedStringSyntax.class)
-                    if (value.defaultValue.class.isOfType(PrimitiveLiteralSyntax.class)) {
-                        Object literalSource = value.defaultValue
+                    var Bool sourceText = defaultSource.class.isOfType(PrimitiveInterpolatedStringSyntax.class)
+                    if (defaultSource.class.isOfType(PrimitiveLiteralSyntax.class)) {
+                        Object literalSource = defaultSource
                         PrimitiveLiteralSyntax literal = (PrimitiveLiteralSyntax)literalSource
                         sourceText = literal.tokenType == Token.Type.STRING
                     }
                     // Source text acquires canonical declared storage through adaptText
                     // below, before assignment checking; native references remain checked.
-                    bound = PrimitiveExpressionBinder().bind(value.defaultValue, requiredType: sourceText ? null : type,
+                    bound = PrimitiveExpressionBinder().bind(defaultSource, requiredType: sourceText ? null : type,
                         locals: defaultLocals, callables: constructors, declarationContext: declarationContext)
                     if (!bound.succeeded) throw Exception(bound.diagnostic.message)
                     defaultValue = bound.expression
                 }
                 defaultValue = type.kind() == "nullable" ? PrimitiveStringAdapter.storageText(
-                    value.defaultValue, defaultValue, type, declarationContext, constructors, typeHierarchy) : adaptText(defaultValue, type)
+                    defaultSource, defaultValue, type, declarationContext, constructors, typeHierarchy) : adaptText(defaultValue, type)
                 var TypeConversion conversion = TypeConversions.classify(
                     defaultValue.semanticType, type,
                     explicit: defaultValue.semanticType.kind() != "nullable" || type.kind() == "nullable"
@@ -3832,7 +3840,8 @@ class {
             "Named call target '#{target.name}' has no source defaults"
         )
         let parameter = method.parameterValues()[parameterIndex]
-        if (!parameter.defaultValue) throw Exception(
+        let defaultSource = parameter.defaultValue
+        if (defaultSource == null) throw Exception(
             "Missing named argument '#{parameter.name}'"
         )
         let defaultLocals = LocalBinding[]
@@ -3846,15 +3855,15 @@ class {
             ))
             index++
         }
-        if (parameter.defaultValue.class.isOfType(PrimitiveLambdaSyntax.class)) {
+        if (defaultSource.class.isOfType(PrimitiveLambdaSyntax.class)) {
             let bound = PrimitiveExpressionBinder().bind(
-                parameter.defaultValue, requiredType: target.parameterTypes()[parameterIndex],
+                defaultSource, requiredType: target.parameterTypes()[parameterIndex],
                 locals: defaultLocals, declarationContext: declarationContext
             )
             if (!bound.succeeded) throw Exception(bound.diagnostic.message)
             return bound.expression
         }
-        return expression(parameter.defaultValue, receiver, fields, defaultLocals)
+        return expression(defaultSource, receiver, fields, defaultLocals)
     }
 
     /** Preserve published ancestor callable ownership; nearest declarations hide
@@ -4438,9 +4447,10 @@ class {
 
     /** Defaults never widen declared parameter or constructor-field storage. */
     public static requireNullableDefault(PrimitiveFunctionParameterSyntax parameter, SemanticType type) {
-        if (parameter.defaultValue && parameter.defaultValue.class.isOfType(PrimitiveLiteralSyntax.class) &&
-            ((PrimitiveLiteralSyntax)parameter.defaultValue).sourceValue == "null" && type.kind() != "nullable") {
-            let range = parameter.defaultValue.range
+        let defaultSource = parameter.defaultValue
+        if (defaultSource != null && defaultSource.class.isOfType(PrimitiveLiteralSyntax.class) &&
+            ((PrimitiveLiteralSyntax)defaultSource).sourceValue == "null" && type.kind() != "nullable") {
+            let range = defaultSource.range
             throw PrimitiveContextBindingException(BindingDiagnostic(
                 "binding.parameter-null-default",
                 "Null default for parameter '#{parameter.name}' requires an explicit nullable annotation; " +

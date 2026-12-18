@@ -9,10 +9,10 @@ data class extends PrimitiveStatementSyntax {
     public construct(
         SourceRange range,
         visible String indexName,
-        visible PrimitiveExpressionSyntax rangeStart,
-        visible PrimitiveExpressionSyntax rangeEnd,
+        visible PrimitiveExpressionSyntax? rangeStart,
+        visible PrimitiveExpressionSyntax? rangeEnd,
         PrimitiveStatementSyntax[] bodyValues,
-        visible PrimitiveExpressionSyntax collection = null
+        visible PrimitiveExpressionSyntax? collection = null
     ) {
         let rangeLoop = rangeStart && rangeEnd && !collection
         let collectionLoop = collection && !rangeStart && !rangeEnd

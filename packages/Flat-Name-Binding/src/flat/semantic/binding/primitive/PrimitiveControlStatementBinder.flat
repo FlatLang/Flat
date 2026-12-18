@@ -153,12 +153,14 @@ class {
                 for (caseValue in value.caseValues()) {
                     var BoundExpression label
                     if (!caseValue.defaultCase) {
-                        let boundLabel = caseValue.label.class.isOfType(PrimitiveMemberAccessSyntax.class) ?
+                        let sourceLabel = caseValue.label
+                        if (sourceLabel == null) throw Exception("Switch case requires a label")
+                        let boundLabel = sourceLabel.class.isOfType(PrimitiveMemberAccessSyntax.class) ?
                             PrimitiveExpressionBinder.convertBound(
-                                classExpression(caseValue.label, receiver, fields, scopeLocals, callables),
+                                classExpression(sourceLabel, receiver, fields, scopeLocals, callables),
                                 switchedExpression.semanticType, true, currentHierarchy
                             ) : PrimitiveExpressionBinder().bind(
-                            caseValue.label, requiredType: switchedExpression.semanticType,
+                            sourceLabel, requiredType: switchedExpression.semanticType,
                             locals: scopeLocals, callables: callables,
                             explicitConversion: true
                         )
@@ -183,16 +185,19 @@ class {
                 if (scopeLocals.any({ _.name == value.initializer.name })) {
                     throw Exception("Duplicate for local '#{value.initializer.name}'")
                 }
+                let initialValue = value.initializer.initializer
+                if (initialValue == null) throw Exception("For loop requires an initializer")
+                let declaredName = value.initializer.declaredTypeName
                 let initialized = classExpression(
-                    value.initializer.initializer, receiver, fields,
+                    initialValue, receiver, fields,
                     scopeLocals, callables
                 )
                 var SemanticType localType = initialized.semanticType
-                if (value.initializer.declaredTypeName) {
-                    localType = value.initializer.nativeScalarStorage && value.initializer.declaredTypeName == "String" ?
+                if (declaredName) {
+                    localType = value.initializer.nativeScalarStorage && declaredName == "String" ?
                         SemanticTypes.stringType() : value.initializer.nativeArrayStorage ?
-                        currentTypeResolver.resolveNativeArrayStorage(value.initializer.declaredTypeName) :
-                        loopLocalType(value.initializer.declaredTypeName)
+                        currentTypeResolver.resolveNativeArrayStorage(declaredName) :
+                        loopLocalType(declaredName)
                 }
                 var TypeConversion conversion = TypeConversions.classify(
                     initialized.semanticType, localType
@@ -265,9 +270,10 @@ class {
                 if (scopeLocals.any({ _.name == value.indexName })) {
                     throw Exception("Duplicate foreach iterator '#{value.indexName}'")
                 }
-                if (value.collectionLoop()) {
+                let collectionSource = value.collection
+                if (collectionSource != null) {
                     let collectionExpression = classExpression(
-                        value.collection, receiver, fields, scopeLocals, callables
+                        collectionSource, receiver, fields, scopeLocals, callables
                     )
                     if (collectionExpression.semanticType.kind() != "array") {
                         let acquired = protocolProperty(collectionExpression, "iterator", value.range, callables)
@@ -384,11 +390,14 @@ class {
                     ))
                     continue
                 }
+                let lower = value.rangeStart
+                let upper = value.rangeEnd
+                if (lower == null || upper == null) throw Exception("Range loop requires both endpoints")
                 let startExpression = classExpression(
-                    value.rangeStart, receiver, fields, scopeLocals, callables
+                    lower, receiver, fields, scopeLocals, callables
                 )
                 let endExpression = classExpression(
-                    value.rangeEnd, receiver, fields, scopeLocals, callables
+                    upper, receiver, fields, scopeLocals, callables
                 )
                 if (startExpression.semanticType.value() != SemanticTypes.intType().value() ||
                     endExpression.semanticType.value() != SemanticTypes.intType().value()) {
@@ -767,23 +776,25 @@ class {
                 if (existing && existing.identity.symbolKind != "field") {
                     throw Exception("Duplicate local '#{value.name}'")
                 }
-                var SemanticType semanticType = value.declaredTypeName ?
-                    currentTypeResolver.resolveStorage(value.declaredTypeName,
+                let declaredName = value.declaredTypeName
+                let initialValue = value.initializer
+                var SemanticType semanticType = declaredName != null ?
+                    currentTypeResolver.resolveStorage(declaredName,
                         value.nativeArrayStorage, value.nativeScalarStorage) :
                     SemanticTypes.unknownType()
                 var BoundExpression initialized
-                if (value.initializer) {
-                    initialized = value.initializer.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class)
-                        ? classExpression(value.initializer, receiver, fields, scopeLocals, callables)
+                if (initialValue != null) {
+                    initialized = initialValue.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class)
+                        ? classExpression(initialValue, receiver, fields, scopeLocals, callables)
                         : PrimitiveClassBinder().bindScopedExpression(
-                        value.initializer, receiver, fields, scopeLocals, callables,
+                        initialValue, receiver, fields, scopeLocals, callables,
                         currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy,
-                        arrayLiteralTarget: value.declaredTypeName &&
-                            value.initializer.class.isOfType(PrimitiveArraySyntax.class) ? semanticType : null,
-                        inferredLocalArray: !value.declaredTypeName && !value.nativeArrayStorage &&
-                            !value.nativeScalarStorage && value.initializer.class.isOfType(PrimitiveArraySyntax.class)
+                        arrayLiteralTarget: declaredName &&
+                            initialValue.class.isOfType(PrimitiveArraySyntax.class) ? semanticType : null,
+                        inferredLocalArray: !declaredName && !value.nativeArrayStorage &&
+                            !value.nativeScalarStorage && initialValue.class.isOfType(PrimitiveArraySyntax.class)
                     )
-                    if (!value.declaredTypeName) {
+                    if (!declaredName) {
                         semanticType = initialized.semanticType
                         if (semanticType.value() == SemanticTypes.stringType().value() &&
                             currentTypeResolver && currentTypeResolver.declarationContext) {
@@ -793,7 +804,7 @@ class {
                                 // storage. Native references/calls/operators retain their
                                 // published type for explicit constructors and overloads.
                                 initialized = PrimitiveStringAdapter.conditionalText(
-                                    value.initializer, initialized, UserClassSemanticType(declarations.first),
+                                    initialValue, initialized, UserClassSemanticType(declarations.first),
                                     currentTypeResolver.declarationContext, callables, currentHierarchy)
                                 semanticType = initialized.semanticType
                             }
@@ -807,8 +818,8 @@ class {
                     ),
                     "local"
                 )
-                if (!value.initializer && value.declaredTypeName && currentTypeResolver &&
-                    currentTypeResolver.specializedNullLocal(value.declaredTypeName)) {
+                if (!initialValue && declaredName && currentTypeResolver &&
+                    currentTypeResolver.specializedNullLocal(declaredName)) {
                     if (semanticType.kind() != "nullable" && semanticType.kind() != "generic-parameter") semanticType = NullableSemanticType(semanticType)
                     initialized = BoundLiteralExpression(value.range, SemanticTypes.nullType(), "null")
                 }
@@ -863,13 +874,14 @@ class {
                 ))
             } else if (statement.class.isOfType(PrimitiveReturnSyntax.class)) {
                 let value = (PrimitiveReturnSyntax)statement
-                if (!value.value) result.add(BoundReturnStatement(
+                let returnValue = value.value
+                if (returnValue == null) result.add(BoundReturnStatement(
                     value.range, SemanticTypes.unitType()
                 ))
                 else {
                     var BoundExpression returned
-                    if (value.value.class.isOfType(PrimitiveAssignmentValueSyntax.class)) {
-                        let store = (PrimitiveAssignmentValueSyntax)value.value
+                    if (returnValue.class.isOfType(PrimitiveAssignmentValueSyntax.class)) {
+                        let store = (PrimitiveAssignmentValueSyntax)returnValue
                         let local = scopeLocals.reverse().firstOrNull({ _.name == store.name })
                         if (local && local.identity.symbolKind != "field") {
                             if (!local.mutableStorage || local.identity.symbolKind != "local")
@@ -879,7 +891,7 @@ class {
                             let assignment = PrimitiveAssignmentSyntax(store.range, store.name, store.value)
                             returned = storedValue(assignment, scopeLocals, callables, receiver, fields, true)
                         }
-                    } else returned = classExpression(value.value, receiver, fields, scopeLocals, callables)
+                    } else returned = classExpression(returnValue, receiver, fields, scopeLocals, callables)
                     result.add(BoundReturnStatement(
                         value.range, returned.semanticType, returned,
                         TypeConversions.classify(
@@ -1637,8 +1649,9 @@ class {
                 SyntaxIslandIdentity(declaration.range.snapshot, "declaration-value", declaration.range.startTokenIndex),
                 "declaration-value", declaration.name), "local")
             var SemanticType storageType = initialized.semanticType
-            if (declaration.declaredTypeName) {
-                storageType = currentTypeResolver.resolveStorage(declaration.declaredTypeName)
+            let declaredName = declaration.declaredTypeName
+            if (declaredName != null) {
+                storageType = currentTypeResolver.resolveStorage(declaredName)
                 // Keep absence in storage until the successful branch proves presence.
                 if (initialized.semanticType.kind() == "nullable" && storageType.kind() != "nullable") {
                     storageType = NullableSemanticType(storageType)

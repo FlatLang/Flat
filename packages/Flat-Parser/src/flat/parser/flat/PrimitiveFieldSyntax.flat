@@ -9,14 +9,14 @@ data class {
         visible String typeName,
         visible String name,
         visible Bool visibleField = false,
-        visible PrimitiveExpressionSyntax initializer = null,
+        visible PrimitiveExpressionSyntax? initializer = null,
         visible Bool staticField = false,
         visible Bool mutableField = false,
         visible Bool nativeArrayStorage = false,
         visible Bool nativeScalarStorage = false,
-        visible SourceRange dataEqualsIgnoreRange = null,
-        visible SourceRange dataToStringIgnoreRange = null,
-        visible SourceRange dataIgnoreRange = null,
+        visible SourceRange? dataEqualsIgnoreRange = null,
+        visible SourceRange? dataToStringIgnoreRange = null,
+        visible SourceRange? dataIgnoreRange = null,
         visible Bool readOnlyField = false
     ) {
         if (!range || !typeName || typeName.trim().count == 0 ||

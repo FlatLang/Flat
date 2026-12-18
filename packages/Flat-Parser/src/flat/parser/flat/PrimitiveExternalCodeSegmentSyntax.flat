@@ -10,10 +10,10 @@ data class {
         visible SourceRange range,
         visible String text,
         String[] pathValues,
-        visible PrimitiveExpressionSyntax expression = null,
+        visible PrimitiveExpressionSyntax? expression = null,
         visible Bool suppressAwait = false,
-        visible PrimitiveStatementSyntax statement = null,
-        visible String commentText = null
+        visible PrimitiveStatementSyntax? statement = null,
+        visible String? commentText = null
     ) {
         if (!range || text == null || !pathValues) {
             throw Exception("External code segment requires literal text, a path, or an expression")

@@ -404,13 +404,15 @@ class {
                 let resolver = PrimitiveStructuralTypeResolver(interfaces: contracts,
                     declarationContext: scope, lookupRange: field.range)
                 let fieldType = resolver.resolve(field.typeName)
-                let value = PrimitiveExpressionBinder().bind(field.initializer, requiredType: fieldType,
+                let fieldSource = field.initializer
+                if (fieldSource == null) throw Exception("Trait static field requires an initializer")
+                let value = PrimitiveExpressionBinder().bind(fieldSource, requiredType: fieldType,
                     callables: signatures, hierarchy: contextHierarchy, declarationContext: scope)
                 if (!value.succeeded) {
                     throw PrimitiveContextBindingException(BindingDiagnostic("binding.trait-field-initializer",
                         "Invalid trait field initializer '#{field.name}': #{value.diagnostic.message}",
                         SyntaxIslandIdentity(field.range.snapshot, "field", field.range.startTokenIndex),
-                        field.initializer.range))
+                        fieldSource.range))
                 }
                 storage.add(BoundFieldUnit(field.name, PrimitiveFieldIdentity.create(owner, field.name, field.range),
                     fieldType, field.range, visibleField: true, initializer: value.expression,

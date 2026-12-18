@@ -9,7 +9,7 @@ import flat/compiler/models
 data class extends PrimitiveStatementSyntax {
     public construct(
         SourceRange range,
-        visible PrimitiveExpressionSyntax value = null,
+        visible PrimitiveExpressionSyntax? value = null,
         visible Bool arrowFallback = false
     ) {
         if (!range) throw Exception("Primitive return syntax requires range")

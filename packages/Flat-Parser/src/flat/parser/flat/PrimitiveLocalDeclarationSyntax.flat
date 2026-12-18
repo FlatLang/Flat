@@ -7,8 +7,8 @@ data class extends PrimitiveStatementSyntax {
         SourceRange range,
         visible Bool mutable,
         visible String name,
-        visible PrimitiveExpressionSyntax initializer = null,
-        visible String declaredTypeName = null,
+        visible PrimitiveExpressionSyntax? initializer = null,
+        visible String? declaredTypeName = null,
         visible Bool nativeArrayStorage = false,
         visible Bool nativeScalarStorage = false,
         visible Bool externalLocalName = false

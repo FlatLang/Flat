@@ -35,16 +35,18 @@ class PrimitiveOpaqueCodeBinder {
         var Int pieceIndex
         while (pieceIndex < syntaxPieces.count) {
             let piece = syntaxPieces[pieceIndex]
+            let statementSource = piece.statement
+            let expressionSource = piece.expression
             if (piece.commentText != null) {
                 pieces.add(BoundExternalCodeSegment(piece.range, "", commentText: piece.commentText))
             } else if (!piece.interpolated()) {
                 pieces.add(BoundExternalCodeSegment(piece.range, piece.text))
-            } else if (piece.statement) {
-                let statement = bindHole(piece.statement, locals, receiver, fields, callables)
+            } else if (statementSource != null) {
+                let statement = bindHole(statementSource, locals, receiver, fields, callables)
                 pieces.add(BoundExternalCodeSegment(piece.range, "", statement: statement))
-            } else if (piece.expressionSegment()) {
+            } else if (expressionSource != null) {
                 let bound = bindExpression(
-                    piece.expression, locals, receiver, fields, callables, piece.suppressAwait
+                    expressionSource, locals, receiver, fields, callables, piece.suppressAwait
                 )
                 let backing = piece.suppressAwait ? null : computedTextBacking(bound, fields)
                 pieces.add(BoundExternalCodeSegment(piece.range, "", backing ?: bound,

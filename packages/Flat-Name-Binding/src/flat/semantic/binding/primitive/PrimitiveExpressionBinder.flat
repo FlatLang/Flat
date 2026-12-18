@@ -596,8 +596,9 @@ class {
                 value = supplied[index]
                 conversion = conversions[index]
             } else {
-                if (!parameter.defaultValue) throw Exception("Missing selected parameter default")
-                let result = PrimitiveExpressionBinder(functionDeclarations, expansionPath, expansionSites).bind(parameter.defaultValue,
+                let defaultSource = parameter.defaultValue
+                if (defaultSource == null) throw Exception("Missing selected parameter default")
+                let result = PrimitiveExpressionBinder(functionDeclarations, expansionPath, expansionSites).bind(defaultSource,
                     requiredType: type, locals: defaultLocals, callables: callables,
                     hierarchy: currentHierarchy, declarationContext: currentDeclarationContext)
                 if (!result.succeeded) throw Exception(result.diagnostic.message)

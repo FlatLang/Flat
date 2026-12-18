@@ -60,15 +60,16 @@ class {
                 }
                 let identity = SymbolIdentity(identities[index], "parameter", parameterIndex)
                 let parameterType = signature.parameterTypes()[parameterIndex]
-                if (parameter.defaultValue && function.parameterValues().skip(parameterIndex + 1)
+                let defaultSource = parameter.defaultValue
+                if (defaultSource != null && function.parameterValues().skip(parameterIndex + 1)
                     .any((following) => following.defaultValue == null)) {
                     throw Exception("Default function parameters must be trailing")
                 }
                 var BoundExpression defaultValue
-                if (parameter.defaultValue) {
+                if (defaultSource != null) {
                     // A fresh expression binder keeps contextual callback state local to this default.
                     // Only earlier parameters are in scope, including captured callback values.
-                    let value = PrimitiveExpressionBinder(functions).bind(parameter.defaultValue,
+                    let value = PrimitiveExpressionBinder(functions).bind(defaultSource,
                         requiredType: parameterType, locals: locals, callables: signatures)
                     if (!value.succeeded) throw Exception(value.diagnostic.message)
                     defaultValue = value.expression

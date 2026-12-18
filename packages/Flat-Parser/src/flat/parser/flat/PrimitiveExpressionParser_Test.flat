@@ -4,6 +4,23 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `optional declaration types preserve inference and reject missing local storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:optional-declaration"), "one")
+        let stream = Lexer().lex("42")
+        stream.emit("start")
+        let value = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let range = value.range
+        expect(PrimitiveDeclarationValueSyntax(range, "a", value).declaredTypeName).toBe(null)
+        expect(PrimitiveDeclarationValueSyntax(range, "b", value, null).declaredTypeName).toBe(null)
+        expect(PrimitiveDeclarationValueSyntax(range, "c", value, "Int").declaredTypeName).toBe("Int")
+        expect(PrimitiveLocalDeclarationSyntax(range, true, "n", null, "Int").initializer).toBe(null)
+        expect(PrimitiveLocalDeclarationSyntax(range, false, "n", value).initializer).toBe(value)
+        var Bool rejected
+        try { PrimitiveLocalDeclarationSyntax(range, false, "n", null, null) }
+        catch (Exception error) { rejected = error.message.contains("initializer or explicit type") }
+        expect(rejected).toBe(true)
+    }
+
     async test `ref argument and explicit function reference keep distinct ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:git-ref"), "one")
         let stream = Lexer().lex("use(ref, ref run, ref.name, ref)")

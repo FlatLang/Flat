@@ -239,8 +239,11 @@ data class {
     /** Exact syntax signature, not argument compatibility. Nullable/generic/array
      * shape remains in typeName; storage representation is independent evidence.
      * Parameter names, defaults and promotion visibility do not select overloads. */    sameExtensionReceiver(PrimitiveFunctionSyntax left, PrimitiveFunctionSyntax right) -> Bool {
-        if (!left.extensionReceiver || !right.extensionReceiver) return !left.extensionReceiver && !right.extensionReceiver
-        return left.extensionReceiver.name == right.extensionReceiver.name
+        let first = left.extensionReceiver
+        let second = right.extensionReceiver
+        if (first == null) return second == null
+        if (second == null) return false
+        return first.name == second.name
     }
 
     sameParameterSignature(

@@ -8,11 +8,11 @@ data class {
 
     public construct(
         visible SourceRange range,
-        visible PrimitiveExpressionSyntax label,
+        visible PrimitiveExpressionSyntax? label,
         PrimitiveStatementSyntax[] statements,
         visible Bool defaultCase = false,
         visible Bool fallsThrough = false,
-        visible SourceRange fallthroughRange = null
+        visible SourceRange? fallthroughRange = null
     ) {
         if (!range || (defaultCase == (label != null)) || !statements ||
             statements.any({ !_ }) || (fallthroughRange && (!fallsThrough || defaultCase)) ||
