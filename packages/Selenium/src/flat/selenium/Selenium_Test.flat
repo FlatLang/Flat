@@ -120,7 +120,7 @@ testable class {
         expectAsync({ driver.executeScript(script) })
             .toThrowWithMessage(WebDriverException.class)
             .toBeTrue(
-                { _.startsWith(errorMessage) },
+                { _?.startsWith(errorMessage) ?: false },
                 { "Invalid error message \"#{_}\" expected to start with \"#{errorMessage}\"" }
             )
     }
