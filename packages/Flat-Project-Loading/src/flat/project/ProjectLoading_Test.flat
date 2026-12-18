@@ -4,6 +4,20 @@ import flat/compiler/models
 import flat/datastruct/HashMap
 
 testable class {
+    test `optional compiler strings stay absent unless supplied by Airship`() {
+        let omitted = AirshipCompilerArguments().fromArguments(["src", "-target", "es6", "-library"]).options
+        expect(omitted.runtime == null).toBe(true)
+        expect(omitted.mainClass == null).toBe(true)
+        expect(omitted.outputFile == null).toBe(true)
+        expect(omitted.outputDirectory == null).toBe(true)
+        let selected = AirshipCompilerArguments().fromArguments(["src", "-target", "es6",
+            "-main", "app/Main", "-target-runtime", "node", "-d", "dist"]).options
+        expect(selected.runtime).toBe("node")
+        expect(selected.mainClass).toBe("app/Main")
+        expect(selected.outputDirectory).toBe("dist")
+        expect(selected.outputFile == null).toBe(true)
+    }
+
     test `ES6 source selection rejects foreign and trailing extensions and orders overlays`() {
         expect(Es6SourceSelection.accepts("src/Value.flat")).toBe(true)
         expect(Es6SourceSelection.accepts("src/Value.js.flat")).toBe(true)

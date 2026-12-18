@@ -6,6 +6,13 @@ import flat/datastruct/HashMap
 import flat/time/Time
 
 testable class {
+    test `file only and directory only options preserve destination policy`() {
+        let file = CompilerOptions("es6", library: true, outputFile: "only.js")
+        let directory = CompilerOptions("es6", mainClass: "app/Main", outputDirectory: "dist")
+        expect(Es6ArtifactOutput.from(file).destination.normalizedLocation).toBe("only.js")
+        expect(Es6ArtifactOutput.from(directory).destination.normalizedLocation).toBe("dist/main.js")
+    }
+
     test `maps executable and library output options deterministically`() {
         let executable = CompilerOptions(
             "es6",
