@@ -48,7 +48,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Abstract data bases
 - README: Ignored data fields
 - parse: PrimitiveClassParser: data ignore preserves mutable storage but omits constructor inputs
-- parse: PrimitiveClassParser: data ignore does not publish hidden storage
+- parse: PrimitiveClassParser: data ignore promotes private and implicit storage as in Java
 - parse: PrimitiveClassParser: data ignore rejects duplicate markers and nonstorage members
 - README: Nested data classes
 - parse: PrimitiveClassParser: nested data declaration owns its fields and ordered constructor inputs

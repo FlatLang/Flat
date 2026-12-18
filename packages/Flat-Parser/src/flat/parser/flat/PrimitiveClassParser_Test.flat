@@ -813,12 +813,12 @@ testable class {
         expect(parsed.constructorValues().first.parameterValues().map({ _.name })).toBe(["id", "next"])
     }
 
-    async test `data ignore does not publish hidden storage`() {
+    async test `data ignore promotes private and implicit storage as in Java`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:hidden"), "one")
         let stream = Lexer().lex("data class Box { private data_ignore var Int hidden\nprotected data_ignore Int own\ndata_ignore Int implicit\nvisible data_ignore Int shown\npublic data_ignore var Int open }")
         stream.emit("start")
         let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
-        expect(parsed.fieldValues().map({ _.visibleField })).toBe([false, false, false, true, true])
+        expect(parsed.fieldValues().map({ _.visibleField })).toBe([true, true, true, true, true])
         expect(parsed.constructorValues().first.parameterValues().count).toBe(0)
     }
 

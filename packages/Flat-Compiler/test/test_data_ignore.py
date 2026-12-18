@@ -37,21 +37,27 @@ class DataIgnoreTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(subprocess.check_output(['node', output], text=True, timeout=10), '12\n')
 
-    def test_hidden_storage_cannot_be_read_or_written(self):
-        for modifier in ['private ', 'protected ', '']:
-            for access in ['let result = state.context', 'state.context = 8']:
-                with self.subTest(modifier=modifier, access=access), tempfile.TemporaryDirectory() as tmp:
-                    source = SOURCE.replace('public data_ignore var Int context',
-                                            modifier + 'data_ignore var Int context')
-                    source = source.split('        state.context =')[0] + '        ' + access + '\n    }\n}\n'
-                    output = Path(tmp) / 'Main.js'
-                    result = self.compile_source(source, output)
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("Field 'context' is not visible", result.stdout + result.stderr)
-                    self.assertFalse(output.exists())
+    def test_java_oracle_visibility_and_constructor(self):
+        source = SOURCE.replace('public data_ignore var Int lastMatch',
+                                'private data_ignore var Int hidden = 11\n    data_ignore var Int implicitValue = 22')
+        source = source.replace('public data_ignore var Int context', 'public data_ignore var Int shown = 33')
+        source = source.split('        state.lastMatch =')[0] + """        let a = state.hidden
+        let b = state.implicitValue
+        let c = state.shown
+        let d = state.id
+        external js { console.log(#{a}, #{b}, #{c}, #{d}); }
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / 'Main.js'
+            result = self.compile_source(source, output)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(subprocess.check_output(['node', output], text=True, timeout=10), '11 22 33 5\n')
 
     def test_invalid_fields_do_not_emit(self):
         for source, diagnostic in [
+            (SOURCE.replace('public data_ignore var Int context', 'private var Int context'), "Field 'context' is not visible"),
             (SOURCE.replace('data_ignore var', 'data_ignore data_ignore var'), 'Duplicate data_ignore'),
             (SOURCE.replace('var Int context', 'var Int context => 1'), 'requires a stored field'),
             (SOURCE.replace('State(5)', 'State(5, 7, 12)'), "No overload of 'State'"),
