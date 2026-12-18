@@ -16,8 +16,12 @@ data class {
         visible BoundParentConstructorCall parentCall,
         BoundCallExpression[] initializationCalls,
         DeclarationIdentity[] delegationPath,
-        visible SourceRange range
+        visible SourceRange range,
+        // Run fields and the terminal body before evaluating the parent edge;
+        // outer same-owner continuations still unwind after the parent.
+        visible Bool parentAfterBody = false
     ) {
+        if (parentAfterBody && !parentCall) throw Exception("Trailing parent delegation requires a parent")
         if (!entry || entry.callableKind.value != "constructor" || !entry.ownerType || entry.asyncFunction ||
             !fieldInitializer || !preBaseStatements || preBaseStatements.any((value) => !value) ||
             !initializationCalls || initializationCalls.any((value) => !value) ||

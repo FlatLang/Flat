@@ -33,7 +33,11 @@ class {
         if (!setup.emitted) return setup
         let mostDerived = expressions.generatedName("__flatMostDerived")
         let object = expressions.generatedName("__flatConstructed")
-        var String allocation = "Object.create(" + mostDerived + ".prototype)"
+        // A trailing parent call initializes the already allocated receiver.
+        // Ordinary chains forward it unchanged to the allocation root.
+        let existing = expressions.generatedName("__flatExisting")
+        let allocate = existing + " || Object.create(" + mostDerived + ".prototype)"
+        var String allocation = allocate
         var String parentSetup = ""
         if (plan.parentCall) {
             let parent = plan.parentCall
@@ -51,12 +55,14 @@ class {
             let parentOwner = Es6NameMangler.mangle(parent.target.ownerType.declarationIdentity.value)
             let helper = allocationName(parent.target.identity.declaration)
             // Test the exact published protocol, never fall back to a primary constructor.
-            parentSetup = emitted.setup + "if (!Object.prototype.hasOwnProperty.call(" + parentOwner + ", '" + helper +
+            parentSetup = "if (!Object.prototype.hasOwnProperty.call(" + parentOwner + ", '" + helper +
                 "')) throw new TypeError('Missing normalized parent constructor protocol');\n"
-            allocation = parentOwner + "." + helper + "(" + mostDerived +
+            parentSetup += emitted.setup
+            allocation = parentOwner + "." + helper + "(" + mostDerived + ", " + (plan.parentAfterBody ? object : existing) +
                 (converted.isEmpty ? "" : ", " + emitted.code) + ")"
         }
         var String initialization = ""
+        var Int stage
         for (call in plan.initializationCalls()) {
             let converted = BoundExpression[]
             let arguments = call.argumentValues()
@@ -71,17 +77,23 @@ class {
             if (!emitted.emitted) return emitted
             initialization += emitted.setup + object + "." + Es6NameMangler.mangle(call.target.identity.declaration.value) +
                 "(" + emitted.code + ");\n"
+            stage++
+            if (plan.parentAfterBody && stage == 2) {
+                initialization += parentSetup + allocation + ";\n"
+                allocation = allocate
+                parentSetup = ""
+            }
         }
         let helperName = allocationName(functionUnit.identity)
-        let helperParameters = mostDerived + (parameters.isEmpty ? "" : ", " + parameters.join(", "))
+        let helperParameters = mostDerived + ", " + existing + (parameters.isEmpty ? "" : ", " + parameters.join(", "))
         let helper = "static " + helperName + "(" + helperParameters + ") {\n" + expressions.scopePrelude(plan.preBaseStatements()) + defaults + setup.code +
             parentSetup + "const " + object + " = " + allocation + ";\n" + initialization + "return " + object + ";\n}\n"
         // Forward omission exactly; parameter defaults execute only in the allocation helper.
         let ownerName = Es6NameMangler.mangle(owner.identity.value)
         let wrapper = functionUnit.identity.syntaxIdentity.kind == "constructor-overload" ?
             "static " + Es6NameMangler.mangle(functionUnit.identity.value) + "(...__flatArguments) {\nreturn " +
-                ownerName + "." + helperName + "(this, ...__flatArguments);\n}\n" :
-            "constructor(...__flatArguments) {\nreturn " + ownerName + "." + helperName + "(new.target, ...__flatArguments);\n}\n"
+                ownerName + "." + helperName + "(this, null, ...__flatArguments);\n}\n" :
+            "constructor(...__flatArguments) {\nreturn " + ownerName + "." + helperName + "(new.target, null, ...__flatArguments);\n}\n"
         return Es6CodeResult(code: wrapper + helper)
     }
 }

@@ -435,7 +435,8 @@ class {
             metadata.add(BoundMetadataUnit("implements", implementedType, implementedType))
         }
         let plannedFunctions = PrimitiveConstructorPlanner().normalize(type, functions,
-            constructorFieldStatements, syntax.range, constructors, constructorSetupUnits)
+            constructorFieldStatements, syntax.range, constructors, constructorSetupUnits,
+            syntax.constructorValues().filter({ _.parentAfterBody }).map({ _.range.startTokenIndex }))
         return PrimitiveClassBindingResult(BoundTypeUnit(
             typeIdentity, type, plannedFunctions, syntax.range,
             metadataValues: metadata, fieldValues: fields,
@@ -657,6 +658,8 @@ class {
                 )
             }
         }
+        if (syntax.parentAfterBody && (!parentConstructor || delegation))
+            throw Exception("Trailing super call requires a parent and cannot combine with this delegation")
         var BoundParentConstructorCall parentCall
         if (parentConstructor && !delegation) {
             let arguments = BoundExpression[]

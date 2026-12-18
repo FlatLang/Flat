@@ -9,6 +9,27 @@ import flat/time/Time
 
 /** Generated normalized allocation protocol tests, independent of producer scheduling. */
 testable class {
+    async test `trailing parent initialization shares the child receiver`() {
+        let f = Es6BoundWriter_TestFixture()
+        let parent = UserClassSemanticType(f.declaration("class", "Parent", 310))
+        let child = UserClassSemanticType(f.declaration("class", "Child", 311))
+        let base = entry(f, parent, "constructor", 312)
+        let derived = entry(f, child, "constructor", 313)
+        let parents = BoundFunctionUnit[]
+        let children = BoundFunctionUnit[]
+        addStages(f, parents, parent, [base], ["events.push('parent');"])
+        addStages(f, children, child, [derived], ["events.push('child');"])
+        parents.add(planned(f, base, null, [base.identity.declaration], BoundStatement[], BoundFunctionParameter[], BoundExpression[]))
+        let edge = BoundParentConstructorCall(base, BoundExpression[], TypeConversion[], f.range())
+        children.add(planned(f, derived, edge, [derived.identity.declaration], BoundStatement[], BoundFunctionParameter[], BoundExpression[], true))
+        let writer = Es6UnitOrchestrator()
+        let a = writer.emitType(BoundTypeUnit(parent.declarationIdentity, parent, parents, f.range()), 0)
+        let b = writer.emitType(BoundTypeUnit(child.declarationIdentity, child, children, f.range(), parentType: parent), 1)
+        execute("let events=[], receivers=[], fields=0;\n" + a.fragment.code + b.fragment.code +
+            "const value=new " + Es6NameMangler.mangle(child.declarationIdentity.value) + "();" +
+            "if(events.join(',')!=='fields,child,fields,parent'||receivers.some(r=>r!==value))throw Error(events);console.log('ok');")
+    }
+
     test `parent operands are captured in source order before filling default holes`() {
         let fixture = Es6BoundWriter_TestFixture()
         let type = SemanticTypes.intType()
@@ -238,7 +259,7 @@ testable class {
 
     planned(Es6BoundWriter_TestFixture fixture, CallableSignature target, BoundParentConstructorCall parent,
         DeclarationIdentity[] path, BoundStatement[] setup, BoundFunctionParameter[] parameters,
-        BoundExpression[] arguments) -> BoundFunctionUnit {
+        BoundExpression[] arguments, Bool parentAfterBody = false) -> BoundFunctionUnit {
         let owner = target.ownerType
         let receiver = BoundReferenceExpression(fixture.range(), owner, "this", SymbolIdentity(owner.declarationIdentity, "receiver"))
         let calls = BoundCallExpression[]
@@ -249,7 +270,7 @@ testable class {
             index--
         }
         let plan = BoundConstructorPlan(target, BoundConstructorPlan.fieldInitializerIdentity(owner.declarationIdentity),
-            setup, parent, calls, path, fixture.range())
+            setup, parent, calls, path, fixture.range(), parentAfterBody)
         return BoundFunctionUnit(target.identity.declaration, owner.declarationIdentity.name, SemanticTypes.unitType(),
             BoundStatement[], fixture.range(), parameters, constructorFunction: true, constructorPlan: plan)
     }

@@ -18,7 +18,8 @@ class {
 
     public normalize(UserClassSemanticType owner, BoundFunctionUnit[] functions,
         BoundStatement[] fieldStatements, SourceRange range,
-        CallableSignature[] signatures, BoundFunctionUnit[] setupUnits = BoundFunctionUnit[]) -> BoundFunctionUnit[] {
+        CallableSignature[] signatures, BoundFunctionUnit[] setupUnits = BoundFunctionUnit[],
+        Int[] trailingParentSites = Int[]) -> BoundFunctionUnit[] {
         let constructors = functions.filter({ _.constructorFunction })
         let result = BoundFunctionUnit[]
         let helpers = BoundFunctionUnit[]
@@ -146,7 +147,7 @@ class {
                 candidate.identity.declaration.value == entry.identity.value)
             if (!originalSignature) throw Exception("Constructor plan requires original selected signature")
             let plan = BoundConstructorPlan(originalSignature, fieldIdentity, preBase, baseCall,
-                initialization, path, entry.range)
+                initialization, path, entry.range, parentAfterBody: trailingParentSites.contains(current.range.startTokenIndex))
             result.add(BoundFunctionUnit(entry.identity, entry.name, entry.returnType, BoundStatement[],
                 entry.range, entry.parameterValues(), constructorFunction: true, constructorPlan: plan))
         }

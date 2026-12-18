@@ -403,6 +403,13 @@ class {
                         else if (result[cursor].value == ")") {
                             callDepth--
                             if (callDepth == 0) {
+                                // The synthetic opener already owns the body. Keep its
+                                // real closing brace and mask only the second opener.
+                                if (cursor + 1 < result.count && result[cursor + 1].value == "{") {
+                                    result[cursor + 1] = Token(value: ";", type: Token.Type.SYMBOL,
+                                        location: result[cursor + 1].location)
+                                    break
+                                }
                                 result[cursor] = Token(
                                     value: "}", type: Token.Type.SYMBOL,
                                     location: result[cursor].location

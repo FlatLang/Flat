@@ -711,31 +711,35 @@ class {
                 let edge = PrimitiveConstructorDelegationSyntax(range(delegationStart, index), call.argumentValues(), call.namedArgumentValues())
                 return PrimitiveConstructorSyntax(range(start, index), parameters, [edge])
             }
-            return PrimitiveConstructorSyntax(range(start, index), parameters, PrimitiveStatementSyntax[],
-                call.argumentValues(), parentNamed: call.namedArgumentValues())
+            let trailingBody = index < tokens.count && tokens[index].value == "{"
+            let body = trailingBody ? constructorBody() : PrimitiveStatementSyntax[]
+            return PrimitiveConstructorSyntax(range(start, index), parameters, body,
+                call.argumentValues(), parentNamed: call.namedArgumentValues(), parentAfterBody: trailingBody)
         }
         if (index >= tokens.count || tokens[index].value != "{") {
             return PrimitiveConstructorSyntax(
                 range(start, index), parameters, PrimitiveStatementSyntax[]
             )
         }
+        let body = constructorBody()
+        return PrimitiveConstructorSyntax(range(start, index), parameters, body)
+    }
+
+    constructorBody() -> PrimitiveStatementSyntax[] {
         require("{")
         let bodyStart = index
         var Int depth = 1
         while (index < tokens.count && depth > 0) {
-            if (tokens[index].value == "{") depth++
-            else if (tokens[index].value == "}") depth--
+            if (tokens[index].type == Token.Type.SYMBOL && tokens[index].value == "{") depth++
+            else if (tokens[index].type == Token.Type.SYMBOL && tokens[index].value == "}") depth--
             index++
         }
         if (depth != 0) syntax("Unterminated constructor", index)
         let bodyEnd = index - 1
-        return PrimitiveConstructorSyntax(
-            range(start, index), parameters,
-            PrimitiveControlStatementParser().parse(
-                tokens.skip(bodyStart).take(bodyEnd - bodyStart), snapshot,
-                bodyStart + tokenIndexOffset
-            ).statements()
-        )
+        return PrimitiveControlStatementParser().parse(
+            tokens.skip(bodyStart).take(bodyEnd - bodyStart), snapshot,
+            bodyStart + tokenIndexOffset
+        ).statements()
     }
 
     parameters() -> PrimitiveFunctionParameterSyntax[] {

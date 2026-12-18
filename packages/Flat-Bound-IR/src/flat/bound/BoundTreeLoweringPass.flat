@@ -49,7 +49,7 @@ abstract class extends BoundFunctionLoweringPass {
         return BoundConstructorPlan(plan.entry, plan.fieldInitializer,
             lowerStatements(plan.preBaseStatements()), parent ? BoundParentConstructorCall(parent.target,
                 lowerExpressions(parent.argumentValues()), parent.argumentConversions(), parent.range, parent.parameterSlots()) : null,
-            calls, plan.delegationPath(), plan.range)
+            calls, plan.delegationPath(), plan.range, plan.parentAfterBody)
     }
 
     public lowerParameters(BoundFunctionParameter[] parameters) -> BoundFunctionParameter[] {
