@@ -8,7 +8,7 @@ data class {
         visible String importedName,
         visible SourceRange range,
         visible Bool staticImport = false,
-        visible String alias = null
+        visible String? alias = null
     ) {
         if (!importedName || importedName.trim().isEmpty || !range ||
             (alias != null && alias.trim().isEmpty)) {
