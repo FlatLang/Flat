@@ -638,6 +638,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Java: ExternalType.decodeStatement
 - Java: ExternalMethodDeclaration.decodeStatement
 - parse: PrimitiveClassParser: foreign prototypes retain aliases and adjacent members
+- bind: primitive/PrimitiveClassBinder: foreign type names resolve only in their lexical scope
 - parse: PrimitiveClassParser: unfinished foreign type preserves the following method
 - driver: CompilerPackage: foreign declarations preserve selected neighbors and reject malformed prototypes
 - Java: ExternalCodeBlock.decodeStatement

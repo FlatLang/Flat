@@ -7,6 +7,19 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `foreign type names resolve only in their lexical scope`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:handles"), "one")
+        let stream = Lexer().lex("class Host { external type Handle\nexternal int other\n}")
+        stream.emit("start")
+        let host = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let source = PrimitiveSourceBindingContext("probe", snapshot, [host])
+        let scope = PrimitiveResolvedDeclarationContext(source, [source], lexicalType: host)
+        let handle = scope.resolve("Handle", host.range)
+        expect(handle.syntaxIdentity.ordinal).toBe(host.externalDeclarations().first.range.startTokenIndex)
+        expect(scope.visibleCandidates("other").count).toBe(0)
+        let outside = PrimitiveResolvedDeclarationContext(source, [source])
+        expect(outside.visibleCandidates("Handle").count).toBe(0)
+    }
     async test `if initializer arms bind distinct evaluation locals`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:arm-scope"), "one")
         let stream = Lexer().lex("class Picker { run(Bool ok) -> Int { let result = if (ok) { let x = 1; x } else { let x = 2; x }; return result } }")

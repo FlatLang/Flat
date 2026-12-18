@@ -214,8 +214,17 @@ class {
         if (name.contains("/")) return candidates(name)
         var PrimitiveClassSyntax container = lexicalType
         while (container) {
-            let nested = owner.childrenOf(container).firstOrNull({ _.name == name })
-            if (nested) return [classIdentity(nested)]
+            // Foreign types have lexical identity, but no Flat class or runtime constructor.
+            let localTypes = DeclarationIdentity[]
+            for (member in container.externalDeclarations()) {
+                if (member.declarationKind != "type" || member.name != name) continue
+                localTypes.add(DeclarationIdentity(SyntaxIslandIdentity(member.range.snapshot,
+                    "external-type", member.range.startTokenIndex), "external-type", name))
+            }
+            for (nested in owner.childrenOf(container)) {
+                if (nested.name == name) localTypes.add(classIdentity(nested))
+            }
+            if (localTypes.isNotEmpty) return localTypes
             if (container.name == name) return [classIdentity(container)]
             if (!container.enclosingPath) break
             let parentPath = container.enclosingPath
