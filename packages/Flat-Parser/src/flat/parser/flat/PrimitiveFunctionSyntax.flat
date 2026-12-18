@@ -27,7 +27,8 @@ data class {
         visible PrimitiveTypeReferenceSyntax extensionReceiver = null,
         visible Bool propertyGetter = false,
         visible Bool staticInitializer = false,
-        PrimitiveTypeReferenceSyntax[] genericBounds = PrimitiveTypeReferenceSyntax[]
+        PrimitiveTypeReferenceSyntax[] genericBounds = PrimitiveTypeReferenceSyntax[],
+        visible Bool publicMethod = false
     ) {
         if (!range || !name || name.trim().count == 0 || !parameterValues ||
             parameterValues.any({ !_ }) || !returnTypeName ||

@@ -4,6 +4,18 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `static import visibility distinguishes exported and private members`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:exports"), "one")
+        let stream = Lexer().lex("class Tools { public static Int code = 1; static Int hidden = 2; " +
+            "public static read() -> Int { return code; } private static read(Int n) => n }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(syntax.fieldValues().first.visibleField).toBe(true)
+        expect(syntax.fieldValues().last.visibleField).toBe(false)
+        expect(syntax.methodValues().first.publicMethod).toBe(true)
+        expect(syntax.methodValues().last.publicMethod).toBe(false)
+    }
+
     async test `consecutive getters retain array headers and separate defaults`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:runner"), "one")
         let stream = Lexer().lex("trait Runner { visible Model model => null\n" +

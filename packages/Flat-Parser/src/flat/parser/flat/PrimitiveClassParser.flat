@@ -433,6 +433,7 @@ class {
             if (tokens[index].value == "public" && index + 1 < tokens.count &&
                 tokens[index + 1].value == "static") {
                 if (fieldModifierStart < 0) fieldModifierStart = index
+                visibleField = true
                 index++
             } else if (tokens[index].value == "public" || tokens[index].value == "private" ||
                 tokens[index].value == "protected") {
@@ -487,7 +488,7 @@ class {
                 mutableField = true
                 index++
             } else if (tokens[index].value == "static") {
-                fieldModifierStart = index
+                if (fieldModifierStart < 0) fieldModifierStart = index
                 staticField = true
                 index++
             } else if (tokens[index].value == "native" || tokens[index].value == "native_array") {

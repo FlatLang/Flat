@@ -45,6 +45,7 @@ class {
     parseFunction(Bool allowBodylessDeclaration = false) -> PrimitiveFunctionSyntax {
         let start = index
         var Bool staticMethod
+        var Bool publicMethod
         var Bool asyncMethod
         var Bool externalNaming
         var Bool abstractMethod
@@ -52,7 +53,8 @@ class {
         var SourceRange nativeArrayReturnModifierRange
         while (index < tokens.count && modifier(tokens[index].value)) {
             let modifier = tokens[index++].value
-            if (modifier == "static") staticMethod = true
+            if (modifier == "public") publicMethod = true
+            else if (modifier == "static") staticMethod = true
             else if (modifier == "async") asyncMethod = true
             else if (modifier == "external_name") externalNaming = true
             else if (modifier == "abstract") abstractMethod = true
@@ -99,7 +101,7 @@ class {
                 let statements = parseBracedBody()
                 return PrimitiveFunctionSyntax(
                     range(start, index), name, parameters, "this", statements,
-                    staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds
+                    staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod
                 )
             }
             if (index + 1 < tokens.count && tokens[index].value == "this" &&
@@ -121,7 +123,7 @@ class {
                 return PrimitiveFunctionSyntax(range(start, index), name, parameters, "this", [
                     PrimitiveExpressionStatementSyntax(invocation.range, invocation),
                     PrimitiveReturnSyntax(receiver.range, receiver)
-                ], staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds)
+                ], staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod)
             }
             let expressionStart = index
             if (expressionStart >= tokens.count) syntax("Expected method expression", index)
@@ -143,7 +145,7 @@ class {
             return PrimitiveFunctionSyntax(
                 range(start, index), name, parameters, inferredType,
                 statements,
-                staticMethod, true, asyncMethod, externalName, false, genericNames, genericBounds: bounds
+                staticMethod, true, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod
             )
         }
         var String returnType = "Unit"
@@ -161,7 +163,7 @@ class {
             return PrimitiveFunctionSyntax(
                 range(start, index), name, parameters, returnType,
                 PrimitiveStatementSyntax[],
-                staticMethod, false, asyncMethod, externalName, true, genericNames, genericBounds: bounds,
+                staticMethod, false, asyncMethod, externalName, true, genericNames, genericBounds: bounds, publicMethod: publicMethod,
                 nativeReturnModifierRange: nativeReturnModifierRange,
                 nativeArrayReturnModifierRange: nativeArrayReturnModifierRange
             )
@@ -179,7 +181,7 @@ class {
                 statements.add(fallback)
                 return PrimitiveFunctionSyntax(
                     range(start, index), name, parameters, returnType, statements,
-                    staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds,
+                    staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod,
                     nativeReturnModifierRange: nativeReturnModifierRange,
                     nativeArrayReturnModifierRange: nativeArrayReturnModifierRange
                 )
@@ -188,7 +190,7 @@ class {
             return PrimitiveFunctionSyntax(
                 range(start, index), name, parameters, returnType,
                 [expressionBodyStatement(expressionStart)],
-                staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds,
+                staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod,
                 nativeReturnModifierRange: nativeReturnModifierRange,
                 nativeArrayReturnModifierRange: nativeArrayReturnModifierRange
             )
@@ -197,7 +199,7 @@ class {
         let statements = parseBracedBody()
         return PrimitiveFunctionSyntax(
             range(start, index), name, parameters, returnType, statements,
-            staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds,
+            staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod,
             nativeReturnModifierRange: nativeReturnModifierRange,
             nativeArrayReturnModifierRange: nativeArrayReturnModifierRange
         )
