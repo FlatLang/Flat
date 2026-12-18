@@ -52,9 +52,9 @@ data class {
             constructorDelegation.target.ownerType.declarationIdentity.name != name)) {
             throw Exception("Only a same-source constructor can delegate on its receiver")
         }
-        if (lazyProperty && (!staticFunction || parameterValues.isNotEmpty ||
+        if (lazyProperty && (parameterValues.isNotEmpty ||
             abstractFunction || asyncFunction || externalName || returnType.value() == "unit")) {
-            throw Exception("Lazy property requires a synchronous static parameterless value getter")
+            throw Exception("Lazy property requires a synchronous parameterless value getter")
         }
         if (constructorPlan && (!constructorFunction || asyncFunction || lazyProperty || externalName || statements.isNotEmpty || parentConstructorCall ||
             constructorDelegation || constructorPlan.entry.identity.declaration.value != identity.value ||

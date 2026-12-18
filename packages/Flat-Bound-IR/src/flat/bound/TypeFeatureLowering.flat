@@ -9,7 +9,7 @@ class {
         if (!input) throw Exception("Lazy lowering requires a bound type")
         var BoundTypeUnit result = input
         for (function in input.functionUnits()) {
-            if (function.lazyProperty) result = lowerLazyStaticProperty(result, function.identity)
+            if (function.lazyProperty) result = lowerLazyProperty(result, function)
         }
         return result
     }
@@ -24,7 +24,15 @@ class {
             getter.externalName || getter.returnType.value() == "unit") {
             throw Exception("Lazy static property requires a synchronous parameterless value getter")
         }
+        return lowerLazyProperty(input, getter)
+    }
+    // Only the wrapper participates in virtual dispatch. The initializer runs on
+    // the same receiver and commits the cache flag after a successful return.
+    static lowerLazyProperty(BoundTypeUnit input, BoundFunctionUnit getter) -> BoundTypeUnit {
         let range = getter.range
+        let receiver = getter.staticFunction ? null : BoundReferenceExpression(range,
+            input.semanticType, "this", SymbolIdentity(input.identity, "receiver"))
+        let kind = getter.staticFunction ? "static-method" : "instance-method"
         let initializerIdentity = DeclarationIdentity(getter.identity.syntaxIdentity,
             "lazy-initializer", getter.name)
         let fields = input.fieldUnits()
@@ -41,35 +49,56 @@ class {
         }
         let boolType = SemanticTypes.boolType()
         fields.add(BoundFieldUnit(getter.name + "$value", valueIdentity, getter.returnType, range,
-            staticField: true, mutableField: true, ownerIdentity: input.identity))
+            staticField: getter.staticFunction, mutableField: true, ownerIdentity: input.identity))
         fields.add(BoundFieldUnit(getter.name + "$initialized", stateIdentity, boolType, range,
             initializer: BoundLiteralExpression(range, boolType, "false"),
-            staticField: true, mutableField: true, ownerIdentity: input.identity))
-        let value = BoundReferenceExpression(range, getter.returnType, getter.name + "$value",
-            valueIdentity, staticOwner: input.identity, fieldOwnerIdentity: input.identity)
-        let state = BoundReferenceExpression(range, boolType, getter.name + "$initialized",
-            stateIdentity, staticOwner: input.identity, fieldOwnerIdentity: input.identity)
+            staticField: getter.staticFunction, mutableField: true, ownerIdentity: input.identity))
         let conversion = TypeConversions.classify(getter.returnType, getter.returnType)
-        let returned = BoundReturnStatement(range, getter.returnType, value, conversion)
-        let signature = CallableSignature(SymbolIdentity(initializerIdentity, "static-method"),
-            getter.name + "$initialize", CallableKind("static-method"), SemanticType[],
+        let signature = CallableSignature(SymbolIdentity(initializerIdentity, kind),
+            getter.name + "$initialize", CallableKind(kind), SemanticType[],
             getter.returnType, input.semanticType)
+        let initialize = BoundCallExpression(range, getter.returnType, signature, receiver,
+            BoundExpression[], TypeConversion[])
+        let ready = BoundLiteralExpression(range, boolType, "true")
+        let boolConversion = TypeConversions.classify(boolType, boolType)
+        var BoundExpression value
+        var BoundExpression state
+        var BoundStatement store
+        var BoundStatement commit
+        if (getter.staticFunction) {
+            let slot = BoundReferenceExpression(range, getter.returnType, getter.name + "$value",
+                valueIdentity, staticOwner: input.identity, fieldOwnerIdentity: input.identity)
+            let flag = BoundReferenceExpression(range, boolType, getter.name + "$initialized",
+                stateIdentity, staticOwner: input.identity, fieldOwnerIdentity: input.identity)
+            value = slot
+            state = flag
+            store = BoundAssignmentStatement(range, slot, initialize, conversion)
+            commit = BoundAssignmentStatement(range, flag, ready, boolConversion)
+        } else {
+            let slot = BoundMemberAccessExpression(range, getter.returnType, receiver,
+                getter.name + "$value", valueIdentity)
+            let flag = BoundMemberAccessExpression(range, boolType, receiver,
+                getter.name + "$initialized", stateIdentity)
+            value = slot
+            state = flag
+            store = BoundMemberAssignmentStatement(range, slot, initialize, conversion)
+            commit = BoundMemberAssignmentStatement(range, flag, ready, boolConversion)
+        }
+        let returned = BoundReturnStatement(range, getter.returnType, value, conversion)
         let body = BoundStatement[]
         body.add(BoundIfStatement(range, state, [returned]))
-        body.add(BoundAssignmentStatement(range, value, BoundCallExpression(range,
-            getter.returnType, signature, BoundExpression[], TypeConversion[]), conversion))
-        body.add(BoundAssignmentStatement(range, state, BoundLiteralExpression(range, boolType, "true"),
-            TypeConversions.classify(boolType, boolType)))
+        body.add(store)
+        body.add(commit)
         body.add(returned)
         let functions = BoundFunctionUnit[]
         for (function in input.functionUnits()) {
             if (function.identity.value == getter.identity.value) {
                 functions.add(BoundFunctionUnit(getter.identity, getter.name, getter.returnType,
-                    body, range, staticFunction: true))
+                    body, range, staticFunction: getter.staticFunction, dispatchIdentity: getter.dispatchIdentity))
             } else functions.add(function)
         }
         functions.add(BoundFunctionUnit(initializerIdentity, getter.name + "$initialize",
-            getter.returnType, getter.statements(), range, staticFunction: true))
+            getter.returnType, getter.statements(), range, staticFunction: getter.staticFunction))
         return BoundTypeUnit(input.identity, input.semanticType, functions, input.range,
             input.metadata(), fields, input.parentType)
     }

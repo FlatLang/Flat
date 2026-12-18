@@ -115,6 +115,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: semicolonless fields end before later line bare methods
 - parse: PrimitiveClassParser: same line methods and incomplete calls do not terminate fields
 - README: Consecutive initialized mutable fields
+- README: Instance lazy getters
+- Java: variables/VariableDeclaration.getLazy
+- ir: BoundIR: lazy instance lowering preserves receiver and virtual getter dispatch
 - README: Typed static lazy arrays
 - parse: PrimitiveClassParser: lazy array and generic getters separate from storage and each other
 - parse: PrimitiveClassParser: lazy calls stay in initializers and missing lazy bodies fail locally

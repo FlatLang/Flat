@@ -698,6 +698,31 @@ testable class {
         BoundLiteralExpression literal = (BoundLiteralExpression)castSource37
         expect(literal.sourceValue).toBe("true")
     }
+    test `lazy instance lowering preserves receiver and virtual getter dispatch`() {
+        let fixture = BoundIR_TestFixture()
+        let owner = fixture.declaration("class", "Cache", 1)
+        let getter = fixture.declaration("instance-method", "value", 2)
+        let valueType = SemanticTypes.boolType()
+        let method = BoundFunctionUnit(getter, "value", valueType, [
+            BoundReturnStatement(fixture.range(), valueType,
+                BoundLiteralExpression(fixture.range(), valueType, "false"),
+                TypeConversions.classify(valueType, valueType))
+        ], fixture.range(), dispatchIdentity: "virtual-slot", lazyProperty: true)
+        let input = BoundTypeUnit(owner, UserClassSemanticType(owner), [method], fixture.range())
+        let result = TypeFeatureLowering.lowerLazyProperties(input)
+        expect(result.fieldUnits().count).toBe(2)
+        expect(result.fieldUnits().any({ _.staticField })).toBe(false)
+        expect(result.functionUnits().any((unit) => unit.staticFunction || unit.lazyProperty)).toBe(false)
+        let wrapper = result.functionUnits().first
+        expect(wrapper.dispatchIdentity).toBe("virtual-slot")
+        Object writeNode = wrapper.statements()[1]
+        BoundMemberAssignmentStatement assignment = (BoundMemberAssignmentStatement)writeNode
+        expect(assignment.target.receiver.semanticType.value()).toBe(input.semanticType.value())
+        Object callNode = assignment.value
+        BoundCallExpression call = (BoundCallExpression)callNode
+        expect(call.receiver.semanticType.value()).toBe(input.semanticType.value())
+        expect(call.target.identity.declaration.value).toBe(result.functionUnits()[1].identity.value)
+    }
     test `static reference retains field ownership`() {
         let fixture = BoundIR_TestFixture()
         let owner = fixture.declaration("class", "Cache", 1)

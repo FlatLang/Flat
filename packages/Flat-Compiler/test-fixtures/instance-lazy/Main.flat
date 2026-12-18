@@ -1,0 +1,49 @@
+package probe
+class Box {
+    var Int base
+    lazy Int[] writers => next(base)
+    lazy Int first => writers[0]
+    lazy Bool flag => disabled()
+    lazy Object missing => absent()
+    lazy Int flaky => attempt()
+    public construct(Int seed) { base = seed }
+    next(Int seed) -> Int[] {
+        external js { globalThis.calls++; }
+        return [seed, 0]
+    }
+    disabled() -> Bool { external js { globalThis.flags++; return false; } }
+    absent() -> Object { external js { globalThis.nulls++; return null; } }
+    attempt() -> Int {
+        external js { if (++globalThis.attempts === 1) throw Error('retry'); return 0; }
+    }
+    public list() -> Int[] { return writers }
+    public read() -> Int { return first }
+    public enabled() -> Bool { return flag }
+    public empty() -> Object { return missing }
+    public retry() -> Int { return flaky }
+}
+class Main {
+    public static main() {
+        external js { Object.assign(globalThis, {calls:0, flags:0, nulls:0, attempts:0}); }
+        let a = Box(7)
+        let b = Box(9)
+        external js { if (globalThis.calls || globalThis.flags || globalThis.nulls || globalThis.attempts) throw Error('eager'); }
+        let x = a.read()
+        let one = a.list()
+        let y = b.read()
+        let two = b.list()
+        let again = a.list()
+        external js { if (#{x} !== 7 || #{y} !== 9 || #{one} !== #{again} || #{one} === #{two} || globalThis.calls !== 2) throw Error('receiver'); }
+        let f = a.enabled()
+        let g = a.enabled()
+        let n = b.empty()
+        let m = b.empty()
+        external js { if (#{f} !== false || #{g} !== false || #{n} !== null || #{m} !== null || globalThis.flags !== 1 || globalThis.nulls !== 1) throw Error('false/null'); }
+        try { let unused = a.retry() }
+        catch (Object error) { external js { console.log(#{error}.message); } }
+        let r = b.retry()
+        let s = a.retry()
+        let t = a.retry()
+        external js { if (#{r} !== 0 || #{s} !== 0 || #{t} !== 0 || globalThis.attempts !== 3) throw Error('retry count'); console.log('distinct:false:null:zero'); }
+    }
+}

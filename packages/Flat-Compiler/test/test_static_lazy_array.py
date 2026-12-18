@@ -1,4 +1,5 @@
-"""Run the static lazy array fixture through the built public compiler."""
+"""Execute static and per-receiver lazy getters through the public compiler."""
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -8,6 +9,15 @@ PACKAGE = Path(__file__).resolve().parents[1]
 
 
 class StaticLazyArrayTests(unittest.TestCase):
+    def test_instance_lazy_getters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / 'main.js'
+            subprocess.run(['node', PACKAGE / 'dist/es6/index.js',
+                            PACKAGE / 'test-fixtures/instance-lazy/Main.flat', '-target', 'es6',
+                            '-main', 'probe/Main', '-o', output], check=True, cwd=tmp, timeout=30)
+            self.assertEqual(subprocess.check_output(['node', output], text=True, timeout=10),
+                             'retry\ndistinct:false:null:zero\n')
+
     def test_lazy_getters_after_storage(self):
         source = '''package probe
 class Box {
@@ -25,7 +35,10 @@ class Main {
 '''
         header = 'lazy static Int[] items => [1, 42]'
         cases = [(header, None), ('lazy ' + header, 'Duplicate lazy modifier'),
-                 ('lazy Int[] items => [1, 42]', 'Lazy property requires a synchronous static'),
+                 ('lazy Int items => false', "cannot return 'primitive:Bool' as 'primitive:Int'"),
+                 ('lazy Int items => unknownName', 'binding.unresolved-reference'),
+                 ('lazy Int[] items =>', 'Expected property body'),
+                 ('lazy lazy Int[] items => [1, 42]', 'Duplicate lazy modifier'),
                  ('lazy static Int[] items =>', 'Expected property body')]
         for replacement, error in cases:
             with self.subTest(header=replacement), tempfile.TemporaryDirectory() as tmp:
@@ -46,6 +59,14 @@ class Main {
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(error, log)
+                    if error == 'binding.unresolved-reference':
+                        diagnostic = next(json.loads(line) for line in log.splitlines()
+                                          if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        record, = diagnostic['records']
+                        self.assertEqual(record['code'], error)
+                        span = record['range']
+                        self.assertEqual((span['startLine'], span['startColumn'], span['endColumn']),
+                                         (4, 23, 34))
                     self.assertFalse(output.exists())
 
     def test_delayed_single_evaluation_and_array_identity(self):
