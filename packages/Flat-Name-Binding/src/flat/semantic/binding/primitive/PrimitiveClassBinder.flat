@@ -79,13 +79,14 @@ class {
         )
         let type = UserClassSemanticType(typeIdentity)
         boundType = type
-        classParameters = PrimitiveClassParameters.bind(syntax, typeIdentity)
+        classParameters = PrimitiveClassParameters.bind(syntax, typeIdentity,
+            declarationContext: declarationContext, callables: availableConstructors)
         if (parentConstructor && syntax.parentType && syntax.parentType.typeArguments().isNotEmpty) {
             let resolver = PrimitiveStructuralTypeResolver(callables: availableConstructors,
                 classGenericParameters: classParameters, receiverType: type,
                 interfaces: interfaceSyntaxValues, implementationOwner: syntax,
                 implementationRange: syntax.parentType.range, declarationContext: declarationContext,
-                lookupRange: syntax.parentType.range)
+                lookupRange: syntax.parentType.range, hierarchy: typeHierarchy)
             let resolved = resolver.resolveReference(syntax.parentType)
             if (!resolved.class.isOfType(GenericInstanceSemanticType.class))
                 throw Exception("Declared parent requires a generic class application")
@@ -600,7 +601,7 @@ class {
                     callables: constructors, classGenericParameters: classParameters,
                     receiverType: type, interfaces: interfaces, implementationOwner: owner,
                     implementationRange: syntax.range, declarationContext: declarationContext,
-                    lookupRange: syntax.range), typeHierarchy
+                    lookupRange: syntax.range, hierarchy: typeHierarchy), typeHierarchy
             )
         } catch (Exception error) {
             throw Exception("Constructor #{owner.name} token #{syntax.range.startTokenIndex}: #{error.message}")
@@ -3081,8 +3082,9 @@ class {
             let resolvedOwner = declarationContext ? declarationContext.resolve(value.typeName, value.range) : null
             // Resolve the complete generic spelling so constructor arguments use
             // the same identity contract as annotations (not scalar String).
-            let constructedType = declarationContext && typeArguments.isNotEmpty ?
-                (GenericInstanceSemanticType)typeOf(value.typeName + "<" + typeArguments.join(",") + ">") : null
+            let constructedType = typeArguments.isNotEmpty && (declarationContext ||
+                constructors.any((candidate) => candidate.name == value.typeName && candidate.ownerGenericDeclaration != null)) ?
+                (GenericInstanceSemanticType)typeOf(value.typeName + "<" + typeArguments.join(",") + ">", memberRange: value.range) : null
             let candidates = constructors.filter((candidate) =>
                 candidate.callableKind.value == "constructor" &&
                 (resolvedOwner ? candidate.ownerType.declarationIdentity.value == resolvedOwner.value :
@@ -3476,6 +3478,18 @@ class {
                     let ownerIdentity = declarationContext && declarationContext.visibleCandidates(ownerName).isNotEmpty
                         ? declarationContext.resolve(ownerName, access.range) : null
                     if (access.memberName == "class") {
+                        let parameter = classParameters.firstOrNull({ _.name == ownerName })
+                        if (parameter) {
+                            if (!parameter.runtimeReified || !receiver) {
+                                let message = receiver ? "Class metadata requires a reified parameter" :
+                                    "Reified metadata requires an instance receiver"
+                                throw PrimitiveContextBindingException(BindingDiagnostic(
+                                    "binding.reified-receiver", message,
+                                    SyntaxIslandIdentity(access.range.snapshot, "reified-receiver", access.range.startTokenIndex), access.range))
+                            }
+                            return BoundTypeMetadataExpression(access.range, boundType,
+                                declaredClassType("Class"), false, null, parameter)
+                        }
                         return PrimitiveRootMetadata.bind(access.range, declaredClassType(ownerName),
                             declaredClassType("Class"), declarationContext, constructors, typeHierarchy)
                     }
@@ -3981,7 +3995,8 @@ class {
         let owner = instance ? instance.declarationType : (UserClassSemanticType)left.semanticType
         let syntax = context.classFor(owner.declarationIdentity)
         if (!syntax) return null
-        let parameters = PrimitiveClassParameters.bind(syntax, owner.declarationIdentity)
+        let parameters = PrimitiveClassParameters.bind(syntax, owner.declarationIdentity,
+            declarationContext: context.scopeFor(owner.declarationIdentity))
         let substitution = instance ? GenericSubstitution(parameters, instance.typeArguments()) : null
         let resolver = PrimitiveStructuralTypeResolver(declarationContext: context.scopeFor(owner.declarationIdentity),
             receiverType: owner, methodGenericParameters: parameters, lookupRange: syntax.range)
@@ -4383,7 +4398,7 @@ class {
             receiverType: boundType, methodGenericParameters: generics, interfaces: interfaces,
             implementationOwner: boundSyntax, implementationRange: method.range,
             declarationContext: declarationContext ? declarationContext.scopeForSnapshot(method.range.snapshot) : null,
-            lookupRange: method.range, asyncMethod: method.asyncMethod
+            lookupRange: method.range, asyncMethod: method.asyncMethod, hierarchy: typeHierarchy
         )
     }
 
@@ -4395,7 +4410,9 @@ class {
             receiverType: boundType, interfaces: interfaces,
             declarationContext: declarationContext && memberRange ?
                 declarationContext.scopeForSnapshot(memberRange.snapshot) : declarationContext,
-            lookupRange: memberRange ?: declarationLookupRange)
+            lookupRange: memberRange ?: declarationLookupRange, hierarchy: typeHierarchy)
+        if (scopedTypeResolver && memberRange && !nativeArrayStorage && !nativeScalarStorage)
+            return resolver.resolveAt(name, memberRange)
         return resolver.resolveStorage(name, nativeArrayStorage, nativeScalarStorage)
     }
 }

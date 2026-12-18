@@ -104,15 +104,21 @@ class {
         if (index < tokens.count && tokens[index].value == "<") {
             index++
             while (true) {
+                let runtimeReified = index < tokens.count && tokens[index].value == "reified"
+                if (runtimeReified) index++
                 let parameterStart = index
-                let parameterName = identifier("Expected generic parameter name")
+                requireParameterIdentifier("Expected generic parameter name")
+                let parameterName = tokens[index++].value
                 if (parameters.any({ _.name == parameterName })) syntax("Duplicate generic parameter '#parameterName'", parameterStart)
-                parameters.add(PrimitiveClassParameterSyntax(parameterName, parameters.count, parameterNameRange(parameterStart)))
-                if (!genericParameterName) genericParameterName = parameterName
+                var PrimitiveTypeReferenceSyntax bound = null
                 if (index < tokens.count && tokens[index].value == "extends") {
                     index++
-                    identifier("Expected generic parameter bound")
+                    requireParameterIdentifier("Expected generic parameter bound")
+                    bound = parentTypeReference(false)
                 }
+                parameters.add(PrimitiveClassParameterSyntax(parameterName, parameters.count,
+                    parameterNameRange(parameterStart), runtimeReified, bound))
+                if (!genericParameterName) genericParameterName = parameterName
                 if (index >= tokens.count || tokens[index].value != ",") break
                 index++
             }
@@ -938,6 +944,11 @@ class {
 
     /** Parse declaration-header structure without semantic resolution or a
      * spelling round trip. Each argument is consumed once in source order. */
+    requireParameterIdentifier(String message) {
+        if (index >= tokens.count || tokens[index].type != Token.Type.IDENTIFIER ||
+            tokens[index].value == "reified" || tokens[index].value == "extends") syntax(message, index)
+    }
+
     parentTypeReference(Bool argument) -> PrimitiveTypeReferenceSyntax {
         let start = index
         var String name = identifier("Expected parent type name")

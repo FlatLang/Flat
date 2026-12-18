@@ -245,6 +245,7 @@ class {
         }
         if (expression.class.isOfType(BoundTypeMetadataExpression.class)) {
             let value = (BoundTypeMetadataExpression)expression
+            if (value.runtimeParameter) return Es6CodeResult(code: runtimeToken(value.runtimeParameter))
             if (value.interfaceType) {
                 return Es6CodeResult(code: "({ __flatInterfaceIdentity: " +
                     metadataLiteral(value.referencedType.declarationIdentity.value) + " })")
@@ -275,7 +276,8 @@ class {
                     "if (__flatInterfaces && __flatInterfaces.includes(" + metadataLiteral(identity) + ")) return true; " +
                     "} return false; })(" + tested.code + ")")
             }
-            let token = Es6NameMangler.mangle(value.typeMetadata.referencedType.declarationIdentity.value)
+            let token = value.typeMetadata.runtimeParameter ? runtimeToken(value.typeMetadata.runtimeParameter) :
+                Es6NameMangler.mangle(value.typeMetadata.referencedType.declarationIdentity.value)
             return Es6CodeResult(code: "(" + tested.code + " instanceof " + token + ")")
         }
         if (expression.class.isOfType(BoundClassNameExpression.class)) {
@@ -348,6 +350,47 @@ class {
         return Es6CodeResult(code: "() => {\n" + value.setup + "return " + value.code + ";\n}")
     }
 
+    runtimeSlot(GenericParameterSemanticType parameter) -> String =>
+        "__flatArgument_" + Es6NameMangler.mangle(parameter.ownerIdentity.value) + "_at_" + parameter.ordinal
+
+    runtimeToken(GenericParameterSemanticType parameter) -> String => "this." + runtimeSlot(parameter)
+
+    // A private allocation prototype carries immutable, non-enumerable tokens before
+    // the first initializer runs. Inherit the real constructor and instanceof chain.
+    // Normalized factories use this.prototype just as new uses new.target.prototype.
+    public emitSelectedConstructor(BoundCallExpression expression, String owner, String selected,
+        String arguments, String ordinary) -> Es6CodeResult {
+        let declaration = expression.target.ownerGenericDeclaration
+        if (!declaration) return Es6CodeResult(code: ordinary)
+        let parameters = declaration.genericParameters()
+        if (!parameters.any({ _.runtimeReified })) return Es6CodeResult(code: ordinary)
+        if (expression.semanticType.kind() != "generic-instance") return Es6CodeResult(diagnostic:
+            Es6BackendDiagnostic("es6.missing-reified-instance", "Reified constructor requires selected type arguments"))
+        let types = ((GenericInstanceSemanticType)expression.semanticType).typeArguments()
+        let slots = String[]
+        for (parameter in parameters) {
+            if (!parameter.runtimeReified) continue
+            let type = types[parameter.ordinal]
+            var String token = null
+            if (type.kind() == "user-class") {
+                token = Es6NameMangler.mangle(((UserClassSemanticType)type).declarationIdentity.value)
+            } else if (type.kind() == "generic-instance") {
+                token = Es6NameMangler.mangle(((GenericInstanceSemanticType)type).declarationType.declarationIdentity.value)
+            } else if (type.kind() == "generic-parameter" && ((GenericParameterSemanticType)type).runtimeReified) {
+                token = runtimeToken((GenericParameterSemanticType)type)
+            }
+            if (!token) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
+                "es6.unsupported-reified-argument", "Reified class argument requires a runtime constructor token"))
+            slots.add(runtimeSlot(parameter) + ": { value: " + token + " }")
+        }
+        let allocation = "Object.assign(function() {}, { prototype: Object.create(" + owner +
+            ".prototype, { " + slots.join(", ") + " }) })"
+        let operation = expression.target.identity.declaration.syntaxIdentity.kind == "constructor-overload" ?
+            "Reflect.apply(" + selected + ", " + allocation + ", [" + arguments + "])" :
+            "Reflect.construct(" + selected + ", [" + arguments + "], " + allocation + ")"
+        return Es6CodeResult(code: operation)
+    }
+
     emitCall(BoundCallExpression expression) -> Es6CodeResult {
         if (expression.safeAccess) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
             "es6.unlowered-safe-call", "Safe call requires target-independent lowering"))
@@ -381,9 +424,9 @@ class {
                 "constructor-overload"
                 ? Es6NameMangler.mangle(identity)
                 : null
-            return Es6CodeResult(code: calls.emitConstructorCall(
-                owner, argumentText, constructorName
-            ))
+            let selected = constructorName ? owner + "." + constructorName : owner
+            return emitSelectedConstructor(expression, owner, selected, argumentText,
+                calls.emitConstructorCall(owner, argumentText, constructorName))
         }
         if (kind == "instance-method") {
             if (!expression.receiver) {

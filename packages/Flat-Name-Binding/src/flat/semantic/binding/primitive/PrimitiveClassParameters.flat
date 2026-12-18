@@ -3,14 +3,93 @@ package flat/semantic/binding/primitive
 import flat/compiler/models
 import flat/parser/flat
 import flat/semantic/types
+import flat/semantic/binding/BindingDiagnostic
 
-/** Binds class parameter identities to the owning declaration, in source order. */
+/** Binds class parameter identities and their bounds in the declaring scope. */
 class {
-    public static bind(PrimitiveClassSyntax syntax, DeclarationIdentity owner) -> GenericParameterSemanticType[] {
+    public static bind(PrimitiveClassSyntax syntax, DeclarationIdentity owner,
+        PrimitiveResolvedDeclarationContext declarationContext = null,
+        CallableSignature[] callables = CallableSignature[],
+        PrimitiveClassSyntax[] syntaxes = PrimitiveClassSyntax[],
+        SourceSnapshotIdentity snapshot = null,
+        PrimitiveInterfaceSyntax[] interfaces = PrimitiveInterfaceSyntax[],
+        String[] resolvingBounds = String[]) -> GenericParameterSemanticType[] {
         let result = GenericParameterSemanticType[]
         for (parameter in syntax.genericParameters()) {
-            result.add(GenericParameterSemanticType(owner, parameter.name, parameter.position))
+            result.add(GenericParameterSemanticType(owner, parameter.name, parameter.position,
+                runtimeReified: parameter.runtimeReified))
+        }
+        for (parameter in syntax.genericParameters()) {
+            if (!parameter.runtimeReified || !parameter.bound) continue
+            let bound = parameter.bound
+            let path = String[]:addAll(resolvingBounds)
+            path.add(owner.value)
+            let resolver = PrimitiveStructuralTypeResolver(syntaxes, callables, snapshot,
+                classGenericParameters: result, interfaces: interfaces,
+                declarationContext: declarationContext, lookupRange: bound.range,
+                resolvingBounds: path)
+            let constraint = resolver.resolveReference(bound)
+            if (constraint.kind() == "unknown") {
+                if (declarationContext) declarationContext.fail("binding.type-unresolved", bound.name, bound.range)
+                throw Exception("Unresolved class bound '#{bound.name}' at token #{bound.range.startTokenIndex}")
+            }
+            result[parameter.position] = GenericParameterSemanticType(owner, parameter.name, parameter.position, constraint,
+                parameter.runtimeReified)
         }
         return result
+    }
+
+    /** All explicit applications, including constructors, obey the same owner substitution. */
+    public static check(GenericParameterSemanticType[] parameters, SemanticType[] arguments,
+        SourceRange range, TypeHierarchyComponent hierarchy, PrimitiveResolvedDeclarationContext context,
+        PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity snapshot,
+        PrimitiveTypeReferenceSyntax[] references = PrimitiveTypeReferenceSyntax[]) {
+        if (parameters.none({ _.constraint != null })) return
+        let substitution = GenericSubstitution(parameters, arguments)
+        for (parameter in parameters) {
+            if (!parameter.constraint) continue
+            let argument = arguments[parameter.ordinal]
+            let required = substitution.apply(parameter.constraint)
+            let component = hierarchy ?: ancestry(argument, context, syntaxes, snapshot)
+            if (TypeConversions.classify(argument, required, hierarchy: component).applicable) continue
+            let site = references.isEmpty ? range : references[parameter.ordinal].range
+            let message = "#{parameter.ownerIdentity.name}<#{argument.value()}> violates #{parameter.name} extends #{required.value()}"
+            if (!site) throw Exception(message)
+            throw PrimitiveContextBindingException(BindingDiagnostic("binding.class-bound", message,
+                SyntaxIslandIdentity(site.snapshot, "class-bound", site.startTokenIndex), site))
+        }
+    }
+
+    /** Signatures precede hierarchy sealing. Only the finite parent path of the actual argument
+     * is needed to prove a nominal upcast; resolve each edge in its own lexical scope. */
+    static ancestry(SemanticType argument, PrimitiveResolvedDeclarationContext context,
+        PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity snapshot) -> TypeHierarchyComponent {
+        var SemanticType current = argument
+        if (current.kind() == "generic-parameter") current = ((GenericParameterSemanticType)current).constraint
+        if (current && current.kind() == "generic-instance") current = ((GenericInstanceSemanticType)current).declarationType
+        let component = TypeHierarchyComponent()
+        let visited = String[]
+        while (current && current.kind() == "user-class") {
+            let type = (UserClassSemanticType)current
+            if (visited.contains(type.value())) throw Exception("Cyclic class bound ancestry")
+            visited.add(type.value())
+            let syntax = context ? context.classFor(type.declarationIdentity) :
+                syntaxes.firstOrNull({ _.name == type.declarationIdentity.name })
+            let parents = UserClassSemanticType[]
+            if (syntax && syntax.parentName) {
+                if (context) {
+                    let scope = context.scopeFor(type.declarationIdentity)
+                    parents.add(UserClassSemanticType(scope.resolve(syntax.parentName, syntax.range)))
+                } else {
+                    let parent = syntaxes.firstOrNull({ _.name == syntax.parentName })
+                    if (parent) parents.add(UserClassSemanticType(DeclarationIdentity(SyntaxIslandIdentity(
+                        snapshot ?: parent.range.snapshot, "class", parent.range.startTokenIndex), "class", parent.name)))
+                }
+            }
+            component.add(TypeHierarchyDeclaration(type, "class", parents))
+            current = parents.isEmpty ? null : parents.first
+        }
+        component.seal()
+        return component
     }
 }

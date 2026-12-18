@@ -10,6 +10,7 @@ class {
     public ownerParameters() -> GenericParameterSemanticType[] => GenericParameterSemanticType[]:addAll(classParameters)
 
     var GenericParameterSemanticType[] methodParameters
+    var String[] boundPath
 
     public construct(
         visible PrimitiveClassSyntax[] syntaxes = PrimitiveClassSyntax[],
@@ -24,8 +25,11 @@ class {
         visible PrimitiveResolvedDeclarationContext declarationContext = null,
         visible SourceRange lookupRange = null,
         GenericParameterSemanticType[] classGenericParameters = GenericParameterSemanticType[],
-        visible Bool asyncMethod = false
+        visible Bool asyncMethod = false,
+        visible TypeHierarchyComponent hierarchy = null,
+        String[] resolvingBounds = String[]
     ) {
+        boundPath = String[]:addAll(resolvingBounds)
         classParameters = GenericParameterSemanticType[]:addAll(classGenericParameters)
         if (classParameters.isEmpty && genericParameter) classParameters.add(genericParameter)
         methodParameters = GenericParameterSemanticType[]
@@ -241,12 +245,17 @@ class {
         return ArraySemanticType(resolve(name.substring(0, name.count - 2)))
     }
 
+    public resolveAt(String name, SourceRange range) -> SemanticType => atRange(range).resolve(name)
+
+    atRange(SourceRange range) -> PrimitiveStructuralTypeResolver {
+        return PrimitiveStructuralTypeResolver(syntaxes, callables, snapshot, genericParameter,
+            receiverType, methodParameters, interfaces, implementationOwner, implementationRange,
+            declarationContext, range, classParameters, asyncMethod, hierarchy, boundPath)
+    }
+
     /** Resolve retained declaration syntax recursively; argument order/ranges are authoritative. */
     public resolveReference(PrimitiveTypeReferenceSyntax syntax) -> SemanticType {
-        let scoped = PrimitiveStructuralTypeResolver(syntaxes, callables, snapshot, genericParameter,
-            receiverType, methodParameters, interfaces, implementationOwner, implementationRange,
-            declarationContext, syntax.range, classParameters)
-        return scoped.resolveReferenceValue(syntax)
+        return atRange(syntax.range).resolveReferenceValue(syntax)
     }
 
     resolveReferenceValue(PrimitiveTypeReferenceSyntax syntax) -> SemanticType {
@@ -257,8 +266,9 @@ class {
                     throw Exception("Generic type reference requires a declared class at token " + syntax.range.startTokenIndex)
                 Object declarationSource = result
                 UserClassSemanticType declaration = (UserClassSemanticType)declarationSource
-                checkClassArity(declaration, arguments.count)
-                result = GenericInstanceSemanticType(declaration, arguments.map({ resolveReference(_) }))
+                let types = arguments.map({ resolveReference(_) })
+                checkApplication(declaration, types, arguments)
+                result = GenericInstanceSemanticType(declaration, types)
             }
             var Int dimension
             while (dimension++ < syntax.arrayDimensions) result = ArraySemanticType(result)
@@ -266,12 +276,39 @@ class {
             return result
     }
 
-    checkClassArity(UserClassSemanticType type, Int actual) {
+    public instantiateConstruction(CallableSignature candidate, PrimitiveConstructionSyntax syntax,
+        TypeHierarchyComponent component) -> CallableSignature {
+        let arguments = syntax.typeArgumentNames().map({ resolveAt(_, syntax.range) })
+        if (candidate.ownerGenericDeclaration) {
+            PrimitiveClassParameters.check(candidate.ownerGenericDeclaration.genericParameters(), arguments,
+                syntax.range, component, declarationContext, syntaxes, snapshot)
+        }
+        return candidate.instantiateConstructor(arguments)
+    }
+
+    checkApplication(UserClassSemanticType type, SemanticType[] arguments,
+        PrimitiveTypeReferenceSyntax[] references = PrimitiveTypeReferenceSyntax[]) {
         let declaration = declarationContext ? declarationContext.classFor(type.declarationIdentity) :
             syntaxes.firstOrNull({ _.name == type.declarationIdentity.name })
-        if (declaration && declaration.genericParameters().count != actual) {
+        if (declaration && declaration.genericParameters().count != arguments.count) {
             throw Exception("Generic argument count does not match class '#{declaration.name}'")
         }
+        let identity = type.declarationIdentity
+        if (boundPath.contains(identity.value)) return
+        var GenericParameterSemanticType[] parameters
+        if (declaration) {
+            if (declaration.genericParameters().none((parameter) => parameter.runtimeReified && parameter.bound != null)) return
+            let scope = declarationContext ? declarationContext.scopeFor(identity) : null
+            parameters = PrimitiveClassParameters.bind(declaration, identity, scope, callables,
+                syntaxes, snapshot, interfaces, boundPath)
+        } else {
+            let published = callables.firstOrNull((candidate) => candidate.ownerGenericDeclaration &&
+                candidate.ownerType && candidate.ownerType.declarationIdentity.value == identity.value)
+            if (!published) return
+            parameters = published.ownerGenericDeclaration.genericParameters()
+        }
+        PrimitiveClassParameters.check(parameters, arguments, lookupRange ?: implementationRange,
+            hierarchy, declarationContext, syntaxes, snapshot, references)
     }
 
     public resolve(String name) -> SemanticType {
@@ -362,7 +399,7 @@ class {
             for (argument in splitTypes(
                 name.substring(genericOpen + 1, name.count - 1)
             )) arguments.add(resolveTypeArgument(argument))
-            checkClassArity(declarationType, arguments.count)
+            checkApplication(declarationType, arguments)
             return GenericInstanceSemanticType(declarationType, arguments)
         }
         if (declarationContext) {

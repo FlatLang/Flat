@@ -218,6 +218,14 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Generic arguments, projection and reification
 
+- README: Reified class parameters
+- parse: PrimitiveClassParser: retains reified parameter names separately from bounds
+- parse: PrimitiveClassParser: rejects malformed reified parameters and missing bounds
+- type: GenericSemantics: reification preserves owner and ordinal identity
+- bind: primitive/PrimitiveClassPartitionBinder: reified parameter bounds admit the exact declaration and its descendants
+- bind: primitive/PrimitiveClassPartitionBinder: reified parameter bounds reject unrelated construction and annotation independently
+- ir: BoundIR: runtime metadata requires a reified parameter of the receiver
+- node: Es6RepresentationExecution via execute: preserves reified tokens during construction and forwarding
 - README: Named method bounds
 - parse: PrimitiveFunctionParser: bounded method parameters keep their names and bound ranges
 - parse: PrimitiveFunctionParser: missing method bound points to closing angle

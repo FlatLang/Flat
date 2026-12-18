@@ -10,6 +10,63 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `reified parameter bounds admit the exact declaration and its descendants`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:reified-accepted"), "one")
+        let stream = Lexer().lex("class Node {} class Child extends Node {} class Pattern<reified T extends Node> {} class Use { exact() -> Pattern<Node> { return Pattern<Node>(); } derived() -> Pattern<Child> { return Pattern<Child>(); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let result = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("demo", snapshot, classes)])
+        expect(result.typeUnits().count).toBe(4)
+        let use = result.typeUnits().firstOrNull({ _.identity.name == "Use" })
+        let derived = use.functionUnits().firstOrNull({ _.name == "derived" })
+        Object statement = derived.statements().first
+        let returned = (BoundReturnStatement)statement
+        Object expression = returned.value
+        let construction = (BoundCallExpression)expression
+        let parameter = construction.target.ownerGenericDeclaration.genericParameters().first
+        expect(parameter.runtimeReified).toBe(true)
+        expect(parameter.constraint.value()).toBe(result.typeUnits().firstOrNull({ _.identity.name == "Node" }).semanticType.value())
+        expect(PrimitiveClassPartitionBinder().bind(classes, snapshot).typeUnits().count).toBe(4)
+    }
+
+    async test `reified parameter bounds reject unrelated construction and annotation independently`() {
+        let members = ["bad() { let value = Pattern<Other>(); }", "bad(Pattern<Other> value) {}"]
+        for (member in members) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:reified-rejected"), "one")
+            let stream = Lexer().lex("class Node {} class Other {} class Pattern<reified T extends Node> {} class Use { #member }")
+            stream.emit("start")
+            let classes = PrimitiveClassSyntax[]
+            for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+                classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+            }
+            var PrimitiveContextBindingException failure
+            try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("demo", snapshot, classes)]) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            expect(failure.diagnostic.code).toBe("binding.class-bound")
+            expect(failure.diagnostic.range.snapshot).toBe(snapshot)
+            let method = classes.last.methodValues().first
+            if (method.parameterValues().isEmpty) {
+                Object localSource = method.statements().first
+                let local = (PrimitiveLocalDeclarationSyntax)localSource
+                expect(failure.diagnostic.range).toBe(local.initializer.range)
+            } else expect(failure.diagnostic.range).toBe(method.parameterValues().first.range)
+        }
+    }
+
+    async test `unknown bound is diagnosed at its declaration even without applications`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:unknown-bound"), "one")
+        let stream = Lexer().lex("class Pattern<reified T extends Missing> {}")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        var PrimitiveContextBindingException failure
+        try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("demo", snapshot, [syntax])]) }
+        catch (PrimitiveContextBindingException error) { failure = error }
+        expect(failure.diagnostic.code).toBe("binding.type-unresolved")
+        expect(failure.diagnostic.range).toBe(syntax.genericParameters().first.bound.range)
+    }
     async test `qualified applied type selects the imported owner and exact nested declaration`() {
         let library = SourceSnapshotIdentity(SourceIdentity("lib/Future.flat"), "one")
         let stream = Lexer().lex("class Future { public static class CompletableFuture<T> {} }")

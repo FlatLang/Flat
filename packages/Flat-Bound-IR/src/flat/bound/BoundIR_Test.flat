@@ -4,6 +4,19 @@ import flat/compiler/models
 import flat/semantic/types
 
 testable class {
+    test `runtime metadata requires a reified parameter of the receiver`() {
+        let fixture = BoundIR_TestFixture()
+        let owner = UserClassSemanticType(fixture.declaration("class", "Pattern", 50))
+        let meta = UserClassSemanticType(fixture.declaration("class", "Class", 51))
+        let parameter = GenericParameterSemanticType(owner.declarationIdentity, "T", 0, null, true)
+        let value = BoundTypeMetadataExpression(fixture.range(), owner, meta, false, null, parameter)
+        expect(value.runtimeParameter).toBe(parameter)
+        var Bool rejected
+        try { BoundTypeMetadataExpression(fixture.range(), meta, meta, false, null, parameter) }
+        catch (Exception error) { rejected = true }
+        expect(rejected).toBe(true)
+    }
+
     test `root metadata rejects an initializer owned by another declaration`() {
         let fixture = BoundIR_TestFixture()
         let root = UserClassSemanticType(fixture.declaration("class", "Root", 50))

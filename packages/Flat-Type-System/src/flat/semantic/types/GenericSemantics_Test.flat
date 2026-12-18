@@ -1,6 +1,15 @@
 package flat/semantic/types
 
 testable class {
+    test `reification preserves owner and ordinal identity`() {
+        let owner = TypeSystem_TestFixture().userType("Pattern", 31)
+        let erased = GenericParameterSemanticType(owner.declarationIdentity, "T", 0)
+        let live = GenericParameterSemanticType(owner.declarationIdentity, "T", 0, null, true)
+        expect(live.value()).toBe(erased.value())
+        expect(live.runtimeReified).toBe(true)
+        expect(erased.runtimeReified).toBe(false)
+    }
+
     test `lazy slots are immutable and bounded by parameter arity`() {
         let fixture = TypeSystem_TestFixture()
         let identity = fixture.symbolIdentity("trace", "function", 32)

@@ -1326,7 +1326,7 @@ class {
                 candidate.callableKind.value == "constructor" &&
                 candidate.ownerType.declarationIdentity.name == value.typeName
             ).map((candidate) => typeArguments.isEmpty ? candidate :
-                candidate.instantiateConstructor(typeArguments.map({ currentTypeResolver.resolve(_) })))
+                currentTypeResolver.instantiateConstruction(candidate, value, currentHierarchy))
             if (candidates.isEmpty && value.typeName == "Array" &&
                 typeArguments.count == 1 && arguments.count == 1) {
                 if (arguments.first.semanticType.value() != SemanticTypes.intType().value()) {
@@ -1784,7 +1784,7 @@ class {
                 (resolvedOwner ? candidate.ownerType.declarationIdentity.value == resolvedOwner.value :
                     candidate.name == value.typeName)
             ).map((candidate) => typeArguments.isEmpty ? candidate :
-                candidate.instantiateConstructor(typeArguments.map({ currentTypeResolver.resolve(_) })))
+                currentTypeResolver.instantiateConstruction(candidate, value, currentHierarchy))
             if (candidates.isEmpty && value.typeName == "Array" &&
                 typeArguments.count == 1 && arguments.count == 1) {
                 if (arguments.first.semanticType.value() != SemanticTypes.intType().value()) {

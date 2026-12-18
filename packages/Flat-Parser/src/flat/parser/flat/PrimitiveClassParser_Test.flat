@@ -991,6 +991,8 @@ testable class {
         let base = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let headers = ["public static class Other<T> extends Base<List<T[]>>",
             "public static class Item<U> extends Base<List<T[]>>",
+            "public static class Item<reified T> extends Base<List<T[]>>",
+            "public static class Item<T extends Node> extends Base<List<T[]>>",
             "public class Item<T> extends Base<List<T[]>>",
             "static class Item<T> extends Base<List<T[]>>",
             "public static class Item<T> extends Base<List<T>>",
@@ -1199,6 +1201,40 @@ testable class {
         expect(fields.map({ _.name })).toBe(["count", "last"])
         expect(fields.map({ _.typeName })).toBe(["Int", "E"])
         expect(fields.first.range.endTokenIndex).toBe(fields.last.range.startTokenIndex)
+    }
+
+    async test `retains reified parameter names separately from bounds`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:pattern"), "one")
+        let stream = Lexer().lex("class TokenPattern<reified NodeType extends Node, T, U extends Box<T>> extends Pattern {}")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        let formals = parsed.genericParameters()
+        expect(parsed.genericParameterName).toBe("NodeType")
+        expect(formals.map({ _.name })).toBe(["NodeType", "T", "U"])
+        expect(formals.first.range.start.column).toBe(28)
+        expect(formals.first.range.endTokenIndex).toBe(formals.first.range.startTokenIndex + 1)
+        expect(formals.first.runtimeReified).toBe(true)
+        expect(formals.first.bound.name).toBe("Node")
+        expect(formals.first.bound.range.start.column).toBe(45)
+        expect(formals.first.bound.range.endTokenIndex).toBe(formals.first.bound.range.startTokenIndex + 1)
+        expect(formals[1].runtimeReified).toBe(false)
+        expect(formals[1].bound == null).toBe(true)
+        expect(formals.last.runtimeReified).toBe(false)
+        expect(formals.last.bound.typeArguments().first.name).toBe("T")
+        expect(parsed.parentName).toBe("Pattern")
+    }
+
+    async test `rejects malformed reified parameters and missing bounds`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-pattern"), "one")
+        let headers = ["reified", "reified extends Node", "reified reified", "T extends", "T extends extends", "T, reified T"]
+        for (header in headers) {
+            let stream = Lexer().lex("class Pattern<#header> {}")
+            stream.emit("start")
+            var String code = null
+            try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+            catch (ParseFailure error) { code = error.diagnostic.code }
+            expect(code).toBe("invalid-class-syntax")
+        }
     }
 
     async test `parses ordered type parameters`() {

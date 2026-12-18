@@ -970,7 +970,8 @@ class {
                 candidate.callableKind.value == "constructor" &&
                 candidate.ownerType.declarationIdentity.name == value.typeName
             ).map((candidate) => typeArguments.isEmpty ? candidate :
-                candidate.instantiateConstructor(typeArguments.map({ namedType(_) })))
+                PrimitiveStructuralTypeResolver(callables: callables, declarationContext: currentDeclarationContext,
+                    lookupRange: value.range, hierarchy: currentHierarchy).instantiateConstruction(candidate, value, currentHierarchy))
             if (value.namedArgumentValues().isNotEmpty) {
                 let inputs = value.argumentValues().map({ bindSyntax(_, locals, callables) })
                 for (argument in value.namedArgumentValues()) inputs.add(bindSyntax(argument.value, locals, callables))

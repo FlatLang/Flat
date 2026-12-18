@@ -273,7 +273,8 @@ class {
                 let argumentNames = implementedName.substring(genericStart + 1, implementedName.count - 1)
                 let arguments = PrimitiveStructuralTypeResolver(
                     callables: availableConstructors, receiverType: childType,
-                    classGenericParameters: PrimitiveClassParameters.bind(childSyntax, childType.declarationIdentity), interfaces: interfaceSyntaxValues,
+                    classGenericParameters: PrimitiveClassParameters.bind(childSyntax, childType.declarationIdentity,
+                        context, availableConstructors, interfaces: interfaceSyntaxValues), interfaces: interfaceSyntaxValues,
                     declarationContext: context, lookupRange: childSyntax.range
                 ).resolve("#{syntax.name}<#{argumentNames}>")
                 let instance = (GenericInstanceSemanticType)arguments

@@ -138,6 +138,11 @@ class extends BoundTreeLoweringPass {
                     kind == "function" ? method + "(" + text.code + ")" :
                     method + ".call(" + (receiver ? expressions.emit(receiver).code : owner) +
                     (arguments.isEmpty ? "" : ", " + text.code) + ")"
+                if (kind == "constructor") {
+                    let construction = expressions.emitSelectedConstructor(value, owner, method, text.code, call)
+                    if (!construction.emitted) { diagnostic = construction.diagnostic; return expression }
+                    return capture(BoundLiteralExpression(value.range, value.semanticType, construction.code))
+                }
                 let invocation = value.target.asyncFunction && !value.suppressAwait ? "(await " + call + ")" : call
                 // Unit literals emit void 0. Execute the effect before discarding its result.
                 if (value.semanticType.kind() == "unit") {

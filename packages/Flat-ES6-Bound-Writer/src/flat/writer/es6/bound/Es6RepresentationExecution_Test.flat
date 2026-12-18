@@ -24,6 +24,40 @@ testable class {
             "if (reads !== 3 || values.join(':') !== 'ä:ab:') throw Error('text'); console.log('ok');\n")
     }
 
+    async test `preserves reified tokens during construction and forwarding`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let pattern = UserClassSemanticType(fixture.declaration("class", "Pattern", 80))
+        let parameter = GenericParameterSemanticType(pattern.declarationIdentity, "T", 0, null, true)
+        let declaration = GenericDeclaration(pattern.declarationIdentity, [parameter], pattern)
+        let first = UserClassSemanticType(fixture.declaration("class", "Leaf", 81))
+        let second = UserClassSemanticType(fixture.declaration("class", "Leaf", 82))
+        let writer = Es6ExpressionOrchestrator()
+        let owner = writer.emit(BoundTypeMetadataExpression(fixture.range(), pattern)).code
+        let leaf = writer.emit(BoundTypeMetadataExpression(fixture.range(), first)).code
+        let other = writer.emit(BoundTypeMetadataExpression(fixture.range(), second)).code
+        let read = writer.emit(BoundTypeMetadataExpression(fixture.range(), pattern,
+            SemanticTypes.objectType(), false, null, parameter)).code
+        let calls = String[]
+        let arguments = SemanticType[]
+        arguments.add(first)
+        arguments.add(second)
+        arguments.add(parameter)
+        for (argument in arguments) {
+            let instance = GenericInstanceSemanticType(pattern, [argument])
+            let target = CallableSignature(fixture.symbol("constructor", "Pattern", 83), "Pattern",
+                CallableKind("constructor"), SemanticType[], instance, pattern, ownerGenericDeclaration: declaration)
+            let emitted = writer.emit(BoundCallExpression(fixture.range(), instance, target, BoundExpression[], TypeConversion[]))
+            expect(emitted.emitted).toBe(true)
+            calls.add(emitted.code)
+        }
+        execute("const " + leaf + " = class Leaf {}, " + other + " = class Leaf {}; class " + owner +
+            " { constructor() { this.initial = " + read + "; } token() { return " + read + "; } copy() { return " +
+            calls[2] + "; } }\nconst a = " + calls[0] + ", b = " + calls[1] + ";\n" +
+            "if (a.initial !== " + leaf + " || b.initial !== " + other + " || a.token() !== " + leaf +
+            " || b.token() !== " + other + " || a.copy().token() !== " + leaf + " || a.constructor !== " +
+            owner + " || !(a instanceof " + owner + ")) throw Error('reification'); console.log('ok');\n")
+    }
+
     async test `declared metadata constructs once per owner without replacing type tokens`() {
         let fixture = Es6BoundWriter_TestFixture()
         let root = UserClassSemanticType(fixture.declaration("class", "Root", 70))

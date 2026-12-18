@@ -88,6 +88,18 @@ data class {
         else constructors.addAll(constructorValues)
     }
 
+    sameParameters(PrimitiveClassParameterSyntax[] other) -> Bool {
+        if (parameters.count != other.count) return false
+        var Int index
+        while (index < parameters.count) {
+            let parameter = parameters[index]
+            if (parameter.name != other[index].name || parameter.runtimeReified != other[index].runtimeReified ||
+                !sameType(parameter.bound, other[index].bound)) return false
+            index++
+        }
+        return true
+    }
+
     sameType(PrimitiveTypeReferenceSyntax left, PrimitiveTypeReferenceSyntax right) -> Bool {
         if (!left || !right) return !left && !right
         if (left.name != right.name || left.arrayDimensions != right.arrayDimensions ||
@@ -111,7 +123,7 @@ data class {
         }
         if (enclosingPath) {
             if (parentName != overlay.parentName || !sameType(parentType, overlay.parentType) ||
-                parameters.map({ _.name }) != overlay.genericParameters().map({ _.name }) ||
+                !sameParameters(overlay.genericParameters()) ||
                 implementedTypeNames() != overlay.implementedTypeNames() ||
                 abstractClass != overlay.abstractClass ||
                 (nestedPublicRange == null) != (overlay.nestedPublicRange == null) ||
