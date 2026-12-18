@@ -859,9 +859,19 @@ class {
                     value.range, SemanticTypes.unitType()
                 ))
                 else {
-                    let returned = classExpression(
-                        value.value, receiver, fields, scopeLocals, callables
-                    )
+                    var BoundExpression returned
+                    if (value.value.class.isOfType(PrimitiveAssignmentValueSyntax.class)) {
+                        let store = (PrimitiveAssignmentValueSyntax)value.value
+                        let local = scopeLocals.reverse().firstOrNull({ _.name == store.name })
+                        if (local && local.identity.symbolKind != "field") {
+                            if (!local.mutableStorage || local.identity.symbolKind != "local")
+                                throw Exception("Return assignment requires a mutable local '#{store.name}'")
+                            returned = classExpression(store, receiver, fields, scopeLocals, callables)
+                        } else {
+                            let assignment = PrimitiveAssignmentSyntax(store.range, store.name, store.value)
+                            returned = storedValue(assignment, scopeLocals, callables, receiver, fields, true)
+                        }
+                    } else returned = classExpression(value.value, receiver, fields, scopeLocals, callables)
                     result.add(BoundReturnStatement(
                         value.range, returned.semanticType, returned,
                         TypeConversions.classify(
@@ -2058,25 +2068,9 @@ class {
     ) -> BoundExpression {
         if (syntax.class.isOfType(PrimitiveAssignmentConditionSyntax.class)) {
             let assignment = ((PrimitiveAssignmentConditionSyntax)syntax).assignment
-            let local = locals.reverse().firstOrNull({ _.name == assignment.name })
-            if (local && local.identity.symbolKind != "field") {
-                if (local.identity.symbolKind != "local" || !local.mutableStorage)
-                    throw Exception("Condition assignment requires a mutable local")
-            } else {
-                if (!conditionSetup) throw Exception("Loop assignment requires a mutable local")
-                let field = fields.firstOrNull({ _.name == assignment.name })
-                if (!field || !field.mutableField || field.staticField || !receiver)
-                    throw Exception("Condition assignment requires a mutable instance field '#{assignment.name}'")
-            }
-            // Test the exact target after conversion, never the RHS.
-            let setup = bindStatements([assignment], syntax.range.snapshot, locals, callables, receiver, fields)
-            let store = setup.first
-            var BoundExpression stored
-            if (store.class.isOfType(BoundMemberAssignmentStatement.class))
-                stored = ((BoundMemberAssignmentStatement)store).target
-            else stored = ((BoundAssignmentStatement)store).target
-            let tested = conditionValue(stored, presenceOnly: true)
-            return BoundEvaluationExpression(syntax.range, SemanticTypes.boolType(), setup, tested)
+            let stored = storedValue(assignment, locals, callables, receiver, fields, conditionSetup != null)
+            let tested = conditionValue(stored.value, presenceOnly: true)
+            return BoundEvaluationExpression(syntax.range, SemanticTypes.boolType(), stored.setup(), tested)
         }
         var BoundExpression expression = classExpression(syntax, receiver, fields, locals, callables)
         if (expression.class.isOfType(BoundDeclarationValueExpression.class)) {
@@ -2091,6 +2085,27 @@ class {
                 SemanticTypes.boolType(), setup, tested)
         }
         return conditionValue(expression, conditionSetup)
+    }
+
+    storedValue(PrimitiveAssignmentSyntax assignment, LocalBinding[] locals, CallableSignature[] callables,
+        BoundReferenceExpression receiver, BoundFieldUnit[] fields, Bool allowField) -> BoundEvaluationExpression {
+        let local = locals.reverse().firstOrNull({ _.name == assignment.name })
+        if (local && local.identity.symbolKind != "field") {
+            if (local.identity.symbolKind != "local" || !local.mutableStorage)
+                throw Exception("Assignment requires a mutable local '#{assignment.name}'")
+        } else {
+            if (!allowField) throw Exception("Loop assignment requires a mutable local")
+            let field = fields.firstOrNull({ _.name == assignment.name })
+            if (!field || !field.mutableField || field.staticField || !receiver)
+                throw Exception("Assignment requires a mutable instance field '#{assignment.name}'")
+        }
+        let setup = bindStatements([assignment], assignment.range.snapshot, locals, callables, receiver, fields)
+        let store = setup.first
+        var BoundExpression stored
+        if (store.class.isOfType(BoundMemberAssignmentStatement.class))
+            stored = ((BoundMemberAssignmentStatement)store).target
+        else stored = ((BoundAssignmentStatement)store).target
+        return BoundEvaluationExpression(assignment.range, stored.semanticType, setup, stored)
     }
 
     /** Oracle reference conditions test presence; never target-language truthiness. */

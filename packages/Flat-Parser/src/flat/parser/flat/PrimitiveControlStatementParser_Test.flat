@@ -250,6 +250,31 @@ testable class {
         expect(failure.diagnostic.code).toBe("invalid-statement-syntax")
         expect(failure.diagnostic.range.startTokenIndex).toBe(20)
     }
+    async test `direct return assignment owns its target and operand`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:return-store"), "one")
+        let stream = Lexer().lex("return lastMatch = match")
+        stream.emit("start")
+        let statement = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements().first
+        let returned = (PrimitiveReturnSyntax)statement
+        Object operand = returned.value
+        let store = (PrimitiveAssignmentValueSyntax)operand
+        expect(store.name).toBe("lastMatch")
+        expect(store.range.startTokenIndex).toBe(21)
+        expect(store.value.range.startTokenIndex).toBe(23)
+        expect(store.range.endTokenIndex).toBe(24)
+    }
+
+    async test `missing return assignment operand points at the equals sign`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-store"), "one")
+        let stream = Lexer().lex("return lastMatch =;")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-statement-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(22)
+    }
+
     async test `native names a cast local without selecting native storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:native-name"), "one")
         let stream = Lexer().lex("let native = (PrimitiveNativeSyntax)value\nexpect(native.target).toBe(7)\nreturn native")

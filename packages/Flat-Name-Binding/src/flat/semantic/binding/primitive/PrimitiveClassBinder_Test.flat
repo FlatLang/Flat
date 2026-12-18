@@ -382,6 +382,23 @@ testable class {
         expect(conditional.semanticType.value()).toBe(SemanticTypes.intType().value())
     }
 
+    async test `return assignment checks the mutable instance field before storing`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:return-field"), "one")
+        let stream = Lexer().lex("class Box { var Int lastMatch = 0; run(Int match) -> Int { return lastMatch = match; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let type = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let method = type.functionUnits().firstOrNull({ _.name == "run" })
+        Object statement = method.statements().first
+        let returned = (BoundReturnStatement)statement
+        Object operand = returned.value
+        let evaluation = (BoundEvaluationExpression)operand
+        Object effect = evaluation.setup().first
+        let write = (BoundMemberAssignmentStatement)effect
+        expect(write.target.memberName).toBe("lastMatch")
+        expect(evaluation.value).toBe(write.target)
+    }
+
     async test `plain local assignment still rejects numeric narrowing`() {
         let stream = Lexer().lex("class Box { static run() -> Int { var Int value = 7; value = 2.5; return value; } }")
         stream.emit("start")

@@ -430,6 +430,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveControlStatementParser: inline semicolon cannot supply an empty body
 - parse: PrimitiveControlStatementParser: inline assignment keeps conditional arms before else and the next return
 - parse: PrimitiveControlStatementParser: inline conditional rejects a missing true arm at the colon
+- README: Direct assignment returns
+- parse: PrimitiveControlStatementParser: direct return assignment owns its target and operand
+- parse: PrimitiveControlStatementParser: missing return assignment operand points at the equals sign
+- bind: primitive/PrimitiveClassBinder: return assignment checks the mutable instance field before storing
 - README: Multiline inline control bodies
 - parse: PrimitiveControlStatementParser: inline return keeps trailing logical operators but stops at the next return
 - parse: PrimitiveControlStatementParser: inline logical return reports a missing right operand

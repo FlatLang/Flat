@@ -1029,6 +1029,10 @@ class {
                     if (piece.statement && piece.statement.class.isOfType(PrimitiveReturnSyntax.class)) structured = true
                 }
             } else if (!statement.class.isOfType(PrimitiveReturnSyntax.class)) structured = true
+            else {
+                let returned = (PrimitiveReturnSyntax)statement
+                if (returned.value && returned.value.class.isOfType(PrimitiveAssignmentValueSyntax.class)) structured = true
+            }
         }
         if (structured) {
             let bound = PrimitiveControlStatementBinder().bind(
