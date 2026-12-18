@@ -177,7 +177,6 @@ class {
                     if (tokens[index].value == "data_ignore") {
                         if (dataIgnore) syntax("Duplicate data_ignore field modifier", index)
                         dataIgnore = range(index, index + 1)
-                        visibleField = true
                     } else if (tokens[index].value == "data_equals_ignore") {
                         if (equalsIgnore) syntax("Duplicate data_equals_ignore field modifier", index)
                         equalsIgnore = range(index, index + 1)
@@ -398,6 +397,11 @@ class {
                 }
             }
             if (tokens[index].value == "public" && index + 1 < tokens.count &&
+                dataFieldModifier(tokens[index + 1].value)) {
+                fieldModifierStart = index
+                visibleField = true
+                index++
+            } else if (tokens[index].value == "public" && index + 1 < tokens.count &&
                 tokens[index + 1].value == "static") {
                 if (fieldModifierStart < 0) fieldModifierStart = index
                 index++

@@ -813,6 +813,15 @@ testable class {
         expect(parsed.constructorValues().first.parameterValues().map({ _.name })).toBe(["id", "next"])
     }
 
+    async test `data ignore does not publish hidden storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:hidden"), "one")
+        let stream = Lexer().lex("data class Box { private data_ignore var Int hidden\nprotected data_ignore Int own\ndata_ignore Int implicit\nvisible data_ignore Int shown\npublic data_ignore var Int open }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(parsed.fieldValues().map({ _.visibleField })).toBe([false, false, false, true, true])
+        expect(parsed.constructorValues().first.parameterValues().count).toBe(0)
+    }
+
     async test `data ignore rejects duplicate markers and nonstorage members`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-ignore"), "one")
         let suffixes = ["data_ignore Int n", "var var Int n", "read() -> Int => 1", "var Int n => 1"]
