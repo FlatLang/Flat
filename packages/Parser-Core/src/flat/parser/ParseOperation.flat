@@ -19,7 +19,7 @@ class {
 
     var BoundedFlow<Token> input
     var ParseEngine engine
-    var Token lastSignificantToken
+    var Token? lastSignificantToken
     var Int lastSignificantTokenIndex = -1
     var Int nextTokenIndex
     var Bool recovering
@@ -195,7 +195,7 @@ class {
         if (result.capacityExceeded) throw Exception("Parse operation exceeded its diagnostic capacity")
     }
 
-    tokenRange(Token token, Int tokenIndex) -> SourceRange => null {
+    tokenRange(Token? token, Int tokenIndex) -> SourceRange? => null {
         if (!token) return null
         if (!token.location) return null
         if (token.location.lineNumber <= 0 || token.location.column <= 0 || tokenIndex < 0) {
@@ -212,7 +212,7 @@ class {
         )
     }
 
-    currentRange() -> SourceRange => tokenRange(lastSignificantToken, lastSignificantTokenIndex)
+    currentRange() -> SourceRange? => tokenRange(lastSignificantToken, lastSignificantTokenIndex)
 
     completeOperation() {
         throw Exception("Not implemented for target language or runtime")

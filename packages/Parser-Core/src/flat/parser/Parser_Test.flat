@@ -2,8 +2,39 @@ package flat/parser
 
 import flat/ast
 import flat/annotations
-import flat/compiler/models/Token
+import flat/compiler/models
 import flat/io/File
 
 testable class {
+    test `parse results retain absent empty and supplied messages across constructors`() {
+        let node = Node()
+        let omitted = ParseResult(node)
+        expect(omitted.node).toBe(node)
+        expect(omitted.success).toBe(true)
+        expect(omitted.errorMessage).toBe(null)
+        expect(omitted.remainder).toBe("")
+        expect(ParseResult(node, errorMessage: null).errorMessage).toBe(null)
+        expect(ParseResult([node], errorMessage: "").errorMessage).toBe("")
+        let failed = ParseResult(node, success: false, errorMessage: "bad", remainder: "tail")
+        expect(failed.success).toBe(false)
+        expect(failed.errorMessage).toBe("bad")
+        expect(failed.remainder).toBe("tail")
+        expect(ParseResult(errorMessage: "missing").errorMessage).toBe("missing")
+        expect(ParseResult().success).toBe(false)
+    }
+
+    test `diagnostics retain absence and reject ranges from another snapshot`() {
+        let source = SourceIdentity("memory:diagnostic")
+        let snapshot = SourceSnapshotIdentity(source, "one")
+        let other = SourceSnapshotIdentity(source, "two")
+        let start = Location(lineNumber: 1, column: 1)
+        let range = SourceRange(snapshot, 0, 0, start, start)
+        expect(ParserDiagnostic("syntax", "empty", snapshot).range).toBe(null)
+        expect(ParserDiagnostic("syntax", "empty", snapshot, null).range).toBe(null)
+        expect(ParserDiagnostic("syntax", "empty", snapshot, range).range).toBe(range)
+        var Bool rejected
+        try { ParserDiagnostic("syntax", "empty", other, range) }
+        catch (Exception error) { rejected = error.message.contains("source snapshot") }
+        expect(rejected).toBe(true)
+    }
 }

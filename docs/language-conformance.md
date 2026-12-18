@@ -486,6 +486,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - ir: BoundIR: safe call lowering retains argument local capture
 - node: Es6ExceptionExecution: fallback awaits array index only for null left
 - bind: primitive/PrimitiveCanonicalTextConversion: unannotated reference parameter null default must not infer nullable storage
+- parser-core: Parser: parse results retain absent empty and supplied messages across constructors
+- parser-core: Parser: diagnostics retain absence and reject ranges from another snapshot
 - parser-core: ParseOperation: recovery accepts any spelling only when the filter is absent
 - bind: primitive/PrimitiveCanonicalTextConversion: explicit nullable null defaults preserve declared method and constructor storage
 - emit: Es6UnitOrchestrator: writer results distinguish empty success from absent payloads and reject inconsistent pairs

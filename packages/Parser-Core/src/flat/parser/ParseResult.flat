@@ -6,16 +6,17 @@ data class {
     visible Node node {
         get {
             if (nodes.count == 1) {
-                return nodes.first
+                return nodes[0]
             } else {
-                throw Exception("ParseResult contains #{nodes.count} nodes")
+                let count = nodes.count
+                throw Exception("ParseResult contains #count nodes")
             }
         }
     }
 
     public construct() {
         this(
-            nodes: Array<Node>(),
+            nodes: Node[],
             success: false,
             errorMessage: null
         )
@@ -23,28 +24,30 @@ data class {
 
     public construct(String: errorMessage) {
         this(
-            nodes: Array<Node>(),
+            nodes: Node[],
             success: false,
-            errorMessage
+            errorMessage: errorMessage
         )
     }
 
     public construct(
         Node node,
         Bool: success = true,
-        String: errorMessage = null,
+        String?: errorMessage = null,
         String: remainder = ""
     ) {
         this(
-            nodes: Array<Node>():add(node),
-            success
+            nodes: [node],
+            success: success,
+            errorMessage: errorMessage,
+            remainder: remainder
         )
     }
 
     public construct(
         visible Node[] nodes,
         visible Bool: success = true,
-        visible String: errorMessage = null,
+        visible String?: errorMessage = null,
         visible String: remainder = ""
     ) {}
 }

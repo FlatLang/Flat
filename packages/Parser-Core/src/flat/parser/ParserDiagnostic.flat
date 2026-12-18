@@ -7,13 +7,13 @@ data class {
     visible String code
     visible String message
     visible SourceSnapshotIdentity snapshot
-    visible SourceRange range
+    visible SourceRange? range
 
     public construct(
         String code,
         String message,
         SourceSnapshotIdentity snapshot,
-        SourceRange range = null
+        SourceRange? range = null
     ) {
         if (!code || code.trim().count == 0) throw Exception("Parser diagnostic code cannot be empty")
         if (!message || message.trim().count == 0) throw Exception("Parser diagnostic message cannot be empty")
