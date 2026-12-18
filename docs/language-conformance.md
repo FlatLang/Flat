@@ -114,6 +114,13 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Fields, properties and lazy defaults
 
+- Java: annotations/LazyAnnotation.onApplied
+- parse: PrimitiveFunctionParser: lazy parameter retains its type range and rejects duplicate modifiers
+- type: GenericSemantics: lazy slots are immutable and bounded by parameter arity
+- bind: primitive/PrimitiveFunctionBinder: lazy inputs retain their checked value type and reject writes
+- ir: LoweringPass: lowering preserves lazy parameter evaluation mode
+- emit: Es6UnitOrchestrator: lazy parameter reads invoke only the selected lexical slot
+- driver: CompilerPackage: lazy arguments skip unused effects and replay on every read
 - README: Semicolonless stored fields
 - parse: PrimitiveClassParser: static constant ends before a bare method with a typed parameter
 - parse: PrimitiveClassParser: semicolonless fields end before later line bare methods

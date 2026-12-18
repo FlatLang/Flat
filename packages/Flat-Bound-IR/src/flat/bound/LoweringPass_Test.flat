@@ -3,6 +3,14 @@ package flat/bound
 import flat/semantic/types
 
 testable class {
+    test `lowering preserves lazy parameter evaluation mode`() {
+        let f = BoundIR_TestFixture()
+        let input = BoundFunctionParameter("n", f.symbol("parameter", "n", 1), SemanticTypes.intType(), lazyParameter: true)
+        let lowered = CoreLanguageLoweringPass().lowerParameters([input])
+        expect(lowered.first.lazyParameter).toBe(true)
+        expect(lowered.first.identity).toBe(input.identity)
+    }
+
     test `static dependencies follow selected recursive helpers and deduplicate field owners`() {
         let f = BoundIR_TestFixture()
         let owner = f.declaration("class", "A", 1)

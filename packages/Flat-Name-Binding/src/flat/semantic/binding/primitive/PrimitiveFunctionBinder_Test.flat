@@ -7,6 +7,18 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `lazy inputs retain their checked value type and reject writes`() {
+        let source = "read(lazy Int n) -> Int { return n; }"
+        let result = bindCallbackSource(source, "lazy-read")
+        let inputs = result.functionValues().first.parameterValues()
+        expect(inputs.first.lazyParameter).toBe(true)
+        expect(inputs.first.semanticType.value()).toBe(SemanticTypes.intType().value())
+        var Bool rejected
+        try { bindCallbackSource(source.replace("return n", "n = 4; return n"), "lazy-write") }
+        catch (Exception error) { rejected = error.message.contains("Cannot assign lazy parameter") }
+        expect(rejected).toBe(true)
+    }
+
     // These finite fixture token arrays belong only to the owning binder tests.
     async bindCallbackSource(String source, String name) -> PrimitiveFunctionBindingResult {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:l04:#name"), "one")

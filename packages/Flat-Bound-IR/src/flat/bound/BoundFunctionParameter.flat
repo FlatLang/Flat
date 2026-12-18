@@ -10,7 +10,9 @@ data class {
         visible SemanticType semanticType,
         visible BoundExpression defaultValue = null,
         /** Reserve the declared spelling for this storage identity, independent of opaque uses. */
-        visible Bool externalParameterName = false
+        visible Bool externalParameterName = false,
+        /** Caller supplies a suspended conversion; each lexical read evaluates it anew. */
+        visible Bool lazyParameter = false
     ) {
         if (!name || !identity || !semanticType ||
             (defaultValue && !TypeConversions.classify(

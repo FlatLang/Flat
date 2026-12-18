@@ -9,6 +9,8 @@ testable class {
             [SemanticTypes.intType(), SemanticTypes.boolType()], SemanticTypes.unitType(), lazySlots: slots)
         slots.clear()
         expect(signature.lazyParameters()).toBe([true, false])
+        expect(signature.lazyAt(0)).toBe(true)
+        expect(signature.lazyAt(1)).toBe(false)
         var Bool rejected
         try { CallableSignature(identity, "trace", CallableKind("function"), SemanticType[],
             SemanticTypes.unitType(), lazySlots: [true]) }

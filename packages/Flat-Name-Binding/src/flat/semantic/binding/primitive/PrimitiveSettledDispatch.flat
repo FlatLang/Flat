@@ -23,7 +23,7 @@ class extends BoundTreeLoweringPass {
             selected.parameterTypes(), selected.returnType, selected.ownerType,
             selected.optionalParameterCount, selected.parameterNames(), selected.genericParameters(),
             selected.ownerGenericDeclaration, selected.ownerInstance, selected.asyncFunction,
-            selected.externalName, implementation.dispatchIdentity)
+            selected.externalName, implementation.dispatchIdentity, lazySlots: selected.lazyParameters())
     }
 
     override public lowerExpression(BoundExpression expression) -> BoundExpression {

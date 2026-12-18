@@ -1001,7 +1001,7 @@ class {
                     candidate.ownerType,
                     candidate.optionalParameterCount,
                     candidate.parameterNames(), candidate.genericParameters(), candidate.ownerGenericDeclaration,
-                    candidate.ownerInstance, candidate.asyncFunction, candidate.externalName, candidate.dispatchIdentity
+                    candidate.ownerInstance, candidate.asyncFunction, candidate.externalName, candidate.dispatchIdentity, lazySlots: candidate.lazyParameters()
                 )),
                 null,
                 arguments.map({ _.semanticType }),

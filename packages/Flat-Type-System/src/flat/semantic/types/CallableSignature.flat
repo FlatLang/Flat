@@ -5,6 +5,7 @@ import flat/compiler/models
 /** Immutable target-independent callable contract. */
 data class {
     var SemanticType[] parameters
+    var Bool[] lazyStore
     var String[] namesStore
     var GenericParameterSemanticType[] genericsStore
 
@@ -25,7 +26,8 @@ data class {
         visible String dispatchIdentity = null,
         visible Bool staticLazyProperty = false,
         visible Int positionalLimit = -1,
-        visible Bool staticGetter = false
+        visible Bool staticGetter = false,
+        Bool[] lazySlots = Bool[]
     ) {
         if ((staticLazyProperty || staticGetter) && (!callableKind || callableKind.value != "static-method" || !parameterTypes || parameterTypes.isNotEmpty)) {
             throw Exception("Static getters require a zero-parameter static signature")
@@ -89,6 +91,11 @@ data class {
             }
             genericsStore.add(parameter)
         }
+        if (!lazySlots || (lazySlots.isNotEmpty && lazySlots.count != parameterTypes.count)) {
+            throw Exception("Lazy argument slots must align with callable parameters")
+        }
+        lazyStore = Bool[]
+        if (lazySlots.any({ _ == true })) lazyStore.addAll(lazySlots)
         parameters = SemanticType[]
         parameters.addAll(parameterTypes)
         namesStore = String[]
@@ -122,7 +129,7 @@ data class {
         return CallableSignature(identity, name, callableKind, parameters.map({ substitution.apply(_) }),
             substitution.apply(returnType), ownerType, optionalParameterCount, parameterNames(),
             genericParameters(), ownerGenericDeclaration, receiver, asyncFunction, externalName, dispatchIdentity, staticLazyProperty,
-            positionalLimit: positionalLimit, staticGetter: staticGetter)
+            positionalLimit: positionalLimit, staticGetter: staticGetter, lazySlots: lazyParameters())
     }
 
     public genericParameters() -> GenericParameterSemanticType[] {
@@ -136,6 +143,10 @@ data class {
         result.addAll(parameters)
         return result
     }
+
+    /** Empty means all eager; otherwise indexed by the selected parameter slot. */
+    public lazyParameters() -> Bool[] => Bool[]:addAll(lazyStore)
+    public lazyAt(Int slot) -> Bool => lazyStore.isNotEmpty && lazyStore[slot] == true
 
     public parameterNames() -> String[] {
         let result = String[]

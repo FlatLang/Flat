@@ -66,6 +66,7 @@ class {
         var Int index
         while (index < left.count) {
             if (left[index].identity != right[index].identity ||
+                left[index].lazyParameter != right[index].lazyParameter ||
                 left[index].externalParameterName != right[index].externalParameterName ||
                 (left[index].externalParameterName && left[index].name != right[index].name) ||
                 left[index].semanticType.value() != right[index].semanticType.value()) return false

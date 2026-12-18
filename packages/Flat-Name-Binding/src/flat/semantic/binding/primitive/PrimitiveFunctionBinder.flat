@@ -40,7 +40,7 @@ class {
                 function.parameterValues().filter((parameter) => parameter.defaultValue != null).count,
                 function.parameterValues().map((parameter) => parameter.name),
                 asyncFunction: function.asyncMethod,
-                externalName: function.externalName
+                externalName: function.externalName, lazySlots: function.parameterValues().map({ _.lazyParameter })
             ))
             index++
         }
@@ -73,8 +73,8 @@ class {
                     if (!value.succeeded) throw Exception(value.diagnostic.message)
                     defaultValue = value.expression
                 }
-                parameters.add(BoundFunctionParameter(parameter.name, identity, parameterType, defaultValue, parameter.externalParameterName))
-                locals.add(LocalBinding(parameter.name, identity, parameterType))
+                parameters.add(BoundFunctionParameter(parameter.name, identity, parameterType, defaultValue, parameter.externalParameterName, parameter.lazyParameter))
+                locals.add(LocalBinding(parameter.name, identity, parameterType, mutableStorage: !parameter.lazyParameter))
                 parameterIndex++
             }
             let statements = PrimitiveControlStatementBinder().bind(

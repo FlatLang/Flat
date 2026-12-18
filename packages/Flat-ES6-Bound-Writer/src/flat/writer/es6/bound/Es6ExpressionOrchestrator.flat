@@ -336,6 +336,14 @@ class {
         ))
     }
 
+    // A selected lazy slot is a synchronous call-by-name ABI. Keep both setup
+    // and conversion inside the closure, even when a sibling needs sequencing.
+    public emitDeferred(BoundExpression operand) -> Es6CodeResult {
+        let value = emit(operand)
+        if (!value.emitted) return value
+        return Es6CodeResult(code: "() => {\n" + value.setup + "return " + value.code + ";\n}")
+    }
+
     emitCall(BoundCallExpression expression) -> Es6CodeResult {
         if (expression.safeAccess) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
             "es6.unlowered-safe-call", "Safe call requires target-independent lowering"))
@@ -349,7 +357,7 @@ class {
                 conversion.toType, values[index], conversion))
             index++
         }
-        let arguments = emitArguments(converted)
+        let arguments = emitArguments(converted, target: expression.target)
         if (!arguments.emitted) return arguments
         let kind = expression.target.callableKind.value
         let identity = expression.target.identity.declaration.value
@@ -409,7 +417,7 @@ class {
         return Es6CodeResult(code: calls.emitNativeCall(expression.nativeName, arguments.code))
     }
 
-    public emitArguments(BoundExpression[] values, Int[] parameterSlots = null) -> Es6CodeResult {
+    public emitArguments(BoundExpression[] values, Int[] parameterSlots = null, CallableSignature target = null) -> Es6CodeResult {
         // Capture converted operands before permuting them. Omitted trailing defaults
         // need no padding; interior holes trigger the parent's normal default path.
         if (parameterSlots) {
@@ -436,6 +444,12 @@ class {
         let plan = Es6EvaluationPlan(this)
         let arguments = String[]
         for (value in values) {
+            if (target && target.lazyAt(arguments.count)) {
+                let deferred = emitDeferred(value)
+                if (!deferred.emitted) return deferred
+                arguments.add(deferred.code)
+                continue
+            }
             let selected = scan.found ? plan.lowerExpression(value) : value
             if (plan.diagnostic) return Es6CodeResult(diagnostic: plan.diagnostic)
             let emitted = emit(selected)

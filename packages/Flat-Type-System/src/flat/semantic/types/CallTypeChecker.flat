@@ -86,7 +86,7 @@ class {
                 target.optionalParameterCount, target.parameterNames(),
                 ownerGenericDeclaration: target.ownerGenericDeclaration, ownerInstance: target.ownerInstance,
                 asyncFunction: target.asyncFunction, externalName: target.externalName,
-                dispatchIdentity: target.dispatchIdentity
+                dispatchIdentity: target.dispatchIdentity, lazySlots: target.lazyParameters()
             )
             return check(instantiated, receiverType, argumentTypes, range, hierarchy, positional)
         }

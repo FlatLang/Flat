@@ -310,6 +310,11 @@ class {
 
     parseParameter() -> PrimitiveFunctionParameterSyntax {
         let start = index
+        let lazyParameter = index < tokens.count && tokens[index].value == "lazy"
+        if (lazyParameter) {
+            index++
+            if (index < tokens.count && tokens[index].value == "lazy") syntax("Duplicate lazy parameter modifier", index)
+        }
         var Bool asyncParameter
         if (index < tokens.count && tokens[index].value == "async") {
             asyncParameter = true
@@ -328,12 +333,14 @@ class {
             else nativeModifier = true
             index++
         }
+        if (lazyParameter && index != start + 1) syntax("Lazy parameter requires an ordinary value type", start + 1)
         var String typeName
         let callbackNames = String[]
         var String name
         if (index + 1 < tokens.count &&
             tokens[index].type == Token.Type.IDENTIFIER &&
             tokens[index + 1].value == "(") {
+            if (lazyParameter) syntax("Lazy callback parameters are unsupported", index)
             name = tokens[index++].value
             typeName = asyncParameter ? "async func(" : "func("
             index++
@@ -386,7 +393,7 @@ class {
         return PrimitiveFunctionParameterSyntax(
             range(start, index), typeName, name, defaultValue,
             nativeArrayStorage: nativeArrayStorage, callbackNamesValue: callbackNames,
-            externalParameterName: externalParameterName,
+            externalParameterName: externalParameterName, lazyParameter: lazyParameter,
             nativeScalarStorage: nativeModifier && !nativeArrayStorage && !typeName.endsWith("[]")
         )
     }

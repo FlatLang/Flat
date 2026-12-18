@@ -258,7 +258,8 @@ class {
                 classParameters.isNotEmpty ? GenericDeclaration(typeIdentity, classParameters, type) : null,
                 asyncFunction: method.asyncMethod, externalName: method.externalName,
                 staticLazyProperty: method.staticMethod && method.lazyProperty,
-                staticGetter: method.staticMethod && method.propertyGetter
+                staticGetter: method.staticMethod && method.propertyGetter,
+                lazySlots: method.parameterValues().map({ _.lazyParameter })
             ))
         }
         let fields = BoundFieldUnit[]
@@ -411,7 +412,7 @@ class {
                                 signature.optionalParameterCount, signature.parameterNames(),
                                 signature.genericParameters(), signature.ownerGenericDeclaration,
                                 ownerInstance: signature.ownerInstance, asyncFunction: signature.asyncFunction,
-                                externalName: signature.externalName, dispatchIdentity: signature.dispatchIdentity
+                                externalName: signature.externalName, dispatchIdentity: signature.dispatchIdentity, lazySlots: signature.lazyParameters()
                             )
                         }
                         signatureIndex++
@@ -770,7 +771,7 @@ class {
                 [signature.parameterTypes().first, arrayGetter.returnType], SemanticTypes.unitType(),
                 signature.ownerType, ownerGenericDeclaration: signature.ownerGenericDeclaration,
                 asyncFunction: signature.asyncFunction, externalName: signature.externalName,
-                dispatchIdentity: signature.dispatchIdentity)
+                dispatchIdentity: signature.dispatchIdentity, lazySlots: signature.lazyParameters())
         }
         let identity = signature.identity.declaration
         let parameters = BoundFunctionParameter[]
@@ -802,7 +803,7 @@ class {
                 signature.parameterTypes(), inferredType, signature.ownerType,
                 signature.optionalParameterCount, signature.parameterNames(),
                 signature.genericParameters(), signature.ownerGenericDeclaration, signature.ownerInstance,
-                signature.asyncFunction, signature.externalName, signature.dispatchIdentity
+                signature.asyncFunction, signature.externalName, signature.dispatchIdentity, lazySlots: signature.lazyParameters()
             )
             arrayGetter = effectiveSignature
         }
@@ -1369,7 +1370,7 @@ class {
     localBindings(BoundFunctionParameter[] parameters) -> LocalBinding[] {
         let result = LocalBinding[]
         for (parameter in parameters) {
-            result.add(LocalBinding(parameter.name, parameter.identity, parameter.semanticType))
+            result.add(LocalBinding(parameter.name, parameter.identity, parameter.semanticType, mutableStorage: !parameter.lazyParameter))
         }
         return result
     }
@@ -1443,7 +1444,7 @@ class {
                 }
             }
             result.add(BoundFunctionParameter(
-                value.name, SymbolIdentity(owner, "parameter", index), type, defaultValue, value.externalParameterName
+                value.name, SymbolIdentity(owner, "parameter", index), type, defaultValue, value.externalParameterName, value.lazyParameter
             ))
             index++
         }
@@ -2149,7 +2150,7 @@ class {
                                 candidate.optionalParameterCount, candidate.parameterNames(), inferredParameters,
                                 ownerGenericDeclaration: candidate.ownerGenericDeclaration,
                                 ownerInstance: candidate.ownerInstance, asyncFunction: candidate.asyncFunction,
-                                externalName: candidate.externalName, dispatchIdentity: candidate.dispatchIdentity)
+                                externalName: candidate.externalName, dispatchIdentity: candidate.dispatchIdentity, lazySlots: candidate.lazyParameters())
                         })
                         if (staticCandidates.isEmpty) throw Exception("Explicit static type argument arity mismatch")
                     }
@@ -4121,7 +4122,7 @@ class {
                     candidate.parameterTypes().map({ substitution.apply(_) }), substitution.apply(candidate.returnType), candidate.ownerType,
                     candidate.optionalParameterCount, candidate.parameterNames(), ownerGenericDeclaration: candidate.ownerGenericDeclaration,
                     ownerInstance: candidate.ownerInstance, asyncFunction: candidate.asyncFunction, externalName: candidate.externalName,
-                    dispatchIdentity: candidate.dispatchIdentity)
+                    dispatchIdentity: candidate.dispatchIdentity, lazySlots: candidate.lazyParameters())
                 let arguments = BoundExpression[]
                 i = 0
                 for (input in inputs) {

@@ -5,6 +5,18 @@ import flat/semantic/types
 import flat/bound
 
 testable class {
+    test `lazy parameter reads invoke only the selected lexical slot`() {
+        let f = Es6BoundWriter_TestFixture()
+        let input = BoundFunctionParameter("n", f.symbol("parameter", "n", 1), SemanticTypes.intType(), lazyParameter: true)
+        let unit = BoundFunctionUnit(f.declaration("function", "read", 2), "read", SemanticTypes.unitType(),
+            BoundStatement[], f.range(), [input])
+        let plan = Es6NativeNamePlan(unit)
+        let id = input.identity.value
+        expect(plan.referenceName(id, null)).toBe(plan.storageName(id) + "()")
+        let other = f.symbol("local", "n", 3).value
+        expect(plan.referenceName(other, null)).toBe(plan.storageName(other))
+    }
+
     test `static block guard precedes dependency and body calls`() {
         let f = Es6BoundWriter_TestFixture()
         let owner = f.declaration("class", "Consumer", 1)

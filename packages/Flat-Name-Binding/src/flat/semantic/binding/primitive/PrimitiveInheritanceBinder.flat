@@ -339,7 +339,8 @@ class {
         if (left.count != right.count) return false
         var Int index
         while (index < left.count) {
-            if (left[index].semanticType.value() != right[index].semanticType.value()) return false
+            if (left[index].lazyParameter != right[index].lazyParameter ||
+                left[index].semanticType.value() != right[index].semanticType.value()) return false
             index++
         }
         return true

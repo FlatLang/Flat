@@ -41,6 +41,10 @@ class extends BoundTreeLoweringPass {
     parameters(BoundFunctionParameter[] values, SourceRange range) {
         for (value in values) {
             declare(value.identity.value, false)
+            if (value.lazyParameter) {
+                let parameterSlot = slots.firstOrNull({ _.identity == value.identity.value })
+                parameterSlot.lazyParameter = true
+            }
             if (!value.externalParameterName) continue
             if (!validParameterName(value.name)) {
                 diagnostic = Es6BackendDiagnostic("es6.invalid-parameter-name",
@@ -234,7 +238,8 @@ class extends BoundTreeLoweringPass {
 
     public referenceName(String identity, Es6NativeScope scope) -> String {
         let slot = slots.firstOrNull({ _.identity == identity })
-        return slot && slot.accessor && hidden(slot, scope) ? slot.accessor + ".value" : storageName(identity)
+        let reference = slot && slot.accessor && hidden(slot, scope) ? slot.accessor + ".value" : storageName(identity)
+        return slot && slot.lazyParameter ? reference + "()" : reference
     }
 
     public accessorDeclaration(String identity) -> String {
@@ -330,6 +335,7 @@ class Es6NativeUse {
 class Es6NativeSlot {
     visible String identity
     visible Es6NativeScope scope
+    visible var Bool lazyParameter = false
     visible var Bool hoisted
     visible var String sourceName = null
     visible var String accessor = null

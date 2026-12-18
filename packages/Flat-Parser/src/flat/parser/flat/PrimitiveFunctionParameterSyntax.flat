@@ -20,7 +20,8 @@ class {
         visible Bool mutablePromotedField = false,
         /** Constructor input assigned to an existing instance field, not a declaration. */
         visible Bool initializesExistingField = false,
-        visible Bool requiresName = false
+        visible Bool requiresName = false,
+        visible Bool lazyParameter = false
     ) {
         retainedCallbackParameterNames = String[]
         if (callbackNamesValue) {
