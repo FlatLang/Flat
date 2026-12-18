@@ -850,10 +850,12 @@ class {
         if (index < tokens.count && tokens[index].value == ")") return result
         while (true) {
             let start = index
-            // `this input` uses the receiver type; only `this Type input` denotes a store.
+            // `this input` uses the receiver type. A complete type followed by a
+            // name or label separator instead initializes an existing field.
             let receiverTypeEnd = index < tokens.count && tokens[index].value == "this" ? fieldTypeEnd(index + 1) : index
             let initializesExistingField = receiverTypeEnd > index + 1 && receiverTypeEnd < tokens.count &&
-                tokens[receiverTypeEnd].type == Token.Type.IDENTIFIER
+                (tokens[receiverTypeEnd].type == Token.Type.IDENTIFIER ||
+                    tokens[receiverTypeEnd].value == ":" || tokens[receiverTypeEnd].value == "?:")
             if (initializesExistingField) index++
             var Bool visibleParameter
             var Bool privateParameter
