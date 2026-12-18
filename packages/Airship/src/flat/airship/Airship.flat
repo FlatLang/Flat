@@ -84,21 +84,21 @@ class {
 
     public construct(
         File packageLocationFile,
-        Airship parent = null
+        Airship? parent = null
     ) {
         this(packageLocationFile.normalizedLocation, parent)
     }
 
     public construct(
         String packageLocation,
-        Airship parent = null
+        Airship? parent = null
     ) {
         this(["-f", packageLocation], parent)
     }
 
     public construct(
         String[] args,
-        Airship parent = null
+        Airship? parent = null
     ) {
         this(
             FuCli(
@@ -145,7 +145,7 @@ class {
 
     public construct(
         visible FuCli cli,
-        visible Airship parent = null
+        visible Airship? parent = null
     ) {
         checkHelpCommand()
 

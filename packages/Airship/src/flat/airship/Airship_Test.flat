@@ -680,6 +680,9 @@ testable class {
         let args = ["-f", parent.packageLocation.normalizedLocation]
         parent.propagateArgs(args)
         let child = Airship(args, parent)
+        expect(parent.parent == null).toBe(true)
+        expect(child.parent == parent).toBe(true)
+        expect(child.getGitProtocol()).toBe(parent.getGitProtocol())
         expect(child.cliArgs.flatcRuntimeValueArg.value).toBe("flat")
         expect(child.cliArgs.flatcScriptValueArg.value).toBe(script)
         expect(child.cliArgs.flatcJarArg.enabled).toBe(false)
