@@ -231,6 +231,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Receiver chains
 
+- README: Declaration receivers
+- parse: PrimitiveExpressionParser: declaration receiver owns its parentheses before chained postfixes
+- parse: PrimitiveExpressionParser: declaration receiver rejects missing member at the postfix
+- emit: Es6ExpressionEmitter: declaration values reserve storage without hoisting their initializer
 - README: Named receiver calls
 - parse: PrimitiveExpressionParser: rejects missing member after grouped expression
 - README: Colon calls on local receivers

@@ -369,7 +369,7 @@ class {
                     syntax("Expected closing declaration expression parenthesis", index)
                 }
                 index++
-                return PrimitiveDeclarationValueSyntax(range(start, index), name, value)
+                return parsePostfix(start, PrimitiveDeclarationValueSyntax(range(start, index), name, value))
             }
             // Look ahead only to this parenthesized type boundary. Type spelling is
             // validated by the signature grammar, not reconstructed by expressions.

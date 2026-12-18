@@ -112,6 +112,19 @@ testable class {
         let emitted = Es6ExpressionOrchestrator().emit(call)
         expect(emitted.code).toBe(Es6NameMangler.mangle(target.identity.declaration.value) + "(Math.trunc(9.5))")
     }
+    test `declaration values reserve storage without hoisting their initializer`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let type = SemanticTypes.intType()
+        let local = fixture.reference("local", "value", 1, type)
+        let source = BoundLiteralExpression(fixture.range(), type, "read()")
+        let declaration = BoundDeclarationValueExpression(fixture.range(), type, local, source,
+            TypeConversions.classify(type, type))
+        let unit = BoundFunctionUnit(fixture.declaration("function", "run", 0), "run", type,
+            [BoundReturnStatement(fixture.range(), type, declaration, TypeConversions.classify(type, type))], fixture.range())
+        let plan = Es6NativeNamePlan(unit)
+        expect(plan.prelude(unit.statements())).toBe("let " + Es6NameMangler.mangle(local.symbolIdentity.value) + ";\n")
+    }
+
     test `assignment expressions apply storage conversion`() {
         let fixture = Es6BoundWriter_TestFixture()
         let source = BoundLiteralExpression(fixture.range(), SemanticTypes.doubleType(), "-9.5")

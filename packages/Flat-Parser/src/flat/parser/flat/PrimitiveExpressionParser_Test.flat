@@ -1031,6 +1031,38 @@ testable class {
         expect(callback.range.endTokenIndex).toBe(2)
     }
 
+    async test `declaration receiver owns its parentheses before chained postfixes`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:json-receiver"), "one")
+        let stream = Lexer().lex("(let trimmed = json.trim()).first.check()")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
+        let call = (PrimitiveMemberCallSyntax)parsed
+        expect(call.memberName).toBe("check")
+        let receiver = call.receiver
+        let field = (PrimitiveMemberAccessSyntax)receiver
+        expect(field.memberName).toBe("first")
+        let owner = field.receiver
+        let declaration = (PrimitiveDeclarationValueSyntax)owner
+        expect(declaration.name).toBe("trimmed")
+        expect(declaration.value.expressionKind()).toBe("member-call")
+        expect(declaration.range.startTokenIndex).toBe(20)
+        expect(declaration.range.endTokenIndex).toBe(30)
+        expect(field.range.endTokenIndex).toBe(32)
+        expect(call.range.endTokenIndex).toBe(36)
+    }
+
+    async test `declaration receiver rejects missing member at the postfix`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-declaration-member"), "one")
+        let stream = Lexer().lex("(let item = get()).()")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(29)
+        expect(failure.message.contains("Expected member name")).toBe(true)
+    }
+
     test `parses parenthesized local declaration value`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:declaration-value"), "revision:one"

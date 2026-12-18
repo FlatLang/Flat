@@ -167,6 +167,8 @@ class extends BoundTreeLoweringPass {
         }
         if (expression.class.isOfType(BoundDeclarationValueExpression.class)) {
             let value = (BoundDeclarationValueExpression)expression
+            // The expression emits the assignment at its evaluation site, not a let.
+            declare(value.local.symbolIdentity.value, true)
             lowerExpression(value.local)
             lowerExpression(value.value)
             return expression
