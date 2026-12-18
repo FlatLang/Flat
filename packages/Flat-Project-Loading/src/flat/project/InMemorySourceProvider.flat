@@ -15,5 +15,5 @@ class extends SourceProvider {
 
     override public identities() -> SourceIdentity[] => sourceIdentities.copy()
 
-    override public load(SourceIdentity identity) -> LoadedSource => sources[identity.value]
+    override public load(SourceIdentity identity) -> LoadedSource? => sources[identity.value]
 }

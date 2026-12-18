@@ -67,10 +67,10 @@ class extends SourceProvider {
         return sourceFiles.map({ SourceIdentity("file:#{_.normalizedLocation}") })
     }
 
-    override public load(SourceIdentity identity) -> LoadedSource => loadCancellable(identity)
+    override public load(SourceIdentity identity) -> LoadedSource? => loadCancellable(identity)
 
     /** Cancellation is caller-owned and checked before opening and after closing IO. */
-    public loadCancellable(SourceIdentity identity, cancelled() -> Bool = { false }) -> LoadedSource {
+    public loadCancellable(SourceIdentity identity, cancelled() -> Bool = { false }) -> LoadedSource? => null {
         checkCancellation(cancelled)
         if (!identity) return null
         let prefix = "file:"

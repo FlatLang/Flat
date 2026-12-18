@@ -4,6 +4,11 @@ import flat/compiler/models
 import flat/datastruct/HashMap
 
 testable class {
+    requireSource(LoadedSource? source) -> LoadedSource {
+        if (source == null) throw Exception("Expected a registered source")
+        return source
+    }
+
     test `optional compiler strings stay absent unless supplied by Airship`() {
         let omitted = AirshipCompilerArguments().fromArguments(["src", "-target", "es6", "-library"]).options
         expect(omitted.runtime == null).toBe(true)
@@ -191,7 +196,7 @@ testable class {
         provider.add(identity, "sha256:abc", "class Example {}")
         let SourceProvider lookup = provider
         expect(lookup.load(SourceIdentity("memory:missing.flat")) == null).toBe(true)
-        let loaded = lookup.load(identity)
+        let loaded = requireSource(lookup.load(identity))
 
         expect(provider.identities()).toBe([identity])
         expect(loaded.snapshot.value).toBe("memory:Example.flat@sha256:abc")
@@ -258,7 +263,7 @@ testable class {
         expect(rejected).toBe(2)
         expect(small.identities().count).toBe(1)
         let exact = FilesystemSourceProvider("res/sources", maxSourceBytes: 17)
-        expect(exact.load(exact.identities().first).contents.count).toBe(17)
+        expect(requireSource(exact.load(exact.identities().first)).contents.count).toBe(17)
     }
 
     test `filesystem entry capacity rejects invalid bounds and admits the exact inventory`() {
@@ -288,7 +293,7 @@ testable class {
         expect(identities[1].value.endsWith("res/bounded/Z.flat")).toBe(true)
         expect(identities[2].value.endsWith("res/bounded/nested/Unicode.flat")).toBe(true)
         expect(FilesystemSourceProvider("res/bounded", maxEntries: 6).identities()).toBe(identities)
-        expect(provider.load(identities[0]).contents).toBe("class A {}\n")
+        expect(requireSource(provider.load(identities[0])).contents).toBe("class A {}\n")
     }
 
     test `bounded source reads measure UTF8 bytes and reject overflow without truncation`() {
@@ -298,8 +303,8 @@ testable class {
         catch (Exception error) { rejected = true }
         expect(rejected).toBe(true)
         let exact = FilesystemSourceProvider("res/bounded/nested", maxSourceBytes: 11)
-        expect(exact.load(exact.identities().first).contents).toBe("// €😀\n")
-        expect(exact.load(exact.identities().first).contents).toBe("// €😀\n")
+        expect(requireSource(exact.load(exact.identities().first)).contents).toBe("// €😀\n")
+        expect(requireSource(exact.load(exact.identities().first)).contents).toBe("// €😀\n")
         expect(small.identities()).toBe(exact.identities())
     }
 
@@ -340,7 +345,7 @@ testable class {
         try { provider.loadCancellable(identity, { loadChecks++; return loadChecks == 3 }) }
         catch (Exception error) { rejected++ }
         expect(rejected).toBe(4)
-        expect(provider.load(identity).contents).toBe("class Example {}\n")
+        expect(requireSource(provider.load(identity)).contents).toBe("class Example {}\n")
         expect(provider.load(SourceIdentity("file:not-registered.flat"))).toBe(null)
         expect(provider.load(SourceIdentity("memory:Example.flat"))).toBe(null)
     }
@@ -350,7 +355,7 @@ testable class {
         let identities = provider.identities()
         expect(identities.count).toBe(1)
         expect(identities.first.value.endsWith("res/sources/Example.flat")).toBe(true)
-        let loaded = provider.load(identities.first)
+        let loaded = requireSource(provider.load(identities.first))
         expect(loaded.contents).toBe("class Example {}\n")
         expect(loaded.snapshot.revision.startsWith("filesystem:17:")).toBe(true)
     }

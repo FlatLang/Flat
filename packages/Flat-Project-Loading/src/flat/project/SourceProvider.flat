@@ -4,5 +4,6 @@ import flat/compiler/models/SourceIdentity
 
 abstract class {
     public identities() -> SourceIdentity[] => SourceIdentity[]
-    public load(SourceIdentity identity) -> LoadedSource => null
+    /** Returns null for an unregistered identity; read failures propagate. */
+    public load(SourceIdentity identity) -> LoadedSource? => null
 }
