@@ -1231,8 +1231,11 @@ class {
     }
 
     bareMemberHeaderAt(Int cursor, Int expressionStart) -> Bool =>
-        (cursor > expressionStart && (testHeaderAt(cursor) || abstractHeaderAt(cursor)) &&
-            tokens[cursor].location.lineNumber > tokens[cursor - 1].endLineNumber) ||
+        (cursor > expressionStart && tokens[cursor].location.lineNumber > tokens[cursor - 1].endLineNumber &&
+            (testHeaderAt(cursor) || abstractHeaderAt(cursor) ||
+                // A continued Box.class lookup still belongs to the expression.
+                ((tokens[cursor].value == "class" || dataClassAt(cursor)) &&
+                    tokens[cursor - 1].value != "." && tokens[cursor - 1].value != "?."))) ||
         methodHeaderAt(cursor, expressionStart) || fieldHeaderAt(cursor, expressionStart)
 
     methodHeaderAt(Int cursor, Int expressionStart) -> Bool {

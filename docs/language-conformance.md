@@ -58,6 +58,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: nested data declaration owns its fields and ordered constructor inputs
 - parse: PrimitiveClassParser: nested data declaration rejects missing and duplicate names at the header
 - README: Nested class names in lexical scope
+- parse: PrimitiveClassParser: arrow methods stop at nested classes without splitting class access
+- parse: PrimitiveClassParser: missing nested name after arrow reports the child header
+- driver: CompilerPackage: arrow method and nested calculator execute under the same owner
 - README: Same-owner nested class overlays
 - README: Unnamed callback inputs in interface declarations
 - README: Inherited applied receiver
