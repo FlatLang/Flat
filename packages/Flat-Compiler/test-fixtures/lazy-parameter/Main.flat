@@ -10,9 +10,14 @@ class Main {
         let b = value
         external js { console.log('read', #{a}, #{b}); }
     }
+    static relay(lazy Int input, Int first, Int last) {
+        trace(enabled: first == 3, value: input)
+    }
     public static main() {
         trace(mark(1), false)
         trace(mark(2), true)
         trace(mark(0))
+        relay(last: mark(4), input: mark(5), first: mark(6))
+        relay(last: mark(7), input: mark(8), first: mark(3))
     }
 }

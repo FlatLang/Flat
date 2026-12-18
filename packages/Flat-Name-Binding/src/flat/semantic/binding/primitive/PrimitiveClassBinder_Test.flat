@@ -27,6 +27,20 @@ testable class {
         expect(read.symbolIdentity.value).toNotBe(other.symbolIdentity.value)
     }
 
+    async test `named lazy inputs stay out of eager setup`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:named-lazy"), "one")
+        let stream = Lexer().lex("class Picker { static pick(lazy Int n, Bool ok) { } static run() { pick(ok: false, n: 1) } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let statement = unit.functionUnits().firstOrNull({ _.name == "run" }).statements().first
+        let effect = (BoundExpressionStatement)statement
+        let evaluation = (BoundEvaluationExpression)effect.expression
+        expect(evaluation.setup().count).toBe(1)
+        let call = (BoundCallExpression)evaluation.value
+        expect(call.argumentValues().first.expressionKind()).toBe("literal")
+    }
+
     async test `if store tests the same receiver field that it writes`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:if-store"), "one")
         let stream = Lexer().lex("class Picker { var Bool ready; run() { if (ready = false) return } }")

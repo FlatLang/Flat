@@ -5,6 +5,18 @@ import flat/semantic/types
 import flat/bound
 
 testable class {
+    test `lazy operands reject suspension but allow promise preserving calls`() {
+        let f = Es6BoundWriter_TestFixture()
+        let type = SemanticTypes.intType()
+        let target = CallableSignature(f.symbol("function", "fetch", 1), "fetch",
+            CallableKind("function"), SemanticType[], type, asyncFunction: true)
+        let writer = Es6ExpressionOrchestrator()
+        let call = BoundCallExpression(f.range(), type, target, null, BoundExpression[], TypeConversion[])
+        expect(writer.emitDeferred(call).diagnostic.code).toBe("es6.lazy-suspension")
+        let preserved = BoundCallExpression(f.range(), type, target, null, BoundExpression[], TypeConversion[], suppressAwait: true)
+        expect(writer.emitDeferred(preserved).emitted).toBe(true)
+    }
+
     test `lazy parameter reads invoke only the selected lexical slot`() {
         let f = Es6BoundWriter_TestFixture()
         let input = BoundFunctionParameter("n", f.symbol("parameter", "n", 1), SemanticTypes.intType(), lazyParameter: true)
