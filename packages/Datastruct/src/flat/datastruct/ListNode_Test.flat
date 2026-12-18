@@ -32,6 +32,43 @@ testable class {
         expect(list.size).toBe(0)
     }
 
+    test `empty singleton and duplicate removals keep both endpoints consistent`() {
+        let list = LinkedList<String>()
+        list.remove("x")
+        expect(list.start == null).toBe(true)
+        expect(list.current == null).toBe(true)
+        expect(list.reverse().size).toBe(0)
+        list.add("x")
+        list.remove("x")
+        expect(list.size).toBe(0)
+        expect(list.start == null).toBe(true)
+        expect(list.current == null).toBe(true)
+        list.add("x")
+        list.add("x")
+        list.add("a")
+        list.add("x")
+        list.add("b")
+        list.add("x")
+        list.add("x")
+        list.remove("x")
+        expect(list.size).toBe(2)
+        expect(list.first).toBe("a")
+        expect(list.last).toBe("b")
+        let reversed = list.reverse()
+        reversed.remove("a")
+        reversed.add("c")
+        list.remove("b")
+        expect(list.first).toBe("a")
+        expect(list.last).toBe("a")
+        expect(list.size).toBe(1)
+        let cursor = reversed.iterator
+        expect(cursor.stepNext).toBe("b")
+        expect(cursor.stepNext).toBe("c")
+        expect(cursor.hasNext).toBe(false)
+        cursor.reset()
+        expect(cursor.stepNext).toBe("b")
+    }
+
     test `list traversal and stack pop terminate after the last node`() {
         let list = LinkedList<String>()
         list.add("one")

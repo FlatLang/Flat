@@ -2,8 +2,8 @@ package flat/datastruct/list
 
 class LinkedList<E> implements List<E>
 {
-	visible var ListNode<E>	start
-	visible var ListNode<E>	current
+	visible var ListNode<E>?	start
+	visible var ListNode<E>?	current
 
 	var visible Int size
 
@@ -55,7 +55,7 @@ class LinkedList<E> implements List<E>
 
 	public remove(E data) -> LinkedList<E> {
 		var ListNode<E>? prev = null
-		var cur = start
+		var ListNode<E>? cur = start
 		while (cur != null) {
 			let next = cur.next
 			if (cur.data == data) {
@@ -196,7 +196,7 @@ class LinkedList<E> implements List<E>
 
 	override public reverse() -> LinkedList<E> {
 		let list = LinkedList<E>()
-		var node = start
+		var ListNode<E>? node = start
 		while (node != null) {
 			list.prepend(node.data)
 			node = node.next
