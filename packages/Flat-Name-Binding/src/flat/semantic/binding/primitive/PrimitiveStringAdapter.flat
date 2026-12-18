@@ -48,6 +48,20 @@ class {
         return conditionalText(syntax, value, target, context, callables, hierarchy)
     }
 
+    /** Resolve the key slot before adapting source text. The ordinary checker
+     * still validates the receiver and the resulting argument conversion. */
+    public static indexedRead(PrimitiveArrayAccessSyntax access, BoundExpression owner,
+        BoundExpression index, CallableSignature getter, PrimitiveResolvedDeclarationContext context,
+        CallableSignature[] callables, TypeHierarchyComponent hierarchy) -> BoundCallExpression {
+        let selected = owner.semanticType.kind() == "generic-instance" && getter.ownerGenericDeclaration
+            ? getter.instantiateReceiver((GenericInstanceSemanticType)owner.semanticType) : getter
+        let key = storageText(access.index, index, selected.parameterTypes().first, context, callables, hierarchy)
+        let checked = CallTypeChecker.check(selected, owner.semanticType, [key.semanticType], access.range, hierarchy)
+        if (!checked.valid) throw Exception(checked.diagnostic.message)
+        return BoundCallExpression(access.range, checked.semanticType, checked.target, owner,
+            [key], checked.argumentConversions())
+    }
+
     static arrayStorageType(SemanticType parameter) -> SemanticType {
         return parameter.kind() == "nullable" ? ((NullableSemanticType)parameter).underlyingType : parameter
     }

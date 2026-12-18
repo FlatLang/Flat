@@ -373,19 +373,8 @@ class PrimitiveOpaqueCodeBinder {
                     candidate.ownerType.value() == indexedOwner
                 )
                 if (getter) {
-                    let checked = CallTypeChecker.check(
-                        getter, projectedReceiver.semanticType,
-                        [index.semanticType], access.range
-                    )
-                    if (!checked.valid) throw Exception(checked.diagnostic.message)
-                    let selected = projectedReceiver.semanticType.kind() == "generic-instance" &&
-                        getter.ownerGenericDeclaration ? getter.instantiateReceiver(
-                            (GenericInstanceSemanticType)projectedReceiver.semanticType
-                        ) : getter
-                    return BoundCallExpression(
-                        access.range, checked.semanticType, selected, projectedReceiver,
-                        [index], checked.argumentConversions()
-                    )
+                    return PrimitiveStringAdapter.indexedRead(access, projectedReceiver, index, getter,
+                        currentTypeResolver ? currentTypeResolver.declarationContext : null, callables, currentHierarchy)
                 }
             }
             if (projectedReceiver.semanticType.kind() != "array") {

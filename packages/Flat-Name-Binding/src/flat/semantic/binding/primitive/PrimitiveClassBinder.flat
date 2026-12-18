@@ -2610,7 +2610,7 @@ class {
         if (syntax.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class)) {
             let write = (PrimitiveIndexedAssignmentValueSyntax)syntax
             let owner = expression(write.target.receiver, receiver, fields, locals)
-            let key = expression(write.target.index, receiver, fields, locals)
+            var BoundExpression key = expression(write.target.index, receiver, fields, locals)
             let selectedType = owner.semanticType
             var CallableSignature setter
             var SemanticType storage
@@ -2625,6 +2625,8 @@ class {
                 if (!setter) throw Exception("Indexed receiver does not declare a setter")
                 if (instance && setter.ownerGenericDeclaration) setter = setter.instantiateReceiver(instance)
                 keyType = setter.parameterTypes().first
+                key = PrimitiveStringAdapter.storageText(write.target.index, key, keyType,
+                    declarationContext, constructors, typeHierarchy)
                 storage = setter.parameterTypes().last
             }
             let rhs = expression(write.value, receiver, fields, locals, storage)
@@ -2664,18 +2666,8 @@ class {
                     candidate.ownerType.value() == indexedOwner
                 )
                 if (getter) {
-                    let selected = indexedType.kind() == "generic-instance" &&
-                        getter.ownerGenericDeclaration ? getter.instantiateReceiver(
-                            (GenericInstanceSemanticType)indexedType
-                        ) : getter
-                    let checked = CallTypeChecker.check(
-                        selected, indexedType, [index.semanticType], value.range
-                    )
-                    if (!checked.valid) throw Exception(checked.diagnostic.message)
-                    return BoundCallExpression(
-                        value.range, checked.semanticType, checked.target, indexedReceiver,
-                        [index], checked.argumentConversions()
-                    )
+                    return PrimitiveStringAdapter.indexedRead(value, indexedReceiver, index, getter,
+                        declarationContext, constructors, typeHierarchy)
                 }
             }
             if (indexedReceiver.semanticType.kind() != "array") {

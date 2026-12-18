@@ -42,7 +42,7 @@ class GenericIndexKeyTests(unittest.TestCase):
 
     def test_canonical_text_keys(self):
         self.check_program(entry='TextMain')
-        for key in ['false', 'null']:
+        for key in ['false', 'null', 'table.last().data']:
             self.check_program('table["name"]', f'table[{key}]', 'Argument 0 of', entry='TextMain')
 
     def test_owner_arguments_in_both_source_orders(self):

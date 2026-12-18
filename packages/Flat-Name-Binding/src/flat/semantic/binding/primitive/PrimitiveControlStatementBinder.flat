@@ -1387,18 +1387,8 @@ class {
                     candidate.ownerType.value() == indexedOwner
                 )
                 if (getter) {
-                    let checked = CallTypeChecker.check(
-                        getter, indexedType, [index.semanticType], value.range
-                    )
-                    if (!checked.valid) throw Exception(checked.diagnostic.message)
-                    let selected = indexedType.kind() == "generic-instance" &&
-                        getter.ownerGenericDeclaration ? getter.instantiateReceiver(
-                            (GenericInstanceSemanticType)indexedType
-                        ) : getter
-                    return BoundCallExpression(
-                        value.range, checked.semanticType, selected, target,
-                        [index], checked.argumentConversions()
-                    )
+                    return PrimitiveStringAdapter.indexedRead(value, target, index, getter,
+                        currentTypeResolver ? currentTypeResolver.declarationContext : null, callables, currentHierarchy)
                 }
             }
             if (target.semanticType.kind() != "array") {

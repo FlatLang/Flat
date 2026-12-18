@@ -1341,18 +1341,8 @@ class {
                 )
                 if (getter) {
                     let index = bindSyntax(value.index, locals, callables)
-                    let selected = receiver.semanticType.kind() == "generic-instance" &&
-                        getter.ownerGenericDeclaration ? getter.instantiateReceiver(
-                            (GenericInstanceSemanticType)receiver.semanticType
-                        ) : getter
-                    let checked = CallTypeChecker.check(
-                        selected, receiver.semanticType, [index.semanticType], value.range, currentHierarchy
-                    )
-                    if (!checked.valid) throw Exception(checked.diagnostic.message)
-                    return BoundCallExpression(
-                        value.range, checked.semanticType, checked.target, receiver,
-                        [index], checked.argumentConversions()
-                    )
+                    return PrimitiveStringAdapter.indexedRead(value, receiver, index, getter,
+                        currentDeclarationContext, callables, currentHierarchy)
                 }
             }
             if (receiver.semanticType.kind() != "array") {
