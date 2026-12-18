@@ -569,6 +569,29 @@ testable class {
         expect(parsed.last.range.start.lineNumber).toBe(3)
     }
 
+    async test `standalone getter paths separate after stores without splitting continued values`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:getter-effect"), "one")
+        let stream = Lexer().lex("pending = null\niterator.stepNext\nreturn 1 +\nsource.iterator.next")
+        stream.emit("start")
+        let body = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(body.count).toBe(3)
+        expect(body[1].statementKind()).toBe("expression")
+        expect(body[1].range.startTokenIndex).toBe(23)
+        expect(body[1].range.endTokenIndex).toBe(26)
+        expect(body.last.range.end.lineNumber).toBe(4)
+    }
+
+    async test `same line getter without a separator remains invalid`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-separator"), "one")
+        let stream = Lexer().lex("pending = null iterator.stepNext")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.start.column).toBe(16)
+    }
+
     async test `dotted comparisons and continued generic operands stay in their initializer`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:comparison"), "one")
         let stream = Lexer().lex("let ok = x.value < limit &&\nx.on<T>()")

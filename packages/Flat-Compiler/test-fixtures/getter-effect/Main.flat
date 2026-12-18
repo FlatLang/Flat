@@ -1,0 +1,21 @@
+package app
+class Cursor {
+    visible Int stepNext {
+        get {
+            external js { console.log('step'); }
+            return 42
+        }
+    }
+}
+class Main {
+    public static main() {
+        let iterator = Cursor()
+        var Cursor? pending = iterator
+        if (true) {
+            pending = null
+            iterator.stepNext
+            external js { console.log('after'); }
+        }
+        if (false) { iterator.stepNext }
+    }
+}
