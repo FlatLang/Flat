@@ -11,7 +11,7 @@ abstract data class<TokenPatternType extends TokenPattern> {
 
     visible Token[] tokens
     visible data_equals_ignore data_tostring_ignore var TokenPatternType pattern
-    visible data_equals_ignore data_tostring_ignore var ParseContext context
+    visible data_equals_ignore data_tostring_ignore var ParseContext? context
 
     lazy Function constructor => pattern
         .getNodeType()

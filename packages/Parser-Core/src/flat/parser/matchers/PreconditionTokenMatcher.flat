@@ -10,7 +10,7 @@ data class extends TokenMatcher {
 
     PreconditionTokenPattern pattern
 
-    override public checkMatch(Token token, ParseContext context) -> PreconditionTokenMatch => null {
+    override public checkMatch(Token token, ParseContext? context) -> PreconditionTokenMatch => null {
         if (disqualified) return null
         if (!context) {
             disqualified = true
@@ -20,9 +20,10 @@ data class extends TokenMatcher {
 
         disqualified = true
 
-        if (pattern.annotations) {
-            log.trace("Matcher has annotation checks for: [#{pattern.annotations.map({ _.name }).join(", ")}]")
-            if (pattern.annotations.any(requiredAnnotation => context.annotations.none({ _.class == requiredAnnotation }))) {
+        let requiredAnnotations = pattern.annotations
+        if (requiredAnnotations != null) {
+            log.trace("Matcher has annotation checks for: [#{requiredAnnotations.map({ _.name }).join(", ")}]")
+            if (requiredAnnotations.any(requiredAnnotation => context.annotations.none({ _.class == requiredAnnotation }))) {
                 log.trace("Context annotations have none of the required annotations")
                 return null
             } else {
@@ -32,11 +33,12 @@ data class extends TokenMatcher {
             log.trace("Matcher has no annotation checks")
         }
 
-        if (pattern.baseParentTypes) {
+        let requiredBaseParentTypes = pattern.baseParentTypes
+        if (requiredBaseParentTypes != null) {
             if (let parser = context.currentBaseParser) {
                 let baseParent = parser.class.name.trimEnd(count: 6)
-                log.trace("Matcher has baseParentType checks for: [#{pattern.baseParentTypes.map({ _x.name.trimEnd(count: 4) }).join(", ")}] against #{baseParent}")
-                if (pattern.baseParentTypes.none({ baseParent == _.name.trimEnd(count: 4) })) {
+                log.trace("Matcher has baseParentType checks for: [#{requiredBaseParentTypes.map({ _x.name.trimEnd(count: 4) }).join(", ")}] against #{baseParent}")
+                if (requiredBaseParentTypes.none({ baseParent == _.name.trimEnd(count: 4) })) {
                     log.trace("Context parent is not one of the required baseParentTypes")
                     return null
                 } else {
@@ -51,11 +53,12 @@ data class extends TokenMatcher {
             log.trace("Matcher has no baseParentType checks")
         }
 
-        if (pattern.parentTypes) {
+        let requiredParentTypes = pattern.parentTypes
+        if (requiredParentTypes != null) {
             if (let parser = context.currentParentParser) {
                 let parentName = parser.class.name.trimEnd(count: 6)
-                log.trace("Matcher has parentType checks for: [#{pattern.parentTypes.map({ _x.name.trimEnd(count: 4) }).join(", ")}] against #{parentName}")
-                if (pattern.parentTypes.none({ parentName == _.name.trimEnd(count: 4) })) {
+                log.trace("Matcher has parentType checks for: [#{requiredParentTypes.map({ _x.name.trimEnd(count: 4) }).join(", ")}] against #{parentName}")
+                if (requiredParentTypes.none({ parentName == _.name.trimEnd(count: 4) })) {
                     log.trace("Context parent is not one of the required parentTypes")
                     return null
                 } else {

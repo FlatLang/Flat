@@ -24,15 +24,14 @@ data class extends TokenMatcher {
 
     ParserBase lastParser => childMatches.last?.parser
 
-    override public match(Token token, ParseContext context = null) -> NodeTokenMatch {
+    override public match(Token token, ParseContext? context = null) -> NodeTokenMatch {
         if (!this.context) {
-            this.context = context?.copy(
-                annotations: Array(),
-                currentBaseParser: pattern.baseParser ? context.parserStack.peek() : context.currentBaseParser
-            )
-
-            if (!this.context) {
-                this.context = ParseContext()
+            if (context == null) this.context = ParseContext()
+            else {
+                this.context = context.copy(
+                    annotations: Array(),
+                    currentBaseParser: pattern.baseParser ? context.parserStack.peek() : context.currentBaseParser
+                )
             }
         }
         if (!currentParsers) {
@@ -44,7 +43,7 @@ data class extends TokenMatcher {
         return super.match(token, context)
     }
 
-    override public checkMatch(Token token, ParseContext context) -> NodeTokenMatch {
+    override public checkMatch(Token token, ParseContext? context) -> NodeTokenMatch {
         if (disqualified) return null
         log.trace("|
             Matching token '#{green(token.value)}' #{token.type}
@@ -222,7 +221,8 @@ data class extends TokenMatcher {
 
                 if (targetParser?.matcher.pattern.metadata) {
                     if (let metadataNode = targetParser.generateNode()) {
-                        context.addMetadata(metadataNode)
+                        if (context != null) context.addMetadata(metadataNode)
+                        else this.context.addMetadata(metadataNode)
                         setCurrentParsers(currentParsers.map({ _.copy() }))
                         this.context = this.context.copy(annotations: Array())
                         addedCurrentMatch = false
@@ -307,7 +307,8 @@ data class extends TokenMatcher {
     }
 
     checkStatementEnd(Token token, ParserBase targetParser, TokenMatch targetMatch) -> NodeTokenMatch => null {
-        if (pattern.statementEndToken && token.type == pattern.statementEndToken.type && token.value == pattern.statementEndToken.value) {
+        let endToken = pattern.statementEndToken
+        if (endToken != null && token.type == endToken.type && token.value == endToken.value) {
             disqualified = true
             log.trace("|
                 Encountered statement end token. Returning match. Disqualified

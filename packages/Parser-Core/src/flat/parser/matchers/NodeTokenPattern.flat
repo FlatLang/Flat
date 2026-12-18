@@ -17,7 +17,7 @@ data class<NodeType extends Node> extends TokenPattern<NodeType> {
         this Bool exact = false,
         this Bool metadata = false,
         this Bool includeTokens = true,
-        visible Token statementEndToken = null,
+        visible Token? statementEndToken = null,
         visible Bool parseChildren = true,
         visible Bool baseParser = false
     ) {}

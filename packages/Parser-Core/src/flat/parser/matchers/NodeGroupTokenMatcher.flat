@@ -21,7 +21,7 @@ data class extends TokenMatcher {
     var Bool addedCurrentMatch = false
     var Bool attemptingBacktrackMatch = false
 
-    override public match(Token token, ParseContext context = null) -> NodeGroupTokenMatch {
+    override public match(Token token, ParseContext? context = null) -> NodeGroupTokenMatch {
         if (!currentParsers) {
             resetCurrentParsers(context)
         }
@@ -32,7 +32,7 @@ data class extends TokenMatcher {
         return super.match(token, context)
     }
 
-    override public checkMatch(Token token, ParseContext context) -> NodeGroupTokenMatch => null {
+    override public checkMatch(Token token, ParseContext? context) -> NodeGroupTokenMatch => null {
         if (disqualified) return null
 
         tokens.add(token)
@@ -144,7 +144,7 @@ data class extends TokenMatcher {
         }
     }
 
-    attemptBacktrackMatch(ParseContext context) -> NodeGroupTokenMatch => null {
+    attemptBacktrackMatch(ParseContext? context) -> NodeGroupTokenMatch => null {
         let tokensToMatch = tokens.skip(groupMatch.tokens.count)
         resetCurrentParsers(context)
         currentMatcher = NodeTokenPattern(currentParsers, statementEndToken: pattern.statementEndToken, baseParser: true).getMatcher()
@@ -223,7 +223,7 @@ data class extends TokenMatcher {
         }
     }
 
-    resetCurrentParsers(ParseContext context) {
+    resetCurrentParsers(ParseContext? context) {
         currentParsers = pattern.parsers
         currentParsers.forEach({ _.context = context })
     }

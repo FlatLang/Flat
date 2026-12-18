@@ -11,7 +11,7 @@ data class extends TokenMatcher {
 
     CaptureTokenPattern pattern
 
-    override public checkMatch(Token token, ParseContext context) -> CaptureTokenMatch => null {
+    override public checkMatch(Token token, ParseContext? context) -> CaptureTokenMatch => null {
         if (disqualified) return null
         if (tokens.isEmpty && pattern.start && pattern.start.value != token.value) {
             log.trace("Tokens do not start with start value. Disqualified")

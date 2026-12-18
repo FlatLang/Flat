@@ -65,7 +65,7 @@ data class extends TokenMatcher {
         lastMatcher = matcher
     }
 
-    override public checkMatch(Token token, ParseContext context) -> TokenMatch => null {
+    override public checkMatch(Token token, ParseContext? context) -> TokenMatch => null {
         if (disqualified) return null
         if (tokens.isEmpty) {
             if (hasNextMatcher()) {
@@ -87,7 +87,7 @@ data class extends TokenMatcher {
         return this.innerMatch(context)
     }
 
-    innerMatch(ParseContext context) -> TokenMatch => null {
+    innerMatch(ParseContext? context) -> TokenMatch => null {
         let token = tokens.last
 
         let validMatch = wasRepeat || matcher.pattern.optional || matcher.valid && matcher.complete
@@ -193,7 +193,7 @@ data class extends TokenMatcher {
             |")
     }
 
-    continuationMatch(ParseContext context) -> GroupTokenMatch {
+    continuationMatch(ParseContext? context) -> GroupTokenMatch {
         let tokensToMatch = tokens.skip(successfulMatchedTokens.count)
         tokens = successfulMatchedTokens.copy()
         log.trace("|
@@ -216,7 +216,7 @@ data class extends TokenMatcher {
         return continuationMatches.lastWhere({ _ != null })
     }
 
-    handleSuccessfulMatch(TokenMatch tokenMatch, ParseContext context) -> GroupTokenMatch {
+    handleSuccessfulMatch(TokenMatch tokenMatch, ParseContext? context) -> GroupTokenMatch {
         log.trace("|
             Matched tokens: [#{tokens.map({ "'#{green(_.value)}'" }).join(", ", 50)}]
                 matched tokens: [#{tokenMatch.tokens.map({ "'#{green(_.value)}'" }).join(", ", 50)}]
@@ -356,7 +356,7 @@ data class extends TokenMatcher {
         )
     }
 
-    checkRemainingMatch(ParseContext context) -> GroupTokenMatch => null {
+    checkRemainingMatch(ParseContext? context) -> GroupTokenMatch => null {
         let tokensToMatch = tokens.skip(successfulMatchedTokens.count)
         log.trace("|
             Contains remaining tokens from partial match:

@@ -15,7 +15,7 @@ data class<NodeType extends Node> extends TokenPattern<NodeType> {
         this Bool repeat = false,
         this Bool greedy = false,
         this Bool includeTokens = true,
-        visible Token statementEndToken = null
+        visible Token? statementEndToken = null
     ) {}
 
     public getMatcher() => NodeGroupTokenMatcher(this) {

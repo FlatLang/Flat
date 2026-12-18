@@ -9,10 +9,10 @@ data class<NodeType extends Node> extends TokenPattern<NodeType> {
     static Logger log = Logger(SingleTokenPattern.class)
 
     visible Int type
-    visible String value = null
-    visible String[] values = null
-    visible String[] notValues = null
-    visible String field = null
+    visible String? value = null
+    visible String[]? values = null
+    visible String[]? notValues = null
+    visible String? field = null
 
     public getMatcher() => SingleTokenMatcher(this)
 
@@ -29,8 +29,9 @@ data class<NodeType extends Node> extends TokenPattern<NodeType> {
             _pattern += "<"
             _pattern += Token.Type.toString(type)
 
-            if (values) {
-                _pattern += "[" + values.map({ "\"#{_}\"" }).join(" ") + "]"
+            let selectedValues = values
+            if (selectedValues != null) {
+                _pattern += "[" + selectedValues.map({ "\"#{_}\"" }).join(" ") + "]"
             }
             if (value) {
                 _pattern += ":\"" + value + "\""

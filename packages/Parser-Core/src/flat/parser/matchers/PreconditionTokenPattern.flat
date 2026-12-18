@@ -9,9 +9,9 @@ data class<NodeType extends Node> extends TokenPattern<NodeType> {
     static Logger log = Logger(PreconditionTokenPattern.class)
 
     public construct(
-        visible Array<Class<AnnotationNode>> annotations = null,
-        visible Array<Class<Node>> parentTypes = null,
-        visible Array<Class<Node>> baseParentTypes = null,
+        visible Array<Class<AnnotationNode>>? annotations = null,
+        visible Array<Class<Node>>? parentTypes = null,
+        visible Array<Class<Node>>? baseParentTypes = null,
         this Bool optional = false,
         this Bool repeat = false,
         this Bool greedy = true,
@@ -36,12 +36,14 @@ data class<NodeType extends Node> extends TokenPattern<NodeType> {
 
             let args = String[]
 
-            if (annotations) {
-                args.add("Annotations[#{annotations.map({ _x.name }).join(", ")}]")
+            let selectedAnnotations = annotations
+            if (selectedAnnotations != null) {
+                args.add("Annotations[#{selectedAnnotations.map({ _x.name }).join(", ")}]")
             }
 
-            if (parentTypes) {
-                args.add("ParentTypes[#{parentTypes.map({ _x.name }).join(", ")}]")
+            let selectedParenttypes = parentTypes
+            if (selectedParenttypes != null) {
+                args.add("ParentTypes[#{selectedParenttypes.map({ _x.name }).join(", ")}]")
             }
 
             _pattern += args.join(" ")

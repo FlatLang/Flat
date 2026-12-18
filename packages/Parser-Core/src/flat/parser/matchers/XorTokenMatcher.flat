@@ -14,7 +14,7 @@ data class extends TokenMatcher {
 
     lazy TokenMatcher[] matchers => pattern.patterns.map({ _.getMatcher() })
 
-    override public checkMatch(Token token, ParseContext context) -> XorTokenMatch => null {
+    override public checkMatch(Token token, ParseContext? context) -> XorTokenMatch => null {
         if (disqualified) return null
 
         tokens.add(token)

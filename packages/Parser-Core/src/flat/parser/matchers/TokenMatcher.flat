@@ -31,9 +31,9 @@ abstract data class {
 
     visible Bool dirty => _tokenMatches.isNotEmpty
 
-    public matchAll(Token[] tokens, ParseContext context = null) -> TokenMatch[] => tokens.map({ this.match(_, context) })
+    public matchAll(Token[] tokens, ParseContext? context = null) -> TokenMatch[] => tokens.map({ this.match(_, context) })
 
-    public match(Token token, ParseContext context = null) -> TokenMatch {
+    public match(Token token, ParseContext? context = null) -> TokenMatch {
         let value = checkMatch(token, context)
         if (value) {
             value.pattern = pattern
@@ -42,7 +42,7 @@ abstract data class {
         return tokenMatches.add(value)
     }
 
-    public abstract checkMatch(Token token, ParseContext context) -> TokenMatch
+    public abstract checkMatch(Token token, ParseContext? context) -> TokenMatch
 
     public reset() {
         if (!dirty) return
