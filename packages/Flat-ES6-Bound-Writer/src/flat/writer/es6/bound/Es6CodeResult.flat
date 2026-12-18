@@ -6,8 +6,8 @@ package flat/writer/es6/bound
  */
 data class {
     public construct(
-        visible String code = null,
-        visible Es6BackendDiagnostic diagnostic = null,
+        visible String? code = null,
+        visible Es6BackendDiagnostic? diagnostic = null,
         visible String setup = ""
     ) {
         if ((code == null && !diagnostic) || (code != null && diagnostic)) {

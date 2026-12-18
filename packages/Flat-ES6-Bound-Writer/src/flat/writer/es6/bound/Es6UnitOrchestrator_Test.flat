@@ -5,6 +5,35 @@ import flat/semantic/types
 import flat/bound
 
 testable class {
+    test `writer results distinguish empty success from absent payloads and reject inconsistent pairs`() {
+        let diagnostic = Es6BackendDiagnostic("test.failure", "upstream")
+        let fragment = Es6ArtifactFragment("empty", 0, "")
+        let sections = Es6TypeSections("empty", 0)
+        expect(diagnostic.range).toBe(null)
+        expect(sections.parentIdentity).toBe(null)
+        expect(Es6AssemblyResult("").assembled).toBe(true)
+        expect(Es6CodeResult("").emitted).toBe(true)
+        expect(Es6EmissionResult(fragment).fragment).toBe(fragment)
+        expect(Es6TypeSectionsResult(sections).sections).toBe(sections)
+        let failure = Es6AssemblyResult(diagnostic: diagnostic)
+        expect(failure.assembled).toBe(false)
+        expect(failure.code).toBe(null)
+        expect(failure.diagnostic).toBe(diagnostic)
+        expect(Es6CodeResult(diagnostic: diagnostic).code).toBe(null)
+        expect(Es6EmissionResult(diagnostic: diagnostic).fragment).toBe(null)
+        expect(Es6TypeSectionsResult(diagnostic: diagnostic).sections).toBe(null)
+        var Int rejected
+        try { Es6AssemblyResult() } catch (Exception error) { rejected++ }
+        try { Es6AssemblyResult("", diagnostic) } catch (Exception error) { rejected++ }
+        try { Es6CodeResult() } catch (Exception error) { rejected++ }
+        try { Es6CodeResult("", diagnostic) } catch (Exception error) { rejected++ }
+        try { Es6EmissionResult() } catch (Exception error) { rejected++ }
+        try { Es6EmissionResult(fragment, diagnostic) } catch (Exception error) { rejected++ }
+        try { Es6TypeSectionsResult() } catch (Exception error) { rejected++ }
+        try { Es6TypeSectionsResult(sections, diagnostic) } catch (Exception error) { rejected++ }
+        expect(rejected).toBe(8)
+    }
+
     test `lazy operands reject suspension but allow promise preserving calls`() {
         let f = Es6BoundWriter_TestFixture()
         let type = SemanticTypes.intType()

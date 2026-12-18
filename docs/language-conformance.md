@@ -487,6 +487,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - node: Es6ExceptionExecution: fallback awaits array index only for null left
 - bind: primitive/PrimitiveCanonicalTextConversion: unannotated reference parameter null default must not infer nullable storage
 - bind: primitive/PrimitiveCanonicalTextConversion: explicit nullable null defaults preserve declared method and constructor storage
+- emit: Es6UnitOrchestrator: writer results distinguish empty success from absent payloads and reject inconsistent pairs
 - driver: CompilerPackageReuse: clean terminal predicate rejects partial cleanup and typed failures
 - driver: CompilerEvidence: partial diagnostic evidence preserves exact typed ranges without claiming completeness
 - driver: CompilerPackage: explicit nullable local guards fallback and parameter execute absent and present paths
