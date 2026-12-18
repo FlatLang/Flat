@@ -35,7 +35,7 @@ class {
     public async updateLocalPackage(String package) -> Dependency[] {
         log.info("Updating dependencies for #{package}...")
 
-        let source = airship.getSourceForPackage(package)
+        let source = airship.requireSourceForPackage(package)
         let response = dependencyService.getDependenciesForSource(package, source)
 
         let updated = response.dependencies

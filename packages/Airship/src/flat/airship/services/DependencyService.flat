@@ -42,7 +42,7 @@ class {
         return getDependencyPackageAt(resolved.getLocation(), airship.targetRuntime)
     }
 
-    getDependencyPackageAt(String location, String compilationRuntime = null) -> Airship {
+    getDependencyPackageAt(String location, String? compilationRuntime = null) -> Airship {
         let args = ["-f", location]
         // Runtime options must precede the propagated compiler delimiter.
         if (!cliArgs.targetRuntimeArg.enabled && compilationRuntime) {
@@ -60,12 +60,17 @@ class {
 
         let baseLocation = resolvedDependency.getLocation()
 
-        return resolvedDependency.getSourcesForInstallation(installationTarget)
-            .map({ _?.source ?: "src" })
-            .map({ "#{baseLocation}/#{_}" })
+        // A missing group contributes the legacy src location, not a null PackageSource.
+        let child = resolvedDependency.airship
+        let main = child.getSourceForPackage("main")
+        let selected = child.getSourceForPackage(installationTarget)
+        let paths = Array<String>()
+        paths.add(main?.source ?: "src")
+        if (selected != main) paths.add(selected?.source ?: "src")
+        return paths.map({ "#{baseLocation}/#{_}" })
     }
 
-    public getDependencySourceLocation(Dependency dependency, String installationTarget = "main") -> String {
+    public getDependencySourceLocation(Dependency dependency, String installationTarget = "main") -> String? => null {
         let resolvedDependency = resolveDependency(dependency)
         if (!resolvedDependency.isFlatPackage()) {
             return null
@@ -74,14 +79,14 @@ class {
         let baseLocation = resolvedDependency.getLocation()
         let source = resolvedDependency.airship.getSourceForPackage(installationTarget, resolvedDependency.airship.package.defaultSource)
 
-        if (source?.source) {
+        if (source != null && source.source) {
             return "#{baseLocation}/#{source.source}"
         } else {
             return null
         }
     }
 
-    public getDependencySourceGlobLocation(Dependency dependency, String installationTarget = "main") -> String {
+    public getDependencySourceGlobLocation(Dependency dependency, String installationTarget = "main") -> String? => null {
         if (let location = getDependencySourceLocation(dependency, installationTarget)) {
             let glob = location.contains("*")
             log.trace("Checking location for glob: #{location}: #{glob}")
@@ -186,7 +191,7 @@ class {
         Bool recursive,
         DependenciesResponse response,
         HashSet<String> dependenciesAdded,
-        String dependencyFallbackTarget
+        String? dependencyFallbackTarget
     ) -> DependenciesResponse {
         if (!source?.dependencies) {
             return response
@@ -240,7 +245,7 @@ class {
                 let packageSource = childship.getSourceForPackage(dependencySourceTarget, fallbackSource)
                 log.trace("Found source for #{childship.packageLocation.normalizedLocation} with source #packageSource")
 
-                if (packageSource && recursive) {
+                if (packageSource != null && recursive) {
                     collectDependencies(
                         dependencySourceTarget,
                         packageSource,

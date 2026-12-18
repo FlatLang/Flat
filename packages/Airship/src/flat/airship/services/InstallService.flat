@@ -168,7 +168,7 @@ class {
         }
         let compiler = Airship(["-f", dependency.getLocation(), "-t", "es6"], airship)
         let source = compiler.getSourceForPackage("flatc")
-        if (!source?.mainClass || !source.outFile) {
+        if (source == null || !source.mainClass || !source.outFile) {
             throw ExecutionFailureException("Flat compiler package must declare an executable flatc source with an output file")
         }
         return ["node", "#{compiler.packageLocation.normalizedLocation}/#{source.outDirectory}/#{source.outFile}"]
@@ -534,11 +534,7 @@ class {
     async installLocalPackage(String package) {
         log.debug("Installing local package #{airship.packageLocation.normalizedLocation} with target \"#package\"")
 
-        let source = airship.getSourceForPackage(package, airship.parent ? airship.package.defaultSource : null)
-
-        if (!source) {
-            throw InvalidCommandException("Package #{airship.package.name} has no source named #package")
-        }
+        let source = airship.requireSourceForPackage(package, airship.parent ? airship.package.defaultSource : null)
 
         // Reject incompatible or unavailable tool selection before dependency
         // acquisition can perform incidental work. Command building rechecks it.
@@ -664,9 +660,9 @@ class {
             childship.runScriptService.runScript("build")
         }
 
-        if (childship.package?.mainSource) {
+        if (let main = childship.package?.mainSource) {
             if (installDependencies) {
-                childship.installService.installDependencies(flatPackageDir.name, childship.package.defaultSource)
+                childship.installService.installDependencies(flatPackageDir.name, main)
             }
             if (install) {
                 childship.installService.install()

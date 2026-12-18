@@ -6,6 +6,7 @@ import flat/io/FileReader
 import flat/io/FileWriter
 
 import flat/airship/Airship
+import flat/airship/InvalidCommandException
 import flat/airship/PackageSource
 import flat/airship/Dependency
 
@@ -30,8 +31,9 @@ class {
     public async removeDependency(String dependencyName, Bool purge = false) {
         let dependency = dependencyService.getDependencyFromPackage(dependencyName, useLinks: false)
         let source = airship.cliArgs.sourceArg.enabled
-            ? airship.package.sources[airship.cliArgs.sourceValueArg.value]
+            ? airship.requireSourceForPackage(airship.cliArgs.sourceValueArg.value)
             : airship.package.defaultSource
+        if (source == null) throw InvalidCommandException("Package #{airship.package.name} has no default source")
 
         if (!source.dependencies.contains(dependency)) {
             log.info("Dependency \"#{dependencyName}\" not installed")

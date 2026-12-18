@@ -16,7 +16,12 @@ data class {
 
     visible PackageSource mainSource <=> sources["main"]
     visible PackageSource testSource <=> sources["test"]
-    visible PackageSource defaultSource => mainSource ?: testSource
+    visible PackageSource? defaultSource {
+        get {
+            if (sources.containsKey("main")) return mainSource
+            return sources.containsKey("test") ? testSource : null
+        }
+    }
 
     public construct(DependencyService dependencyService, HashMap<String, Object> map) {
         let String name = (String)map["name"]

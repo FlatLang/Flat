@@ -360,7 +360,7 @@ testable class {
 
     test async `legacy test argument resolution preserves the declared test glob`() {
         let airship = Airship(["--use-links", "-t", "es6"])
-        let source = airship.getSourceForPackage("test")
+        let source = airship.requireSourceForPackage("test")
         let args = airship.installService.getLegacyInstallArguments("test", source)
         let pattern = airship.packageLocation.normalizedLocation + "/" + source.source
         expect(source.source).toBe("src/**/*_Test*.flat")
@@ -459,7 +459,7 @@ testable class {
         let workspace = Airship(["--use-links", "-t", "es6"]).getWorkspacePackagesDirectory()
         let airship = Airship(["--use-links", "-f", workspace.normalizedLocation + "/Flat-Compiler",
             "-t", "es6", "--flatc-runtime", "flat"])
-        let source = airship.getSourceForPackage("flatc")
+        let source = airship.requireSourceForPackage("flatc")
         assertAsyncThrows(async { airship.installService.getInstallCommand("flatc", source, Array<Dependency>()) }, ExecutionFailureException.class,
                 "Selected Flat compiler input cannot be the output being built; select an independent --flatc-script")
     }
@@ -467,6 +467,8 @@ testable class {
     test async `missing source lookup does not cache null or suppress later production fallback`() {
         let airship = Airship(["--use-links", "-t", "es6"])
         let main = airship.package.mainSource
+        expect(airship.getSourceForPackage("main", airship.package.testSource)).toBe(main)
+        expect(airship.getSourceForPackage("missing-bootstrap-group", null) == null).toBe(true)
         expect(airship.getSourceForPackage("missing-bootstrap-group") == null).toBe(true)
         expect(airship.package.sources.containsKey("missing-bootstrap-group")).toBe(false)
         expect(airship.getSourceForPackage("missing-bootstrap-group", main)).toBe(main)
@@ -499,7 +501,7 @@ testable class {
         let flatHome = Airship.flatHome
 
         let package = "main"
-        let source = airship.getSourceForPackage(package)
+        let source = airship.requireSourceForPackage(package)
 
         let currentDependency = airship.dependencyService.getDependencyFromPackage("local:#{airship.packageLocation.normalizedLocation}")
         let flatjsDependency = airship.dependencyService.getDependencyFromPackage("git@github.com:FlatLang/Flat-JS")
@@ -598,7 +600,7 @@ testable class {
                 "--flatc-runtime", runtime, "--flatc-jar", "custom/flatc.jar",
                 "--use-links", "-t", "es6"
             ])
-            let source = airship.getSourceForPackage("main").copy(dependencies: Array<Dependency>())
+            let source = airship.requireSourceForPackage("main").copy(dependencies: Array<Dependency>())
 
             assertAsyncThrows(async { airship.installService.getInstallCommand("main", source, Array<Dependency>()) }, ExecutionFailureException.class,
                     "--flatc-jar cannot be used with --flatc-runtime flat; remove --flatc-jar to use the Flat compiler or select --flatc-runtime java")
@@ -728,7 +730,7 @@ testable class {
         try {
             FileWriter(output):write("deterministic bytes"):close()
             FileWriter(sibling):write("unrelated artifact"):close()
-            let source = airship.getSourceForPackage("main").copy(
+            let source = airship.requireSourceForPackage("main").copy(
                 outDirectory: directory.normalizedLocation, outFile: "selected.js")
             let selected = airship.installService.prepareCompilerOutput(source)
             expect(output.exists).toBe(false)
@@ -754,7 +756,7 @@ testable class {
             try {
                 // This subprocess fixture tests installation lifecycle only, not
                 // language compilation or production compiler acceptance.
-                let PackageSource source = airship.getSourceForPackage("main").copy(
+                let PackageSource source = airship.requireSourceForPackage("main").copy(
                     outDirectory: directory.normalizedLocation, outFile: "selected.js")
                 FileWriter(output):write("stale artifact"):close()
                 FileWriter(fixture):write("process.exit(0);"):close()
@@ -791,7 +793,7 @@ testable class {
         let root = Airship(["--use-links", "-t", "es6"]).packageLocation.normalizedLocation
         let script = File(root + "/test/stage_subprocess_guard.cjs")
         let airship = Airship(["--flatc-runtime", "flat", "--flatc-script", script.normalizedLocation])
-        let source = airship.getSourceForPackage("main").copy(outDirectory: "test", outFile: "stage_subprocess_guard.cjs")
+        let source = airship.requireSourceForPackage("main").copy(outDirectory: "test", outFile: "stage_subprocess_guard.cjs")
         expect({ airship.installService.validateCompilerOutput(source) })
             .toThrowWithMessage(ExecutionFailureException.class,
                 "Explicit Flat compiler input cannot be the output being built; select an independent --flatc-script")
@@ -810,7 +812,7 @@ testable class {
             link.symbolicLinkTo(File(target.getCanonicalPath()))
             let airship = Airship(["--use-links", "-t", "es6", "--flatc-runtime", "flat",
                 "--flatc-script", script.normalizedLocation])
-            let source = airship.getSourceForPackage("main").copy(
+            let source = airship.requireSourceForPackage("main").copy(
                 outDirectory: link.location, outFile: "compiler.js"
             )
             expect({ airship.installService.validateCompilerOutput(source) })
@@ -855,11 +857,11 @@ testable class {
         let String[] runtimes = ["java", "native"]
         for (runtime in runtimes) {
             let Airship airship = Airship(["--flatc-runtime", runtime, "--flatc-script", "test/stage_subprocess_guard.cjs"])
-            let PackageSource source = airship.getSourceForPackage("main")
+            let PackageSource source = airship.requireSourceForPackage("main")
             assertAsyncThrows(async { airship.installService.getInstallCommand("main", source, Array<Dependency>()) }, ExecutionFailureException.class, "--flatc-script requires --flatc-runtime flat")
         }
         let airship = Airship(["--flatc-script", "test/stage_subprocess_guard.cjs"])
-        let source = airship.getSourceForPackage("main")
+        let source = airship.requireSourceForPackage("main")
         assertAsyncThrows(async { airship.installService.getInstallCommand("main", source, Array<Dependency>()) }, ExecutionFailureException.class, "--flatc-script requires --flatc-runtime flat")
     }
 
@@ -871,14 +873,14 @@ testable class {
     test async `explicit script and jar cannot select two compiler runtimes`() {
         let airship = Airship(["--flatc-runtime", "flat", "--flatc-script", "test/stage_subprocess_guard.cjs",
                                "--flatc-jar", "custom/flatc.jar"])
-        let source = airship.getSourceForPackage("main")
+        let source = airship.requireSourceForPackage("main")
         assertAsyncThrows(async { airship.installService.getInstallCommand("main", source, Array<Dependency>()) }, ExecutionFailureException.class,
                 "--flatc-jar cannot be used with --flatc-runtime flat; remove --flatc-jar to use the Flat compiler or select --flatc-runtime java")
     }
 
     test async `forwards Flat executable package arguments without legacy options`() {
         let airship = Airship(["--flatc-runtime", "flat", "--use-links", "-t", "es6"])
-        let source = airship.getSourceForPackage("main").copy(dependencies: Array<Dependency>())
+        let source = airship.requireSourceForPackage("main").copy(dependencies: Array<Dependency>())
         let args = airship.installService.getFlatcInstallArguments("main", source)
 
         expect(args.contains(airship.packageLocation.normalizedLocation + "/src")).toBe(true)
@@ -897,7 +899,7 @@ testable class {
         let packages = airship.getWorkspacePackagesDirectory()
         let dependency = LocalDependency(packages.normalizedLocation + "/Flat")
         let writer = LocalDependency(packages.normalizedLocation + "/Flat-ES6")
-        let source = airship.getSourceForPackage("main").copy(mainClass: null, dependencies: [dependency])
+        let source = airship.requireSourceForPackage("main").copy(mainClass: null, dependencies: [dependency])
         let args = airship.installService.getFlatcInstallArguments("main", source)
         let response = airship.dependencyService.getCompilationDependencies(source, download: false)
 
@@ -964,7 +966,7 @@ testable class {
         // ES6 also includes the JS override by Airship's documented selection.
         expect(es6Main.dependencies.any({ _.name == "Flat-JS" })).toBe(true)
 
-        let source = root.getSourceForPackage("main").copy(
+        let source = root.requireSourceForPackage("main").copy(
             dependencies: [dependency], defaultExports: Array<DefaultExport>()
         )
         let es6Closure = root.dependencyService.getCompilationDependencies(source, download: false)
@@ -1029,7 +1031,7 @@ testable class {
             excludedSources: [ExcludedSource("src/test-excluded.flat")]
         )
         try {
-            let source = airship.getSourceForPackage("test").copy(
+            let source = airship.requireSourceForPackage("test").copy(
                 dependencies: [dependency], defaultExports: Array<DefaultExport>()
             )
             let closure = airship.dependencyService.getCompilationDependencies(source, download: false)
@@ -1080,7 +1082,7 @@ testable class {
             for (testPath in testPaths) {
                 airship.package.testSource = rootTests.copy(source: testPath)
                 child.package.testSource = tests.copy(source: testPath)
-                let source = airship.getSourceForPackage("main").copy(
+                let source = airship.requireSourceForPackage("main").copy(
                     dependencies: [dependency], defaultExports: Array<DefaultExport>()
                 )
                 let args = airship.installService.getFlatcInstallArguments("main", source)
@@ -1091,7 +1093,7 @@ testable class {
                 expect(args.contains(dependencyExclusion)).toBe(true)
                 expect(args[args.indexOf(dependencyExclusion) - 1]).toBe("-x")
 
-                let testSource = airship.getSourceForPackage("test").copy(
+                let testSource = airship.requireSourceForPackage("test").copy(
                     dependencies: [dependency], defaultExports: Array<DefaultExport>()
                 )
                 let testArgs = airship.installService.getFlatcInstallArguments("test", testSource)
@@ -1121,7 +1123,7 @@ testable class {
             defaultExports: [DefaultExport("flat/test/Test", true)]
         )
         try {
-            let source = airship.getSourceForPackage("test").copy(
+            let source = airship.requireSourceForPackage("test").copy(
                 dependencies: [dependency], defaultExports: Array<DefaultExport>()
             )
             // Dependency test exports are irrelevant; only production defaults
@@ -1147,7 +1149,7 @@ testable class {
         let airship = Airship(["--flatc-runtime", "flat", "--use-links", "-t", "es6"])
         let packages = airship.getWorkspacePackagesDirectory()
         let dependency = LocalDependency(packages.normalizedLocation + "/Test")
-        let source = airship.getSourceForPackage("test").copy(
+        let source = airship.requireSourceForPackage("test").copy(
             dependencies: [dependency], defaultExports: Array<DefaultExport>()
         )
         let defaults = airship.dependencyService.getCompilationDependencyPackage(dependency).package.mainSource.defaultExports
@@ -1198,7 +1200,7 @@ testable class {
 
     test async `accepts explicit Node runtime without forwarding an unsupported compiler flag`() {
         let airship = Airship(["--flatc-runtime", "flat", "--use-links", "-t", "es6", "-r", "node"])
-        let source = airship.getSourceForPackage("main").copy(dependencies: Array<Dependency>())
+        let source = airship.requireSourceForPackage("main").copy(dependencies: Array<Dependency>())
         let args = airship.installService.getFlatcInstallArguments("main", source)
         expect(airship.targetRuntime).toBe("node")
         expect(args.contains("-target-runtime")).toBe(false)
@@ -1237,7 +1239,7 @@ testable class {
 
     test async `legacy alternate test entry keeps its own declared selector`() {
         let airship = Airship(["--use-links", "-t", "es6"])
-        let source = airship.getSourceForPackage("toolchain-test")
+        let source = airship.requireSourceForPackage("toolchain-test")
         let args = airship.installService.getLegacyInstallArguments("toolchain-test", source)
         let selected = InstallService.sanitizeFileLocation(airship.packageLocation.normalizedLocation + "/" + source.source)
         expect(source.source).toBe(airship.package.testSource.source)
@@ -1252,7 +1254,7 @@ testable class {
 
     test async `custom test entry sharing the declared test selector does not exclude itself`() {
         let airship = Airship(["--flatc-runtime", "flat", "--use-links", "-t", "es6"])
-        let source = airship.getSourceForPackage("owned-process-test").copy(dependencies: Array<Dependency>())
+        let source = airship.requireSourceForPackage("owned-process-test").copy(dependencies: Array<Dependency>())
         let args = airship.installService.getFlatcInstallArguments("owned-process-test", source)
         let selected = airship.packageLocation.normalizedLocation + "/" + source.source
         expect(source.source).toBe(airship.package.testSource.source)
@@ -1262,13 +1264,15 @@ testable class {
 
     test async `explicit missing install source fails instead of reporting success`() {
         let airship = Airship(["--flatc-runtime", "flat", "--use-links", "-t", "es6"])
+        assertAsyncThrows(async { airship.updateService.updateLocalPackage("not-a-source") }, InvalidCommandException.class,
+            "Package #{airship.package.name} has no source named not-a-source")
         assertAsyncThrows(async { airship.installService.install("not-a-source") }, InvalidCommandException.class,
             "Package #{airship.package.name} has no source named not-a-source")
     }
 
     test async `forwards Flat library directory-only output`() {
         let airship = Airship(["--flatc-runtime", "flat", "--use-links", "-t", "es6"])
-        let source = airship.getSourceForPackage("main").copy(mainClass: null, outFile: null, dependencies: Array<Dependency>())
+        let source = airship.requireSourceForPackage("main").copy(mainClass: null, outFile: null, dependencies: Array<Dependency>())
         let args = airship.installService.getFlatcInstallArguments("main", source)
 
         expect(args.contains("-library")).toBe(true)
@@ -1278,7 +1282,7 @@ testable class {
 
     test async `forwards Flat root default import owner paths and staticness`() {
         let airship = Airship(["--flatc-runtime", "flat", "--use-links", "-t", "es6"])
-        let source = airship.getSourceForPackage("main").copy(
+        let source = airship.requireSourceForPackage("main").copy(
             defaultExports: [DefaultExport("flat/io", false), DefaultExport("flat/test/Test", true)],
             dependencies: Array<Dependency>()
         )
