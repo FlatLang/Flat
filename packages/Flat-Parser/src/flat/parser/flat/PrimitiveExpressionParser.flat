@@ -485,7 +485,10 @@ class {
             index++
             return parseLambdaParameters(tokenIndex, false)
         }
-        if (token.value == "ref") return parseFunctionReference(tokenIndex)
+        if (token.value == "ref" && index < tokens.count && tokens[index].type == Token.Type.IDENTIFIER) {
+            let name = tokens[index++].value
+            return PrimitiveFunctionReferenceSyntax(range(tokenIndex, index), name)
+        }
         if (token.value == "new") {
             if (index >= tokens.count || tokens[index].type != Token.Type.IDENTIFIER) {
                 syntax("Expected constructed type name", index)
@@ -848,14 +851,6 @@ class {
         if (allowBlock && index < tokens.count && tokens[index].value == "{") return parseBracedLambda(start, parameters)
         let body = parseConditional(beforeSeparator)
         return PrimitiveLambdaSyntax(range(start, index), parameters, body)
-    }
-
-    parseFunctionReference(Int start) -> PrimitiveExpressionSyntax {
-        if (index >= tokens.count || tokens[index].type != Token.Type.IDENTIFIER) {
-            syntax("Expected referenced function name", index)
-        }
-        let name = tokens[index++].value
-        return PrimitiveFunctionReferenceSyntax(range(start, index), name)
     }
 
     parseArray() -> PrimitiveExpressionSyntax {

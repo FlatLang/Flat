@@ -4,6 +4,34 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `ref argument and explicit function reference keep distinct ranges`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:git-ref"), "one")
+        let stream = Lexer().lex("use(ref, ref run, ref.name, ref)")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
+        let call = (PrimitiveCallSyntax)parsed
+        let args = call.argumentValues()
+        expect(args.map({ _.expressionKind() })).toBe(["reference", "function-reference", "member-access", "reference"])
+        expect(args.first.range.startTokenIndex).toBe(22)
+        expect(args.first.range.endTokenIndex).toBe(23)
+        expect(args[1].range.startTokenIndex).toBe(24)
+        expect(args[1].range.endTokenIndex).toBe(26)
+        let standalone = Lexer().lex("ref")
+        standalone.emit("start")
+        expect(PrimitiveExpressionParser().parse(standalone.consumeAll<Token>("data"), snapshot).expressionKind()).toBe("reference")
+    }
+
+    async test `ref followed by a numeric target fails at the number`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-ref"), "one")
+        let stream = Lexer().lex("ref 42")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(21)
+    }
+
     async test `lambda argument is a reference beside an explicit lambda`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lambda-reference"), "one")
         let stream = Lexer().lex("use(lambda, lambda(Int n) => n)")
@@ -2053,7 +2081,8 @@ testable class {
         } catch (Exception error) { rejected++ }
         try {
             PrimitiveExpressionParser().parse([
-                token("ref", Token.Type.IDENTIFIER, 1)
+                token("ref", Token.Type.IDENTIFIER, 1), token("run", Token.Type.IDENTIFIER, 5),
+                token("extra", Token.Type.IDENTIFIER, 9)
             ], snapshot)
         } catch (Exception error) { rejected++ }
         expect(rejected).toBe(2)

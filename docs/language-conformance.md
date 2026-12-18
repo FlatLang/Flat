@@ -239,6 +239,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Throw at the start of an implicit callback
 - README: Callback boundaries inside braced members
 - README: Implicit lambda statement bodies
+- README: Contextual ref
+- parse: PrimitiveExpressionParser: ref argument and explicit function reference keep distinct ranges
+- parse: PrimitiveExpressionParser: ref followed by a numeric target fails at the number
 - README: Contextual lambda references
 - parse: PrimitiveExpressionParser: lambda argument is a reference beside an explicit lambda
 - parse: PrimitiveExpressionParser: explicit lambda still requires an arrow after parameters
