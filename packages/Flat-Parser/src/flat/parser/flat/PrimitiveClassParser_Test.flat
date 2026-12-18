@@ -684,6 +684,28 @@ testable class {
         expect(syntax.constructorValues().last.statements().first.statementKind()).toBe("member-assignment")
     }
 
+    async test `mutable array alias publishes accessors without duplicate storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-alias"), "one")
+        let stream = Lexer().lex("class Box { var Token[] _tokens = Token[]\nvisible var Token[] tokens <=> _tokens\nvisible Bool ready => true\n}")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(syntax.fieldValues().map({ _.name })).toBe(["_tokens"])
+        expect(syntax.methodValues().map({ _.name })).toBe(["tokens", "tokens=", "ready"])
+        let setter = syntax.methodValues()[1]
+        expect(setter.statements().first.range.start.column).toBe(32)
+        expect(setter.range.endTokenIndex).toBe(syntax.methodValues().last.range.startTokenIndex)
+    }
+
+    async test `mutable alias rejects a literal at its target`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-alias"), "one")
+        let stream = Lexer().lex("class Box { visible var Int count <=> 3 }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (Exception error) { failure = (ParseFailure)error }
+        expect(failure.diagnostic.range.start.column).toBe(39)
+    }
+
     async test `stored property ends before bare array field`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:adjacent-storage"), "one")
         let stream = Lexer().lex("class Set<T> {\nvisible var Int count <=> count\nT[][] buckets\nvisible Bool ready => true\n}")

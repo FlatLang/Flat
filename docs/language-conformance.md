@@ -162,6 +162,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - ir: LoweringPass: static dependencies follow selected recursive helpers and deduplicate field owners
 - emit: Es6UnitOrchestrator: static block guard precedes dependency and body calls
 - driver: CompilerPackage: static blocks run dependencies before effects once across cycles and propagate failure
+- README: Mutable property alias
+- parse: PrimitiveClassParser: mutable array alias publishes accessors without duplicate storage
+- parse: PrimitiveClassParser: mutable alias rejects a literal at its target
 - README: Mutable block property
 - parse: PrimitiveClassParser: mutable static block property publishes two static methods and no storage
 - parse: PrimitiveClassParser: mutable static block property requires a setter after get

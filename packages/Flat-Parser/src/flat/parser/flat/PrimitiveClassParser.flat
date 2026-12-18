@@ -247,6 +247,23 @@ class {
                 children.add(child)
                 continue
             }
+            // The field modifier pass has already consumed `visible var`.
+            // Recognize the complete type (including array ranks) before
+            // deciding whether this is storage or a forwarding property.
+            if (mutableField && visibleField && !staticField) {
+                let nameIndex = fieldTypeEnd(index)
+                if (nameIndex + 1 < tokens.count && tokens[nameIndex].type == Token.Type.IDENTIFIER &&
+                    tokens[nameIndex + 1].value == "<=>" && nameIndex + 2 < tokens.count &&
+                    tokens[nameIndex + 2].value != tokens[nameIndex].value) {
+                    parseMutableAlias(fieldModifierStart, nameIndex, methods)
+                    visibleField = false
+                    mutableField = false
+                    nativeArrayStorage = false
+                    nativeFieldModifier = false
+                    fieldModifierStart = -1
+                    continue
+                }
+            }
             if (isFunctionModifier(tokens[index].value) || tokens[index].value == "visible" ||
                 tokens[index].value == "let" || lazyHeaderAt(index) || bareGetterAt(index)) {
                 let propertyStart = index
@@ -1085,6 +1102,28 @@ class {
                         tokens[cursor + 1].value == "Target"))) return -1
             cursor++
         }
+    }
+
+    parseMutableAlias(Int start, Int nameIndex, PrimitiveFunctionSyntax[] methods) {
+        let target = nameIndex + 2
+        let end = declarationEnd(start)
+        if (end != target + 1 || tokens[target].type != Token.Type.IDENTIFIER) {
+            syntax("Expected mutable property target", target)
+        }
+        let name = tokens[nameIndex].value
+        let typeName = tokens.skip(index).take(nameIndex - index).map({ _.value }).join("")
+        let targetRange = range(target, end)
+        let storage = tokens[target].value
+        let getter = PrimitiveReturnSyntax(targetRange, PrimitiveReferenceSyntax(targetRange, storage))
+        methods.add(PrimitiveFunctionSyntax(range(start, end), name,
+            PrimitiveFunctionParameterSyntax[], typeName, [getter], propertyGetter: true))
+        let arrow = range(nameIndex + 1, target)
+        let input = storage == "value" ? "newValue" : "value"
+        let parameter = PrimitiveFunctionParameterSyntax(arrow, typeName, input)
+        let write = PrimitiveAssignmentSyntax(targetRange, storage, PrimitiveReferenceSyntax(arrow, input))
+        methods.add(PrimitiveFunctionSyntax(range(nameIndex + 1, end), name + "=",
+            [parameter], "Unit", [write]))
+        index = end
     }
 
     parseBlockProperty(Int typeStart, Int nameIndex, PrimitiveFunctionSyntax[] methods, Bool staticGetter, Bool lazyGetter) {
