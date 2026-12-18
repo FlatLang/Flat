@@ -5,6 +5,26 @@ import flat/parser/ParserDiagnostic
 import flat/lexer/Lexer
 
 testable class {
+    async test `lazy parameter retains its type range and rejects duplicate modifiers`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lazy-input"), "one")
+        let stream = Lexer().lex("trace(lazy Object value, Bool: newLine = true) {}")
+        stream.emit("start")
+        let functions = PrimitiveFunctionParser().parse(stream.consumeAll<Token>("data"), snapshot).functionValues()
+        let inputs = functions.first.parameterValues()
+        expect(inputs.first.lazyParameter).toBe(true)
+        expect(inputs.first.typeName).toBe("Object")
+        expect(inputs.first.range.start.column).toBe(7)
+        expect(inputs.first.range.end.column).toBe(24)
+        expect(inputs.last.lazyParameter).toBe(false)
+        let bad = Lexer().lex("trace(lazy lazy Object value) {}")
+        bad.emit("start")
+        var ParseFailure failure
+        try { PrimitiveFunctionParser().parse(bad.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.range.start.column).toBe(12)
+        expect(failure.message.contains("Duplicate lazy")).toBe(true)
+    }
+
     test `explicit nullable parameters retain spelling ranges and native modifier intent`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-parameter"), "one")
         Bool[] nativeCases = [false, true]

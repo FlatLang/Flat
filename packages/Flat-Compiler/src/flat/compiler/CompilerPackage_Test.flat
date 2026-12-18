@@ -12,6 +12,33 @@ import flat/semantic/binding/primitive/PrimitiveDefaultImport
 
 /** Public package API acceptance, separate from direct linker feature tests. */
 testable class {
+    async test `lazy arguments skip unused effects and replay on every read`() {
+        let source = Es6ArtifactFiles.read(File("test-fixtures/lazy-parameter/Main.flat"))
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
+            CompilerSource("app/Main.flat", source)]), sink, "lazy.js", mainClass: "app/Main").completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+        expect(summary.succeeded).toBe(true)
+        let root = File(".flat-lazy-parameter-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "lazy.js")
+            Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
+            let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("mark 2\nmark 2\nread 2 2\nmark 0\nmark 0\nread 0 0\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+        let invalid = [source.replace("mark(1)", "missing()"), source.replace("mark(1)", "true"),
+            source.replace("lazy Int", "lazy lazy Int")]
+        for (text in invalid) {
+            let rejected = MemoryCompilerArtifactSink()
+            let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
+                CompilerSource("app/Main.flat", text)]), rejected, "invalid.js", mainClass: "app/Main").completion.get()
+            expect(failure.succeeded).toBe(false)
+            expect(rejected.artifacts().count).toBe(0)
+        }
+    }
+
     async test `external return constructs the declared type only inside the selected branch`() {
         let source = Es6ArtifactFiles.read(File("test-fixtures/external-return/Main.flat"))
         let sink = MemoryCompilerArtifactSink()

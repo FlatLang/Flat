@@ -1,6 +1,21 @@
 package flat/semantic/types
 
 testable class {
+    test `lazy slots are immutable and bounded by parameter arity`() {
+        let fixture = TypeSystem_TestFixture()
+        let identity = fixture.symbolIdentity("trace", "function", 32)
+        let slots = [true, false]
+        let signature = CallableSignature(identity, "trace", CallableKind("function"),
+            [SemanticTypes.intType(), SemanticTypes.boolType()], SemanticTypes.unitType(), lazySlots: slots)
+        slots.clear()
+        expect(signature.lazyParameters()).toBe([true, false])
+        var Bool rejected
+        try { CallableSignature(identity, "trace", CallableKind("function"), SemanticType[],
+            SemanticTypes.unitType(), lazySlots: [true]) }
+        catch (Exception error) { rejected = true }
+        expect(rejected).toBe(true)
+    }
+
     test `callable evidence defaults`() {
         let fixture = TypeSystem_TestFixture()
         let signature = fixture.signature("read", "function", SemanticType[], SemanticTypes.intType())

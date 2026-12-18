@@ -1,0 +1,18 @@
+package app
+class Main {
+    static mark(Int n) -> Int {
+        external js { console.log('mark', #{n}); }
+        return n
+    }
+    static trace(lazy Int value, Bool enabled = true) {
+        if (!enabled) return
+        let a = value
+        let b = value
+        external js { console.log('read', #{a}, #{b}); }
+    }
+    public static main() {
+        trace(mark(1), false)
+        trace(mark(2), true)
+        trace(mark(0))
+    }
+}
