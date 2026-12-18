@@ -147,8 +147,14 @@ class {
         var Bool mutableField
         var Bool nativeArrayStorage
         var Bool nativeFieldModifier
+        let foreignDeclarations = PrimitiveExternalDeclarationSyntax[]
         var Int fieldModifierStart = -1
         while (index < tokens.count && tokens[index].value != "}") {
+            if (externalDeclarationAt(index)) {
+                if (fieldModifierStart >= 0) syntax("Unexpected modifier before external declaration", index)
+                foreignDeclarations.add(parseExternalDeclaration())
+                continue
+            }
             let asyncBlock = asyncStaticBlock(index)
             if (asyncBlock || (tokens[index].value == "static" && index + 1 < tokens.count && tokens[index + 1].value == "{")) {
                 if (fieldModifierStart >= 0) syntax("Unexpected field modifier before static block", index)
@@ -590,8 +596,69 @@ class {
             range(start, index), name, genericParameterName, parentName,
             fields, constructorValue, methods, implementedTypeNames, abstractClass,
             arrayOverrides, constructorValues, parentType, extensionModifierRange, parameters, enclosingPath, children, nestedPublicRange, nestedStaticRange,
-            testableRange, cases, members
+            testableRange, cases, members, foreignDeclarations
         )
+    }
+
+    externalDeclarationAt(Int cursor) -> Bool {
+        if (cursor + 1 >= tokens.count || tokens[cursor].value != "external") return false
+        let following = tokens[cursor + 1]
+        return following.type == Token.Type.IDENTIFIER && following.location.lineNumber == tokens[cursor].endLineNumber
+    }
+
+    // Only the class-member grammar admits these. Target guards have already
+    // selected the active tokens; an unguarded prototype is not implicitly C.
+    parseExternalDeclaration() -> PrimitiveExternalDeclarationSyntax {
+        let start = index++
+        let type = identifier("Expected external declaration type")
+        if (index >= tokens.count || tokens[index].location.lineNumber != tokens[index - 1].endLineNumber)
+            syntax("Expected external declaration name", index - 1)
+        if (type != "type") {
+            while (index < tokens.count && tokens[index].value == "*") index++
+        }
+        let nativeName = identifier("Expected external declaration name")
+        var String name = nativeName
+        var String kind = type == "type" ? "type" : "variable"
+        if (type != "type" && index < tokens.count && tokens[index].value == "(") {
+            kind = "function"
+            index++
+            if (index < tokens.count && tokens[index].value != ")") {
+                while (true) {
+                    identifier("Expected external parameter type or callback name")
+                    if (index < tokens.count && tokens[index].value == "(") {
+                        index++
+                        identifier("Expected external callback input type")
+                        while (index < tokens.count && tokens[index].value == ",") {
+                            index++
+                            identifier("Expected external callback input type")
+                        }
+                        require(")")
+                    } else {
+                        while (index < tokens.count && tokens[index].value == "*") index++
+                        identifier("Expected external parameter name")
+                        if (index < tokens.count && tokens[index].value == "[") {
+                            index++
+                            require("]")
+                        }
+                    }
+                    if (index >= tokens.count || tokens[index].value != ",") break
+                    index++
+                }
+            }
+            require(")")
+            if (index < tokens.count && tokens[index].value == "as") {
+                index++
+                if (index >= tokens.count || tokens[index].location.lineNumber != tokens[index - 1].endLineNumber)
+                    syntax("Expected external alias", index - 1)
+                name = identifier("Expected external alias")
+            }
+        }
+        let end = index
+        if (index < tokens.count && tokens[index].value == ";") index++
+        else if (index < tokens.count && tokens[index].value != "}" && tokens[index].location.lineNumber == tokens[index - 1].endLineNumber)
+            syntax("Unexpected token after external declaration", index)
+        let signature = tokens.skip(start).take(end - start).map({ _.value }).join(" ")
+        return PrimitiveExternalDeclarationSyntax(range(start, end), kind, name, nativeName, signature)
     }
 
     parseArrayOverride() -> PrimitiveArrayOverrideSyntax {
@@ -1208,7 +1275,7 @@ class {
         // Member access (Box.class) and target-annotated native calls are expressions.
         if (cursor > 0 && (tokens[cursor - 1].value == "." || tokens[cursor - 1].value == "?.")) return false
         if (value == "native" && cursor + 1 < tokens.count && tokens[cursor + 1].value == "[") return false
-        return asyncStaticBlock(cursor) || dataClassAt(cursor) || dataFieldModifier(value) || value == "native" || value == "native_array" ||
+        return externalDeclarationAt(cursor) || asyncStaticBlock(cursor) || dataClassAt(cursor) || dataFieldModifier(value) || value == "native" || value == "native_array" ||
             value == "public" || value == "private" || value == "protected" || value == "visible" ||
             value == "static" || value == "override" || value == "var" || value == "construct" ||
             value == "constructor" || value == "class" || value == "}"

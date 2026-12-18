@@ -4,7 +4,7 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
-    async test `external declarations retain aliases and pointer prototypes without owning adjacent members`() {
+    async test `foreign prototypes retain aliases and adjacent members`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:foreign"), "one")
         let stream = Lexer().lex("class Host { static Int n = 1\nexternal type Handle\n" +
             "external Handle* open(char path[], done(Int, Bool)) as acquire\nexternal int NULL\npublic next() {} }")
@@ -21,7 +21,7 @@ testable class {
         expect(parsed.methodValues().first.name).toBe("next")
     }
 
-    async test `incomplete external type cannot consume a following method`() {
+    async test `unfinished foreign type preserves the following method`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-foreign"), "one")
         let stream = Lexer().lex("class Host { external type\npublic next() {} }")
         stream.emit("start")

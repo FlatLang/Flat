@@ -1,0 +1,10 @@
+package flat/parser/flat
+
+import flat/compiler/models
+
+/** A declaration, not an executable external block or Flat storage. Retain the
+ * checked spelling for foreign types, pointer depths and callback signatures. */
+data class {
+    public construct(visible SourceRange range, visible String declarationKind,
+        visible String name, visible String nativeName, visible String signature) {}
+}

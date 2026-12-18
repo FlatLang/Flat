@@ -12,7 +12,7 @@ import flat/semantic/binding/primitive/PrimitiveDefaultImport
 
 /** Public package API acceptance, separate from direct linker feature tests. */
 testable class {
-    async test `external declarations preserve selected JS neighbors and reject malformed prototypes`() {
+    async test `foreign declarations preserve selected neighbors and reject malformed prototypes`() {
         let source = Es6ArtifactFiles.read(File("test-fixtures/external-declarations/Main.flat"))
         let sink = MemoryCompilerArtifactSink()
         let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([

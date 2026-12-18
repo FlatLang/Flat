@@ -9,6 +9,10 @@ data class {
     public tests() -> PrimitiveTestSyntax[] => PrimitiveTestSyntax[]:addAll(cases)
     public suiteMembers() -> PrimitiveReferenceSyntax[] => PrimitiveReferenceSyntax[]:addAll(members)
 
+    var PrimitiveExternalDeclarationSyntax[] foreignDeclarations
+    public externalDeclarations() -> PrimitiveExternalDeclarationSyntax[] =>
+        PrimitiveExternalDeclarationSyntax[]:addAll(foreignDeclarations)
+
     var PrimitiveClassSyntax[] children
     public nestedClasses() -> PrimitiveClassSyntax[] => PrimitiveClassSyntax[]:addAll(children)
     public declarationPath() -> String => enclosingPath ? enclosingPath + "/" + name : name
@@ -42,7 +46,8 @@ data class {
         visible SourceRange nestedPublicRange = null, visible SourceRange nestedStaticRange = null,
         visible SourceRange testableRange = null,
         PrimitiveTestSyntax[] caseValues = PrimitiveTestSyntax[],
-        PrimitiveReferenceSyntax[] memberValues = PrimitiveReferenceSyntax[]
+        PrimitiveReferenceSyntax[] memberValues = PrimitiveReferenceSyntax[],
+        PrimitiveExternalDeclarationSyntax[] externalValues = PrimitiveExternalDeclarationSyntax[]
     ) {
         if (!range || !name || name.trim().count == 0 ||
             (genericParameterName && genericParameterName.trim().count == 0) ||
@@ -57,6 +62,7 @@ data class {
                 parentType.nullableType))) {
             throw Exception("Primitive class syntax requires range name fields constructor and methods")
         }
+        foreignDeclarations = PrimitiveExternalDeclarationSyntax[]:addAll(externalValues)
         cases = PrimitiveTestSyntax[]:addAll(caseValues)
         members = PrimitiveReferenceSyntax[]:addAll(memberValues)
         children = PrimitiveClassSyntax[]:addAll(nestedValues)
@@ -210,7 +216,7 @@ data class {
             overlay.arrayOverrideValues().isNotEmpty ?
                 overlay.arrayOverrideValues() : arrayOverrideValues(),
             mergedConstructors, parentType, extensionModifierRange, parameters, enclosingPath, mergedChildren, nestedPublicRange, nestedStaticRange,
-            testableRange, cases, members
+            testableRange, cases, members, externalDeclarations():addAll(overlay.externalDeclarations())
         )
     }
 

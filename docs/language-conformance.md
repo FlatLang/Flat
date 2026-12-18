@@ -535,6 +535,11 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: FlatSourceTypePartitioner: missing runtime name reports the guard without dropping its body
 - driver: CompilerPackage: Node selects runtime guarded blocks and rejects errors only in active members
 - Java: annotations/ExternalNameAnnotation.decodeStatement
+- Java: ExternalType.decodeStatement
+- Java: ExternalMethodDeclaration.decodeStatement
+- parse: PrimitiveClassParser: foreign prototypes retain aliases and adjacent members
+- parse: PrimitiveClassParser: unfinished foreign type preserves the following method
+- driver: CompilerPackage: foreign declarations preserve selected neighbors and reject malformed prototypes
 - Java: ExternalCodeBlock.decodeStatement
 - lex: IncrementalExternalSplit: external local cannot consume a later else block
 - lex: IncrementalExternalSplit: external receiver leaves the next test body visible at every split
