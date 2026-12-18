@@ -120,7 +120,7 @@ class {
         return false
     }
 
-    parseSwitch(Bool returnsValue = false, String localName = null) -> PrimitiveStatementSyntax {
+    parseSwitch(Bool returnsValue = false, String? localName = null) -> PrimitiveStatementSyntax {
         let start = index++
         if (localName) index += 3
         else if (returnsValue) index++

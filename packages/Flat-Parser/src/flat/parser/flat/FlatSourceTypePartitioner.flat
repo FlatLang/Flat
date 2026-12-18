@@ -207,7 +207,7 @@ class {
         }
     }
 
-    runtimeMatches(Token[] tokens, Int start, Int end, String runtime, SourceSnapshotIdentity snapshot) -> Bool {
+    runtimeMatches(Token[] tokens, Int start, Int end, String? runtime, SourceSnapshotIdentity snapshot) -> Bool {
         var Int cursor = start + 2
         let negated = cursor < end && tokens[cursor].value == "not"
         if (negated) cursor++
@@ -228,7 +228,7 @@ class {
     }
 
     // Mask once before scanner normalization so both views retain the same source indexes.
-    selectMembers(Token[] result, SourceSnapshotIdentity snapshot, String preserveTarget, String runtime) {
+    selectMembers(Token[] result, SourceSnapshotIdentity snapshot, String? preserveTarget, String? runtime) {
         var Int index
         var Int depth
         while (index + 1 < result.count) {
@@ -431,8 +431,8 @@ class {
     public partition(
         Token[] tokenValues,
         SourceSnapshotIdentity snapshot,
-        String preserveTarget = null,
-        String runtime = null
+        String? preserveTarget = null,
+        String? runtime = null
     ) -> FlatSourceTypePartition[] {
         if (!tokenValues || !snapshot || tokenValues.any({ !_ })) {
             throw Exception("Flat source partitioning requires tokens and snapshot")

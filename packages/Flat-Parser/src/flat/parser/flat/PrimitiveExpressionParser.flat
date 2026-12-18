@@ -9,14 +9,14 @@ class {
     var Int index
     var Bool expectsConditionalSeparator
     var Int tokenIndexOffset
-    var SourceRange containingRange
+    var SourceRange? containingRange
     var SourceSnapshotIdentity snapshot
 
     public parse(
         Token[] tokenValues,
         SourceSnapshotIdentity sourceSnapshot,
         Int sourceTokenIndexOffset = 0,
-        SourceRange expressionContainingRange = null
+        SourceRange? expressionContainingRange = null
     ) -> PrimitiveExpressionSyntax {
         initialize(tokenValues, sourceSnapshot, sourceTokenIndexOffset, expressionContainingRange)
         var Token suffix
@@ -53,7 +53,7 @@ class {
         return expression
     }
 
-    initialize(Token[] tokenValues, SourceSnapshotIdentity sourceSnapshot, Int offset, SourceRange enclosing) {
+    initialize(Token[] tokenValues, SourceSnapshotIdentity sourceSnapshot, Int offset, SourceRange? enclosing) {
         if (!tokenValues || tokenValues.isEmpty || !sourceSnapshot) {
             throw Exception("Primitive expression parsing requires tokens and snapshot")
         }
@@ -618,9 +618,11 @@ class {
                     range(tokenIndex, tokenIndex + 1), token.type,
                     strings.literalSource(token.value)
                 )
-            } else expression = strings.parse(
-                token, snapshot, containingRange ? containingRange.startTokenIndex : tokenIndex + tokenIndexOffset
-            ).expression
+            } else {
+                let enclosing = containingRange
+                expression = strings.parse(token, snapshot,
+                    enclosing != null ? enclosing.startTokenIndex : tokenIndex + tokenIndexOffset).expression
+            }
             return parsePostfix(tokenIndex, expression)
         }
         if (token.type != Token.Type.INTEGER && token.type != Token.Type.FLOAT &&
@@ -959,10 +961,11 @@ class {
         let last = tokens[endIndex - 1]
         let sourceStartIndex = startIndex + tokenIndexOffset
         let sourceEndIndex = endIndex + tokenIndexOffset
+        let enclosing = containingRange
         return SourceRange(
             snapshot,
-            containingRange ? containingRange.startTokenIndex : sourceStartIndex,
-            containingRange ? containingRange.endTokenIndex : sourceEndIndex,
+            enclosing != null ? enclosing.startTokenIndex : sourceStartIndex,
+            enclosing != null ? enclosing.endTokenIndex : sourceEndIndex,
             start,
             Location(lineNumber: last.endLineNumber, column: last.endColumn)
         )

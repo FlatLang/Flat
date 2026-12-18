@@ -14,7 +14,7 @@ class {
         Token[] tokenValues,
         SourceSnapshotIdentity sourceSnapshot,
         Int sourceTokenIndexOffset = 0,
-        String implicitName = null
+        String? implicitName = null
     ) -> PrimitiveClassSyntax {
         try {
             return parseTokens(tokenValues, sourceSnapshot, sourceTokenIndexOffset, implicitName)
@@ -29,7 +29,7 @@ class {
         Token[] tokenValues,
         SourceSnapshotIdentity sourceSnapshot,
         Int sourceTokenIndexOffset = 0,
-        String implicitName = null
+        String? implicitName = null
     ) -> PrimitiveClassSyntax {
         if (!tokenValues || !sourceSnapshot) throw Exception("Primitive class parsing requires tokens and snapshot")
         tokens = Token[]
@@ -50,7 +50,7 @@ class {
         return declaration
     }
 
-    parseClass(String implicitName, String enclosingPath) -> PrimitiveClassSyntax {
+    parseClass(String? implicitName, String? enclosingPath) -> PrimitiveClassSyntax {
         let start = index
         var SourceRange nestedPrivateRange
         var SourceRange nestedPublicRange

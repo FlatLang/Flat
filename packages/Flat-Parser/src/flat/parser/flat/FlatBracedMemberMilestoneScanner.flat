@@ -44,7 +44,7 @@ class {
         visible SyntaxIslandIdentity containingTypeIdentity,
         visible Int maxRetainedHeaderTokens,
         Int startOrdinal = 0,
-        visible PendingBracedMemberClassification pendingClassification = null
+        visible PendingBracedMemberClassification? pendingClassification = null
     ) {
         if (!snapshot || !containingTypeIdentity) {
             throw Exception("Braced member scanner requires source and containing type identities")

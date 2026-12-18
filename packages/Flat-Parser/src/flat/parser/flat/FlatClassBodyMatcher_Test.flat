@@ -9,7 +9,7 @@ testable class {
             "public native_array native static toCharArray(Double value) -> Char[]"
         )))
 
-        expect(classification.memberKind).toBe("function")
+        expect(classification?.memberKind).toBe("function")
     }
 
     async test `class body grammar probe counts complete adjacent members`() {
@@ -77,18 +77,18 @@ testable class {
                 "public static referenceEquals(Object one, Object two) -> Bool"
             ))
         )
-        expect(functionClassification.memberKind).toBe(
+        expect(functionClassification?.memberKind).toBe(
             PendingBracedMemberClassification.FUNCTION
         )
-        expect(functionClassification.parserName).toBe(FunctionParser.class.name)
+        expect(functionClassification?.parserName).toBe(FunctionParser.class.name)
 
         let blockClassification = FlatClassBodyMatcher().classifyPendingBraced(
             significant(lex("static"))
         )
-        expect(blockClassification.memberKind).toBe(
+        expect(blockClassification?.memberKind).toBe(
             PendingBracedMemberClassification.STATIC_BLOCK
         )
-        expect(blockClassification.parserName).toBe(StaticBlockParser.class.name)
+        expect(blockClassification?.parserName).toBe(StaticBlockParser.class.name)
 
         expect(FlatClassBodyMatcher().classifyPendingBraced(
             significant(lex("nonsense"))

@@ -41,7 +41,7 @@ class extends Exception {
         Token[] tokens,
         Int tokenIndex,
         Int tokenIndexOffset = 0,
-        SourceRange containingRange = null
+        SourceRange? containingRange = null
     ) -> ParseFailure {
         var SourceRange range
         if (tokens.isNotEmpty && tokenIndex >= 0) {

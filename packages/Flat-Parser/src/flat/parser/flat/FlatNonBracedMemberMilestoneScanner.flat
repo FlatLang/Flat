@@ -96,7 +96,7 @@ class {
      * Returns immutable parser identity for the retained declaration only when
      * the class-body grammar proves it as a braced function or static block.
      */
-    public classifyPendingBraced(Token[] tokens) -> PendingBracedMemberClassification {
+    public classifyPendingBraced(Token[] tokens) -> PendingBracedMemberClassification? => null {
         if (finished || !tokens || tokens.isEmpty || expressionBodyOpen) return null
         return FlatClassBodyMatcher().classifyPendingBraced(tokens)
     }
@@ -405,7 +405,7 @@ class {
         expressionBraceDepth = 0
     }
 
-    rejectSyntax(String message, Token token = null, Int tokenIndex = -1) {
+    rejectSyntax(String message, Token? token = null, Int tokenIndex = -1) {
         var SourceRange range
         if (retained.isNotEmpty) {
             range = SourceRange(snapshot, retainedIndexes.first,

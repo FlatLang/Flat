@@ -245,7 +245,7 @@ class {
         }
     }
 
-    rejectSyntax(String message, Token token = null) {
+    rejectSyntax(String message, Token? token = null) {
         var SourceRange diagnosticRange = retained.isNotEmpty ? range() : null
         if (token && token.location && retained.isNotEmpty) {
             diagnosticRange = SourceRange(snapshot, retainedIndexes.first, lastTokenIndex + 1,

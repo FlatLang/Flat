@@ -5,6 +5,21 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `absent pending classification falls back to header validation`() {
+        let subject = scanner(32)
+        expect(subject.pendingClassification).toBe(null)
+        let explicit = FlatBracedMemberMilestoneScanner(subject.snapshot,
+            subject.containingTypeIdentity, 32, pendingClassification: null)
+        let headers = SyntaxIsland[]
+        var Int index
+        for (token in lex("static {}")) {
+            headers.addAll(explicit.accept(token, index))
+            index++
+        }
+        expect(((BracedMemberHeaderSyntaxIsland)headers.first).memberKind).toBe("static-block")
+        expect(explicit.end().isEmpty).toBe(true)
+    }
+
     async test `incomplete braced body reports observed range without retaining body tokens`() {
         let values = lex("public read() { return 1")
         let subject = scanner(32)

@@ -22,7 +22,7 @@ class {
         Token[] tokenValues,
         SourceSnapshotIdentity sourceSnapshot,
         Int sourceTokenIndexOffset = 0,
-        String implicitName = null
+        String? implicitName = null
     ) -> PrimitiveInterfaceSyntax {
         if (!tokenValues || !sourceSnapshot) {
             throw Exception("Reduced interface parsing requires tokens and snapshot")

@@ -11,7 +11,7 @@ data class extends PrimitiveStatementSyntax {
         visible PrimitiveExpressionSyntax value,
         PrimitiveSwitchCaseSyntax[] caseValues,
         /** Inferred let initialized by the selected expression arm, if any. */
-        visible String localName = null
+        visible String? localName = null
     ) {
         if (!range || !value || !caseValues || caseValues.isEmpty ||
             caseValues.any({ !_ }) || caseValues.filter({ _.defaultCase }).count > 1) {

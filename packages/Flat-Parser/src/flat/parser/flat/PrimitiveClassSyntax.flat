@@ -42,7 +42,7 @@ data class {
         visible PrimitiveTypeReferenceSyntax parentType = null,
         visible SourceRange extensionModifierRange = null,
         PrimitiveClassParameterSyntax[] parameterValues = PrimitiveClassParameterSyntax[],
-        visible String enclosingPath = null, PrimitiveClassSyntax[] nestedValues = PrimitiveClassSyntax[],
+        visible String? enclosingPath = null, PrimitiveClassSyntax[] nestedValues = PrimitiveClassSyntax[],
         visible SourceRange nestedPublicRange = null, visible SourceRange nestedStaticRange = null,
         visible SourceRange testableRange = null,
         PrimitiveTestSyntax[] caseValues = PrimitiveTestSyntax[],

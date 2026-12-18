@@ -218,7 +218,7 @@ testable class {
         }
         let classification = functionScanner.classifyPendingBraced(functionTokens)
         expect(classification != null).toBe(true)
-        expect(classification.memberKind).toBe(
+        expect(classification?.memberKind).toBe(
             PendingBracedMemberClassification.FUNCTION
         )
 
@@ -227,7 +227,7 @@ testable class {
         staticScanner.accept(staticTokens.first, 0)
         let staticClassification = staticScanner.classifyPendingBraced(staticTokens)
         expect(staticClassification != null).toBe(true)
-        expect(staticClassification.memberKind).toBe(
+        expect(staticClassification?.memberKind).toBe(
             PendingBracedMemberClassification.STATIC_BLOCK
         )
     }
@@ -246,7 +246,7 @@ testable class {
         let classification = scanner.classifyPendingBraced(tokens)
 
         expect(classification != null).toBe(true)
-        expect(classification.memberKind).toBe(
+        expect(classification?.memberKind).toBe(
             PendingBracedMemberClassification.FUNCTION
         )
     }

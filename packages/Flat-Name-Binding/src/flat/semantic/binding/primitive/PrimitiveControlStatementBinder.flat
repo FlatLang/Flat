@@ -174,8 +174,9 @@ class {
                         caseValue.defaultCase, caseValue.fallsThrough
                     ))
                 }
-                if (value.localName) {
-                    initializeMatchLocal(value, switchedExpression, cases, scopeLocals, result)
+                let localName = value.localName
+                if (localName != null) {
+                    initializeMatchLocal(value, localName, switchedExpression, cases, scopeLocals, result)
                 } else result.add(BoundSwitchStatement(value.range, switchedExpression, cases))
             } else if (statement.class.isOfType(PrimitiveForSyntax.class)) {
                 let value = (PrimitiveForSyntax)statement
@@ -914,9 +915,8 @@ class {
 
     // Infer across this switch only. Bind all arms before publishing the local so
     // neither the selector nor an initializer can observe the new declaration.
-    initializeMatchLocal(PrimitiveSwitchSyntax syntax, BoundExpression selector, BoundSwitchCase[] cases,
+    initializeMatchLocal(PrimitiveSwitchSyntax syntax, String name, BoundExpression selector, BoundSwitchCase[] cases,
         LocalBinding[] locals, BoundStatement[] result) {
-        let name = syntax.localName
         let existing = locals.reverse().firstOrNull({ _.name == name })
         if (existing && existing.identity.symbolKind != "field") throw Exception("Duplicate local '#name'")
         var SemanticType storage
