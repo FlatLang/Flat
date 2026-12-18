@@ -38,10 +38,10 @@ class {
     public var static Bool? defaultShowFormatting = true
     public var static Int? defaultLineLength = null
     public var static Bool? defaultSplitOnWord = true
-    public var static String defaultLinePrefix = null
-    public var static String defaultLineSuffix = null
-    public var static String defaultPrefix = null
-    public var static String defaultSuffix = null
+    public var static String? defaultLinePrefix = null
+    public var static String? defaultLineSuffix = null
+    public var static String? defaultPrefix = null
+    public var static String? defaultSuffix = null
     public var static String defaultPrefixSeparator = " - "
 
     public var static Int? forceLoggingLevel = null
@@ -49,11 +49,11 @@ class {
     public var static Bool? forceShowFormatting = null
     public var static Int? forceLineLength = null
     public var static Bool? forceSplitOnWord = null
-    public var static String forceLinePrefix = null
-    public var static String forceLineSuffix = null
-    public var static String forcePrefix = null
-    public var static String forceSuffix = null
-    public var static String forcePrefixSeparator = null
+    public var static String? forceLinePrefix = null
+    public var static String? forceLineSuffix = null
+    public var static String? forcePrefix = null
+    public var static String? forceSuffix = null
+    public var static String? forcePrefixSeparator = null
 
     public var static OutputStream[] defaultTraceStreams = [Console.out]
     public var static OutputStream[] defaultDebugStreams = [Console.out]
@@ -225,8 +225,8 @@ class {
         }
     }
 
-    var String _linePrefix = null
-    public var String linePrefix {
+    var String? _linePrefix = null
+    public var String? linePrefix {
         get {
             return if (forceLinePrefix != null) {
                 forceLinePrefix
@@ -242,8 +242,8 @@ class {
         }
     }
 
-    var String _lineSuffix = null
-    public var String lineSuffix {
+    var String? _lineSuffix = null
+    public var String? lineSuffix {
         get {
             return if (forceLineSuffix != null) {
                 forceLineSuffix
@@ -259,8 +259,8 @@ class {
         }
     }
 
-    var String _prefix = null
-    public var String prefix {
+    var String? _prefix = null
+    public var String? prefix {
         get {
             return if (forcePrefix != null) {
                 forcePrefix
@@ -276,8 +276,8 @@ class {
         }
     }
 
-    var String _suffix = null
-    public var String suffix {
+    var String? _suffix = null
+    public var String? suffix {
         get {
             return if (forceSuffix != null) {
                 forceSuffix
@@ -293,16 +293,10 @@ class {
         }
     }
 
-    var String _prefixSeparator = null
+    var String? _prefixSeparator = null
     public var String prefixSeparator {
         get {
-            return if (forcePrefixSeparator != null) {
-                forcePrefixSeparator
-            } else if (_prefixSeparator != null) {
-                _prefixSeparator
-            } else {
-                defaultPrefixSeparator
-            }
+            return forcePrefixSeparator ?: (_prefixSeparator ?: defaultPrefixSeparator)
         }
 
         set {
@@ -339,10 +333,12 @@ class {
         get {
             if (lastDisabledLoggersModificationId == currentDisabledLoggersModificationId) return _level
 
-            if (loggerClass) {
-                _level = getClassLoggingLevel(loggerClass)
-            } else if (label) {
-                _level = getLabelLoggingLevel(label)
+            let owner = loggerClass
+            let name = label
+            if (owner != null) {
+                _level = getClassLoggingLevel(owner)
+            } else if (name != null) {
+                _level = getLabelLoggingLevel(name)
             } else {
                 _level = defaultLoggingLevel
             }
@@ -357,31 +353,38 @@ class {
     static var HashMap<String, Int> labelLoggingLevels = HashMap()
     static var HashMap<String, Int> wildcardLabelLoggingLevels = HashMap()
 
+    public var OutputStream[] traceStreams
+    public var OutputStream[] debugStreams
+    public var OutputStream[] infoStreams
+    public var OutputStream[] warnStreams
+    public var OutputStream[] errorStreams
+    public var OutputStream[] fatalStreams
+
     public construct(
-        private Class loggerClass = null,
-        private String: label = null,
+        private Class? loggerClass = null,
+        private String?: label = null,
         Int?: loggingLevel = null,
         Bool?: showPrefix = null,
         Bool?: showFormatting = null,
         Int?: lineLength = null,
         Bool?: splitOnWord = null,
-        OutputStream: stream = null,
-        OutputStream[]: streams = null,
-        public var OutputStream[]: traceStreams = null,
-        public var OutputStream[]: debugStreams = null,
-        public var OutputStream[]: infoStreams = null,
-        public var OutputStream[]: warnStreams = null,
-        public var OutputStream[]: errorStreams = null,
-        public var OutputStream[]: fatalStreams = null
+        OutputStream?: stream = null,
+        OutputStream[]?: streams = null,
+        OutputStream[]?: traceStreams = null,
+        OutputStream[]?: debugStreams = null,
+        OutputStream[]?: infoStreams = null,
+        OutputStream[]?: warnStreams = null,
+        OutputStream[]?: errorStreams = null,
+        OutputStream[]?: fatalStreams = null
     ) {
-        if (stream) {
+        if (stream != null) {
             this.traceStreams = [stream]
             this.debugStreams = [stream]
             this.infoStreams = [stream]
             this.warnStreams = [stream]
             this.errorStreams = [stream]
             this.fatalStreams = [stream]
-        } else if (streams) {
+        } else if (streams != null) {
             this.traceStreams = streams
             this.debugStreams = streams
             this.infoStreams = streams
@@ -495,8 +498,10 @@ class {
         }
 
         let timestamp = DateTime.now().toIsoString()
-        let classPrefix = loggerClass ? loggerClass.location + " " : ""
-        let labelPrefix = label ? label + " " : ""
+        let owner = loggerClass
+        let name = label
+        let classPrefix = owner != null ? owner.location + " " : ""
+        let labelPrefix = name != null ? name + " " : ""
 
         let suffix = " #{classPrefix}#{labelPrefix}".trimEnd()
         let content = "[#{timestamp}] [#{levelString}]" + suffix
@@ -539,27 +544,29 @@ class {
     }
 
     wrapLine(String content, String prefix = "") => content {
-        if (lineLength > 0) {
+        let Int width = lineLength ?: 0
+        if (width > 0) {
             let lines = content.split(/\n/)
 
             return lines.stream()
-                .flatMap({ wrapLine(_x, lineLength, indentation: prefix, breakWord: false).stream() })
+                .flatMap({ wrapLine(_x, width, indentation: prefix, breakWord: false).stream() })
                 .join("\n")
         }
     }
 
     addLinePrefix(String content) => content {
-        if (linePrefix) {
+        let decoration = linePrefix
+        if (decoration != null) {
             native_array native var Char[] data
             native var String str
 
             external js {
-                #{data} = #{linePrefix.chars.data} + #{content.chars.data}.replaceAll("\n", "\n" + #{linePrefix.chars.data});
+                #{data} = #{decoration.chars.data} + #{content.chars.data}.replaceAll("\n", "\n" + #{decoration.chars.data});
 
                 #{return String(data)};
             }
             external java {
-                #{str} = #{linePrefix.chars.string} + #{content.chars.string}.replaceAll("\n", "\n" + #{linePrefix.chars.string});
+                #{str} = #{decoration.chars.string} + #{content.chars.string}.replaceAll("\n", "\n" + #{decoration.chars.string});
 
                 #{return String(str)};
             }
@@ -567,17 +574,18 @@ class {
     }
 
     addLineSuffix(String content) => content {
-        if (lineSuffix) {
+        let decoration = lineSuffix
+        if (decoration != null) {
             native_array native var Char[] data
             native var String str
 
             external js {
-                #{data} = #{content.chars.data}.replaceAll("\n", #{linePrefix.chars.data} + "\n") + #{lineSuffix.chars.data};
+                #{data} = #{content.chars.data}.replaceAll("\n", #{decoration.chars.data} + "\n") + #{decoration.chars.data};
 
                 #{return String(data)};
             }
             external java {
-                #{str} = #{content.chars.string}.replaceAll("\n", #{linePrefix.chars.string} + "\n") + #{lineSuffix.chars.string};
+                #{str} = #{content.chars.string}.replaceAll("\n", #{decoration.chars.string} + "\n") + #{decoration.chars.string};
 
                 #{return String(str)};
             }
@@ -585,14 +593,16 @@ class {
     }
 
     addPrefix(String content) => content {
-        if (prefix) {
-            return prefix + content
+        let decoration = prefix
+        if (decoration != null) {
+            return decoration + content
         }
     }
 
     addSuffix(String content) => content {
-        if (suffix) {
-            return content + suffix
+        let decoration = suffix
+        if (decoration != null) {
+            return content + decoration
         }
     }
 
@@ -610,19 +620,14 @@ class {
     }
 
     public static increaseTab(Int tabCount = 1, String tab = "    ") {
-        if (!defaultLinePrefix) defaultLinePrefix = ""
-
-        defaultLinePrefix += tab.repeat(tabCount)
+        defaultLinePrefix = (defaultLinePrefix ?: "") + tab.repeat(tabCount)
     }
 
     public static decreaseTab(Int tabCount = 1, String tab = "    ") {
-        if (!defaultLinePrefix) return
-
-        defaultLinePrefix = defaultLinePrefix.trimEnd(count: tab.count * tabCount)
-
-        if (defaultLinePrefix.count == 0) {
-            defaultLinePrefix = null
-        }
+        let current = defaultLinePrefix
+        if (current == null) return
+        let remaining = current.trimEnd(count: tab.count * tabCount)
+        defaultLinePrefix = remaining.count == 0 ? null : remaining
     }
 
     public static indent<Out>(func() -> Out, Int tabCount = 1, String tab = "    ") -> Out {
@@ -642,7 +647,7 @@ class {
     }
 
     public trace(lazy Object value, Bool: newLine = true) {
-        if (loggingLevel < TRACE) return
+        if ((loggingLevel ?: defaultLoggingLevel) < TRACE) return
 
         writeMessage(
             traceStreams,
@@ -652,7 +657,7 @@ class {
     }
 
     public debug(lazy Object value, Bool: newLine = true) {
-        if (loggingLevel < DEBUG) return
+        if ((loggingLevel ?: defaultLoggingLevel) < DEBUG) return
 
         writeMessage(
             debugStreams,
@@ -662,7 +667,7 @@ class {
     }
 
     public info(lazy Object value, Bool: newLine = true) {
-        if (loggingLevel < INFO) return
+        if ((loggingLevel ?: defaultLoggingLevel) < INFO) return
 
         writeMessage(
             infoStreams,
@@ -672,7 +677,7 @@ class {
     }
 
     public warn(lazy Object value, Bool: newLine = true) {
-        if (loggingLevel < WARN) return
+        if ((loggingLevel ?: defaultLoggingLevel) < WARN) return
 
         writeMessage(
             warnStreams,
@@ -682,7 +687,7 @@ class {
     }
 
     public error(lazy Object value, Bool: newLine = true) {
-        if (loggingLevel < ERROR) return
+        if ((loggingLevel ?: defaultLoggingLevel) < ERROR) return
 
         writeMessage(
             errorStreams,
@@ -692,7 +697,7 @@ class {
     }
 
     public fatal(lazy Object value, Bool: newLine = true) {
-        if (loggingLevel < FATAL) return
+        if ((loggingLevel ?: defaultLoggingLevel) < FATAL) return
 
         writeMessage(
             fatalStreams,
