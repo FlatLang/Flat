@@ -17,7 +17,7 @@ data class {
         BoundExpression[] argumentValues,
         TypeConversion[] argumentConversions,
         visible SourceRange range,
-        Int[] parameterSlots = null
+        Int[]? parameterSlots = null
     ) {
         operands = BoundConstructorDelegation(target, argumentValues, argumentConversions, range, parameterSlots)
     }

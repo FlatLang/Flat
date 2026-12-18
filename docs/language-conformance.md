@@ -409,6 +409,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: preserves scalar native parameter syntax separately from native arrays
 - bind: primitive/PrimitiveClassBinder: rejects scalar native storage in direct binding
 - bind: primitive/PrimitiveClassPartitionBinder: native storage shadowing and inferred aliases do not grant clear authority
+- ir: BoundIR: ordinary array access retains absent provenance and rejects a different storage symbol
+- ir: BoundIR: native clear requires declaration provenance and preserves element type
 - ir: BoundIR: foreign storage identity survives clear lowering inside while
 - node: Es6ArrayOverloadExecution: native storage shiftRight and shiftLeft execute without nullable elements
 - Open: Can an escaping closure clear an aliased generic native slot without also weakening the declared element type?

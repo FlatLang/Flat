@@ -27,7 +27,7 @@ data class extends BoundExpression {
         BoundExpression[] argumentValues,
         TypeConversion[] argumentConversions,
         visible Bool safeAccess = false,
-        visible TypeConversion receiverConversion = null,
+        visible TypeConversion? receiverConversion = null,
         visible Bool suppressAwait = false
     ) {
         if (!range || !semanticType || !target || !argumentValues || !argumentConversions ||

@@ -5,7 +5,7 @@ import flat/semantic/types
 
 data class extends BoundExpression {
     public construct(SourceRange range, SemanticType semanticType, visible String sourceValue,
-        visible String canonicalValue = null) {
+        visible String? canonicalValue = null) {
         if (!range || !semanticType || !sourceValue) throw Exception("Bound literal requires range, type, and value")
         if (canonicalValue != null && (canonicalValue.count == 0 ||
             (semanticType.value() != SemanticTypes.floatType().value() &&

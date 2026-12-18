@@ -17,14 +17,14 @@ data class {
         visible Bool staticFunction = false,
         visible Bool mainFunction = false,
         visible Bool constructorFunction = false,
-        visible String dispatchIdentity = null,
-        visible BoundParentConstructorCall parentConstructorCall = null,
-        visible BoundConstructorDelegation constructorDelegation = null,
+        visible String? dispatchIdentity = null,
+        visible BoundParentConstructorCall? parentConstructorCall = null,
+        visible BoundConstructorDelegation? constructorDelegation = null,
         visible Bool asyncFunction = false,
-        visible String externalName = null,
+        visible String? externalName = null,
         visible Bool abstractFunction = false,
         visible Bool lazyProperty = false,
-        visible BoundConstructorPlan constructorPlan = null
+        visible BoundConstructorPlan? constructorPlan = null
     ) {
         if (!identity || !name || !returnType || !statements || statements.any({ !_ }) || !range ||
             !parameterValues || parameterValues.any({ !_ }) ||

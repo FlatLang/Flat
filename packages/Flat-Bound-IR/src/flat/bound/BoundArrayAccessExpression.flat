@@ -10,7 +10,7 @@ data class extends BoundExpression {
         SemanticType semanticType,
         visible BoundExpression receiver,
         visible BoundExpression index,
-        visible SymbolIdentity nativeStorageDeclaration = null
+        visible SymbolIdentity? nativeStorageDeclaration = null
     ) {
         if (!range || !semanticType || !receiver || !index ||
             receiver.semanticType.kind() != "array" ||

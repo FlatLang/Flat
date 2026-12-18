@@ -7,8 +7,8 @@ data class extends BoundStatement {
     public construct(
         SourceRange range,
         visible SemanticType requiredType,
-        visible BoundExpression value = null,
-        visible TypeConversion conversion = null
+        visible BoundExpression? value = null,
+        visible TypeConversion? conversion = null
     ) {
         if (!range || !requiredType) throw Exception("Bound return requires range and required type")
         if (value && (!conversion || !conversion.applicable ||

@@ -12,7 +12,7 @@ data class {
         visible String metadataKind,
         visible String name,
         visible String value,
-        visible DeclarationIdentity declarationIdentity = null
+        visible DeclarationIdentity? declarationIdentity = null
     ) {
         if ((metadataKind != "data-class" && metadataKind != "generic" &&
              metadataKind != "reified" && metadataKind != "annotation" &&

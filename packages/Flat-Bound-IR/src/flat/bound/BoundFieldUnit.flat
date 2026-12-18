@@ -11,11 +11,11 @@ data class {
         visible SemanticType semanticType,
         visible SourceRange range,
         visible Bool visibleField = false,
-        visible BoundExpression initializer = null,
+        visible BoundExpression? initializer = null,
         visible Bool staticField = false,
         visible Bool mutableField = false,
         visible Bool nativeArrayStorage = false,
-        visible DeclarationIdentity ownerIdentity = null,
+        visible DeclarationIdentity? ownerIdentity = null,
         visible Bool readOnlyField = false
     ) {
         if (nativeArrayStorage && semanticType.kind() != "array") {

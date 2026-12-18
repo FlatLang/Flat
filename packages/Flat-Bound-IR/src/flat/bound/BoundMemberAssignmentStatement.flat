@@ -10,7 +10,7 @@ data class extends BoundStatement {
         visible BoundMemberAccessExpression target,
         visible BoundExpression value,
         visible TypeConversion conversion,
-        visible String compoundOperator = null
+        visible String? compoundOperator = null
     ) {
         if (!range || !target || !value || !conversion || !conversion.applicable ||
             (!compoundOperator && conversion.fromType.value() != value.semanticType.value()) ||

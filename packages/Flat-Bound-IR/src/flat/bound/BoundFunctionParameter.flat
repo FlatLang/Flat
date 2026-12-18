@@ -8,7 +8,7 @@ data class {
         visible String name,
         visible SymbolIdentity identity,
         visible SemanticType semanticType,
-        visible BoundExpression defaultValue = null,
+        visible BoundExpression? defaultValue = null,
         /** Reserve the declared spelling for this storage identity, independent of opaque uses. */
         visible Bool externalParameterName = false,
         /** Caller supplies a suspended conversion; each lexical read evaluates it anew. */

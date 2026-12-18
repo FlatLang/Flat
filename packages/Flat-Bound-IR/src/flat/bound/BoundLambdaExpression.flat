@@ -25,8 +25,8 @@ data class extends BoundExpression {
         BoundReferenceExpression[] captureValues,
         visible BoundExpression body,
         BoundStatement[] statementValues = BoundStatement[],
-        visible FunctionSemanticType declarationContract = null,
-        visible CallableSignature resultBoxingConstructor = null
+        visible FunctionSemanticType? declarationContract = null,
+        visible CallableSignature? resultBoxingConstructor = null
     ) {
         if (!range || !semanticType || !parameterValues || parameterValues.any({ !_ }) ||
             !captureValues || captureValues.any({ !_ }) || !body || !statementValues ||

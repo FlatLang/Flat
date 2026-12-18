@@ -7,8 +7,8 @@ data class extends BoundStatement {
     public construct(
         SourceRange range,
         visible BoundReferenceExpression local,
-        visible BoundExpression initializer = null,
-        visible TypeConversion conversion = null,
+        visible BoundExpression? initializer = null,
+        visible TypeConversion? conversion = null,
         /** A fresh binding per evaluation occurrence; never visible beyond its evaluation site. */
         visible Bool evaluationLocal = false,
         /** Reserve the source spelling for external code, independent of representation. */

@@ -6,8 +6,8 @@ data class {
     public construct(
         visible String name,
         visible SemanticType semanticType,
-        visible BoundExpression defaultValue = null,
-        visible TypeConversion defaultConversion = null
+        visible BoundExpression? defaultValue = null,
+        visible TypeConversion? defaultConversion = null
     ) {
         if (!name || name.trim().count == 0 || !semanticType ||
             (defaultValue && (!defaultConversion || !defaultConversion.applicable ||

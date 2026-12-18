@@ -6,8 +6,8 @@ data class {
     public construct(
         visible BoundFunctionUnit loweredFunction,
         LoweringPassTelemetry[] telemetry,
-        visible Exception failure = null,
-        visible String failedPassName = null
+        visible Exception? failure = null,
+        visible String? failedPassName = null
     ) {
         if (!loweredFunction || !telemetry || (failure && !failedPassName) || (!failure && failedPassName)) {
             throw Exception("Lowering result requires function, telemetry, and consistent failure state")

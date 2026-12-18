@@ -425,6 +425,25 @@ testable class {
         }
         expect(rejected).toBe(true)
     }
+    test `ordinary array access retains absent provenance and rejects a different storage symbol`() {
+        let fixture = BoundIR_TestFixture()
+        let element = SemanticTypes.intType()
+        let storage = fixture.symbol("local", "storage", 1)
+        let receiver = BoundReferenceExpression(fixture.range(), ArraySemanticType(element), "storage", storage)
+        let index = BoundLiteralExpression(fixture.range(), element, "0")
+        let ordinary = BoundArrayAccessExpression(fixture.range(), element, receiver, index)
+        Object result = CollectionControlLoweringPass().lowerExpression(ordinary)
+        BoundArrayAccessExpression lowered = (BoundArrayAccessExpression)result
+        expect(lowered.nativeStorageDeclaration == null).toBe(true)
+        expect(lowered.semanticType.value()).toBe(element.value())
+        var String failure
+        try {
+            BoundArrayAccessExpression(fixture.range(), element, receiver, index,
+                nativeStorageDeclaration: fixture.symbol("local", "other", 2))
+        } catch (Exception error) { failure = error.message }
+        expect(failure).toBe("Native array provenance requires the resolved storage declaration")
+    }
+
     test `native clear requires declaration provenance and preserves element type`() {
         let fixture = BoundIR_TestFixture()
         let element = SemanticTypes.intType()

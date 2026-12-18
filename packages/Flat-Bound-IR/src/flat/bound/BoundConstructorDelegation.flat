@@ -14,7 +14,7 @@ data class {
         BoundExpression[] argumentValues,
         TypeConversion[] argumentConversions,
         visible SourceRange range,
-        Int[] parameterSlots = null
+        Int[]? parameterSlots = null
     ) {
         if (!target || target.callableKind.value != "constructor" ||
             !argumentValues || !argumentConversions || !range ||

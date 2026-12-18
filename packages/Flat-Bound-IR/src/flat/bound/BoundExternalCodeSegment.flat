@@ -7,10 +7,10 @@ data class {
     public construct(
         visible SourceRange range,
         visible String text,
-        visible BoundExpression value = null,
-        visible String rendering = null,
-        visible BoundStatement statement = null,
-        visible String commentText = null
+        visible BoundExpression? value = null,
+        visible String? rendering = null,
+        visible BoundStatement? statement = null,
+        visible String? commentText = null
     ) {
         if (statement && !statement.class.isOfType(BoundMemberAssignmentStatement.class) &&
             !statement.class.isOfType(BoundThrowStatement.class) &&
