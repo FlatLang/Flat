@@ -3,6 +3,40 @@ package flat/system
 import flat/system/System
 
 testable class {
+    [Target js]
+    async test `execute inherits cwd unless a directory is supplied`() {
+        let original = System.workingDirectory
+        let args = ["node", "-p", "process.cwd()"]
+        let inherited = System.executeExact(args, silent: true, shell: false)
+        expect(inherited.exitCode).toBe(0)
+        expect(inherited.stdout.join("").trim()).toBe(original)
+        let absent = System.execute(args, null, silent: true, shell: false)
+        expect(absent.stdout.join("").trim()).toBe(original)
+        let selected = System.execute("node -p process.cwd()", "src", silent: true, shell: false)
+        expect(selected.exitCode).toBe(0)
+        expect(selected.stdout.join("").trim()).toBe(original + "/src")
+        expect(System.workingDirectory).toBe(original)
+    }
+
+    [Target js]
+    test `environment distinguishes absent empty and supplied values`() {
+        external js {
+            delete process.env.FLAT_SYSTEM_TEST_OPTIONAL_VALUE;
+        }
+        expect(System.getEnv("FLAT_SYSTEM_TEST_OPTIONAL_VALUE") == null).toBe(true)
+        external js {
+            process.env.FLAT_SYSTEM_TEST_OPTIONAL_VALUE = "";
+        }
+        expect(System.getEnv("FLAT_SYSTEM_TEST_OPTIONAL_VALUE")).toBe("")
+        external js {
+            process.env.FLAT_SYSTEM_TEST_OPTIONAL_VALUE = "present";
+        }
+        expect(System.getEnv("FLAT_SYSTEM_TEST_OPTIONAL_VALUE")).toBe("present")
+        external js {
+            delete process.env.FLAT_SYSTEM_TEST_OPTIONAL_VALUE;
+        }
+    }
+
     test `can create`() {
         let value = System()
 
