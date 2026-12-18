@@ -3212,6 +3212,32 @@ testable class {
         expect(parameter.constraint.value()).toBe(unit.semanticType.value())
     }
 
+    async test `indexed source text constructs the canonical key after substitution`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:text-key"), "one")
+        let sources = ["class String { public construct(native String text) {} }",
+            "class Table<K> { this[K key] -> K { get { return key; } } }",
+            "class Use { read(Table<String> table) -> String { return table[\"name\"]; } }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        var Int offset
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, offset))
+            offset += 100
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("flat", snapshot, syntaxes)]).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Use" }).functionUnits().firstOrNull({ _.name == "read" })
+        Object statement = method.statements().first
+        let returned = (BoundReturnStatement)statement
+        let getter = (BoundCallExpression)returned.value
+        Object argument = getter.argumentValues().first
+        let wrapper = (BoundCallExpression)argument
+        expect(wrapper.target.callableKind.value).toBe("constructor")
+        expect(wrapper.semanticType.value()).toBe(units.firstOrNull({ _.identity.name == "String" }).semanticType.value())
+        expect(wrapper.argumentValues().first.semanticType.kind()).toBe("string")
+    }
+
     async test `generic indexer retains owner slots for key and value`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-index"), "one")
         let stream = Lexer().lex("class Table<K, V> { var V slot; this[K key] -> V { get { return slot; } set { slot = value; } } }")

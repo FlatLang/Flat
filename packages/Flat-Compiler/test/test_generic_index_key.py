@@ -11,19 +11,24 @@ COMPILER = Path(os.environ.get('FLATC_SCRIPT', PACKAGE / 'dist/es6/index.js')).r
 
 
 class GenericIndexKeyTests(unittest.TestCase):
-    def check_program(self, original='', replacement='', diagnostic=None):
+    def check_program(self, original='', replacement='', diagnostic=None, *, entry="Main"):
         with tempfile.TemporaryDirectory() as tmp:
             main = Path(tmp) / 'Main.flat'
-            source = (FIXTURE / 'Main.flat').read_text()
+            source = (FIXTURE / f'{entry}.flat').read_text()
             if original:
                 self.assertEqual(source.count(original), 1)
                 source = source.replace(original, replacement)
             main.write_text(source)
             table = FIXTURE / 'Table.flat'
-            for i, inputs in enumerate(((table, main), (main, table))):
+            files = [table, main]
+            expected = 'true true true\n'
+            if entry == 'TextMain':
+                files.append(FIXTURE / 'String.flat')
+                expected = 'write\nname\n7 name\n'
+            for i, inputs in enumerate((files, files[::-1])):
                 output = Path(tmp) / f'main{i}.js'
                 result = subprocess.run(['node', COMPILER, *inputs, '-target', 'es6',
-                                         '-main', 'probe/Main', '-o', output], cwd=tmp,
+                                         '-main', f'probe/{entry}', '-o', output], cwd=tmp,
                                         capture_output=True, text=True, timeout=30)
                 if diagnostic:
                     self.assertNotEqual(result.returncode, 0)
@@ -33,7 +38,12 @@ class GenericIndexKeyTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     run = subprocess.run(['node', output], cwd=tmp, check=True,
                                          capture_output=True, text=True, timeout=10)
-                    self.assertEqual(run.stdout, 'true true true\n')
+                    self.assertEqual(run.stdout, expected)
+
+    def test_canonical_text_keys(self):
+        self.check_program(entry='TextMain')
+        for key in ['false', 'null']:
+            self.check_program('table["name"]', f'table[{key}]', 'Argument 0 of', entry='TextMain')
 
     def test_owner_arguments_in_both_source_orders(self):
         self.check_program()

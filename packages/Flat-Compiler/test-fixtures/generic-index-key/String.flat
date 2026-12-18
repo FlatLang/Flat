@@ -1,0 +1,8 @@
+package flat
+class String {
+    visible native String data
+    public construct(native String text) {
+        data = text
+        external js { console.log(#{text}); }
+    }
+}
