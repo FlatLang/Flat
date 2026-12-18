@@ -32,6 +32,21 @@ testable class {
         Airship_Test().assertRuntimeProcessExitStatuses()
     }
 
+    test async `real argv and shell children inherit or select their working directory`() {
+        assertOrdinaryOwnership()
+        let here = "node -e \"process.exit(require('fs').existsSync('flat.json') ? 0 : 9)\""
+        let inside = "process.exit(require('fs').existsSync('stage_subprocess_guard.cjs') ? 0 : 9)"
+        expect(AirshipProcess.executeShell(here, null, silent: true)).toBe(0)
+        expect(AirshipProcess.execute(["node", "-e", inside], "test", silent: true)).toBe(0)
+        expect(AirshipProcess.executeShell("node -e \"#{inside}\"", "test", silent: true)).toBe(0)
+        expect(AirshipProcess.execute(["node", "-e", inside], null, silent: true)).toBe(9)
+        var Bool rejected
+        try { AirshipProcess.execute(["node", "-v"], "test/no-such-directory", silent: true) }
+        catch (ExecutionFailureException error) { rejected = true }
+        expect(rejected).toBe(true)
+        expect(AirshipProcess.executeShell(here, silent: true)).toBe(0)
+    }
+
     test async `real parent cancellation closes child and releases listeners`() {
         assertOrdinaryOwnership()
         Airship_Test().assertRuntimeParentCancellation()

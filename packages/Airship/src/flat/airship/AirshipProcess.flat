@@ -7,7 +7,7 @@ package flat/airship
  * supply external-command-group ownership; only that host claims tree cleanup.
  */
 class AirshipProcess {
-    public static async executeShell(String command, String workingDirectory = null, Bool: silent = false) -> Int {
+    public static async executeShell(String command, String? workingDirectory = null, Bool: silent = false) -> Int {
         if (System.OS_INT == System.WINDOWS) {
             let String[] arguments = ["cmd.exe", "/d", "/s", "/c", command]
             return execute(arguments, workingDirectory, silent)
@@ -141,7 +141,8 @@ class AirshipProcess {
         }
     }
 
-    public static async execute(String[] arguments, String workingDirectory = null, Bool: silent = false) -> Int {
+    public static async execute(String[] arguments, String? workingDirectory = null, Bool: silent = false) -> Int {
+        let directory = workingDirectory ?: "."
         native var Int status = -1
         native_array native var Char[] message
         external js {
@@ -149,7 +150,7 @@ class AirshipProcess {
             try {
                 #{status} = await #{executeInProcessScope}(childProcess,
                     #{arguments.map({ _.chars.data }).data},
-                    #{workingDirectory ? workingDirectory.chars.data : ".".chars.data}, #{silent});
+                    #{directory.chars.data}, #{silent});
             } catch (error) {
                 #{message} = String(error);
                 throw #{ExecutionFailureException(String(message))};
