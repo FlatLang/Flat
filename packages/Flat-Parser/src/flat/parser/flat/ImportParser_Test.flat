@@ -4,12 +4,24 @@ import flat/parser
 import flat/parser/matchers
 import flat/datastruct/HashMap
 import flat/parser/Parser
-import flat/ast/FileNode
+import flat/ast/Node
 import flat/ast/ImportNode
 import flat/compiler/models/Token
 import flat/io/File
 
 testable class {
+    test `only a complete import path publishes an AST node`() {
+        let parser = ImportParser()
+        parser.context = ParseContext()
+        expect(parser.match(Token(value: "import", type: Token.Type.IDENTIFIER))).toBe(null)
+        expect(parser.lastMatch).toBe(null)
+        parser.match(Token(value: "example", type: Token.Type.IDENTIFIER))
+        let nodes = Node[]
+        parser.traverseNodes({ nodes.add(_) })
+        expect(nodes.count).toBe(1)
+        expect(nodes.first).toBe(ImportNode(location: "example"))
+    }
+
     test `can parse import declaration`() {
         let parser = ImportParser()
         parser.context = ParseContext()
