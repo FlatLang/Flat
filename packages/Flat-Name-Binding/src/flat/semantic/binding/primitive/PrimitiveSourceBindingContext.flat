@@ -6,6 +6,7 @@ import flat/parser/flat
 /** Immutable ownership of declarations, actual source imports and range-free defaults. */
 data class {
     var PrimitiveClassSyntax[] declarations = PrimitiveClassSyntax[]
+    var PrimitiveClassSyntax fileClass
     var PrimitiveClassSyntax[] classes
     var PrimitiveInterfaceSyntax[] interfaces
     var PrimitiveBindingImport[] imports
@@ -28,6 +29,14 @@ data class {
         }
         // Merged members retain their own real snapshots; only canonical owner ranges are checked.
         classes = PrimitiveClassSyntax[]:addAll(classValues)
+        // A file led by its own class owns the following declarations. Anonymous
+        // source bundles without a leading file class retain independent roots.
+        if (classes.count > 1) {
+            let location = snapshot.source.value
+            let start = location.lastIndexOf("/", defaultReturnValue: -1) + 1
+            let end = location.indexOf(".", start: start, defaultReturnValue: location.count)
+            if (classes.first.name == location.substring(start, end)) fileClass = classes.first
+        }
         for (root in classes) retainDeclaration(root)
         interfaces = PrimitiveInterfaceSyntax[]:addAll(interfaceValues)
         imports = PrimitiveBindingImport[]:addAll(importValues)
@@ -38,6 +47,29 @@ data class {
     retainDeclaration(PrimitiveClassSyntax syntax) {
         declarations.add(syntax)
         for (child in syntax.nestedClasses()) retainDeclaration(child)
+    }
+
+    public namespaceClasses() -> PrimitiveClassSyntax[] {
+        if (fileClass) return [fileClass]
+        return classValues()
+    }
+
+    public childrenOf(PrimitiveClassSyntax parent) -> PrimitiveClassSyntax[] {
+        let children = parent.nestedClasses()
+        if (fileClass && parent.range == fileClass.range) {
+            for (sibling in classes) {
+                if (sibling.range != fileClass.range) children.add(sibling)
+            }
+        }
+        return children
+    }
+
+    public qualifiedClassName(PrimitiveClassSyntax syntax) -> String {
+        var String path = syntax.declarationPath()
+        if (fileClass && path != fileClass.name && !path.startsWith(fileClass.name + "/")) {
+            path = fileClass.name + "/" + path
+        }
+        return namespaceName.isEmpty ? path : namespaceName + "/" + path
     }
 
     public allClassValues() -> PrimitiveClassSyntax[] => PrimitiveClassSyntax[]:addAll(declarations)

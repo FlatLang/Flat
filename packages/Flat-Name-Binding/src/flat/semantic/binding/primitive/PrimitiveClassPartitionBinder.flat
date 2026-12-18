@@ -236,8 +236,7 @@ class {
             for (source in ordered) {
                 signatureContext = PrimitiveResolvedDeclarationContext(source, ordered)
                 for (syntax in source.allClassValues()) {
-                    let found = signatureContext.candidates(source.namespaceName.isEmpty ? syntax.declarationPath() :
-                        source.namespaceName + "/" + syntax.declarationPath())
+                    let found = signatureContext.candidates(source.qualifiedClassName(syntax))
                     if (found.count > 1) signatureContext.fail("binding.namespace-duplicate", syntax.name, syntax.range, found)
                 }
                 signatureContext.validateImports()

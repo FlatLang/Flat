@@ -25,12 +25,12 @@ class Main {
 
 
 class NestedImportTests(unittest.TestCase):
-    def check(self, main=MAIN, library=LIB, error=None):
+    def check(self, main=MAIN, library=LIB, error=None, child=None):
         with tempfile.TemporaryDirectory() as tmp:
             files = []
             for name, text in [('Main', main), ('Outer', library),
                                ('Other', LIB.replace('package lib', 'package other').replace('42', '99')),
-                               ('Child', 'package missing/Outer\nclass Child { public static answer() -> Int => 13 }')]:
+                               ('Child', child or 'package missing/Outer\nclass Child { public static answer() -> Int => 13 }')]:
                 src = Path(tmp) / (name + '.flat')
                 src.write_text(text)
                 files.append(src)
@@ -50,6 +50,20 @@ class NestedImportTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, log)
                     self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42 7\n')
                 files.reverse()
+
+    def test_file_companion_and_namespace_root(self):
+        library = '''package lib
+class Outer { public static local() -> Int => Child.answer() }
+class Child { public static answer() -> Int => 42 }
+'''
+        main = MAIN.replace('import lib/Outer.Child\nimport lib/Outer.Second', 'import lib')
+        main = main.replace('Child.answer()', 'Outer.local()').replace('Second.value()', 'Child.answer()')
+        root = 'package lib\nclass Child { public static answer() -> Int => 7 }'
+        self.check(main, library, child=root)
+        self.check(main.replace('import lib', 'import lib/Outer\nimport lib/Child'), library, child=root)
+        self.check(main.replace('import lib', 'import lib/Outer.Child\nimport lib/Child'), library,
+                   'binding.import-ambiguous', child=root)
+        self.check(main.replace('import lib', 'import lib/Child'), library, 'binding.import-unresolved')
 
     def test_exact_nested_identity(self):
         self.check()

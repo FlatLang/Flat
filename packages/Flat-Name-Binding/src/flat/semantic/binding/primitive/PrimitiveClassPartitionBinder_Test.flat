@@ -117,6 +117,39 @@ testable class {
         expect(failure.diagnostic.code).toBe("binding.type-unresolved")
         expect(failure.diagnostic.range).toBe(syntax.genericParameters().first.bound.range)
     }
+    async test `file companions stay lexical while namespace imports select roots in either order`() {
+        let library = SourceSnapshotIdentity(SourceIdentity("lib/Host.flat"), "one")
+        let stream = Lexer().lex("class Host { class Nested {} }")
+        stream.emit("start")
+        let host = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), library)
+        let sibling = Lexer().lex("class Patterns {}")
+        sibling.emit("start")
+        let helper = PrimitiveClassParser().parse(sibling.consumeAll<Token>("data"), library, 10)
+        let source = PrimitiveSourceBindingContext("lib", library, [host, helper])
+        let standalone = SourceSnapshotIdentity(SourceIdentity("lib/Patterns.flat"), "one")
+        let rootStream = Lexer().lex("class Patterns {}")
+        rootStream.emit("start")
+        let root = PrimitiveClassParser().parse(rootStream.consumeAll<Token>("data"), standalone)
+        let exported = PrimitiveSourceBindingContext("lib", standalone, [root])
+        let app = SourceSnapshotIdentity(SourceIdentity("app/Main.flat"), "one")
+        let other = Lexer().lex("class Main {}")
+        other.emit("start")
+        let main = PrimitiveClassParser().parse(other.consumeAll<Token>("data"), app)
+        let consumer = PrimitiveSourceBindingContext("app", app, [main],
+            importValues: [PrimitiveBindingImport("lib", main.range)])
+        let sources = [consumer, exported, source]
+        for (order in 0..2) {
+            let ordered = order == 0 ? sources : sources.reverse()
+            let context = PrimitiveResolvedDeclarationContext(consumer, ordered)
+            context.validateImports()
+            expect(context.resolve("Patterns", main.range).value).toBe(context.classIdentity(root).value)
+            expect(context.visibleCandidates("Nested").count).toBe(0)
+            let local = PrimitiveResolvedDeclarationContext(source, ordered, lexicalType: host)
+            expect(local.resolve("Patterns", host.range).value).toBe(local.classIdentity(helper).value)
+            expect(local.qualifiedName(local.classIdentity(helper))).toBe("lib/Host/Patterns")
+        }
+    }
+
     async test `dotted import selects the exact nested identity in either source order`() {
         let library = SourceSnapshotIdentity(SourceIdentity("lib/Outer.flat"), "one")
         let stream = Lexer().lex("class Outer { class Inner { class Error {} } }")

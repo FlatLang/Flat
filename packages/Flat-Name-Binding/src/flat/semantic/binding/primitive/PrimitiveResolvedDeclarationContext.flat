@@ -31,7 +31,7 @@ class {
         let result = DeclarationIdentity[]
         for (source in sources) {
             for (syntax in source.allClassValues()) {
-                let qualified = source.namespaceName.isEmpty ? syntax.declarationPath() : "#{source.namespaceName}/#{syntax.declarationPath()}"
+                let qualified = source.qualifiedClassName(syntax)
                 if (qualified == qualifiedName) {
                     let identity = classIdentity(syntax)
                     if (result.none((existing) => existing.value == identity.value)) result.add(identity)
@@ -56,7 +56,7 @@ class {
         let result = DeclarationIdentity[]
         for (source in sources) {
             if (source.namespaceName != importedName) continue
-            for (syntax in source.classValues()) result.add(classIdentity(syntax))
+            for (syntax in source.namespaceClasses()) result.add(classIdentity(syntax))
             for (syntax in source.interfaceValues()) result.add(interfaceIdentity(syntax))
         }
         return result.sort({ _a.value.compareTo(_b.value) })
@@ -71,13 +71,13 @@ class {
         let result = DeclarationIdentity[]
         for (source in sources) {
             if (source.namespaceName != namespaceName) continue
-            for (root in source.classValues()) {
+            for (root in source.namespaceClasses()) {
                 if (root.name != path.first) continue
                 var PrimitiveClassSyntax current = root
                 var Int index = 1
                 while (current && index < path.count) {
                     let segment = path[index++]
-                    current = current.nestedClasses().firstOrNull({ _.name == segment })
+                    current = source.childrenOf(current).firstOrNull({ _.name == segment })
                     if (current && current.nestedPrivateRange) {
                         if (importRange) fail("binding.import-private", importedName, importRange, [classIdentity(current)])
                         current = null
@@ -214,13 +214,16 @@ class {
         if (name.contains("/")) return candidates(name)
         var PrimitiveClassSyntax container = lexicalType
         while (container) {
-            let nested = container.nestedClasses().firstOrNull({ _.name == name })
+            let nested = owner.childrenOf(container).firstOrNull({ _.name == name })
             if (nested) return [classIdentity(nested)]
             if (container.name == name) return [classIdentity(container)]
             if (!container.enclosingPath) break
             let parentPath = container.enclosingPath
             container = owner.allClassValues().firstOrNull({ _.declarationPath() == parentPath })
         }
+        // File companions are also lexical siblings of one another.
+        let sibling = owner.classValues().firstOrNull({ _.name == name })
+        if (sibling) return [classIdentity(sibling)]
         let found = candidates(owner.namespaceName.isEmpty ? name : "#{owner.namespaceName}/#name")
         if (found.isNotEmpty) return found
         for (lexical in lexicalSources) {
@@ -242,7 +245,7 @@ class {
         for (source in sources) {
             for (syntax in source.allClassValues()) {
                 if (classIdentity(syntax).value == identity.value)
-                    return source.namespaceName.isEmpty ? syntax.declarationPath() : source.namespaceName + "/" + syntax.declarationPath()
+                    return source.qualifiedClassName(syntax)
             }
             for (syntax in source.interfaceValues()) {
                 if (interfaceIdentity(syntax).value == identity.value)
@@ -260,7 +263,8 @@ class {
             let parent = classFor(resolve(name.substring(0, dot), range))
             if (!parent) fail("binding.type-unresolved", name, range)
             let childName = name.substring(dot + 1)
-            let children = parent.nestedClasses().filter({ _.name == childName })
+            let source = sources.firstOrNull({ _.snapshot == parent.range.snapshot })
+            let children = source.childrenOf(parent).filter({ _.name == childName })
             if (children.isEmpty) fail("binding.type-unresolved", name, range)
             if (children.count != 1) fail("binding.import-ambiguous", name, range,
                 children.map({ classIdentity(_) }))

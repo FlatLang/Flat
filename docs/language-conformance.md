@@ -67,6 +67,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Dotted nested imports
 - parse: PrimitiveClassParser: nested visibility retains explicit private and static modifiers
 - bind: primitive/PrimitiveClassPartitionBinder: dotted import selects the exact nested identity in either source order
+- bind: primitive/PrimitiveClassPartitionBinder: file companions stay lexical while namespace imports select roots in either order
 - README: Nested class names in lexical scope
 - parse: PrimitiveClassParser: arrow methods stop at nested classes without splitting class access
 - parse: PrimitiveClassParser: missing nested name after arrow reports the child header
