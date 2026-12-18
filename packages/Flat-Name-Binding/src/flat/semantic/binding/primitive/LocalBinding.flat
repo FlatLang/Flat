@@ -10,7 +10,7 @@ data class {
         visible SemanticType semanticType,
         visible Bool nativeArrayStorage = false,
         /** Declared storage retained when a branch-local read proof refines semanticType. */
-        visible SemanticType declaredType = null,
+        visible SemanticType? declaredType = null,
         visible Bool nativeScalarStorage = false,
         /** Explicit local declaration mutability; parameter writes retain legacy policy. */
         visible Bool mutableStorage = true

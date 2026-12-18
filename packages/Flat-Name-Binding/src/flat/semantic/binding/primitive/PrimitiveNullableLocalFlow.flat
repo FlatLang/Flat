@@ -13,24 +13,28 @@ class {
     public static retainDeclarations(LocalBinding[] incoming, LocalBinding[] evaluated) {
         for (local in evaluated) {
             if (incoming.none({ _.identity.value == local.identity.value })) {
-                incoming.add(local.declaredType ? LocalBinding(local.name, local.identity,
-                    local.declaredType, local.nativeArrayStorage, nativeScalarStorage: local.nativeScalarStorage, mutableStorage: local.mutableStorage) : local)
+                incoming.add(withoutProof(local))
             }
         }
     }
 
+    static withoutProof(LocalBinding local) -> LocalBinding {
+        let storage = local.declaredType
+        if (!storage) return local
+        return LocalBinding(local.name, local.identity, storage, local.nativeArrayStorage,
+            nativeScalarStorage: local.nativeScalarStorage, mutableStorage: local.mutableStorage)
+    }
+
     public static clear(LocalBinding[] locals) -> LocalBinding[] {
-        return locals.map((local) => local.declaredType ? LocalBinding(local.name, local.identity,
-            local.declaredType, local.nativeArrayStorage, nativeScalarStorage: local.nativeScalarStorage, mutableStorage: local.mutableStorage) : local)
+        return locals.map((local) => withoutProof(local))
     }
 
     public static forget(LocalBinding[] locals, String name) -> LocalBinding[] {
-        return locals.map((local) => local.name == name && local.declaredType ?
-            LocalBinding(local.name, local.identity, local.declaredType, local.nativeArrayStorage, nativeScalarStorage: local.nativeScalarStorage, mutableStorage: local.mutableStorage) : local)
+        return locals.map((local) => local.name == name ? withoutProof(local) : local)
     }
 
     /** Effects and unmodelled syntax conservatively invalidate all retained facts. */
-    public static stable(PrimitiveExpressionSyntax syntax) -> Bool {
+    public static stable(PrimitiveExpressionSyntax? syntax) -> Bool {
         if (!syntax) return true
         if (syntax.class.isOfType(PrimitiveReferenceSyntax.class) ||
             syntax.class.isOfType(PrimitiveLiteralSyntax.class)) return true
@@ -173,7 +177,7 @@ class {
     }
 
     public static branch(PrimitiveExpressionSyntax syntax, Bool truth, LocalBinding[] incomingLocals,
-        BoundReferenceExpression receiver = null) -> LocalBinding[] {
+        BoundReferenceExpression? receiver = null) -> LocalBinding[] {
         let locals = available(syntax, incomingLocals, truth ? 1 : 2)
         if (!syntax || !stable(syntax)) return clear(locals)
         if (syntax.class.isOfType(PrimitiveReferenceSyntax.class)) return truth ? present(syntax, locals) : locals
@@ -228,7 +232,7 @@ class {
     }
 
     public static checkedBranch(PrimitiveExpressionSyntax syntax, BoundExpression checked,
-        Bool truth, LocalBinding[] incomingLocals, BoundReferenceExpression receiver = null) -> LocalBinding[] {
+        Bool truth, LocalBinding[] incomingLocals, BoundReferenceExpression? receiver = null) -> LocalBinding[] {
         let locals = available(syntax, incomingLocals, truth ? 1 : 2)
         if (syntax.class.isOfType(PrimitiveDeclarationValueSyntax.class)) {
             // This test observes fresh local storage, never a stable field fact.
@@ -270,7 +274,7 @@ class {
         syntax.class.isOfType(PrimitiveLiteralSyntax.class) && ((PrimitiveLiteralSyntax)syntax).sourceValue == "null"
 
     static known(PrimitiveExpressionSyntax syntax, Bool truth, LocalBinding[] locals,
-        BoundReferenceExpression receiver) -> Bool {
+        BoundReferenceExpression? receiver) -> Bool {
         if (syntax.class.isOfType(PrimitiveUnarySyntax.class)) {
             let value = (PrimitiveUnarySyntax)syntax
             return value.operator == "!" && known(value.operand, !truth, locals, receiver)

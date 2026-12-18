@@ -7,6 +7,38 @@ import flat/semantic/types
 
 /** Focused binding coverage for selected opaque statements and interpolation. */
 testable class PrimitiveOpaqueCodeBinder_Test {
+    test `clearing a lexical proof restores exact storage without changing flags or other locals`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:storage-proof"), "one")
+        let owner = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "function", 0), "function", "run")
+        let identity = SymbolIdentity(owner, "local", 1)
+        let type = SemanticTypes.stringType()
+        let storage = NullableSemanticType(type)
+        let plain = LocalBinding("p", SymbolIdentity(owner, "parameter"), type, declaredType: null)
+        let refined = LocalBinding("x", identity, type, declaredType: storage,
+            nativeScalarStorage: true, mutableStorage: false)
+        let locals = [plain, refined]
+        let retained = LocalBinding[]
+        PrimitiveNullableLocalFlow.retainDeclarations(retained, locals)
+        expect(PrimitiveNullableLocalFlow.forget(locals, "p").last).toBe(refined)
+        let cleared = PrimitiveNullableLocalFlow.clear(locals)
+        expect(cleared.first).toBe(plain)
+        expect(cleared.last.identity).toBe(identity)
+        expect(cleared.last.semanticType).toBe(storage)
+        expect(cleared.last.declaredType).toBe(null)
+        expect(cleared.last.nativeScalarStorage).toBe(true)
+        expect(cleared.last.mutableStorage).toBe(false)
+        expect(retained.last.semanticType).toBe(storage)
+        expect(PrimitiveNullableLocalFlow.forget(locals, "x").last.semanticType).toBe(storage)
+        expect(refined.declaredType).toBe(storage)
+        expect(refined.semanticType).toBe(type)
+
+        var Int rejected
+        try { LocalBinding("x", identity, type, declaredType: type) } catch (Exception error) { rejected++ }
+        try { LocalBinding("x", identity, SemanticTypes.intType(), declaredType: storage) } catch (Exception error) { rejected++ }
+        try { LocalBinding("x", SymbolIdentity(owner, "field"), type, declaredType: storage) } catch (Exception error) { rejected++ }
+        expect(rejected).toBe(3)
+    }
+
     test `computed text selects canonical backing without unboxing other declarations`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:computed-text"), "one")
         let range = SourceRange(snapshot, 0, 1, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 2))
