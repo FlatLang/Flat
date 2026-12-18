@@ -40,6 +40,31 @@ class Main {
     }
 }
 '''
+GUARD = '''package probe
+class Main {
+    static mark(Int n) -> Int {
+        external js { globalThis.trace += #{n}; }
+        return n
+    }
+    static question(Int n) -> Int {
+        return if (n == 0) { mark(1) } else {
+            if (mark(n) == 2) { mark(4) }
+            question(
+                n - 1
+            )
+        }
+    }
+    static nested(Bool b) -> Int {
+        return if (b) { if (b) { 6 } else { 7 } } else { 8 }
+    }
+    public static main() {
+        external js { globalThis.trace = ''; }
+        mark(question(2))
+        mark(nested(true))
+        external js { console.log(globalThis.trace); }
+    }
+}
+'''
 LEVEL = '''package probe
 class Settings {
     public construct(visible Int? forced, visible Int? local, visible Int level) {}
@@ -69,7 +94,7 @@ class ReturnBlockTests(unittest.TestCase):
                               cwd=output.parent, capture_output=True, text=True, timeout=120)
 
     def test_selected_effects_and_explicit_returns(self):
-        for source, expected in [(LOCALS, '1233445665778899\n'), (LEVEL, '0 2 3\n')]:
+        for source, expected in [(GUARD, '241116\n'), (LOCALS, '1233445665778899\n'), (LEVEL, '0 2 3\n')]:
             with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
                 output = Path(tmp) / 'Main.js'
                 result = self.compile_source(source, output)
@@ -78,6 +103,9 @@ class ReturnBlockTests(unittest.TestCase):
 
     def test_invalid_blocks_do_not_emit(self):
         for source, before, after, diagnostic in [
+            (GUARD, 'question(\n                n - 1\n            )', '', 'invalid-expression-syntax'),
+            (GUARD, 'n - 1', 'unknown', 'Unknown local'),
+            (GUARD, 'n - 1', 'true', 'question'),
             (LOCALS, 'mark(4)', 'mark(version)', 'Unknown local'),
             (LOCALS, 'mark(name + version)', '', 'invalid-expression-syntax'),
             (LEVEL, 'return level', 'return false', 'cannot return'),

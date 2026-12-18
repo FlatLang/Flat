@@ -98,11 +98,37 @@ class {
         return PrimitiveIfSyntax(range(start, index), condition, results, alternatives)
     }
 
+    // A nested if may itself be the arm's value. Only hand a leading guard
+    // to the statement parser when a separate result follows its block.
+    leadingGuard() -> Bool {
+        var Int cursor = index + 1
+        if (cursor >= tokens.count || tokens[cursor].value != "(") return false
+        var Int depth
+        while (cursor < tokens.count) {
+            let token = tokens[cursor++]
+            if (token.type != Token.Type.SYMBOL) continue
+            if (token.value == "(" || token.value == "{") depth++
+            else if (token.value == ")" || token.value == "}") {
+                depth--
+                if (depth != 0) continue
+                if (cursor >= tokens.count) return false
+                let next = tokens[cursor]
+                if (token.value == ")") {
+                    if (next.value != "{") return false
+                } else {
+                    return next.value == ";" || (next.value != "else" && next.value != "}" &&
+                        next.location.lineNumber > token.endLineNumber)
+                }
+            }
+        }
+        return false
+    }
+
     returnArm() -> PrimitiveStatementSyntax[] {
         requireIfToken("{")
         let results = PrimitiveStatementSyntax[]
         while (index < tokens.count && (tokens[index].value == "let" || tokens[index].value == "var" ||
-            (tokens[index].value == "if" && !results.isEmpty))) {
+            (tokens[index].value == "if" && (!results.isEmpty || leadingGuard())))) {
             statementArms = true
             let prefix = PrimitiveControlStatementParser().returnArmPrefix(tokens, snapshot, tokenIndexOffset, index)
             results.add(prefix)

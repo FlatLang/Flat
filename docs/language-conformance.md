@@ -486,6 +486,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: if value rejects a local without a result
 - bind: primitive/PrimitiveClassBinder: if initializer arms bind distinct evaluation locals
 - README: Return if blocks
+- parse: PrimitiveControlStatementParser: return arm leading guard leaves the multiline result call outside its body
+- parse: PrimitiveControlStatementParser: return arm leading guard still requires a result
 - parse: PrimitiveControlStatementParser: return if scopes locals and preserves explicit and implicit arm ranges
 - parse: PrimitiveControlStatementParser: return if rejects missing results and tokens after explicit exits
 - README: Partial return if

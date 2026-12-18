@@ -734,6 +734,31 @@ testable class {
         expect(failure.diagnostic.range.start.column).toBe(17)
     }
 
+    async test `return arm leading guard leaves the multiline result call outside its body`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:leading-guard"), "one")
+        let stream = Lexer().lex("return if (ok) { value } else {\nif (warn()) { log(value) }\nretry(\nvalue\n)\n}")
+        stream.emit("start")
+        let parsed = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        let first = parsed.first
+        let branch = (PrimitiveIfSyntax)first
+        let body = branch.elseValues()
+        expect(body.map({ _.statementKind() })).toBe(["if", "return"])
+        expect(body.first.range.startTokenIndex).toBe(30)
+        expect(body.first.range.endTokenIndex).toBe(body.last.range.startTokenIndex)
+        expect(body.last.range.start.lineNumber).toBe(3)
+        expect(body.last.range.end.lineNumber).toBe(5)
+    }
+
+    async test `return arm leading guard still requires a result`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-guard-result"), "one")
+        let stream = Lexer().lex("return if (ok) { if (warn) { log() } }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.range.startTokenIndex).toBe(35)
+    }
+
     async test `return if scopes locals and preserves explicit and implicit arm ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:branch-locals"), "one")
         let stream = Lexer().lex("return if (a) {\nlet x = b ?\n c : d\nlet y = x\nmake(y)\n} else {\nreturn level\n}\nnext()")
