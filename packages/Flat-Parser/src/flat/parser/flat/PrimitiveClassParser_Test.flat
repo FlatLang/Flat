@@ -866,6 +866,40 @@ testable class {
         expect(syntax.constructorValue.parameterValues().map({ _.typeName })).toBe(["Duo<K,V>", "Array<Duo<V,K>>"])
     }
 
+    async test `nested data declaration owns its fields and ordered constructor inputs`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:PackageFileUtil.flat"), "one")
+        let stream = Lexer().lex("class Outer { visible Int count\n    data class JsonLocation {\nvisible Int start\nvisible Bool found\nvisible Int cached = 0\n}\nstatic data() -> Int => 1\n}")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
+        expect(parsed.fieldValues().map({ _.name })).toBe(["count"])
+        let child = parsed.nestedClasses().first
+        expect(child.declarationPath()).toBe("Outer/JsonLocation")
+        expect(child.range.startTokenIndex).toBe(26)
+        expect(child.range.start.column).toBe(5)
+        expect(child.range.end.lineNumber).toBe(6)
+        expect(child.fieldValues().map({ _.name })).toBe(["start", "found", "cached"])
+        let inputs = child.constructorValue.parameterValues()
+        expect(inputs.map({ _.name })).toBe(["start", "found"])
+        expect(inputs.first.range).toBe(child.fieldValues().first.range)
+        expect(inputs.all({ _.initializesExistingField })).toBe(true)
+    }
+
+    async test `nested data declaration rejects missing and duplicate names at the header`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-child"), "one")
+        let sources = ["class Outer {\ndata class {} }", "class Outer { class Same {}\ndata class Same {} }"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure).toNotBe(null)
+            expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+            expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+            expect(failure.diagnostic.range.start.column).toBe(source.contains("Same") ? 1 : 12)
+        }
+    }
+
     async test `nested type is not an outer field`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nested-owner"), "one")
         let stream = Lexer().lex("class HashMap<K, V> { class HashMapIterator<K, V> implements Iterator<Pair<K, V>> { construct(visible V item) {} } }")

@@ -219,6 +219,7 @@ class {
             var Int classIndex = index
             if (tokens[classIndex].value == "public") classIndex++
             if (classIndex < tokens.count && tokens[classIndex].value == "static") classIndex++
+            if (dataClassAt(classIndex)) classIndex++
             if (classIndex < tokens.count && tokens[classIndex].value == "class") {
                 if (fieldModifierStart >= 0) syntax("Unsupported nested type modifier", fieldModifierStart)
                 let childStart = index
@@ -1195,12 +1196,15 @@ class {
     asyncStaticBlock(Int cursor) -> Bool => cursor + 2 < tokens.count &&
         tokens[cursor].value == "async" && tokens[cursor + 1].value == "static" && tokens[cursor + 2].value == "{"
 
+    dataClassAt(Int cursor) -> Bool => cursor + 1 < tokens.count &&
+        tokens[cursor].value == "data" && tokens[cursor + 1].value == "class"
+
     fieldBoundary(Int cursor) -> Bool {
         let value = tokens[cursor].value
         // Member access (Box.class) and target-annotated native calls are expressions.
         if (cursor > 0 && (tokens[cursor - 1].value == "." || tokens[cursor - 1].value == "?.")) return false
         if (value == "native" && cursor + 1 < tokens.count && tokens[cursor + 1].value == "[") return false
-        return asyncStaticBlock(cursor) || dataFieldModifier(value) || value == "native" || value == "native_array" ||
+        return asyncStaticBlock(cursor) || dataClassAt(cursor) || dataFieldModifier(value) || value == "native" || value == "native_array" ||
             value == "public" || value == "private" || value == "protected" || value == "visible" ||
             value == "static" || value == "override" || value == "var" || value == "construct" ||
             value == "constructor" || value == "class" || value == "}"
