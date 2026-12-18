@@ -5,19 +5,19 @@ package flat/compiler/models
  * declaration scopes are snapshot-owned.
  */
 data class {
-    visible PackageIdentity packageIdentity
-    visible SourceSnapshotIdentity snapshot
-    visible DeclarationIdentity owner
+    visible PackageIdentity? packageIdentity
+    visible SourceSnapshotIdentity? snapshot
+    visible DeclarationIdentity? owner
     visible String scopeKind
     visible Int ordinal
-    visible String ownerValue => owner?.value ?: (snapshot?.value ?: packageIdentity.value)
+    visible String ownerValue
     visible String value => "#ownerValue:scope:#scopeKind:#ordinal"
 
     public construct(
         SourceSnapshotIdentity snapshot,
         String scopeKind,
         Int ordinal = 0,
-        DeclarationIdentity owner = null
+        DeclarationIdentity? owner = null
     ) {
         if (!snapshot) throw Exception("Source scope identity requires a source snapshot")
         if (owner && owner.syntaxIdentity.snapshot != snapshot) {
@@ -26,6 +26,7 @@ data class {
         validate(scopeKind, ordinal)
         this.snapshot = snapshot
         this.owner = owner
+        ownerValue = owner?.value ?: snapshot.value
         this.scopeKind = scopeKind
         this.ordinal = ordinal
     }
@@ -38,6 +39,7 @@ data class {
         if (!packageIdentity) throw Exception("Package scope identity requires a package identity")
         validate(scopeKind, ordinal)
         this.packageIdentity = packageIdentity
+        ownerValue = packageIdentity.value
         this.scopeKind = scopeKind
         this.ordinal = ordinal
     }
