@@ -57,6 +57,32 @@ testable class {
         expect(failure.diagnostic.range.start.lineNumber).toBe(1)
     }
 
+    async test `arrow constructor call owns nested arguments and leaves the next method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:clock"), "one")
+        let stream = Lexer().lex("class Clock { construct() => updateTime(offset(1))\npublic read() {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let constructor = parsed.constructorValue
+        expect(constructor.parentArgumentValues().count).toBe(0)
+        expect(constructor.statements().count).toBe(1)
+        let statement = constructor.statements().first
+        expect(statement.statementKind()).toBe("expression")
+        expect(statement.range.start.column).toBe(30)
+        expect(statement.range.end.lineNumber).toBe(1)
+        expect(parsed.methodValues().first.name).toBe("read")
+    }
+
+    async test `arrow constructor rejects a bare name without a call`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-clock"), "one")
+        let stream = Lexer().lex("class Clock { construct() => updateTime }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+        expect(failure.diagnostic.range.start.column).toBe(30)
+    }
+
     async test `parent delegation owns its nested body but not the next method`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-body"), "one")
         let stream = Lexer().lex("class Child extends Parent { construct(Int n, func(Int) -> Bool) => super((n)) { if (n > 0) { func(n); } }\n public next() {} }")

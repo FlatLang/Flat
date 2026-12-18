@@ -12,6 +12,35 @@ import flat/semantic/binding/primitive/PrimitiveDefaultImport
 
 /** Public package API acceptance, separate from direct linker feature tests. */
 testable class {
+    async test `arrow constructor calls the receiver once after field initialization`() {
+        let source = Es6ArtifactFiles.read(File("test-fixtures/arrow-constructor/Main.flat"))
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
+            CompilerSource("app/Main.flat", source)]), sink, "arrow-constructor.js", mainClass: "app/Main").completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+        expect(summary.succeeded).toBe(true)
+        let root = File(".flat-arrow-constructor-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "arrow-constructor.js")
+            Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
+            let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("tick\n5\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+        let invalid = [source.replace("=> updateTime()", "=> missing()"),
+            source.replace("=> updateTime()", "=> updateTime(true)"),
+            source.replace("=> updateTime()", "=> updateTime"),
+            source.replace("=> updateTime()", "=> updateTime(")]
+        for (text in invalid) {
+            let rejected = MemoryCompilerArtifactSink()
+            let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
+                CompilerSource("app/Main.flat", text)]), rejected, "invalid.js", mainClass: "app/Main").completion.get()
+            expect(failure.succeeded).toBe(false)
+            expect(rejected.artifacts().count).toBe(0)
+        }
+    }
+
     async test `consecutive getters execute inherited scalar and array defaults`() {
         let source = Es6ArtifactFiles.read(File("test-fixtures/trait-getters/Main.flat"))
         let sink = MemoryCompilerArtifactSink()

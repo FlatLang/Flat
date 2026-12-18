@@ -1,0 +1,17 @@
+package app
+class Clock {
+    var Int ticks = 4
+    public construct() => updateTime()
+    public read() -> Int { return ticks }
+    public updateTime() {
+        ticks = ticks + 1
+        external js { console.log('tick'); }
+    }
+}
+class Main {
+    public static main() {
+        let clock = Clock()
+        let n = clock.read()
+        external js { console.log(#{n}); }
+    }
+}
