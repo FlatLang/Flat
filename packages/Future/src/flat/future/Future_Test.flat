@@ -4,6 +4,34 @@ import flat/thread
 import flat/time
 
 testable class {
+    test `cancellation preserves absent empty and supplied messages`() {
+        let omitted = CancellationException()
+        let absent = CancellationException(null)
+        let empty = CancellationException("")
+        let supplied = CancellationException("stopped")
+        expect(omitted.message == null).toBe(true)
+        expect(absent.message == null).toBe(true)
+        expect(empty.message).toBe("")
+        expect(supplied.message).toBe("stopped")
+        expect(omitted.toString()).toBe("CancellationException")
+        expect(supplied.toString()).toBe("CancellationException: stopped")
+    }
+
+    async test `failure listeners receive the original exception only on rejection`() {
+        let future = Future.create<String>()
+        let failure = CancellationException("stopped")
+        var Int calls
+        future.onException({
+            expect(Object.referenceEquals(_, failure)).toBe(true)
+            calls++
+        })
+        expect(future.exception == null).toBe(true)
+        expect(calls).toBe(0)
+        future.error(failure)
+        expectAsync(async { future.get() }).toThrow(CancellationException.class)
+        expect(calls).toBe(1)
+    }
+
     async test `Future.from: can delay the execution of the future`() {
         let start = Time.currentTimeMillis
 
