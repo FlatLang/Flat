@@ -1,0 +1,18 @@
+package app
+class Clock {
+    public before() -> Int => 7
+
+    class Calculator {
+        public static twice(Int n) -> Int => n * 2
+    }
+
+    public after() -> Int => Calculator.twice(before())
+}
+class Main {
+    public static main() {
+        let clock = Clock()
+        let first = clock.before()
+        let last = clock.after()
+        external js { console.log(#{first}, #{last}); }
+    }
+}

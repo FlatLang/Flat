@@ -44,6 +44,35 @@ testable class {
         }
     }
 
+    async test `arrow method and nested calculator execute under the same owner`() {
+        let source = Es6ArtifactFiles.read(File("test-fixtures/arrow-nested/Main.flat"))
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
+            CompilerSource("app/Main.flat", source)]), sink, "arrow-nested.js", mainClass: "app/Main").completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+        expect(summary.succeeded).toBe(true)
+        let root = File(".flat-arrow-nested-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "arrow-nested.js")
+            Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
+            let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("7 14\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+        let invalid = [source.replace("class Calculator", "class"),
+            source.replace("class Calculator", "class Calculator {} class Calculator"),
+            source.replace("=> 7", "=> 7 +"), source.replace("Calculator.twice(before())", "Calculator.twice(true)"),
+            source.replace("Calculator.twice", "Calculator.missing")]
+        for (text in invalid) {
+            let rejected = MemoryCompilerArtifactSink()
+            let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
+                CompilerSource("app/Main.flat", text)]), rejected, "invalid.js", mainClass: "app/Main").completion.get()
+            expect(failure.succeeded).toBe(false)
+            expect(rejected.artifacts().count).toBe(0)
+        }
+    }
+
     async test `receiver label stores before the body and rejects positional construction`() {
         let source = Es6ArtifactFiles.read(File("test-fixtures/receiver-label/Main.flat"))
         let sink = MemoryCompilerArtifactSink()
