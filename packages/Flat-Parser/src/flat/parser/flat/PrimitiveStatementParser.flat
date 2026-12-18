@@ -219,7 +219,9 @@ class {
         var String name
         if (assignment == declarationStart + 2) {
             name = tokens[declarationStart + 1].value
-        } else if (tokens[declarationStart + 2].value == "(") {
+        } else if (tokens[declarationStart + 2].value == "(" ||
+            (tokens[declarationStart + 1].value == "async" && declarationStart + 3 < assignment &&
+                tokens[declarationStart + 3].value == "(")) {
             let first = declarationStart + 1
             let callback = PrimitiveFunctionParser().parseCallbackLocal(tokens.skip(first).take(assignment - first), snapshot,
                 first + tokenIndexOffset)

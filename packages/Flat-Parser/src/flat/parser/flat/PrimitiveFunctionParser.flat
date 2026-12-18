@@ -414,8 +414,9 @@ class {
         index = 0
         try {
             let declarations = parseParameters()
-            if (index != tokens.count || declarations.count != 1 || tokens.count < 2 ||
-                tokens[1].value != "(") syntax("Expected one callback signature", index)
+            let open = tokens.isNotEmpty && tokens.first.value == "async" ? 2 : 1
+            if (index != tokens.count || declarations.count != 1 || tokens.count <= open ||
+                tokens[open].value != "(") syntax("Expected one callback signature", index)
             return declarations.first
         } catch (ParseFailure failure) { throw failure.remapTokenIndexes(sourceTokenIndexes, tokenIndexOffset) }
     }

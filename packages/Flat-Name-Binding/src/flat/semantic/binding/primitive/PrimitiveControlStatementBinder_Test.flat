@@ -16,7 +16,8 @@ testable class {
         let data = LocalBinding("data", SymbolIdentity(id, "parameter", 0), SemanticTypes.objectType())
         let statement = PrimitiveControlStatementBinder().bind(syntax, snapshot, [data]).statements().first
         let local = (BoundLocalDeclarationStatement)statement
-        let type = (FunctionSemanticType)local.local.semanticType
+        Object sourceType = local.local.semanticType
+        FunctionSemanticType type = (FunctionSemanticType)sourceType
         expect(type.asyncFunction).toBe(true)
         expect(local.conversion.conversionKind).toBe("reference-cast")
         expect(TypeConversions.classify(data.semanticType, type).applicable).toBe(false)

@@ -302,6 +302,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: await spans the receiver chain before binary operators
 - bind: primitive/PrimitiveClassBinder: explicit await retains the selected async call and rejects sync contexts
 - README: Explicit async callback blocks
+- parse: PrimitiveStatementParser: async callback locals preserve name signature and source extent
+- parse: PrimitiveStatementParser: invalid applied and callback locals retain syntax failures
+- bind: primitive/PrimitiveControlStatementBinder: async callback storage recovers erased Object without changing implicit conversions
+- driver: CompilerPackage: async local forwards an erased callback and waits for its completion
 - README: Postfix dollar suffix (`$`)
 - Java: annotations/AsyncAnnotation.decodeStatement
 - lex: Lexer: dollar separates identifier suffix with exact adjacent ranges

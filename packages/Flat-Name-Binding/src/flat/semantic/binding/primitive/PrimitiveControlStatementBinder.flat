@@ -829,8 +829,12 @@ class {
                             }
                         }
                     }
+                    // The explicit async local signature restores a callback erased
+                    // to Object. Do not widen argument or assignment conversions.
+                    let recoverCallback = initialized.semanticType.kind() == "object" &&
+                        semanticType.kind() == "function" && ((FunctionSemanticType)semanticType).asyncFunction
                     initializerConversion = TypeConversions.classify(
-                        initialized.semanticType, semanticType, hierarchy: currentHierarchy
+                        initialized.semanticType, semanticType, explicit: recoverCallback, hierarchy: currentHierarchy
                     )
                     let canonicalStrings = currentTypeResolver.declarationContext ?
                         currentTypeResolver.declarationContext.candidates("flat/String") : DeclarationIdentity[]
