@@ -8,8 +8,8 @@ data class {
     public construct(
         CallableSignature[] candidates,
         CallCheckResult[] applicable,
-        visible CallableSignature selected,
-        visible TypeDiagnostic diagnostic
+        visible CallableSignature? selected,
+        visible TypeDiagnostic? diagnostic
     ) {
         if (!candidates || !applicable) {
             throw Exception("Overload resolution requires candidate and applicability snapshots")

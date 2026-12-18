@@ -22,9 +22,9 @@ class TypeSystem_TestFixture {
         Int ordinal,
         String kind,
         Int[] successors,
-        String declaredLocal = null,
-        String assignedLocal = null,
-        String readLocal = null
+        String? declaredLocal = null,
+        String? assignedLocal = null,
+        String? readLocal = null
     ) -> ControlFlowNode {
         return ControlFlowNode(
             ordinal,
@@ -79,7 +79,7 @@ class TypeSystem_TestFixture {
         String kind,
         SemanticType[] parameterTypes,
         SemanticType returnType,
-        UserClassSemanticType ownerType = null,
+        UserClassSemanticType? ownerType = null,
         Int ordinal = 1
     ) -> CallableSignature {
         return CallableSignature(

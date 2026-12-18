@@ -8,7 +8,7 @@ data class extends SemanticType {
         visible DeclarationIdentity ownerIdentity,
         visible String name,
         visible Int ordinal,
-        visible SemanticType constraint = null,
+        visible SemanticType? constraint = null,
         visible Bool runtimeReified = false
     ) {
         if (!ownerIdentity || !name || name.trim().count == 0 || ordinal < 0) {

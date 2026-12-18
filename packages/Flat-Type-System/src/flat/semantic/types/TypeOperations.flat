@@ -6,7 +6,7 @@ import flat/compiler/models
 class {
     /** Strict Bool conditional join; conversions remain explicit in bound consumers. */
     public static conditional(SemanticType conditionType, SemanticType trueType,
-        SemanticType falseType, SourceRange range, TypeHierarchyComponent hierarchy = null) -> TypedOperationResult {
+        SemanticType falseType, SourceRange range, TypeHierarchyComponent? hierarchy = null) -> TypedOperationResult {
         if (errorType(conditionType) || errorType(trueType) || errorType(falseType)) return recovered()
         if (conditionType.value() != SemanticTypes.boolType().value())
             return invalid("type.conditional-condition", "Conditional requires Bool", range)
@@ -48,7 +48,7 @@ class {
 
     public static returnValue(
         SemanticType requiredType,
-        SemanticType valueType,
+        SemanticType? valueType,
         SourceRange range
     ) -> TypedOperationResult {
         if (errorType(requiredType) || errorType(valueType)) return recovered()
@@ -221,7 +221,7 @@ class {
         return TypeConversions.isIntegral(type) || TypeConversions.isFloating(type)
     }
 
-    static errorType(SemanticType type) -> Bool {
+    static errorType(SemanticType? type) -> Bool {
         return type && type.kind() == "error"
     }
 

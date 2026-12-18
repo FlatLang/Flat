@@ -7,10 +7,10 @@ class {
     public static resolve(
         String name,
         CallableSignature[] candidates,
-        SemanticType receiverType,
+        SemanticType? receiverType,
         SemanticType[] argumentTypes,
         SourceRange range,
-        TypeHierarchyComponent hierarchy = null
+        TypeHierarchyComponent? hierarchy = null
     ) -> OverloadResolution {
         if (!name || name.trim().count == 0 || !candidates ||
             candidates.any({ !_ }) || !argumentTypes || !range) {

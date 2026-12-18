@@ -7,7 +7,7 @@ class {
     public static classifyReceiver(
         SemanticType fromType,
         SemanticType toType,
-        TypeHierarchyComponent hierarchy = null
+        TypeHierarchyComponent? hierarchy = null
     ) -> TypeConversion {
         if (fromType && toType && hierarchy && fromType.kind() == "primitive" &&
             toType.kind() == "user-class") {
@@ -23,7 +23,7 @@ class {
         SemanticType fromType,
         SemanticType toType,
         Bool explicit = false,
-        TypeHierarchyComponent hierarchy = null
+        TypeHierarchyComponent? hierarchy = null
     ) -> TypeConversion {
         if (!fromType || !toType) throw Exception("Type conversion requires source and target types")
         if (fromType.kind() == "error" || toType.kind() == "error") {

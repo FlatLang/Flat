@@ -8,7 +8,7 @@ data class {
         visible CallableSignature target,
         TypeConversion[] argumentConversions,
         visible SemanticType semanticType,
-        visible TypeDiagnostic diagnostic = null
+        visible TypeDiagnostic? diagnostic = null
     ) {
         if (!target || !argumentConversions || !semanticType) {
             throw Exception("Call check result requires target, conversions, and type")

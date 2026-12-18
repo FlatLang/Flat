@@ -11,9 +11,9 @@ data class {
         visible String statementKind,
         visible SourceRange range,
         Int[] successorOrdinals,
-        visible String declaredLocal = null,
-        visible String assignedLocal = null,
-        visible String readLocal = null
+        visible String? declaredLocal = null,
+        visible String? assignedLocal = null,
+        visible String? readLocal = null
     ) {
         if (ordinal < 0 || !statementKind || statementKind.trim().count == 0 ||
             !range || !successorOrdinals || successorOrdinals.any({ _ < 0 })) {

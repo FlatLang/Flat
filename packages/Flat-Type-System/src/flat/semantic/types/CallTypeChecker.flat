@@ -6,10 +6,10 @@ import flat/compiler/models
 class {
     public static check(
         CallableSignature target,
-        SemanticType receiverType,
+        SemanticType? receiverType,
         SemanticType[] argumentTypes,
         SourceRange range,
-        TypeHierarchyComponent hierarchy = null,
+        TypeHierarchyComponent? hierarchy = null,
         Int positionalCount = -1
     ) -> CallCheckResult {
         if (!target || !argumentTypes || argumentTypes.any({ !_ }) || !range) {

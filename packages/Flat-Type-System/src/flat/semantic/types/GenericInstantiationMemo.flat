@@ -11,7 +11,7 @@ class {
     public instantiate(
         GenericDeclaration declaration,
         SemanticType[] typeArguments,
-        TypeHierarchyComponent hierarchy = null
+        TypeHierarchyComponent? hierarchy = null
     ) -> GenericInstantiationWork {
         if (!declaration || !typeArguments || typeArguments.any({ !_ })) {
             throw Exception("Generic instantiation requires declaration and arguments")

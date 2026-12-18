@@ -18,7 +18,7 @@ class {
         SemanticType[] formalTypes,
         SemanticType[] actualTypes,
         SourceRange range,
-        TypeHierarchyComponent hierarchy = null
+        TypeHierarchyComponent? hierarchy = null
     ) -> GenericInferenceResult {
         return inferEvidence(declaration, formalTypes, actualTypes, range, hierarchy, true)
     }
@@ -28,7 +28,7 @@ class {
         SemanticType[] formalTypes,
         SemanticType[] actualTypes,
         SourceRange range,
-        TypeHierarchyComponent hierarchy,
+        TypeHierarchyComponent? hierarchy,
         Bool complete
     ) -> GenericInferenceResult {
         if (!declaration || !formalTypes || !actualTypes || formalTypes.count != actualTypes.count || !range) {
