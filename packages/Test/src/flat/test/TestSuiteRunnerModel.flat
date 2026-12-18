@@ -8,6 +8,6 @@ class TestSuiteRunnerModel extends TestRunnerModel {
     visible TestSuite[] testSuites
 
     public construct(visible TestSuite[] testSuites) {
-        super(null, null)
+        super(TestCase[])
     }
 }

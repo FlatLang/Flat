@@ -12,7 +12,7 @@ class Test<X> {
 
     public toBe(
         X other,
-        String customMessage = null
+        String? customMessage = null
     ) => true {
         if (other != data && (other == null || !other.equals(data))) {
             let message = customMessage ?: "|
@@ -37,7 +37,7 @@ class Test<X> {
 
     public toNotBe(
         X other,
-        String customMessage = null
+        String? customMessage = null
     ) => true {
         if (other == data || other != null && other.equals(data)) {
             let message = customMessage ?: "|
@@ -71,7 +71,7 @@ class Test<X> {
 
     public toThrow(
         Class exceptionType,
-        String customMessage = null,
+        String? customMessage = null,
         Bool soft = false
     ) {
         let func() = data
@@ -85,7 +85,7 @@ class Test<X> {
 
     public toNotThrow(
         Class exceptionType,
-        String customMessage = null,
+        String? customMessage = null,
         Bool soft = false
     ) {
         let func() = data
@@ -100,13 +100,13 @@ class Test<X> {
     public toThrowWithMessage(
         Class exceptionType,
         String expectedMessage,
-        String customMessage = null,
+        String? customMessage = null,
         Bool soft = false
     ) {
         let func() = data
         let e = Exception.catchType(func, exceptionType, soft)
 
-        if (!e) {
+        if (e == null) {
             let message = customMessage ?: "Did not throw exception type #exceptionType"
 
             throw InvalidAssertionException(message)
@@ -120,13 +120,13 @@ class Test<X> {
     public toNotThrowWithMessage(
         Class exceptionType,
         String expectedMessage,
-        String customMessage = null,
+        String? customMessage = null,
         Bool soft = false
     ) {
         let func() = data
         let e = Exception.catchType(func, exceptionType, soft)
 
-        if (e && e.message == expectedMessage) {
+        if (e != null && e.message == expectedMessage) {
             let message = customMessage ?: "Threw exception type #exceptionType"
 
             throw InvalidAssertionException(message)

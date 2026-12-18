@@ -3,9 +3,9 @@ package flat/test
 class TestRunnerModel {
     visible TestCase[] testCases <=> testCases
 
-    visible String description
+    visible String? description
 
-    public construct(visible TestCase[] testCases, visible String description = null) {}
+    public construct(visible TestCase[] testCases, visible String? description = null) {}
 
-    public toString() => "TestRunnerModel" + (description ? " \"" + description + '"' : "")
+    public toString() => "TestRunnerModel" + (description ? " \"" + (description ?: "") + '"' : "")
 }

@@ -12,7 +12,7 @@ class {
 
     public async toThrow(
         Class exceptionType,
-        String customMessage = null,
+        String? customMessage = null,
         Bool soft = false
     ) {
         let async func() = data
@@ -26,7 +26,7 @@ class {
 
     public async toNotThrow(
         Class exceptionType,
-        String customMessage = null,
+        String? customMessage = null,
         Bool soft = false
     ) {
         let async func() = data
@@ -40,31 +40,31 @@ class {
 
     public async toThrowWithMessage<TExceptionType>(
         Class<TExceptionType> exceptionType,
-        String customMessage = null,
+        String? customMessage = null,
         Bool soft = false
-    ) -> Test<String> {
+    ) -> Test<String?> {
         let async func() = data
         let e = Exception.catchTypeAsync(func, exceptionType, soft)
 
-        if (!e) {
+        if (e == null) {
             let message = customMessage ?: "Did not throw exception type #exceptionType"
 
             throw InvalidAssertionException(message)
         }
 
-        return Test(e.message)
+        return Test<String?>(e.message)
     }
 
     public async toNotThrowWithMessage(
         Class exceptionType,
         String expectedMessage,
-        String customMessage = null,
+        String? customMessage = null,
         Bool soft = false
     ) {
         let async func() = data
         let e = Exception.catchTypeAsync(func, exceptionType, soft)
 
-        if (e && e.message == expectedMessage) {
+        if (e != null && e.message == expectedMessage) {
             let message = customMessage ?: "Threw exception type #exceptionType"
 
             throw InvalidAssertionException(message)
