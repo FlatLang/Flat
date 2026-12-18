@@ -40,6 +40,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Java: ClassDeclaration.decodeStatement
 - emit: Es6EntrypointEmitter: rejects incompatible signatures and wrapper representations
 - emit: Es6EntrypointEmitter: declared array argv requires matching storage constructor evidence
+- driver: CompilerPackage: external allocation writes independent receiver backing and count storage
 - driver: CompilerPackage: rejects noncanonical argument collection
 - driver: CompilerCli: ordinary CLI accepts explicit Node runtime for library and selected main
 - emit: Es6ArtifactOutput: file only and directory only options preserve destination policy

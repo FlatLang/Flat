@@ -295,6 +295,18 @@ class {
             // contexts as binding; emitted names and source filenames are not APIs.
             let declarations = PrimitiveResolvedDeclarationContext(contexts.first, contexts)
             let candidates = declarations.candidates(mainClass)
+            // A launch name may address a file-level companion by package and
+            // declared name. Keep its canonical identity and never export that
+            // spelling to imports. Count collisions even with an exact match.
+            for (source in contexts) {
+                for (syntax in source.classValues()) {
+                    let launchName = source.namespaceName.isEmpty ? syntax.name : "#{source.namespaceName}/#{syntax.name}"
+                    if (launchName == mainClass && source.qualifiedClassName(syntax) != launchName) {
+                        let identity = declarations.classIdentity(syntax)
+                        if (candidates.none({ _.value == identity.value })) candidates.add(identity)
+                    }
+                }
+            }
             if (candidates.count != 1) {
                 throw Exception("Executable main class '#mainClass' must resolve to exactly one declaration")
             }

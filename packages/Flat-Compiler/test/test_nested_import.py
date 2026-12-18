@@ -65,6 +65,40 @@ class Child { public static answer() -> Int => 42 }
                    'binding.import-ambiguous', child=root)
         self.check(main.replace('import lib', 'import lib/Child'), library, 'binding.import-unresolved')
 
+    def test_entrypoint_counts_file_companions_but_not_nested_classes(self):
+        main = 'class Main { public static main() { external js { console.log(42); } } }'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            host = root / 'Host.flat'
+            host.write_text('package app\nclass Host {}\n' + main)
+            other = root / 'Other.flat'
+            other.write_text('package app\nclass Other {}\n' + main)
+            nested = root / 'Nested.flat'
+            nested.write_text('package app\nclass Nested { ' + main + ' }')
+            standalone = root / 'Main.flat'
+            standalone.write_text('package app\n' + main)
+            for case, (files, target, success) in enumerate([
+                ([host, nested], 'app/Main', True),
+                ([host, other], 'app/Host/Main', True),
+                ([nested], 'app/Main', False),
+                ([host, other], 'app/Main', False),
+                ([host, standalone], 'app/Main', False),
+            ]):
+                for threads in ('1', '3'):
+                    out = root / f'{case}-{threads}.js'
+                    result = subprocess.run(['node', CLI, *files, '-threads', threads, '-target', 'es6',
+                                             '-main', target, '-o', out], cwd=root,
+                                            capture_output=True, text=True, timeout=90)
+                    log = result.stdout + result.stderr
+                    if success:
+                        self.assertEqual(result.returncode, 0, log)
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42\n')
+                    else:
+                        self.assertNotEqual(result.returncode, 0, log)
+                        self.assertIn("'app/Main' must resolve to exactly one declaration", log)
+                        self.assertFalse(out.exists())
+                    files.reverse()
+
     def test_exact_nested_identity(self):
         self.check()
 
