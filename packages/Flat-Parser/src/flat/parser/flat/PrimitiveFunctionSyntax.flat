@@ -7,6 +7,7 @@ data class {
     var PrimitiveFunctionParameterSyntax[] parameters
     var PrimitiveStatementSyntax[] body
     var String[] genericNames
+    var PrimitiveTypeReferenceSyntax[] bounds
 
     public construct(
         visible SourceRange range,
@@ -25,7 +26,8 @@ data class {
         visible SourceRange nativeArrayReturnModifierRange = null,
         visible PrimitiveTypeReferenceSyntax extensionReceiver = null,
         visible Bool propertyGetter = false,
-        visible Bool staticInitializer = false
+        visible Bool staticInitializer = false,
+        PrimitiveTypeReferenceSyntax[] genericBounds = PrimitiveTypeReferenceSyntax[]
     ) {
         if (!range || !name || name.trim().count == 0 || !parameterValues ||
             parameterValues.any({ !_ }) || !returnTypeName ||
@@ -51,10 +53,18 @@ data class {
             if (genericNames.contains(genericName)) throw Exception("Duplicate function generic parameter '#genericName'")
             genericNames.add(genericName)
         }
+        if (!genericBounds || genericBounds.isNotEmpty && genericBounds.count != genericNames.count)
+            throw Exception("Method bounds must align with generic parameters")
+        bounds = PrimitiveTypeReferenceSyntax[]:addAll(genericBounds)
         parameters = PrimitiveFunctionParameterSyntax[]
         parameters.addAll(parameterValues)
         body = PrimitiveStatementSyntax[]
         body.addAll(statements)
+    }
+
+    public genericBound(Int position) -> PrimitiveTypeReferenceSyntax {
+        if (bounds.isEmpty) return null
+        return bounds[position]
     }
 
     public genericParameterNames() -> String[] {

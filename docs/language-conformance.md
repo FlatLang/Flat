@@ -199,6 +199,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Generic arguments, projection and reification
 
+- README: Named method bounds
+- parse: PrimitiveFunctionParser: bounded method parameters keep their names and bound ranges
+- parse: PrimitiveFunctionParser: missing method bound points to closing angle
+- bind: primitive/PrimitiveClassPartitionBinder: method bound retains the declaring owner
 - README: Nested generic class declaration
 - parse: PrimitiveControlStatementParser: standalone getter paths separate after stores without splitting continued values
 - parse: PrimitiveControlStatementParser: same line getter without a separator remains invalid

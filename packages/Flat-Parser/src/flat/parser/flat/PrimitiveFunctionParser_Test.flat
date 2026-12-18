@@ -5,6 +5,28 @@ import flat/parser/ParserDiagnostic
 import flat/lexer/Lexer
 
 testable class {
+    async test `bounded method parameters keep their names and bound ranges`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inflate"), "one")
+        let stream = Lexer().lex("override public inflateNode<NodeType extends Node>(NodeType node) => node { visit(node) }")
+        stream.emit("start")
+        let method = PrimitiveFunctionParser().parse(stream.consumeAll<Token>("data"), snapshot).functionValues().first
+        expect(method.genericParameterNames()).toBe(["NodeType"])
+        expect(method.genericBound(0).name).toBe("Node")
+        expect(method.genericBound(0).range.start.column).toBe(46)
+        expect(method.statements().last.statementKind()).toBe("return")
+    }
+
+    async test `missing method bound points to closing angle`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-bound"), "one")
+        let stream = Lexer().lex("run<T extends>() {}")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveFunctionParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.range.start.column).toBe(14)
+        expect(failure.diagnostic.code).toBe("invalid-function-syntax")
+    }
+
     async test `lazy parameter retains its type range and rejects duplicate modifiers`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lazy-input"), "one")
         let stream = Lexer().lex("trace(lazy Object value, Bool: newLine = true) {}")

@@ -1319,13 +1319,17 @@ class {
                     SyntaxIslandIdentity(method.range.snapshot, methodKind, method.range.startTokenIndex),
                     methodKind, method.name
                 )
+                let classGeneric = PrimitiveClassParameters.bind(syntax, ownerIdentity)
                 let methodGenerics = GenericParameterSemanticType[]
                 for (genericName in method.genericParameterNames()) {
+                    let bound = method.genericBound(methodGenerics.count)
+                    var SemanticType constraint = null
+                    if (bound) constraint = signatureType(bound.name, syntaxes, snapshot, classGeneric,
+                        implementationOwner: syntax, implementationRange: bound.range)
                     methodGenerics.add(GenericParameterSemanticType(
-                        methodIdentity, genericName, methodGenerics.count
+                        methodIdentity, genericName, methodGenerics.count, constraint
                     ))
                 }
-                let classGeneric = PrimitiveClassParameters.bind(syntax, ownerIdentity)
                 var SemanticType[] parameterTypes = method.parameterValues().map((parameter) =>
                     signatureType(parameter.typeName, syntaxes, snapshot, classGeneric, methodGenerics,
                         syntax, method.range, parameter.nativeArrayStorage, parameter.nativeScalarStorage)

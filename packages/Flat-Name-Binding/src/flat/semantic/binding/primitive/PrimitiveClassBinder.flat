@@ -246,10 +246,7 @@ class {
             let existing = constructors.firstOrNull((candidate) =>
                 candidate.identity.declaration.value == methodIdentity.value && candidate.ownerType && candidate.ownerType.value() == type.value()
             )
-            let methodGenerics = GenericParameterSemanticType[]
-            for (genericName in method.genericParameterNames()) {
-                methodGenerics.add(GenericParameterSemanticType(methodIdentity, genericName, methodGenerics.count))
-            }
+            let methodGenerics = methodParametersFor(method, methodIdentity)
             if (!existing) constructors.add(CallableSignature(
                 SymbolIdentity(methodIdentity, methodKind), method.name,
                 CallableKind(methodKind), parameterTypes, methodReturnType, type,
@@ -4363,16 +4360,24 @@ class {
         return resolver.resolve(name)
     }
 
+    methodParametersFor(PrimitiveFunctionSyntax method, DeclarationIdentity identity) -> GenericParameterSemanticType[] {
+        let generics = GenericParameterSemanticType[]
+        for (genericName in method.genericParameterNames()) {
+            let bound = method.genericBound(generics.count)
+            var SemanticType constraint = null
+            if (bound) constraint = typeOf(bound.name, memberRange: bound.range)
+            generics.add(GenericParameterSemanticType(identity, genericName, generics.count, constraint))
+        }
+        return generics
+    }
+
     methodTypeResolver(PrimitiveFunctionSyntax method) -> PrimitiveStructuralTypeResolver {
         let kind = method.staticMethod ? "static-method" : "instance-method"
         let identity = DeclarationIdentity(
             SyntaxIslandIdentity(method.range.snapshot, kind, method.range.startTokenIndex),
             kind, method.name
         )
-        let generics = GenericParameterSemanticType[]
-        for (genericName in method.genericParameterNames()) {
-            generics.add(GenericParameterSemanticType(identity, genericName, generics.count))
-        }
+        let generics = methodParametersFor(method, identity)
         return PrimitiveStructuralTypeResolver(
             callables: constructors, classGenericParameters: classParameters,
             receiverType: boundType, methodGenericParameters: generics, interfaces: interfaces,

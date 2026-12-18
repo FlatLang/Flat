@@ -3010,6 +3010,18 @@ testable class {
         expect(unit.functionUnits().firstOrNull({ _.name == "contains" }).returnType.value()).toBe(SemanticTypes.boolType().value())
     }
 
+    async test `method bound retains the declaring owner`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:method-bound"), "one")
+        let stream = Lexer().lex("class Box { keep<T extends Box>(T item) -> T { return item; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let method = unit.functionUnits().firstOrNull({ _.name == "keep" })
+        Object result = method.returnType
+        let parameter = (GenericParameterSemanticType)result
+        expect(parameter.constraint.value()).toBe(unit.semanticType.value())
+    }
+
     async test `same named method generics retain distinct owners across nested arrays`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:sibling-generic-array"), "one")
         let stream = Lexer().lex("class List<E> { public relay<Out>(Out value) => collect(value) public collect<Out>(Out value) -> Out[] { let values = Out[]; values.add(value); return values; } }")
