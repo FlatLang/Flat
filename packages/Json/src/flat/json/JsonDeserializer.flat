@@ -50,12 +50,12 @@ class {
     }
 
     public parseArray(String json) -> Object[] {
-        log.("Parsing object ...")
+        log.debug("Parsing array ...")
         let timer = Timer():start()
 
         let result = innerParseArray(json)
 
-        log.debug("Parsing object took #{timer.stop().duration}ms")
+        log.debug("Parsing array took #{timer.stop().duration}ms")
 
         return result
     }
@@ -101,7 +101,7 @@ class {
         return parseObject(contents, map)
     }
     public parseObject(String json, HashMap<String, Object> map = HashMap(5, 5)) => map {
-        log.("Parsing object ...")
+        log.debug("Parsing object ...")
         let timer = Timer():start()
 
         let result = innerParseObject(json, map)

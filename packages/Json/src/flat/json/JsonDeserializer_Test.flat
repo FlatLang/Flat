@@ -3,6 +3,15 @@ package flat/json
 import flat/json/JsonDeserializer
 
 testable class {
+    test `array and object string entrypoints parse their contents`() {
+        let parser = JsonDeserializer()
+        let values = parser.parseArray("[\"first\"]")
+        expect(values.count).toBe(1)
+        expect(values.first.toString()).toBe("first")
+        let properties = parser.parseObject("{\"name\":\"second\"}")
+        expect(properties["name"].toString()).toBe("second")
+    }
+
     test `can create`() {
         let value = JsonDeserializer()
 

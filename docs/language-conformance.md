@@ -231,6 +231,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Receiver chains
 
+- README: Named receiver calls
+- parse: PrimitiveExpressionParser: rejects missing member after grouped expression
 - README: Colon calls on local receivers
 - Web: posts/chaining-operator: INTRODUCING THE CHAINING OPERATOR
 - Java: Accessible.isChainNavigation
