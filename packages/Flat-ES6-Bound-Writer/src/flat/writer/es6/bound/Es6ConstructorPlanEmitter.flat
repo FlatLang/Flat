@@ -8,13 +8,14 @@ class {
     public static allocationName(DeclarationIdentity entry) -> String =>
         Es6NameMangler.mangle(entry.value) + "__allocate"
 
-    public emit(BoundFunctionUnit functionUnit, BoundTypeUnit owner) -> Es6CodeResult {
+    public emit(BoundFunctionUnit functionUnit, BoundTypeUnit owner, DeclarationIdentity emptyFields = null) -> Es6CodeResult {
         let expressions = Es6ExpressionOrchestrator()
-        try { return emitBody(functionUnit, owner, expressions) }
+        try { return emitBody(functionUnit, owner, expressions, emptyFields) }
         finally { expressions.resetOwner() }
     }
 
-    emitBody(BoundFunctionUnit functionUnit, BoundTypeUnit owner, Es6ExpressionOrchestrator expressions) -> Es6CodeResult {
+    emitBody(BoundFunctionUnit functionUnit, BoundTypeUnit owner, Es6ExpressionOrchestrator expressions,
+        DeclarationIdentity emptyFields) -> Es6CodeResult {
         let plan = functionUnit.constructorPlan
         let naming = expressions.prepareOwner(functionUnit)
         if (naming) return Es6CodeResult(diagnostic: naming)
@@ -64,6 +65,9 @@ class {
         var String initialization = ""
         var Int stage
         for (call in plan.initializationCalls()) {
+            // Count logical stages even when the empty field helper was elided.
+            stage++
+            if (emptyFields && call.target.identity.declaration.value == emptyFields.value) continue
             let converted = BoundExpression[]
             let arguments = call.argumentValues()
             let conversions = call.argumentConversions()
@@ -77,7 +81,6 @@ class {
             if (!emitted.emitted) return emitted
             initialization += emitted.setup + object + "." + Es6NameMangler.mangle(call.target.identity.declaration.value) +
                 "(" + emitted.code + ");\n"
-            stage++
             if (plan.parentAfterBody && stage == 2) {
                 initialization += parentSetup + allocation + ";\n"
                 allocation = allocate

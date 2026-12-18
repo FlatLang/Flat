@@ -94,6 +94,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: parent delegation owns its nested body but not the next method
 - bind: primitive/PrimitiveInheritanceBinder: trailing parent delegation follows the terminal child initializer
 - ir: BoundConstructorPlan: constructor plan snapshots stages and survives all recursive lowering
+- emit: Es6ConstructorPlanExecution: empty field stages emit neither a helper nor a call
+- driver: CompilerPackage: configured package capacity accepts more than sixty four sources deterministically
 - emit: Es6ConstructorPlanExecution: trailing parent initialization shares the child receiver
 - driver: CompilerPackage: delegated constructor executes its body before the selected parent
 - README: Named parent constructor arguments

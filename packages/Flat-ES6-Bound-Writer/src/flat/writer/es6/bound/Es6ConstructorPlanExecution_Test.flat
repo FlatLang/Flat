@@ -9,6 +9,26 @@ import flat/time/Time
 
 /** Generated normalized allocation protocol tests, independent of producer scheduling. */
 testable class {
+    async test `empty field stages emit neither a helper nor a call`() {
+        let f = Es6BoundWriter_TestFixture()
+        let owner = UserClassSemanticType(f.declaration("class", "Empty", 300))
+        let target = entry(f, owner, "constructor", 301)
+        let identity = target.identity.declaration
+        let field = BoundConstructorPlan.fieldInitializerIdentity(owner.declarationIdentity)
+        let body = BoundConstructorPlan.bodyInitializerIdentity(identity)
+        let functions = [planned(f, target, null, [identity], BoundStatement[],
+            BoundFunctionParameter[], BoundExpression[]),
+            BoundFunctionUnit(field, "fields", SemanticTypes.unitType(), BoundStatement[], f.range()),
+            BoundFunctionUnit(body, "body", SemanticTypes.unitType(), [host(f, "this.ready = true;")], f.range())]
+        let unit = BoundTypeUnit(owner.declarationIdentity, owner, functions, f.range())
+        let emitted = Es6UnitOrchestrator().emitType(unit, 0)
+        expect(emitted.emitted).toBe(true)
+        let code = emitted.fragment.code
+        expect(code.contains(Es6NameMangler.mangle(field.value))).toBe(false)
+        execute(code + "const item = new " + Es6NameMangler.mangle(owner.declarationIdentity.value) +
+            "(); if (!item.ready) throw Error('missing body'); console.log('ok');\n")
+    }
+
     async test `trailing parent initialization shares the child receiver`() {
         let f = Es6BoundWriter_TestFixture()
         let parent = UserClassSemanticType(f.declaration("class", "Parent", 310))

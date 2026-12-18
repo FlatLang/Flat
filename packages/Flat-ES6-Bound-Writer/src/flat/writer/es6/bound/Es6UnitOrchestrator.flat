@@ -1,6 +1,7 @@
 package flat/writer/es6/bound
 
 import flat/bound
+import flat/compiler/models/DeclarationIdentity
 
 /** Emits complete first-slice function/type units or one diagnostic without partial fragments. */
 class {
@@ -257,11 +258,21 @@ class {
             typeUnit.identity, typeUnit.semanticType, loweredFunctions, typeUnit.range,
             typeUnit.metadata(), typeUnit.fieldUnits().map((field) => CollectionControlLoweringPass().lowerField(field)), typeUnit.parentType
         )
+        // All validated constructor plans share one parameterless field stage.
+        // Omit its declaration and every call together only when it has no work.
+        let constructor = loweredFunctions.firstOrNull({ _.constructorPlan != null })
+        var DeclarationIdentity emptyFields
+        if (constructor) {
+            let field = constructor.constructorPlan.fieldInitializer
+            if (loweredFunctions.any((unit) => unit.identity.value == field.value && unit.statements().isEmpty)) {
+                emptyFields = field
+            }
+        }
         let methods = String[]
-        for (functionUnit in loweredType.functionUnits()) {
-            if (functionUnit.abstractFunction) continue
+        for (functionUnit in loweredFunctions) {
+            if (functionUnit.abstractFunction || (emptyFields && functionUnit.identity.value == emptyFields.value)) continue
             let method = functionUnit.constructorPlan ?
-                Es6ConstructorPlanEmitter().emit(functionUnit, loweredType) :
+                Es6ConstructorPlanEmitter().emit(functionUnit, loweredType, emptyFields) :
                 functionUnit.constructorFunction &&
                 functionUnit.identity.syntaxIdentity.kind == "constructor-overload"
                 ? emitTypeConstructorOverload(functionUnit, typeUnit)
