@@ -10,15 +10,15 @@ class {
     public bind(
         PrimitiveClassSyntax parentSyntax,
         PrimitiveClassSyntax childSyntax,
-        SourceSnapshotIdentity snapshot = null,
+        SourceSnapshotIdentity? snapshot = null,
         CallableSignature[] availableConstructors = CallableSignature[],
         PrimitiveInterfaceSyntax[] interfaceSyntaxValues = PrimitiveInterfaceSyntax[],
         BoundFunctionUnit[] rootContractFunctions = BoundFunctionUnit[],
-        BoundTypeUnit boundParent = null,
+        BoundTypeUnit? boundParent = null,
         BoundFieldUnit[] availableFields = BoundFieldUnit[],
-        TypeHierarchyComponent conversionHierarchy = null,
-        PrimitiveResolvedDeclarationContext parentContext = null,
-        PrimitiveResolvedDeclarationContext childContext = null
+        TypeHierarchyComponent? conversionHierarchy = null,
+        PrimitiveResolvedDeclarationContext? parentContext = null,
+        PrimitiveResolvedDeclarationContext? childContext = null
     ) -> PrimitiveInheritanceBindingResult {
         if (!parentSyntax || !childSyntax || !availableConstructors ||
             availableConstructors.any({ !_ }) || !availableFields ||
@@ -147,7 +147,7 @@ class {
         PrimitiveInterfaceSyntax[] interfaceSyntaxValues,
         CallableSignature[] availableConstructors,
         UserClassSemanticType childType,
-        PrimitiveResolvedDeclarationContext context = null
+        PrimitiveResolvedDeclarationContext? context = null
     ) -> BoundFunctionUnit[] {
         let result = BoundFunctionUnit[]
         for (function in functions) {
@@ -228,7 +228,7 @@ class {
         PrimitiveInterfaceSyntax[] interfaceSyntaxValues,
         CallableSignature[] availableConstructors,
         UserClassSemanticType childType,
-        PrimitiveResolvedDeclarationContext context = null
+        PrimitiveResolvedDeclarationContext? context = null
     ) {
         let implementedNames = childSyntax.implementedTypeNames()
         for (implementedName in implementedNames) {

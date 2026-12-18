@@ -7,6 +7,33 @@ import flat/bound
 import flat/semantic/types
 
 testable class {
+    test `class binding accepts root omissions but rejects missing mismatched and ownerless parent signatures`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-selection"), "one")
+        let root = PrimitiveClassParser().parse(typeTokens("Parent", null, "1"), snapshot)
+        let child = PrimitiveClassParser().parse(typeTokens("Child", "Parent", "2"), snapshot)
+        let binder = PrimitiveClassBinder()
+        let parent = binder.bind(root, snapshot).typeUnit
+        expect(parent.parentType).toBe(null)
+        expect(binder.bind(root, snapshot, null, hierarchy: null, resolvedContext: null).typeUnit.parentType).toBe(null)
+        let constructor = parent.functionUnits().firstOrNull({ _.constructorFunction })
+        if (!constructor) throw Exception("Expected parent constructor")
+        let selected = PrimitiveConstructorPlanner().signature(constructor, parent.semanticType)
+        let ownerless = CallableSignature(SymbolIdentity(parent.identity, "function"), "run",
+            CallableKind("function"), SemanticType[], SemanticTypes.intType())
+        let other = PrimitiveClassParser().parse(typeTokens("Other", "Wrong", "2"), snapshot)
+        var Int rejected
+        try { binder.bind(child, snapshot) } catch (Exception error) { rejected++ }
+        try { binder.bind(root, snapshot, selected) } catch (Exception error) { rejected++ }
+        try { binder.bind(other, snapshot, selected) } catch (Exception error) { rejected++ }
+        try {
+            binder.bind(child, snapshot, ownerless, availableConstructors: [selected])
+        } catch (Exception error) {
+            if (error.message == "Primitive class parent requires its selected constructor signature") rejected++
+        }
+        expect(rejected).toBe(4)
+        let bound = binder.bind(child, snapshot, selected, availableConstructors: [ownerless, selected]).typeUnit
+        expect(bound.parentType).toBe(parent.semanticType)
+    }
     async test `trailing parent delegation follows the terminal child initializer`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-body"), "one")
         let parentStream = Lexer().lex("class Parent { construct(Int n) {} }")
@@ -925,7 +952,7 @@ testable class {
         return values
     }
 
-    typeTokens(String name, String parent, String returned) -> Token[] {
+    typeTokens(String name, String? parent, String returned) -> Token[] {
         let values = [token("class", false), token(name, false)]
         if (parent) values.addAll([token("extends", false), token(parent, false)])
         values.addAll([

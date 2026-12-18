@@ -8,10 +8,10 @@ import flat/semantic/binding/BindingDiagnostic
 /** Binds class parameter identities and their bounds in the declaring scope. */
 class {
     public static bind(PrimitiveClassSyntax syntax, DeclarationIdentity owner,
-        PrimitiveResolvedDeclarationContext declarationContext = null,
+        PrimitiveResolvedDeclarationContext? declarationContext = null,
         CallableSignature[] callables = CallableSignature[],
         PrimitiveClassSyntax[] syntaxes = PrimitiveClassSyntax[],
-        SourceSnapshotIdentity snapshot = null,
+        SourceSnapshotIdentity? snapshot = null,
         PrimitiveInterfaceSyntax[] interfaces = PrimitiveInterfaceSyntax[],
         String[] resolvingBounds = String[]) -> GenericParameterSemanticType[] {
         let result = GenericParameterSemanticType[]
@@ -41,7 +41,7 @@ class {
     }
 
     /** A token is either a concrete declaration or a slot on the current receiver. */
-    public static requireTokens(GenericDeclaration declaration, SemanticType[] arguments,
+    public static requireTokens(GenericDeclaration? declaration, SemanticType[] arguments,
         SourceRange range, UserClassSemanticType receiver) {
         if (!declaration) return
         for (parameter in declaration.genericParameters()) {

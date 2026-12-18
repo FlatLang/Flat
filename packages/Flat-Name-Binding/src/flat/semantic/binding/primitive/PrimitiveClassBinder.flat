@@ -14,8 +14,8 @@ class {
     var GenericParameterSemanticType[] classParameters = GenericParameterSemanticType[]
     var CallableSignature[] constructors
     var UserClassSemanticType boundType
-    var CallableSignature arrayGetter
-    var CallableSignature arraySetter
+    var CallableSignature? arrayGetter
+    var CallableSignature? arraySetter
     var BoundFieldUnit[] publishedFields
     var PrimitiveClassSyntax boundSyntax
     var PrimitiveInterfaceSyntax[] interfaces = PrimitiveInterfaceSyntax[]
@@ -36,13 +36,13 @@ class {
     public bind(
         PrimitiveClassSyntax syntax,
         SourceSnapshotIdentity snapshot,
-        CallableSignature parentConstructor = null,
+        CallableSignature? parentConstructor = null,
         BoundFieldUnit[] inheritedFields = BoundFieldUnit[],
         CallableSignature[] availableConstructors = CallableSignature[],
         BoundFieldUnit[] availableFields = BoundFieldUnit[],
         PrimitiveInterfaceSyntax[] interfaceSyntaxValues = PrimitiveInterfaceSyntax[],
-        TypeHierarchyComponent hierarchy = null,
-        PrimitiveResolvedDeclarationContext resolvedContext = null
+        TypeHierarchyComponent? hierarchy = null,
+        PrimitiveResolvedDeclarationContext? resolvedContext = null
     ) -> PrimitiveClassBindingResult {
         if (!syntax || !snapshot || !inheritedFields || inheritedFields.any({ !_ }) ||
             !availableConstructors || availableConstructors.any({ !_ }) ||
@@ -54,20 +54,28 @@ class {
         constructorSetupUnits = BoundFunctionUnit[]
         constructorFieldStatements = BoundStatement[]
         directParentConstructors = CallableSignature[]
-        if (parentConstructor) {
-            directParentConstructors.addAll(availableConstructors.filter((candidate) =>
-                candidate.callableKind.value == "constructor" && candidate.ownerType &&
-                candidate.ownerType.value() == parentConstructor.ownerType.value()))
-            if (directParentConstructors.none({ _.identity.value == parentConstructor.identity.value }))
-                directParentConstructors.add(parentConstructor)
-        }
         declarationLookupRange = syntax.range
-        if ((syntax.parentName != null) != (parentConstructor != null) ||
-            (!parentConstructor && inheritedFields.isNotEmpty) ||
-            (parentConstructor && (parentConstructor.callableKind.value != "constructor" ||
-                (resolvedContext ? parentConstructor.ownerType.declarationIdentity.value !=
-                    resolvedContext.resolve(syntax.parentName, syntax.range).value :
-                    parentConstructor.ownerType.declarationIdentity.name != syntax.parentName)))) {
+        let parentName = syntax.parentName
+        let parentType = parentConstructor?.ownerType
+        if (parentConstructor) {
+            if (!parentName || !parentType || parentConstructor.callableKind.value != "constructor") {
+                throw Exception("Primitive class parent requires its selected constructor signature")
+            }
+            let declaration = parentType.declarationIdentity
+            if (resolvedContext ? declaration.value != resolvedContext.resolve(parentName, syntax.range).value :
+                declaration.name != parentName) {
+                throw Exception("Primitive class parent requires its selected constructor signature")
+            }
+            let ownerValue = parentType.value()
+            let selectedIdentity = parentConstructor.identity.value
+            for (candidate in availableConstructors) {
+                let owner = candidate.ownerType
+                if (candidate.callableKind.value == "constructor" && owner && owner.value() == ownerValue)
+                    directParentConstructors.add(candidate)
+            }
+            if (directParentConstructors.none({ _.identity.value == selectedIdentity }))
+                directParentConstructors.add(parentConstructor)
+        } else if (parentName != null || inheritedFields.isNotEmpty) {
             throw Exception("Primitive class parent requires its selected constructor signature")
         }
         typeHierarchy = hierarchy
@@ -81,10 +89,10 @@ class {
         boundType = type
         classParameters = PrimitiveClassParameters.bind(syntax, typeIdentity,
             declarationContext: declarationContext, callables: availableConstructors)
-        var GenericInstanceSemanticType parentInstance = null
-        var GenericDeclaration parentDeclaration = null
+        var GenericInstanceSemanticType? parentInstance = null
+        var GenericDeclaration? parentDeclaration = null
         let declaredParent = syntax.parentType
-        if (parentConstructor && declaredParent != null && declaredParent.typeArguments().isNotEmpty) {
+        if (parentType && declaredParent != null && declaredParent.typeArguments().isNotEmpty) {
             let resolver = PrimitiveStructuralTypeResolver(callables: availableConstructors,
                 classGenericParameters: classParameters, receiverType: type,
                 interfaces: interfaceSyntaxValues, implementationOwner: syntax,
@@ -95,17 +103,17 @@ class {
                 throw Exception("Declared parent requires a generic class application")
             Object instanceSource = resolved
             GenericInstanceSemanticType instance = (GenericInstanceSemanticType)instanceSource
-            if (instance.declarationType.value() != parentConstructor.ownerType.value())
+            if (instance.declarationType.value() != parentType.value())
                 throw Exception("Declared parent application does not match direct parent declaration")
             parentInstance = instance
             parentDeclaration = directParentConstructors.first.ownerGenericDeclaration
             PrimitiveClassParameters.requireTokens(parentDeclaration, instance.typeArguments(), declaredParent.range, type)
             let specialized = CallableSignature[]
             for (candidate in directParentConstructors) {
-                if (!candidate.ownerGenericDeclaration ||
-                    candidate.ownerGenericDeclaration.genericParameters().count != instance.typeArguments().count)
+                let genericOwner = candidate.ownerGenericDeclaration
+                if (!genericOwner || genericOwner.genericParameters().count != instance.typeArguments().count)
                     throw Exception("Declared parent generic arity mismatch: " + candidate.identity.value)
-                let parameters = candidate.ownerGenericDeclaration.genericParameters()
+                let parameters = genericOwner.genericParameters()
                 let arguments = instance.typeArguments()
                 let substitution = GenericSubstitution(parameters, arguments)
                 var Int index
@@ -449,7 +457,7 @@ class {
         return PrimitiveClassBindingResult(BoundTypeUnit(
             typeIdentity, type, plannedFunctions, syntax.range,
             metadataValues: metadata, fieldValues: fields,
-            parentType: parentConstructor ? parentConstructor.ownerType : null,
+            parentType: parentType,
             parentInstance: parentInstance, parentGenericDeclaration: parentDeclaration
         ))
     }
@@ -461,7 +469,7 @@ class {
         DeclarationIdentity typeIdentity,
         UserClassSemanticType type,
         BoundFieldUnit[] fields,
-        CallableSignature parentConstructor,
+        CallableSignature? parentConstructor,
         BoundFieldUnit[] inheritedFields
     ) -> BoundFunctionUnit {
         let previousContext = declarationContext
@@ -491,7 +499,7 @@ class {
         DeclarationIdentity typeIdentity,
         UserClassSemanticType type,
         BoundFieldUnit[] fields,
-        CallableSignature parentConstructor,
+        CallableSignature? parentConstructor,
         BoundFieldUnit[] inheritedFields
     ) -> BoundFunctionUnit {
         let identity = DeclarationIdentity(
@@ -566,7 +574,7 @@ class {
                 ))
             }
         }
-        var BoundConstructorDelegation delegation
+        var BoundConstructorDelegation? delegation
         let sourceStatements = syntax.statements()
         let delegationValues = sourceStatements.filter({ _.class.isOfType(PrimitiveConstructorDelegationSyntax.class) })
         var Int prefixCount
@@ -671,7 +679,7 @@ class {
         }
         if (syntax.parentAfterBody && (!parentConstructor || delegation))
             throw Exception("Trailing super call requires a parent and cannot combine with this delegation")
-        var BoundParentConstructorCall parentCall
+        var BoundParentConstructorCall? parentCall
         if (parentConstructor && !delegation) {
             let arguments = BoundExpression[]
             for (argumentSyntax in syntax.parentArgumentValues()) {
@@ -1401,10 +1409,10 @@ class {
     parameters(
         PrimitiveFunctionParameterSyntax[] values,
         DeclarationIdentity owner,
-        UserClassSemanticType receiverType = null,
-        BoundReferenceExpression receiver = null,
+        UserClassSemanticType? receiverType = null,
+        BoundReferenceExpression? receiver = null,
         BoundFieldUnit[] fields = BoundFieldUnit[],
-        PrimitiveFunctionSyntax method = null
+        PrimitiveFunctionSyntax? method = null
     ) -> BoundFunctionParameter[] {
         let result = BoundFunctionParameter[]
         var Int index
@@ -1524,12 +1532,12 @@ class {
         BoundFieldUnit[] fields,
         LocalBinding[] locals,
         CallableSignature[] callables,
-        CallableSignature scopedArrayGetter = null,
-        CallableSignature scopedArraySetter = null,
-        PrimitiveStructuralTypeResolver typeResolver = null,
+        CallableSignature? scopedArrayGetter = null,
+        CallableSignature? scopedArraySetter = null,
+        PrimitiveStructuralTypeResolver? typeResolver = null,
         BoundFieldUnit[] availableFields = BoundFieldUnit[],
-        TypeHierarchyComponent hierarchy = null,
-        SemanticType arrayLiteralTarget = null,
+        TypeHierarchyComponent? hierarchy = null,
+        SemanticType? arrayLiteralTarget = null,
         Bool inferredLocalArray = false
     ) -> BoundExpression {
         if (!availableFields || availableFields.any({ !_ })) {
@@ -1642,8 +1650,8 @@ class {
 
     bindCallback(PrimitiveLambdaSyntax syntax, FunctionSemanticType context,
         LocalBinding[] locals, CallableSignature[] callables,
-        TypeHierarchyComponent hierarchy = null,
-        FunctionSemanticType originalContract = null) -> PrimitiveExpressionBindingResult {
+        TypeHierarchyComponent? hierarchy = null,
+        FunctionSemanticType? originalContract = null) -> PrimitiveExpressionBindingResult {
         let fallbackResult = PrimitiveExpressionBinder().bindCallback(syntax, context, locals,
             callables, hierarchy, originalContract: originalContract,
             declarationContext: declarationContext)
@@ -1756,8 +1764,8 @@ class {
         BoundReferenceExpression receiver,
         BoundFieldUnit[] fields,
         LocalBinding[] incomingLocals,
-        SemanticType requiredType = null,
-        FunctionSemanticType originalCallbackContract = null
+        SemanticType? requiredType = null,
+        FunctionSemanticType? originalCallbackContract = null
     ) -> BoundExpression {
         let locals = PrimitiveNullableLocalFlow.expressionLocals(syntax, incomingLocals)
         var BoundExpression value = expressionValue(syntax, receiver, fields, locals, requiredType, originalCallbackContract)
@@ -1791,7 +1799,7 @@ class {
     }
 
     /** Scalar representation changes publish a real, resolved constructor invocation. */
-    adaptText(BoundExpression value, SemanticType requiredType) -> BoundExpression {
+    adaptText(BoundExpression value, SemanticType? requiredType) -> BoundExpression {
         if (value && requiredType && requiredType.kind() == "user-class" &&
             ((UserClassSemanticType)requiredType).declarationIdentity.name == "String" &&
             value.semanticType.value() == SemanticTypes.stringType().value()) {
@@ -1809,8 +1817,8 @@ class {
         BoundReferenceExpression receiver,
         BoundFieldUnit[] fields,
         LocalBinding[] locals,
-        SemanticType requiredType = null,
-        FunctionSemanticType originalCallbackContract = null
+        SemanticType? requiredType = null,
+        FunctionSemanticType? originalCallbackContract = null
     ) -> BoundExpression {
         if (!syntax) throw Exception("Reduced method expression syntax is required")
         if (syntax.class.isOfType(PrimitiveArmValueSyntax.class)) {
@@ -3886,7 +3894,7 @@ class {
 
     public static inheritedInstanceCandidates(SemanticType receiver, String name,
         CallableSignature[] callables, TypeHierarchyComponent hierarchy,
-        PrimitiveResolvedDeclarationContext context = null) -> CallableSignature[] {
+        PrimitiveResolvedDeclarationContext? context = null) -> CallableSignature[] {
         let result = CallableSignature[]
         if (!hierarchy || receiver.kind() != "user-class") return result
         let type = (UserClassSemanticType)receiver
@@ -3921,7 +3929,7 @@ class {
      * the actual opposite operand, never an invented common root or a cast down.
      * Callers run declared/text operators first; null tests retain their own path. */
     public static bindReferenceEquality(String operator, BoundExpression left, BoundExpression right,
-        SourceRange range, TypeHierarchyComponent hierarchy = null) -> BoundBinaryExpression {
+        SourceRange range, TypeHierarchyComponent? hierarchy = null) -> BoundBinaryExpression {
         if (!hierarchy || (operator != "==" && operator != "!=")) return null
         let leftKind = left.semanticType.kind()
         let rightKind = right.semanticType.kind()
@@ -3944,7 +3952,7 @@ class {
     /** Canonical mixed text equality retains source operand order even for native-left calls. */
     public static bindTextEquality(String operator, BoundExpression left, BoundExpression right,
         SourceRange range, PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
-        TypeHierarchyComponent hierarchy = null) -> BoundExpression {
+        TypeHierarchyComponent? hierarchy = null) -> BoundExpression {
         if (!context || (operator != "==" && operator != "!=")) return null
         let strings = context.candidates("flat/String")
         if (strings.count != 1) return null
@@ -3992,7 +4000,7 @@ class {
     }
 
     public static requireWritableMember(BoundMemberAccessExpression target, BoundFieldUnit[] fields,
-        BoundFieldUnit[] available, DeclarationIdentity initializingOwner = null) {
+        BoundFieldUnit[] available, DeclarationIdentity? initializingOwner = null) {
         let field = fields.firstOrNull({ _.identity.value == target.memberIdentity.value }) ?:
             available.firstOrNull({ _.identity.value == target.memberIdentity.value })
         if (field && field.readOnlyField && (!initializingOwner || field.staticField ||
@@ -4017,7 +4025,7 @@ class {
     /** Retain receiver, operation and stored result in source order without replaying the lvalue. */
     public static bindMemberCompound(SourceRange range, BoundMemberAccessExpression target,
         String assignmentOperator, BoundExpression operand, PrimitiveResolvedDeclarationContext context,
-        CallableSignature[] callables, TypeHierarchyComponent hierarchy = null,
+        CallableSignature[] callables, TypeHierarchyComponent? hierarchy = null,
         Bool explicitStorage = false) -> BoundEvaluationExpression {
         if (target.safeAccess) throw Exception("Safe member assignment is not supported")
         let owner = DeclarationIdentity(SyntaxIslandIdentity(range.snapshot, "member-compound", range.startTokenIndex),
@@ -4052,7 +4060,7 @@ class {
     /** Bind only source-declared canonical operator contracts; primitive rules remain separate. */
     public static bindDeclaredOperator(String operator, BoundExpression left, BoundExpression right,
         SourceRange range, PrimitiveResolvedDeclarationContext context,
-        CallableSignature[] callables, TypeHierarchyComponent hierarchy = null) -> BoundCallExpression {
+        CallableSignature[] callables, TypeHierarchyComponent? hierarchy = null) -> BoundCallExpression {
         // Absence tests are intrinsic reference observations, never a dispatch
         // to a user overload (which may dereference its argument or receiver).
         // TypeOperations owns whether the operand category permits this test.
@@ -4474,7 +4482,7 @@ class {
         let generics = GenericParameterSemanticType[]
         for (genericName in method.genericParameterNames()) {
             let bound = method.genericBound(generics.count)
-            var SemanticType constraint = null
+            var SemanticType? constraint = null
             if (bound) constraint = typeOf(bound.name, memberRange: bound.range)
             generics.add(GenericParameterSemanticType(identity, genericName, generics.count, constraint))
         }
@@ -4498,7 +4506,7 @@ class {
     }
 
     typeOf(String name, Bool nativeArrayStorage = false, Bool nativeScalarStorage = false,
-        SourceRange memberRange = null) -> SemanticType {
+        SourceRange? memberRange = null) -> SemanticType {
         if (nativeScalarStorage && name == "String") return SemanticTypes.stringType()
         let resolver = scopedTypeResolver ?: PrimitiveStructuralTypeResolver(
             callables: constructors, classGenericParameters: classParameters,
