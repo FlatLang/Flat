@@ -521,6 +521,19 @@ testable class {
             expect(failure != null).toBe(true)
         }
     }
+    async test `prefix field update retains receiver and yields stored numeric value`() {
+        let stream = Lexer().lex("class Value { var Int month = 4; run() -> Int { return ++month; } }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:prefix-field"), "one")
+        let type = PrimitiveClassBinder().bind(
+            PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot
+        ).typeUnit
+        let statement = (Object)type.functionUnits().firstOrNull({ _.name == "run" }).statements().first
+        let returned = (BoundReturnStatement)statement
+        expect(returned.value.class.isOfType(BoundEvaluationExpression.class)).toBe(true)
+        expect(returned.value.semanticType.value()).toBe("primitive:Int")
+    }
+
     async test `rejects invalid prefix update operands`() {
         let sources = ["class Value { run(String i) -> String { return ++i; } }",
             "class Value { run() -> Int { return ++42; } }"]

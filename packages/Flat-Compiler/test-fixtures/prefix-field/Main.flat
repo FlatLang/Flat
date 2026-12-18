@@ -1,0 +1,22 @@
+package app
+class Clock {
+    visible var Int month = 4
+    public run() {
+        let before = month
+        ++month
+        let after = ++month
+        let old = month--
+        --month
+        let stored = month
+        external js { console.log(#{before}, #{after}, #{old}, #{stored}); }
+    }
+}
+class Main {
+    public static main() {
+        let clock = Clock()
+        clock.run()
+        let value = --clock.month
+        let stored = clock.month
+        external js { console.log(#{value}, #{stored}); }
+    }
+}

@@ -395,6 +395,20 @@ testable class {
         expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
         expect(failure.diagnostic.range.startTokenIndex).toBe(23)
     }
+    async test `prefix updates separate from complete expressions but not continued operands`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:prefix"), "one")
+        let stream = Lexer().lex("let start = month\n++month\n--clock.month\nlet next =\n++month")
+        stream.emit("start")
+        let statements = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(statements.count).toBe(4)
+        let statement = statements[1]
+        let update = (PrimitiveExpressionStatementSyntax)statement
+        expect(update.expression.expressionKind()).toBe("unary")
+        expect(update.range.startTokenIndex).toBe(24)
+        expect(update.range.endTokenIndex).toBe(26)
+        expect(update.range.start.lineNumber).toBe(2)
+    }
+
     async test `member updates separate from preceding locals and following updates`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:member-update"), "one")
         let stream = Lexer().lex("let gate = get()\ngate.entryCount++\ngate.entryCount--\nactive++")
