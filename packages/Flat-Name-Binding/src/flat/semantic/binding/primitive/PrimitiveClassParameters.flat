@@ -68,7 +68,7 @@ class {
     /** All explicit applications, including constructors, obey the same owner substitution. */
     public static check(GenericParameterSemanticType[] parameters, SemanticType[] arguments,
         SourceRange range, TypeHierarchyComponent hierarchy, PrimitiveResolvedDeclarationContext context,
-        PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity snapshot,
+        PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity? snapshot,
         PrimitiveTypeReferenceSyntax[] references = PrimitiveTypeReferenceSyntax[]) {
         for (parameter in parameters) {
             if (!parameter.runtimeReified || parameter.ordinal >= arguments.count) continue
@@ -95,7 +95,7 @@ class {
     /** Signatures precede hierarchy sealing. Only the finite parent path of the actual argument
      * is needed to prove a nominal upcast; resolve each edge in its own lexical scope. */
     static ancestry(SemanticType argument, PrimitiveResolvedDeclarationContext context,
-        PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity snapshot) -> TypeHierarchyComponent {
+        PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity? snapshot) -> TypeHierarchyComponent {
         var SemanticType current = argument
         if (current.kind() == "generic-parameter") current = ((GenericParameterSemanticType)current).constraint
         if (current && current.kind() == "generic-instance") current = ((GenericInstanceSemanticType)current).declarationType

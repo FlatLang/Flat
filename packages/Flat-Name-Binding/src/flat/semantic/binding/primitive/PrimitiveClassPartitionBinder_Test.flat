@@ -6744,6 +6744,28 @@ testable class {
             .toBe(types.first.functionUnits().last.dispatchIdentity)
     }
 
+    test `partition snapshot omission preserves revisions and an explicit snapshot cannot relabel syntax`() {
+        let source = SourceIdentity("memory:partition-revisions")
+        let first = SourceSnapshotIdentity(source, "one")
+        let second = SourceSnapshotIdentity(source, "two")
+        let left = PrimitiveClassParser().parse(emptyTypeTokens("Left"), first)
+        let right = PrimitiveClassParser().parse(emptyTypeTokens("Right"), second)
+        let binder = PrimitiveClassPartitionBinder()
+        let implicit = binder.bind([left, right]).typeUnits()
+        let explicit = binder.bind([left, right], null, arrayDeclaration: null).typeUnits()
+        expect(implicit.first.identity.syntaxIdentity.snapshot).toBe(first)
+        expect(implicit.last.identity.syntaxIdentity.snapshot).toBe(second)
+        expect(explicit.first.identity.value).toBe(implicit.first.identity.value)
+        expect(explicit.last.identity.value).toBe(implicit.last.identity.value)
+        expect(binder.bind([right], second).typeUnits().first.identity.value).toBe(implicit.last.identity.value)
+
+        var Bool rejected
+        try { binder.bind([left, right], first) } catch (Exception error) {
+            rejected = error.message == "Partition snapshot must match every class source range"
+        }
+        expect(rejected).toBe(true)
+    }
+
     test `binds child and parent from distinct source snapshots`() {
         let parentSnapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent"), "one")
         let childSnapshot = SourceSnapshotIdentity(SourceIdentity("memory:child"), "one")
@@ -6900,7 +6922,7 @@ testable class {
         ]
     }
 
-    typeTokens(String name, String parent, String returned) -> Token[] {
+    typeTokens(String name, String? parent, String returned) -> Token[] {
         let values = [token("class", false), token(name, false)]
         if (parent) values.addAll([token("extends", false), token(parent, false)])
         values.addAll([

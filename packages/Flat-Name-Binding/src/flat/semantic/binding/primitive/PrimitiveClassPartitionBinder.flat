@@ -14,18 +14,21 @@ import flat/semantic/binding/BindingDiagnostic
 class {
     var PrimitiveInterfaceSyntax[] interfaces
     var PrimitiveResolvedDeclarationContext signatureContext
-    var SourceRange signatureLookupRange
+    var SourceRange? signatureLookupRange
 
     public bind(
         PrimitiveClassSyntax[] syntaxValues,
-        SourceSnapshotIdentity snapshot = null,
+        SourceSnapshotIdentity? snapshot = null,
         Int maxTypes = 256,
         PrimitiveInterfaceSyntax[] interfaceSyntaxValues = PrimitiveInterfaceSyntax[],
-        PrimitiveClassSyntax arrayDeclaration = null
+        PrimitiveClassSyntax? arrayDeclaration = null
     ) -> PrimitiveClassPartitionBindingResult {
         if (!syntaxValues || syntaxValues.any({ !_ }) || maxTypes <= 0 ||
             !interfaceSyntaxValues || interfaceSyntaxValues.any({ !_ })) {
             throw Exception("Primitive class partition binding requires syntax snapshot and capacity")
+        }
+        if (snapshot && syntaxValues.any({ _.range.snapshot != snapshot })) {
+            throw Exception("Partition snapshot must match every class source range")
         }
         if (syntaxValues.any({ _.nestedClasses().isNotEmpty })) throw Exception("Nested declarations require source binding contexts")
         interfaces = PrimitiveInterfaceSyntax[]:addAll(interfaceSyntaxValues)
@@ -210,7 +213,7 @@ class {
     public bindContexts(
         PrimitiveSourceBindingContext[] contexts,
         Int maxTypes = 256,
-        DeclarationIdentity arrayDeclaration = null,
+        DeclarationIdentity? arrayDeclaration = null,
         Int maxContexts = 256,
         Int maxImportsPerContext = 256
     ) -> PrimitiveClassPartitionBindingResult {
@@ -346,9 +349,10 @@ class {
             if (selected) contextHierarchy = arrayHierarchy(selected, effectiveSyntaxes, null,
                 context: PrimitiveResolvedDeclarationContext(canonical, ordered))
         }
-        if (arrayDeclaration) {
+        let arrayIdentity = arrayDeclaration?.value
+        if (arrayIdentity) {
             let selected = effectiveSyntaxes.firstOrNull((syntax) =>
-                DeclarationIdentity(SyntaxIslandIdentity(syntax.range.snapshot, "class", syntax.range.startTokenIndex), "class", syntax.name).value == arrayDeclaration.value
+                DeclarationIdentity(SyntaxIslandIdentity(syntax.range.snapshot, "class", syntax.range.startTokenIndex), "class", syntax.name).value == arrayIdentity
             )
             if (!selected) throw Exception("Selected Array declaration is outside the admitted component")
             let source = ordered.firstOrNull((candidate) => candidate.allClassValues().any((syntax) =>
@@ -489,7 +493,7 @@ class {
             }
             if (!progressed) throw Exception("Missing or cyclic resolved parent in admitted declaration component")
         }
-        if (arrayDeclaration && units.none({ _.identity.value == arrayDeclaration.value })) {
+        if (arrayIdentity && units.none({ _.identity.value == arrayIdentity })) {
             throw Exception("Selected Array declaration is outside the admitted component")
         }
         storageUnits.addAll(units)
@@ -498,7 +502,7 @@ class {
 
     // Follow only unique forwarding edges; leave cycles and ambiguity to typed binding.
     forwardingResult(PrimitiveFunctionSyntax origin, PrimitiveClassSyntax owner, SemanticType selfType,
-        PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity snapshot) -> SemanticType {
+        PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity? snapshot) -> SemanticType? => null {
         var PrimitiveFunctionSyntax method = origin
         var PrimitiveClassSyntax current = owner
         let visited = PrimitiveFunctionSyntax[]
@@ -571,10 +575,10 @@ class {
         SemanticType selfType,
         PrimitiveClassSyntax syntax,
         PrimitiveClassSyntax[] syntaxes,
-        SourceSnapshotIdentity snapshot,
+        SourceSnapshotIdentity? snapshot,
         GenericParameterSemanticType[] classGeneric
-    ) -> SemanticType {
-        var SemanticType agreed
+    ) -> SemanticType? => null {
+        var SemanticType? agreed
         PrimitiveFunctionSyntax[] seedTargets = syntax.methodValues().filter((candidate) => candidate.name == seedCall.name &&
             candidate.parameterValues().count == seedCall.argumentValues().count + seedCall.namedArgumentValues().count)
         SemanticType[] returnCandidates = SemanticType[]
@@ -699,7 +703,7 @@ class {
         PrimitiveExpressionSyntax expression, PrimitiveClassSyntax syntax,
         PrimitiveFunctionSyntax method, PrimitiveClassSyntax[] syntaxes,
         CallableSignature[] signatures, BoundFieldUnit[] fields, String[] boundNames,
-        FunctionSemanticType callbackContext = null
+        FunctionSemanticType? callbackContext = null
     ) -> Bool {
         if (expression.class.isOfType(PrimitiveUnarySyntax.class)) {
             return awaitInExpression(((PrimitiveUnarySyntax)expression).operand, syntax, method,
@@ -885,8 +889,8 @@ class {
 
     /** Seals the selected array's direct interface component, not the whole package. */
     arrayHierarchy(PrimitiveClassSyntax array, PrimitiveClassSyntax[] syntaxes,
-        SourceSnapshotIdentity snapshot, Bool registerArray = true,
-        PrimitiveResolvedDeclarationContext context = null) -> TypeHierarchyComponent {
+        SourceSnapshotIdentity? snapshot, Bool registerArray = true,
+        PrimitiveResolvedDeclarationContext? context = null) -> TypeHierarchyComponent {
         if (!syntaxes.any({ Object.referenceEquals(_, array) }) || (registerArray && !array.genericParameterName)) {
             throw Exception("Array declaration must be a generic class in the bound partition")
         }
@@ -998,9 +1002,9 @@ class {
     }
 
     publishInterface(PrimitiveInterfaceSyntax contract, UserClassSemanticType declaration,
-        PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity snapshot,
+        PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity? snapshot,
         TypeHierarchyComponent hierarchy, String[] published,
-        PrimitiveResolvedDeclarationContext context = null) {
+        PrimitiveResolvedDeclarationContext? context = null) {
         if (published.contains(declaration.value())) return
         published.add(declaration.value())
         let parameters = GenericParameterSemanticType[]
@@ -1049,7 +1053,7 @@ class {
 
     publishTraitStorage(PrimitiveClassSyntax syntax, String implementedName,
         PrimitiveFieldSyntax[] fields, String[] path,
-        PrimitiveResolvedDeclarationContext edgeContext = null) {
+        PrimitiveResolvedDeclarationContext? edgeContext = null) {
         let context = edgeContext ?: signatureContext
         let open = implementedName.indexOf("<", defaultReturnValue: -1)
         let name = open < 0 ? implementedName : implementedName.substring(0, open)
@@ -1145,7 +1149,7 @@ class {
     /** Resolve each contract edge before publishing defaults; the path bounds cycles to this partition. */
     publishTraitDefaults(PrimitiveClassSyntax syntax, String implementedName,
         PrimitiveFunctionSyntax[] methods, String[] path,
-        PrimitiveResolvedDeclarationContext edgeContext = null) {
+        PrimitiveResolvedDeclarationContext? edgeContext = null) {
         let context = edgeContext ?: signatureContext
         let open = implementedName.indexOf("<", defaultReturnValue: -1)
         let contractName = open < 0 ? implementedName : implementedName.substring(0, open)
@@ -1335,7 +1339,7 @@ class {
 
     methodSignatures(
         PrimitiveClassSyntax[] syntaxes,
-        SourceSnapshotIdentity snapshot
+        SourceSnapshotIdentity? snapshot
     ) -> CallableSignature[] {
         let result = CallableSignature[]
         for (syntax in syntaxes) {
@@ -1360,7 +1364,7 @@ class {
                 let methodGenerics = GenericParameterSemanticType[]
                 for (genericName in method.genericParameterNames()) {
                     let bound = method.genericBound(methodGenerics.count)
-                    var SemanticType constraint = null
+                    var SemanticType? constraint = null
                     if (bound) constraint = signatureType(bound.name, syntaxes, snapshot, classGeneric,
                         implementationOwner: syntax, implementationRange: bound.range)
                     methodGenerics.add(GenericParameterSemanticType(
@@ -1500,7 +1504,7 @@ class {
 
     constructorSignatures(
         PrimitiveClassSyntax[] syntaxes,
-        SourceSnapshotIdentity snapshot
+        SourceSnapshotIdentity? snapshot
     ) -> CallableSignature[] {
         let result = CallableSignature[]
         for (syntax in syntaxes) {
@@ -1561,7 +1565,7 @@ class {
     inheritedMethodSignatures(
         PrimitiveClassSyntax[] syntaxes,
         CallableSignature[] declared,
-        SourceSnapshotIdentity snapshot
+        SourceSnapshotIdentity? snapshot
     ) -> CallableSignature[] {
         let result = CallableSignature[]
         for (syntax in syntaxes) {
@@ -1622,7 +1626,7 @@ class {
 
     arrayAccessorSignatures(
         PrimitiveClassSyntax[] syntaxes,
-        SourceSnapshotIdentity snapshot
+        SourceSnapshotIdentity? snapshot
     ) -> CallableSignature[] {
         let result = CallableSignature[]
         for (syntax in syntaxes) {
@@ -1700,7 +1704,7 @@ class {
 
     fieldUnits(
         PrimitiveClassSyntax[] syntaxes,
-        SourceSnapshotIdentity snapshot
+        SourceSnapshotIdentity? snapshot
     ) -> BoundFieldUnit[] {
         let result = BoundFieldUnit[]
         for (syntax in syntaxes) {
@@ -1756,14 +1760,14 @@ class {
     signatureType(
         String name,
         PrimitiveClassSyntax[] syntaxes,
-        SourceSnapshotIdentity snapshot,
+        SourceSnapshotIdentity? snapshot,
         GenericParameterSemanticType[] classGeneric = GenericParameterSemanticType[],
         GenericParameterSemanticType[] methodGenerics = GenericParameterSemanticType[],
-        PrimitiveClassSyntax implementationOwner = null,
-        SourceRange implementationRange = null,
+        PrimitiveClassSyntax? implementationOwner = null,
+        SourceRange? implementationRange = null,
         Bool nativeArrayStorage = false,
         Bool nativeScalarStorage = false,
-        SourceRange lookupRange = null
+        SourceRange? lookupRange = null
     ) -> SemanticType {
         var String normalized = name
         while (normalized.startsWith("native")) {

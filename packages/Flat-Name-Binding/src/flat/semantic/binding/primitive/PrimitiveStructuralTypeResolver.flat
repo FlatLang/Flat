@@ -15,7 +15,7 @@ class {
     public construct(
         visible PrimitiveClassSyntax[] syntaxes = PrimitiveClassSyntax[],
         visible CallableSignature[] callables = CallableSignature[],
-        visible SourceSnapshotIdentity snapshot = null,
+        visible SourceSnapshotIdentity? snapshot = null,
         visible GenericParameterSemanticType genericParameter = null,
         visible UserClassSemanticType receiverType = null,
         GenericParameterSemanticType[] methodGenericParameters = GenericParameterSemanticType[],
