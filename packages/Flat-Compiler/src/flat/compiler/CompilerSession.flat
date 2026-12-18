@@ -33,11 +33,11 @@ class {
     var Int sourceCount
     var Int artifactCount
     var Int diagnosticCount
-    var ParserDiagnostic parserDiagnostic
+    var ParserDiagnostic? parserDiagnostic
     protected recordParserDiagnostic(ParserDiagnostic diagnostic) { parserDiagnostic = diagnostic }
-    var BindingDiagnostic bindingDiagnostic
+    var BindingDiagnostic? bindingDiagnostic
     protected recordBindingDiagnostic(BindingDiagnostic diagnostic) { bindingDiagnostic = diagnostic }
-    var String terminalDiagnostic
+    var String? terminalDiagnostic
     var Int packagePeakActiveReads
     var Int packagePeakRetainedReads
     protected recordPackageReadPeaks(Int active, Int retained) {

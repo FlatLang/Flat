@@ -10,7 +10,7 @@ import flat/compiler/models/SourceRange
  */
 class CompilerEvidence {
     /** Session and diagnostics are separate native frames, not buffered presentation. */
-    public static emitSession(CompilationSummary summary, String scenario = null) {
+    public static emitSession(CompilationSummary summary, String? scenario = null) {
         let record = render(summary, scenario)
         external js { console.log(#{record.chars.data}); }
     }
@@ -26,7 +26,7 @@ class CompilerEvidence {
 
     /** Emit one native JSON frame without flushing unrelated presentation bytes. */
     public static emitDiagnostics(CompilationSummary summary, String revision,
-        String terminalFailure = null) {
+        String? terminalFailure = null) {
         let batch = renderDiagnostics(summary, revision, terminalFailure)
         emitDiagnosticFrame(batch)
     }
@@ -47,7 +47,7 @@ class CompilerEvidence {
      * and report the failure separately instead of inventing a source/range.
      */
     public static renderDiagnostics(CompilationSummary summary, String revision,
-        String terminalFailure = null) -> String {
+        String? terminalFailure = null) -> String {
         if (!summary || !revision) throw Exception("Diagnostic batch requires terminal summary and input revision")
         let failure = terminalFailure ?: summary.packageDiagnostic
         let encodedFailure = failure != null ? quote(failure) : "null"
@@ -89,7 +89,7 @@ class CompilerEvidence {
             "\"startTokenIndex\":#{range.startTokenIndex},\"endTokenIndex\":#{range.endTokenIndex}}}"
     }
 
-    public static render(CompilationSummary summary, String scenario = null) -> String {
+    public static render(CompilationSummary summary, String? scenario = null) -> String {
         if (!summary) throw Exception("Compiler evidence requires a terminal summary")
         let reuse = summary.reuse
         let complete = diagnosticsComplete(summary)

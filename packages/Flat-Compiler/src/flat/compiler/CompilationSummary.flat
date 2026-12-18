@@ -23,15 +23,15 @@ data class {
         visible Int artifactCount,
         visible Int diagnosticCount,
         visible Bool cancelled,
-        visible String packageDiagnostic = null,
+        visible String? packageDiagnostic = null,
         visible CompilerReuseEvidence reuse = CompilerReuseEvidence(),
         visible Int peakActiveSources = 0,
         visible Int peakRetainedSources = 0,
         visible Bool cleanupSettled = true,
         visible Int peakActiveSourceReads = 0,
         visible Int peakRetainedSourceReads = 0,
-        visible BindingDiagnostic bindingDiagnostic = null,
-        visible ParserDiagnostic parserDiagnostic = null
+        visible BindingDiagnostic? bindingDiagnostic = null,
+        visible ParserDiagnostic? parserDiagnostic = null
     ) {
         if (sourceCount < 0 || artifactCount < 0 || diagnosticCount < 0 ||
             peakActiveSources < 0 || peakRetainedSources < 0 ||
