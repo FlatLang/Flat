@@ -46,7 +46,7 @@ class extends BoundTreeLoweringPass {
                 parameterSlot.lazyParameter = true
             }
             if (!value.externalParameterName) continue
-            if (!validParameterName(value.name)) {
+            if (!validBindingName(value.name)) {
                 diagnostic = Es6BackendDiagnostic("es6.invalid-parameter-name",
                     "External parameter '#{value.name}' requires a valid strict ES6 binding name", range)
                 continue
@@ -59,7 +59,7 @@ class extends BoundTreeLoweringPass {
 
     // External spellings cannot be escaped by mangling. Use the portable ASCII
     // identifier subset and exclude strict-mode and async binding restrictions.
-    validParameterName(String name) -> Bool {
+    validBindingName(String name) -> Bool {
         if (name.isEmpty) return false
         var Int index
         while (index < name.count) {
@@ -103,7 +103,17 @@ class extends BoundTreeLoweringPass {
     override public lowerStatement(BoundStatement statement, BoundStatement[] output) {
         if (statement.class.isOfType(BoundLocalDeclarationStatement.class)) {
             let value = (BoundLocalDeclarationStatement)statement
-            declare(value.local.symbolIdentity.value, evaluationSetup && !value.evaluationLocal)
+            let identity = value.local.symbolIdentity.value
+            declare(identity, evaluationSetup && !value.evaluationLocal)
+            if (value.externalLocalName) {
+                if (!validBindingName(value.local.name)) {
+                    diagnostic = Es6BackendDiagnostic("es6.invalid-local-name",
+                        "External local '#{value.local.name}' requires a valid strict ES6 binding name", value.range)
+                } else {
+                    let slot = slots.firstOrNull({ _.identity == identity })
+                    slot.sourceName = value.local.name
+                }
+            }
             lowerExpression(value.initializer)
         } else if (statement.class.isOfType(BoundAssignmentStatement.class)) {
             let value = (BoundAssignmentStatement)statement

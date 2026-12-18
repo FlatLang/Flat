@@ -277,6 +277,39 @@ testable class {
         expect(failure.diagnostic.range.start.lineNumber).toBe(2)
     }
 
+    async test `external local names preserve scalar array and ordinary storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-local"), "one")
+        let stream = Lexer().lex("start()\nexternal_name native var Object data\nexternal_name native_array native var Char[] key\nexternal_name var Object value\nreturn data")
+        stream.emit("start")
+        let statements = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(statements.count).toBe(5)
+        let second = statements[1]
+        let local = (PrimitiveLocalDeclarationSyntax)second
+        expect(local.externalLocalName).toBe(true)
+        expect(local.nativeScalarStorage).toBe(true)
+        expect(local.name).toBe("data")
+        expect(local.range.startTokenIndex).toBe(23)
+        expect(local.range.endTokenIndex).toBe(28)
+        let third = statements[2]
+        expect(((PrimitiveLocalDeclarationSyntax)third).nativeArrayStorage).toBe(true)
+        let fourth = statements[3]
+        expect(((PrimitiveLocalDeclarationSyntax)fourth).nativeScalarStorage).toBe(false)
+    }
+
+    async test `external local names require a complete mutable declaration`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-external-local"), "one")
+        String[] invalid = ["external_name native var Object", "external_name external_name var Int data", "external_name native var var Int x", "external_name native var Int x ="]
+        for (source in invalid) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            var ParseFailure failure
+            try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure != null).toBe(true)
+            expect(failure.diagnostic.range.startTokenIndex >= 20).toBe(true)
+        }
+    }
+
     async test `native typed locals preserve scalar intent and statement boundaries`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:native-bare"), "one")
         let stream = Lexer().lex("start()\nnative Bool valid\nnative Int number = 1\nreturn valid")

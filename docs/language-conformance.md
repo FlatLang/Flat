@@ -502,6 +502,12 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Target selection, external code and parameter ABI
 
+- README: Local `external_name`
+- parse: PrimitiveControlStatementParser: external local names preserve scalar array and ordinary storage
+- parse: PrimitiveControlStatementParser: external local names require a complete mutable declaration
+- bind: primitive/PrimitiveControlStatementBinder: external local spelling belongs to the declaration read by Flat
+- ir: LoweringPass: lowering retains named local storage
+- emit: Es6NativeExecution: external local names reject strict bindings even without a raw block
 - README: Parameter `external_name`
 - README: External comment interpolation
 - Java: annotations/CommentAnnotation.decodeStatement

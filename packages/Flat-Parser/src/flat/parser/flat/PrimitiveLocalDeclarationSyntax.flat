@@ -10,7 +10,8 @@ data class extends PrimitiveStatementSyntax {
         visible PrimitiveExpressionSyntax initializer = null,
         visible String declaredTypeName = null,
         visible Bool nativeArrayStorage = false,
-        visible Bool nativeScalarStorage = false
+        visible Bool nativeScalarStorage = false,
+        visible Bool externalLocalName = false
     ) {
         if (!range || !name || (!initializer && !declaredTypeName) || declaredTypeName == "") {
             throw Exception("Primitive local syntax requires name and initializer or explicit type")

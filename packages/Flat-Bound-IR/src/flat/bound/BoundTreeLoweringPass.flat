@@ -141,7 +141,7 @@ abstract class extends BoundFunctionLoweringPass {
             Object castSource11 = statement
             BoundLocalDeclarationStatement value = (BoundLocalDeclarationStatement)castSource11
             output.add(BoundLocalDeclarationStatement(value.range, value.local,
-                lowerExpression(value.initializer), value.conversion, value.evaluationLocal))
+                lowerExpression(value.initializer), value.conversion, value.evaluationLocal, value.externalLocalName))
         } else if (statement.class.isOfType(BoundAssignmentStatement.class)) {
             Object castSource12 = statement
             BoundAssignmentStatement value = (BoundAssignmentStatement)castSource12

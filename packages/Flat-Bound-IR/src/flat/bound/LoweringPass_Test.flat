@@ -3,6 +3,20 @@ package flat/bound
 import flat/semantic/types
 
 testable class {
+    test `lowering retains named local storage`() {
+        let f = BoundIR_TestFixture()
+        let refValue = BoundReferenceExpression(f.range(), SemanticTypes.intType(), "count", f.symbol("local", "count", 1))
+        let input = BoundLocalDeclarationStatement(f.range(), refValue, externalLocalName: true)
+        BoundStatement[] statements = [input]
+        let core = CoreLanguageLoweringPass().lowerStatements(statements)
+        let lowered = CollectionControlLoweringPass().lowerStatements(core)
+        let first = lowered.first
+        let declaration = (BoundLocalDeclarationStatement)first
+        expect(declaration.externalLocalName).toBe(true)
+        expect(declaration.evaluationLocal).toBe(false)
+        expect(declaration.local.symbolIdentity).toBe(refValue.symbolIdentity)
+    }
+
     test `lowering preserves lazy parameter evaluation mode`() {
         let f = BoundIR_TestFixture()
         let input = BoundFunctionParameter("n", f.symbol("parameter", "n", 1), SemanticTypes.intType(), lazyParameter: true)

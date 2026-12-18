@@ -91,6 +91,21 @@ testable class {
         expect(rejected).toBe(true)
     }
 
+    async test `external local spelling belongs to the declaration read by Flat`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-local"), "one")
+        let stream = Lexer().lex("external_name var Int count = 1\nlet check = count")
+        stream.emit("start")
+        let syntax = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let statements = PrimitiveControlStatementBinder().bind(syntax, snapshot).statements()
+        let first = statements[0]
+        let declaration = (BoundLocalDeclarationStatement)first
+        let second = statements[1]
+        let read = (BoundLocalDeclarationStatement)second
+        expect(declaration.externalLocalName).toBe(true)
+        expect(read.externalLocalName).toBe(false)
+        expect(((BoundReferenceExpression)read.initializer).symbolIdentity.value).toBe(declaration.local.symbolIdentity.value)
+    }
+
     async test `native Bool bridge and Flat read share the declared local`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:native-bool"), "one")
         var String source = "native Bool valid\nexternal js { "

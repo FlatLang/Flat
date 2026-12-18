@@ -549,7 +549,7 @@ class {
             value == "fallthrough" || value == "break" || value == "continue" || value == "throw" || value == "native") return true
         if (tokens[tokenIndex].type != Token.Type.IDENTIFIER ||
             tokenIndex + 1 >= tokens.count) return false
-        if (value == "native_array") return true
+        if (value == "native_array" || value == "external_name") return true
         let next = tokens[tokenIndex + 1].value
         if (PrimitiveStatementParser.bareLocal(tokens, tokenIndex, tokens.count)) return true
         // Calls and indexed writes can start with a bare name or a member path.

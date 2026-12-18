@@ -1808,7 +1808,8 @@ class {
                 scoped.add(LocalBinding(local.name, local.symbolIdentity, local.semanticType,
                     mutableStorage: declarations[setup.count].mutable))
                 setup.add(BoundLocalDeclarationStatement(declaration.range, local,
-                    declaration.initializer, declaration.conversion, evaluationLocal: true))
+                    declaration.initializer, declaration.conversion, evaluationLocal: true,
+                    externalLocalName: declaration.externalLocalName))
             }
             let result = expression(arm.value, receiver, fields, scoped, requiredType)
             return BoundEvaluationExpression(arm.range, result.semanticType, setup, result)

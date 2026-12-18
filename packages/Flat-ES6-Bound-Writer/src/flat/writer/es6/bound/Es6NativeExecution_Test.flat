@@ -136,6 +136,18 @@ testable class {
             "()!==4) throw Error('default'); console.log('ok');\n")
     }
 
+    test `external local names reject strict bindings even without a raw block`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let local = fixture.reference("local", "eval", 1, SemanticTypes.intType())
+        let declaration = BoundLocalDeclarationStatement(fixture.range(), local, externalLocalName: true)
+        let unit = BoundFunctionUnit(fixture.declaration("function", "run", 2), "run",
+            SemanticTypes.unitType(), [declaration], fixture.range())
+        let result = Es6UnitOrchestrator().emitFunction(unit, 0)
+        expect(result.emitted).toBe(false)
+        expect(result.diagnostic.code).toBe("es6.invalid-local-name")
+        expect(result.diagnostic.range).toBe(declaration.range)
+    }
+
     test `external parameter names must be legal strict ES6 bindings`() {
         let fixture = Es6BoundWriter_TestFixture()
         let type = SemanticTypes.intType()

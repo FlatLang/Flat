@@ -851,7 +851,7 @@ class {
                         value.range))
                 }
                 result.add(BoundLocalDeclarationStatement(
-                    value.range, local, initialized, initializerConversion
+                    value.range, local, initialized, initializerConversion, externalLocalName: value.externalLocalName
                 ))
             } else if (statement.class.isOfType(PrimitiveReturnSyntax.class)) {
                 let value = (PrimitiveReturnSyntax)statement

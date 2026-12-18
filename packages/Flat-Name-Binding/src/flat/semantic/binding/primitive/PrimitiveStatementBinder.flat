@@ -47,7 +47,7 @@ class {
                 )
                 locals.add(LocalBinding(value.name, identity, semanticType,
                     nativeArrayStorage: value.nativeArrayStorage, nativeScalarStorage: value.nativeScalarStorage, mutableStorage: value.mutable))
-                return BoundLocalDeclarationStatement(value.range, reference)
+                return BoundLocalDeclarationStatement(value.range, reference, externalLocalName: value.externalLocalName)
             }
             let requiredType = value.declaredTypeName ? declaredType(value.declaredTypeName) : null
             let expression = expression(value.initializer, requiredType)
@@ -60,7 +60,7 @@ class {
                 nativeArrayStorage: value.nativeArrayStorage, nativeScalarStorage: value.nativeScalarStorage, mutableStorage: value.mutable))
             return BoundLocalDeclarationStatement(
                 value.range, reference, expression,
-                TypeConversions.classify(expression.semanticType, localType)
+                TypeConversions.classify(expression.semanticType, localType), externalLocalName: value.externalLocalName
             )
         }
         if (statement.class.isOfType(PrimitiveAssignmentSyntax.class)) {
