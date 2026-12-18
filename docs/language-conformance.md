@@ -526,6 +526,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveControlStatementParser: typed local starts a new statement after a negative initializer
 - parse: PrimitiveControlStatementParser: while owns its named store and keeps indexed values distinct
 - type: ControlFlowAnalyzer: definite assignment intersects branch predecessors
+- bind: primitive/PrimitiveClassPartitionBinder: foreach continue retains its source range through cleanup
+- bind: primitive/PrimitiveControlStatementBinder: nested while inside guarded foreach owns its continues
+- ir: BoundIR: foreach preserves cleanup crossing continue for the loop owned latch
+- driver: CompilerPackage: continue outside a loop in cleanup returns source diagnostic without artifacts
 - emit: Es6StatementEmitter: emits structured continue
 - node: Es6StatementExecution: parsed locals conditionals loops and returns emit and execute under Node
 - Open: Does continue through finally repeat a while-condition store exactly once before the next body?

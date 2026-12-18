@@ -1760,10 +1760,10 @@ testable class {
         expect(session.progress.closed).toBe(true)
     }
 
-    async test `cleanup crossing foreach continue returns source diagnostic without artifacts`() {
+    async test `continue outside a loop in cleanup returns source diagnostic without artifacts`() {
         let identity = "app/Cleanup.flat"
         let source = "class Cleanup { static run() -> Int {\n" +
-            "for (i in 0..2) { try { continue; } finally { let done = 1; } }\n" +
+            "try { for (i in 0..2) { continue; } } finally { continue; }\n" +
             "return 0; } }"
         let sink = MemoryCompilerArtifactSink()
         let session = Compiler().compilePackage(
@@ -1775,9 +1775,9 @@ testable class {
         expect(sink.artifacts().count).toBe(0)
         expect(session.diagnostics.closed).toBe(true)
         expect(session.artifacts.closed).toBe(true)
-        expect(summary.packageDiagnostic.contains("semantic.cleanup-crossing-continue")).toBe(true)
-        expect(summary.packageDiagnostic.contains("app/Cleanup.flat:2:25")).toBe(true)
-        expect(summary.packageDiagnostic.contains("Foreach continue through try/catch/finally")).toBe(true)
+        expect(summary.packageDiagnostic.contains("semantic.continue-outside-loop")).toBe(true)
+        expect(summary.packageDiagnostic.contains("app/Cleanup.flat:2:49")).toBe(true)
+        expect(summary.packageDiagnostic.contains("Continue requires an enclosing loop")).toBe(true)
     }
 
     async test `package link failure returns diagnostic without partial artifact`() {

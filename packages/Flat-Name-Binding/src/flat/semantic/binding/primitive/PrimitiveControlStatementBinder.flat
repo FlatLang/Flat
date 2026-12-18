@@ -15,36 +15,30 @@ class {
     var CallableSignature currentArraySetter
     var BoundFieldUnit[] currentAvailableFields
 
-    /** Lexical target check before publishing bound statements; nested loops reset cleanup depth. */
-    public controlDiagnostic(PrimitiveStatementSyntax[] statements, Bool foreachTarget = false,
-        Int cleanupDepth = 0) -> PrimitiveExpressionDiagnostic {
+    /** Report unowned continues at their source range. Stop at loop boundaries:
+     * the nearest loop owns all jumps in its body, including through cleanup. */
+    public controlDiagnostic(PrimitiveStatementSyntax[] statements) -> PrimitiveExpressionDiagnostic {
         for (statement in statements) {
-            if (statement.class.isOfType(PrimitiveContinueSyntax.class) && foreachTarget && cleanupDepth > 0) {
-                return PrimitiveExpressionDiagnostic("semantic.cleanup-crossing-continue",
-                    "Foreach continue through try/catch/finally is not supported", statement.range)
+            if (statement.class.isOfType(PrimitiveContinueSyntax.class)) {
+                return PrimitiveExpressionDiagnostic("semantic.continue-outside-loop",
+                    "Continue requires an enclosing loop", statement.range)
             }
             var PrimitiveExpressionDiagnostic diagnostic
-            if (statement.class.isOfType(PrimitiveForEachSyntax.class)) {
-                diagnostic = controlDiagnostic(((PrimitiveForEachSyntax)statement).bodyValues(), true, 0)
-            } else if (statement.class.isOfType(PrimitiveWhileSyntax.class)) {
-                diagnostic = controlDiagnostic(((PrimitiveWhileSyntax)statement).bodyValues(), false, 0)
-            } else if (statement.class.isOfType(PrimitiveForSyntax.class)) {
-                diagnostic = controlDiagnostic(((PrimitiveForSyntax)statement).bodyValues(), false, 0)
-            } else if (statement.class.isOfType(PrimitiveIfSyntax.class)) {
+            if (statement.class.isOfType(PrimitiveIfSyntax.class)) {
                 let branch = (PrimitiveIfSyntax)statement
-                diagnostic = controlDiagnostic(branch.thenValues(), foreachTarget, cleanupDepth)
-                if (!diagnostic) diagnostic = controlDiagnostic(branch.elseValues(), foreachTarget, cleanupDepth)
+                diagnostic = controlDiagnostic(branch.thenValues())
+                if (!diagnostic) diagnostic = controlDiagnostic(branch.elseValues())
             } else if (statement.class.isOfType(PrimitiveSwitchSyntax.class)) {
                 for (branch in ((PrimitiveSwitchSyntax)statement).caseValues()) {
-                    if (!diagnostic) diagnostic = controlDiagnostic(branch.statementValues(), foreachTarget, cleanupDepth)
+                    if (!diagnostic) diagnostic = controlDiagnostic(branch.statementValues())
                 }
             } else if (statement.class.isOfType(PrimitiveTrySyntax.class)) {
                 let guarded = (PrimitiveTrySyntax)statement
-                diagnostic = controlDiagnostic(guarded.tryValues(), foreachTarget, cleanupDepth + 1)
+                diagnostic = controlDiagnostic(guarded.tryValues())
                 for (caught in guarded.catchValues()) {
-                    if (!diagnostic) diagnostic = controlDiagnostic(caught.statements(), foreachTarget, cleanupDepth + 1)
+                    if (!diagnostic) diagnostic = controlDiagnostic(caught.statements())
                 }
-                if (!diagnostic) diagnostic = controlDiagnostic(guarded.finallyValues(), foreachTarget, cleanupDepth + 1)
+                if (!diagnostic) diagnostic = controlDiagnostic(guarded.finallyValues())
             }
             if (diagnostic) return diagnostic
         }
@@ -72,8 +66,6 @@ class {
             !availableFields || availableFields.any({ !_ })) {
             throw Exception("Primitive control binding requires syntax snapshot, locals, callables, and fields")
         }
-        let diagnostic = controlDiagnostic(syntax.statements())
-        if (diagnostic) throw Exception("#{diagnostic.code} at #{diagnostic.range.startTokenIndex}..#{diagnostic.range.endTokenIndex}: #{diagnostic.message}")
         currentInitializingOwner = initializingOwner
         currentExpressions = expressionBinder ?: PrimitiveExpressionBinder()
         currentHierarchy = hierarchy

@@ -4498,16 +4498,23 @@ testable class {
         expect(unit.functionUnits().firstOrNull({ _.name == "count" }).returnType.value()).toBe(SemanticTypes.intType().value())
     }
 
-    async test `diagnoses cleanup crossing continue range`() {
+    async test `foreach continue retains its source range through cleanup`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:cleanup-continue"), "one")
         let stream = Lexer().lex("for (i in 0..2) { try { continue; } finally { let done = 1; } }")
         stream.emit("start")
         let syntax = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot)
-        let diagnostic = PrimitiveControlStatementBinder().controlDiagnostic(syntax.statements())
-        expect(diagnostic.code).toBe("semantic.cleanup-crossing-continue")
-        expect(diagnostic.range.startTokenIndex).toBe(11)
-        expect(diagnostic.range.endTokenIndex).toBe(12)
-        expect(diagnostic.range.snapshot).toBe(snapshot)
+        let binder = PrimitiveControlStatementBinder()
+        expect(binder.controlDiagnostic(syntax.statements()) == null).toBe(true)
+        Object loopNode = binder.bind(syntax, snapshot).statements().first
+        BoundForEachStatement loop = (BoundForEachStatement)loopNode
+        Object guardNode = loop.body().first
+        BoundTryStatement guard = (BoundTryStatement)guardNode
+        let jump = guard.tryValues().first
+        expect(jump.unitKind()).toBe("continue")
+        expect(jump.range.startTokenIndex).toBe(11)
+        expect(jump.range.endTokenIndex).toBe(12)
+        expect(jump.range.snapshot).toBe(snapshot)
+        expect(guard.finallyValues().count).toBe(1)
     }
 
     async test `inferred member result follows sibling callable`() {
