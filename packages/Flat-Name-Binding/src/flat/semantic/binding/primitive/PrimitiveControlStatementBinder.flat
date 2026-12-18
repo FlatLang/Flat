@@ -1811,6 +1811,10 @@ class {
                 }
                 let construction = PrimitiveNamedConstruction.fromCall(value, receiver, callables)
                 if (construction) return classExpression(construction, receiver, fields, locals, callables)
+                if (callables.any((candidate) => candidate.name == value.name && candidate.lazyParameters().isNotEmpty)) {
+                    return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                        currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
+                }
                 return bindStructuredNamedCall(value.range, value.name, receiver,
                     value.argumentValues(), value.namedArgumentValues(), receiver, fields, locals, callables)
             }

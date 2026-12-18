@@ -339,6 +339,10 @@ class {
     // A selected lazy slot is a synchronous call-by-name ABI. Keep both setup
     // and conversion inside the closure, even when a sibling needs sequencing.
     public emitDeferred(BoundExpression operand) -> Es6CodeResult {
+        let scan = Es6EvaluationScan()
+        scan.lowerExpression(operand)
+        if (scan.suspends) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
+            "es6.lazy-suspension", "Lazy parameter operands cannot suspend", operand.range))
         let value = emit(operand)
         if (!value.emitted) return value
         return Es6CodeResult(code: "() => {\n" + value.setup + "return " + value.code + ";\n}")

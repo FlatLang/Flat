@@ -1,9 +1,11 @@
 package flat/writer/es6/bound
 
 import flat/bound
+import flat/semantic/types
 
 /** Read-only expression scan. A real lambda is a separate execution owner. */
 class extends BoundTreeLoweringPass {
+    visible var Bool suspends = false
     visible var Bool found = false
     override public name() => "es6-evaluation-scan"
     override public inputInvariant() => "canonical-expressions"
@@ -14,7 +16,14 @@ class extends BoundTreeLoweringPass {
         if (!Es6TargetCapabilities.supportsExpression(expression.expressionKind())) return expression
         if (expression.class.isOfType(BoundEvaluationExpression.class)) {
             found = true
-            return expression
+        } else if (expression.class.isOfType(BoundCallExpression.class)) {
+            let call = (BoundCallExpression)expression
+            if (call.target.asyncFunction && !call.suppressAwait) suspends = true
+        } else if (expression.class.isOfType(BoundFunctionInvocationExpression.class)) {
+            let invocation = (BoundFunctionInvocationExpression)expression
+            Object typeSource = invocation.functionValue.semanticType
+            FunctionSemanticType type = (FunctionSemanticType)typeSource
+            if (type.asyncFunction && !invocation.suppressAwait) suspends = true
         }
         if (expression.class.isOfType(BoundLambdaExpression.class)) return expression
         return super.lowerExpression(expression)

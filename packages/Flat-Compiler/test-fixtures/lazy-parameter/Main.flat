@@ -13,11 +13,13 @@ class Main {
     static relay(lazy Int input, Int first, Int last) {
         trace(enabled: first == 3, value: input)
     }
+    relayInstance(lazy Int input, Bool active) { trace(enabled: active, value: input) }
     public static main() {
         trace(mark(1), false)
         trace(mark(2), true)
         trace(mark(0))
         relay(last: mark(4), input: mark(5), first: mark(6))
         relay(last: mark(7), input: mark(8), first: mark(3))
+        Main().relayInstance(active: true, input: mark(9))
     }
 }

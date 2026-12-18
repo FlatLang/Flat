@@ -118,6 +118,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveFunctionParser: lazy parameter retains its type range and rejects duplicate modifiers
 - type: GenericSemantics: lazy slots are immutable and bounded by parameter arity
 - bind: primitive/PrimitiveFunctionBinder: lazy inputs retain their checked value type and reject writes
+- bind: primitive/PrimitiveClassBinder: named lazy inputs stay out of eager setup
+- emit: Es6UnitOrchestrator: lazy operands reject suspension but allow promise preserving calls
 - ir: LoweringPass: lowering preserves lazy parameter evaluation mode
 - emit: Es6UnitOrchestrator: lazy parameter reads invoke only the selected lexical slot
 - driver: CompilerPackage: lazy arguments skip unused effects and replay on every read

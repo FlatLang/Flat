@@ -138,8 +138,13 @@ class extends BoundTreeLoweringPass {
                     kind == "function" ? method + "(" + text.code + ")" :
                     method + ".call(" + (receiver ? expressions.emit(receiver).code : owner) +
                     (arguments.isEmpty ? "" : ", " + text.code) + ")"
-                return capture(BoundLiteralExpression(value.range, value.semanticType,
-                    value.target.asyncFunction && !value.suppressAwait ? "(await " + call + ")" : call))
+                let invocation = value.target.asyncFunction && !value.suppressAwait ? "(await " + call + ")" : call
+                // Unit literals emit void 0. Execute the effect before discarding its result.
+                if (value.semanticType.kind() == "unit") {
+                    code += invocation + ";\n"
+                    return BoundLiteralExpression(value.range, value.semanticType, "void 0")
+                }
+                return capture(BoundLiteralExpression(value.range, value.semanticType, invocation))
             }
             return capture(BoundCallExpression(value.range, value.semanticType, value.target, null,
                 arguments, conversions, false, value.receiverConversion, value.suppressAwait))

@@ -27,7 +27,7 @@ testable class {
             let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
             expect(response.exitCode).toBe(0)
             expect(response.stdout.join("")).toBe("mark 2\nmark 2\nread 2 2\nmark 0\nmark 0\nread 0 0\n" +
-                "mark 4\nmark 6\nmark 7\nmark 3\nmark 8\nmark 8\nread 8 8\n")
+                "mark 4\nmark 6\nmark 7\nmark 3\nmark 8\nmark 8\nread 8 8\nmark 9\nmark 9\nread 9 9\n")
         } finally { Es6ArtifactFiles.remove(root) }
         let invalid = [source.replace("mark(1)", "missing()"), source.replace("mark(1)", "true"),
             source.replace("lazy Int", "lazy lazy Int"),

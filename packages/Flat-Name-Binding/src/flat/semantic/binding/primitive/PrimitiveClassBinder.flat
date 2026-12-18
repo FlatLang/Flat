@@ -2000,6 +2000,7 @@ class {
                     let supplied = BoundExpression[]
                     let omitted = candidate.parameterNames().skip(value.argumentValues().count)
                         .any((name) => !value.namedArgumentValues().any({ _.name == name }))
+                    if (omitted && candidate.lazyParameters().isNotEmpty) continue
                     let retainedIdentity = SymbolIdentity(DeclarationIdentity(
                         SyntaxIslandIdentity(value.range.snapshot, "default-receiver", value.range.startTokenIndex),
                         "local", "defaultReceiver"), "local")
@@ -2083,6 +2084,11 @@ class {
                             supplied.map({ _.semanticType }), value.range, typeHierarchy)
                         if (checked.valid) {
                             checks.add(checked)
+                            if (candidate.lazyParameters().isNotEmpty) {
+                                calls.add(namedLazyCall(value.range, checked, adaptText(owner, candidateReceiverType),
+                                    supplied, value.argumentValues().count, value.namedArgumentValues()))
+                                continue
+                            }
                             let invocation = BoundCallExpression(value.range, checked.semanticType, checked.target,
                                 omitted ? retained : adaptText(owner, candidateReceiverType), supplied, checked.argumentConversions())
                             if (omitted) {
@@ -3230,6 +3236,13 @@ class {
                 let construction = PrimitiveNamedConstruction.fromCall(value, receiver, constructors)
                 if (construction && !locals.any({ _.name == value.name }))
                     return expression(construction, receiver, fields, locals, requiredType)
+                let statics = constructors.filter((candidate) => candidate.name == value.name &&
+                    candidate.callableKind.value == "static-method" && boundType &&
+                    candidate.ownerType.value() == boundType.value())
+                if (statics.any({ _.lazyParameters().isNotEmpty }) && !locals.any({ _.name == value.name }) &&
+                    implicitInstanceCandidates(value.name, receiver).isEmpty) {
+                    return bindNamedStaticDefault(value, statics, receiver, fields, locals)
+                }
                 if (!receiver) throw Exception(
                     "Mixed call '#{value.name}' requires an instance receiver"
                 )
@@ -3290,6 +3303,11 @@ class {
                     arguments.map({ _.semanticType }), value.range
                 )
                 if (!checked.valid) throw Exception(checked.diagnostic.message)
+                if (target.lazyParameters().isNotEmpty) {
+                    if (arguments.count != positionalArguments.count + namedArguments.count)
+                        throw Exception("Named lazy calls cannot skip interior defaults")
+                    return namedLazyCall(value.range, checked, receiver, arguments, positionalArguments.count, namedArguments)
+                }
                 return BoundCallExpression(
                     value.range, checked.semanticType, checked.target, receiver,
                     arguments, checked.argumentConversions()
@@ -4031,6 +4049,43 @@ class {
         return method.parameterValues()[index].defaultValue
     }
 
+    // The call consumes parameter order. Capture only eager inputs, in source
+    // order, leaving lazy expressions and their conversions at the call site.
+    namedLazyCall(SourceRange range, CallCheckResult checked, BoundExpression owner,
+        BoundExpression[] ordered, Int prefix, PrimitiveMixedNamedArgumentSyntax[] named) -> BoundExpression {
+        let declaration = DeclarationIdentity(SyntaxIslandIdentity(range.snapshot, "named-lazy", range.startTokenIndex),
+            "named-lazy", checked.target.name)
+        let setup = BoundStatement[]
+        var BoundExpression retained = owner
+        if (owner) {
+            let local = BoundReferenceExpression(owner.range, owner.semanticType, "owner", SymbolIdentity(declaration, "local"))
+            setup.add(BoundLocalDeclarationStatement(owner.range, local, owner,
+                TypeConversions.classify(owner.semanticType, owner.semanticType), evaluationLocal: true))
+            retained = local
+        }
+        let values = BoundExpression[]:addAll(ordered)
+        let conversions = TypeConversion[]:addAll(checked.argumentConversions())
+        let names = checked.target.parameterNames()
+        var Int index
+        while (index < prefix + named.count) {
+            let slot = index < prefix ? index : names.indexOf(named[index - prefix].name)
+            if (slot < 0 || slot >= ordered.count || (index >= prefix && slot < prefix))
+                throw Exception("Invalid named lazy argument")
+            if (!checked.target.lazyAt(slot)) {
+                let input = ordered[slot]
+                let type = conversions[slot].toType
+                let local = BoundReferenceExpression(input.range, type, "argument#index", SymbolIdentity(declaration, "argument", index))
+                setup.add(BoundLocalDeclarationStatement(input.range, local, input, conversions[slot], evaluationLocal: true))
+                values[slot] = local
+                conversions[slot] = TypeConversions.classify(type, type)
+            }
+            index++
+        }
+        let call = BoundCallExpression(range, checked.semanticType, checked.target, retained, values, conversions)
+        if (setup.isEmpty) return call
+        return BoundEvaluationExpression(range, checked.semanticType, setup, call)
+    }
+
     /** Bind supplied named static arguments in lexical order, then reorder references only. */
     bindNamedStaticDefault(PrimitiveCallSyntax value, CallableSignature[] candidates,
         BoundReferenceExpression receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
@@ -4047,40 +4102,25 @@ class {
                     names.take(positional.count).contains(argument.name))) continue
             try {
             let inputs = BoundExpression[]
-            let parameters = BoundFunctionParameter[]
             let ordered = BoundExpression[]
             let syntaxes = PrimitiveExpressionSyntax[]:addAll(positional)
             for (argument in named) syntaxes.add(argument.value)
             var Int inputIndex
             for (argument in syntaxes) {
-                let parameterIndex = inputIndex < positional.count ? inputIndex : names.indexOf(named[inputIndex - positional.count].name)
-                let input = expression(argument, receiver, fields, locals, candidate.parameterTypes()[parameterIndex])
-                let identity = SymbolIdentity(candidate.identity.declaration, "named-static-input", inputIndex)
-                let name = "namedStaticInput#{inputIndex}"
-                inputs.add(input)
-                parameters.add(BoundFunctionParameter(name, identity, input.semanticType))
+                let slot = inputIndex < positional.count ? inputIndex : names.indexOf(named[inputIndex - positional.count].name)
+                inputs.add(expression(argument, receiver, fields, locals, candidate.parameterTypes()[slot]))
                 inputIndex++
             }
-            var Int parameterIndex
-            for (name in names) {
-                var Int selected = parameterIndex
-                if (parameterIndex >= positional.count) {
-                    selected = positional.count
-                    while (named[selected - positional.count].name != name) selected++
-                }
-                let input = inputs[selected]
-                ordered.add(BoundReferenceExpression(input.range, input.semanticType,
-                    parameters[selected].name, parameters[selected].identity))
-                parameterIndex++
+            for (input in inputs) ordered.add(input)
+            var Int index
+            for (argument in named) {
+                ordered[names.indexOf(argument.name)] = inputs[positional.count + index]
+                index++
             }
             let checked = CallTypeChecker.check(candidate, null, ordered.map({ _.semanticType }), value.range, typeHierarchy)
             if (!checked.valid) continue
+            calls.add(namedLazyCall(value.range, checked, null, ordered, positional.count, named))
             checks.add(checked)
-            let invocation = BoundCallExpression(value.range, checked.semanticType, checked.target,
-                ordered, checked.argumentConversions())
-            let functionType = FunctionSemanticType(inputs.map({ _.semanticType }), checked.semanticType)
-            let lambda = BoundLambdaExpression(value.range, functionType, parameters, BoundReferenceExpression[], invocation)
-            calls.add(BoundFunctionInvocationExpression(value.range, lambda, functionType, inputs))
             } catch (Exception error) {
                 // Contextual failure rejects this selected-owner overload only.
             }
