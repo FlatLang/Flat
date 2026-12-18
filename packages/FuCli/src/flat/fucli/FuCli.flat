@@ -10,9 +10,6 @@ class {
     CliArg binaryArg
 
     visible String binaryName => binaryArg.name
-    visible CliArg[] args => binaryArg.args
-    visible String description => binaryArg.description
-
     this[String argName] -> CliArg {
         get {
             return binaryArg[argName]
@@ -21,8 +18,8 @@ class {
 
     public construct(
         String binaryName,
-        CliArg[] args,
-        String: description = null
+        visible CliArg[] args,
+        visible String?: description = null
     ) {
         binaryArg = CliArg(
             binaryName,
@@ -66,9 +63,9 @@ class {
             throw RequiredCliArgumentException(arg)
         }
 
-        if (!arg.args) return
-
-        arg.args.forEach(validateArg)
+        let children = arg.args
+        if (!children) return
+        children.forEach(validateArg)
     }
 
     getArg(String value) -> CliArg => null {

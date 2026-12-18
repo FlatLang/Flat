@@ -12,8 +12,9 @@ class {
 
     this[String argName] -> CliArg {
         get {
-            if (!args) return null
-            return args.firstWhere((arg) => arg.name == argName)
+            let children = args
+            if (!children) return null
+            return children.firstWhere((arg) => arg.name == argName)
         }
     }
 
@@ -37,15 +38,15 @@ class {
         String name,
         String[] aliases = Array<String>(),
         Int: count = 0,
-        String: description = null,
-        CliArg[]: args = null,
+        String?: description = null,
+        CliArg[]?: args = null,
         Bool: wildcard = false,
         Bool: greedy = false,
         Bool: required = false,
         Bool: hidden = false,
-        String: argumentHelpDisplay = null,
-        String: commandHelpDisplay = null,
-        String: optionHelpDisplay = null
+        String?: argumentHelpDisplay = null,
+        String?: commandHelpDisplay = null,
+        String?: optionHelpDisplay = null
     ) {
         this(
             name,
@@ -68,15 +69,15 @@ class {
         String name,
         Int: minCount,
         Int: maxCount = -1,
-        String: description = null,
-        CliArg[]: args = null,
+        String?: description = null,
+        CliArg[]?: args = null,
         Bool: wildcard = false,
         Bool: greedy = false,
         Bool: required = false,
         Bool: hidden = false,
-        String: argumentHelpDisplay = null,
-        String: commandHelpDisplay = null,
-        String: optionHelpDisplay = null
+        String?: argumentHelpDisplay = null,
+        String?: commandHelpDisplay = null,
+        String?: optionHelpDisplay = null
     ) {
         this(
             name,
@@ -100,29 +101,29 @@ class {
         visible String[] aliases,
         visible Int: minCount,
         visible Int: maxCount = -1,
-        visible String: description = null,
-        visible CliArg[]: args = null,
+        visible String?: description = null,
+        visible CliArg[]?: args = null,
         visible Bool: wildcard = false,
         visible Bool: greedy = false,
         visible Bool: required = false,
         visible Bool: hidden = false,
-        visible String: argumentHelpDisplay = null,
-        visible String: commandHelpDisplay = null,
-        visible String: optionHelpDisplay = null
+        visible String?: argumentHelpDisplay = null,
+        visible String?: commandHelpDisplay = null,
+        visible String?: optionHelpDisplay = null
     ) {}
 
     public static wildcard(
         String name,
         String[] aliases = Array<String>(),
         Int: count = 1,
-        String: description = null,
-        CliArg[]: args = null,
+        String? : description = null,
+        CliArg[]? : args = null,
         Bool: greedy = false,
         Bool: required = false,
         Bool: hidden = false,
-        String: argumentHelpDisplay = null,
-        String: commandHelpDisplay = null,
-        String: optionHelpDisplay = null
+        String? : argumentHelpDisplay = null,
+        String? : commandHelpDisplay = null,
+        String? : optionHelpDisplay = null
     ) => CliArg(
         name,
         aliases,
@@ -141,22 +142,24 @@ class {
     public matches(String value) => wildcard || value == name || aliases.any({ value == _ })
 
     public getArg(String value) -> CliArg => null {
-        if (!args) return null
+        let children = args
+        if (!children) return null
 
-        log.trace("Searching #{name} non-wildcard args: #{args.stream().filter({ !_.wildcard }).toArray()}")
+        log.trace("Searching #{name} non-wildcard args: #{children.stream().filter({ !_.wildcard }).toArray()}")
 
-        return args.stream()
+        return children.stream()
             .filter({ !_.wildcard })
             .filter({ _.matches(value) })
             .first
     }
 
     public getWildcardArg(String value) -> CliArg => null {
-        if (!args) return null
+        let children = args
+        if (!children) return null
 
-        log.trace("Searching #{name} wildcard args: #{args.stream().filter({ _.wildcard }).toArray()}")
+        log.trace("Searching #{name} wildcard args: #{children.stream().filter({ _.wildcard }).toArray()}")
 
-        return args.stream()
+        return children.stream()
             .filter({ _.wildcard })
             .filter({ _x.maxCount == -1 || _x.values.count < _x.maxCount })
             .first
@@ -233,8 +236,8 @@ class {
     ) -> CliArgHelp {
         var str = ""
 
-        if (description) {
-            str += wrapLine(description, lineLength).join("\n")
+        if (let summary = description) {
+            str += wrapLine(summary, lineLength).join("\n")
             str += "\n\n"
         }
 
@@ -334,9 +337,10 @@ class {
 
         let help = [getHelp(breadcrumbs, false, formatted, lineLength)]
 
-        if (!args || args.isEmpty) return help
+        let children = args
+        if (!children || children.isEmpty) return help
 
-        return help:addAll(args.flatMap((arg) => {
+        return help:addAll(children.flatMap((arg) => {
             arg.getAllHelp(breadcrumbs.plus([arg]), formatted, lineLength)
         }))
     }

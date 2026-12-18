@@ -4,6 +4,39 @@ import flat/fucli/FuCli
 import flat/fucli/FuCli.RequiredCliArgumentException
 
 testable class {
+    test `omitted metadata stays absent and root children stay required`() {
+        let leaf = CliArg("leaf")
+        expect(leaf.description).toBe(null)
+        expect(leaf.args).toBe(null)
+        expect(leaf.argumentHelpDisplay).toBe(null)
+        expect(leaf.commandHelpDisplay).toBe(null)
+        expect(leaf.optionHelpDisplay).toBe(null)
+        let children = [leaf]
+        let cli = FuCli("tool", children)
+        expect(cli.description).toBe(null)
+        expect(Object.referenceEquals(cli.args, children)).toBe(true)
+        expect(cli.getAllHelp(false).count).toBe(2)
+        expect(cli.getHelp(false).help.contains("null")).toBe(false)
+    }
+
+    test `range and wildcard constructors preserve optional help metadata`() {
+        let empty = CliArg[]
+        let item = CliArg.wildcard("item", args: empty, description: "Input file")
+        expect(Object.referenceEquals(item.args, empty)).toBe(true)
+        expect(item.description).toBe("Input file")
+        let command = CliArg("run", minCount: 0, args: [item, CliArg.wildcard("other")],
+            description: "Run tool", argumentHelpDisplay: "files",
+            commandHelpDisplay: "actions", optionHelpDisplay: "flags")
+        expect(command.commandHelpDisplay).toBe("actions")
+        expect(command.optionHelpDisplay).toBe("flags")
+        let help = command.getHelp([command], false, false).help
+        expect(help.startsWith("Run tool")).toBe(true)
+        expect(help.contains("<files>")).toBe(true)
+        expect(help.contains("Input file")).toBe(true)
+        let cli = FuCli("tool", [command], description: "Tool help")
+        expect(cli.description).toBe("Tool help")
+    }
+
     test `indexed child lookup returns the first exact name and preserves identity`() {
         let first = CliArg("--target", aliases: ["-t"])
         let duplicate = CliArg("--target")
