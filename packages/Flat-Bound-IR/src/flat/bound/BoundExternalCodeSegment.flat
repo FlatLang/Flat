@@ -12,7 +12,8 @@ data class {
         visible BoundStatement statement = null
     ) {
         if (statement && !statement.class.isOfType(BoundMemberAssignmentStatement.class) &&
-            !statement.class.isOfType(BoundThrowStatement.class)) {
+            !statement.class.isOfType(BoundThrowStatement.class) &&
+            !statement.class.isOfType(BoundReturnStatement.class)) {
             throw Exception("Unsupported external statement interpolation")
         }
         if (!range || text == null || (text.count > 0 && (value || statement)) ||

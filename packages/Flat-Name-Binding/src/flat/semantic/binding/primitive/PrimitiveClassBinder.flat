@@ -1019,8 +1019,12 @@ class {
             referenceType(returnType) ? normalizeReturnConditionals(syntax.statements()) : syntax.statements()
         var Bool structured
         for (statement in syntaxStatements) {
-            if (!statement.class.isOfType(PrimitiveExternalStatementSyntax.class) &&
-                !statement.class.isOfType(PrimitiveReturnSyntax.class)) structured = true
+            if (statement.class.isOfType(PrimitiveExternalStatementSyntax.class)) {
+                let block = (PrimitiveExternalStatementSyntax)statement
+                for (piece in block.segmentValues()) {
+                    if (piece.statement && piece.statement.class.isOfType(PrimitiveReturnSyntax.class)) structured = true
+                }
+            } else if (!statement.class.isOfType(PrimitiveReturnSyntax.class)) structured = true
         }
         if (structured) {
             let bound = PrimitiveControlStatementBinder().bind(
@@ -1229,6 +1233,25 @@ class {
                     )
                 }
                 result.add(BoundReturnStatement(returned.range, returnType, returnedValue, conversion))
+            } else if (statement.class.isOfType(BoundExternalStatement.class)) {
+                let block = (BoundExternalStatement)statement
+                let pieces = BoundExternalCodeSegment[]
+                for (piece in block.segmentValues()) {
+                    if (piece.statement && piece.statement.class.isOfType(BoundReturnStatement.class)) {
+                        let typed = retypeReturns([piece.statement], returnType)
+                        pieces.add(BoundExternalCodeSegment(piece.range, "", statement: typed.first))
+                    } else pieces.add(piece)
+                }
+                result.add(BoundExternalStatement(block.range, block.target, pieces, block.nameBindingValues()))
+            } else if (statement.class.isOfType(BoundTryStatement.class)) {
+                let attempted = (BoundTryStatement)statement
+                let catches = BoundCatchClause[]
+                for (entry in attempted.catchValues()) {
+                    catches.add(BoundCatchClause(entry.range, entry.local,
+                        retypeReturns(entry.statements(), returnType), entry.acceptsSoftExceptions))
+                }
+                result.add(BoundTryStatement(attempted.range, retypeReturns(attempted.tryValues(), returnType),
+                    catches, retypeReturns(attempted.finallyValues(), returnType)))
             } else if (statement.class.isOfType(BoundIfStatement.class)) {
                 let conditional = (BoundIfStatement)statement
                 result.add(BoundIfStatement(
@@ -1298,6 +1321,12 @@ class {
                     throw Exception(
                         "Method '#methodName' cannot return '#{returned.value.semanticType.value()}' as '#{returnType.value()}'"
                     )
+                }
+            } else if (statement.class.isOfType(BoundExternalStatement.class)) {
+                for (piece in ((BoundExternalStatement)statement).segmentValues()) {
+                    if (piece.statement && piece.statement.class.isOfType(BoundReturnStatement.class)) {
+                        validateReturns([piece.statement], methodName, returnType, deferredUnknown)
+                    }
                 }
             } else if (statement.class.isOfType(BoundIfStatement.class)) {
                 let conditional = (BoundIfStatement)statement

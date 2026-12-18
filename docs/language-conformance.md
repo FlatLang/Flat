@@ -492,6 +492,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveOpaqueCodeBinder: suppressed member holes preserve the selected receiver and conversions
 - parse: PrimitiveExternalStatementParser: parses nested path holes in a single call
 - parse: PrimitiveExternalStatementParser: reports the CODE span for an unfinished hole
+- parse: PrimitiveExternalStatementParser: external return retains the operand span inside CODE
+- driver: CompilerPackage: external return constructs the declared type only inside the selected branch
 - parse: PrimitiveExternalStatementParser: Future statement holes retain CODE indexes and operand locations
 - parse: PrimitiveExternalStatementParser: missing assignment and throw operands point inside the opaque token
 - bind: primitive/PrimitiveOpaqueCodeBinder: statement holes select mutable receiver storage and reject a shadowing local

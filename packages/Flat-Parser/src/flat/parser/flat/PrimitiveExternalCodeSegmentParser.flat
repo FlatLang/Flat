@@ -45,7 +45,7 @@ class {
                 let expressionRange = range(
                     code, statementRange, codeTokenIndex, pathStart, cursor
                 )
-                var String[] path = expressionText == "throw" ? String[] : tryPath(expressionText)
+                var String[] path = (expressionText == "throw" || expressionText == "return") ? String[] : tryPath(expressionText)
                 var PrimitiveExpressionSyntax expression
                 var PrimitiveStatementSyntax statement
                 if (path.isEmpty) {
@@ -53,10 +53,11 @@ class {
                     let source = code.value.substring(pathStart, cursor)
                     var Token[] parts = parser.expressionTokens(source, expressionRange.start)
                     if (suppressAwait) parts = parts.take(parts.count - 1)
+                    let returning = parts.first.value == "return"
                     let throwing = parts.first.value == "throw"
                     let storing = parts.count > 1 && parts.first.type == Token.Type.IDENTIFIER && parts[1].value == "="
-                    if (throwing || storing) {
-                        let start = throwing ? 1 : 2
+                    if (returning || throwing || storing) {
+                        let start = storing && !returning && !throwing ? 2 : 1
                         if (parts.count <= start || suppressAwait) {
                             throw ParseFailure.atTokens("invalid-external-statement", "Expected statement operand",
                                 statementRange.snapshot, parts, parts.count, codeTokenIndex, expressionRange)
@@ -64,7 +65,8 @@ class {
                         let operand = parser.parseOperand(parts.skip(start), expressionRange, codeTokenIndex)
                         let span = SourceRange(statementRange.snapshot, codeTokenIndex, codeTokenIndex + 1,
                             parts.first.location, operand.range.end)
-                        if (throwing) statement = PrimitiveThrowSyntax(span, operand)
+                        if (returning) statement = PrimitiveReturnSyntax(span, operand)
+                        else if (throwing) statement = PrimitiveThrowSyntax(span, operand)
                         else statement = PrimitiveAssignmentSyntax(span, parts.first.value, operand)
                     } else expression = parser.parseOperand(parts, expressionRange, codeTokenIndex)
                 }

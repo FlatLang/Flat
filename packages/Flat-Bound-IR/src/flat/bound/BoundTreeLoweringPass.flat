@@ -67,7 +67,7 @@ abstract class extends BoundFunctionLoweringPass {
         return output
     }
 
-    /** A hole owns exactly one store or throw. Never hoist setup into the enclosing function. */
+    /** A hole owns exactly one store, throw or return. Never hoist setup into the enclosing function. */
     public lowerExternalSegment(BoundExternalCodeSegment segment) -> BoundExternalCodeSegment {
         if (!segment.statement) return BoundExternalCodeSegment(segment.range, segment.text,
             lowerExpression(segment.value), segment.rendering)

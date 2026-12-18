@@ -28,7 +28,8 @@ data class {
             throw Exception("Await suppression requires a callback or member invocation")
         }
         if (statement && !statement.class.isOfType(PrimitiveAssignmentSyntax.class) &&
-            !statement.class.isOfType(PrimitiveThrowSyntax.class)) {
+            !statement.class.isOfType(PrimitiveThrowSyntax.class) &&
+            !statement.class.isOfType(PrimitiveReturnSyntax.class)) {
             throw Exception("Unsupported external statement interpolation")
         }
         let forms = (text.count > 0 ? 1 : 0) + (pathValues.isNotEmpty ? 1 : 0) +
