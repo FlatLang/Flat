@@ -6,7 +6,7 @@ Read a family from top to bottom:
 
 - `README` maps each [feature table](../README.md#language-coverage) label exactly once. `Web` gives an exact excerpt under [Flat-Website routes](../packages/Flat-Website/src/routes/) (`route/+page.svelte`). Posts are historical design examples, not a normative grammar. Use the class-types overview rather than its stub children.
 - `Java` names a comparison point under the [bootstrap oracle tree](../packages/Flat-Java-Compiler/src/main/flat/tree/) (`path/Class.method` → `path/Class.java`). A nearby method does not imply identical syntax or behavior. Compare actual diagnostics, output and effect order before drawing conclusions.
-- Stage rows give `file stem: exact test name` in `packages/Flat-…` (`_Test.flat`; exact directories in [check.py](language-conformance/check.py)). `lex` = Lexer, `parse` = Parser, `index` = Declaration-Index, `bind` = Name-Binding, `type` = Type-System, `ir` = Bound-IR including lowering, `emit` = ES6-Bound-Writer, `node` = writer test invoking Node directly or through the indicated `via` helper, `driver` = Compiler. Some tests construct inputs below the source level. Even a Node assertion need not exercise the driver.
+- Stage rows give `file stem: exact test name` in `packages/Flat-…` (`_Test.flat`; exact directories in [check.py](language-conformance/check.py)). `lex` = Lexer, `parse` = Parser, `parser-core` = `packages/Parser-Core`, `index` = Declaration-Index, `bind` = Name-Binding, `type` = Type-System, `ir` = Bound-IR including lowering, `emit` = ES6-Bound-Writer, `node` = writer test invoking Node directly or through the indicated `via` helper, `driver` = Compiler. Some tests construct inputs below the source level. Even a Node assertion need not exercise the driver.
 - `Gap` means no corresponding Flat test cited here. `Open` proposes an **unverified interaction**, not an observed failure. Check valid and invalid variants, ranges and diagnostics, selection, lowering, emitted code and generated behavior on the same input before closing one. Record run provenance separately.
 
 Edit this file directly. Add a level-two family or extend an existing one with one bullet per reference and a concrete open question. From the root run:
@@ -486,6 +486,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - ir: BoundIR: safe call lowering retains argument local capture
 - node: Es6ExceptionExecution: fallback awaits array index only for null left
 - bind: primitive/PrimitiveCanonicalTextConversion: unannotated reference parameter null default must not infer nullable storage
+- parser-core: ParseOperation: recovery accepts any spelling only when the filter is absent
 - bind: primitive/PrimitiveCanonicalTextConversion: explicit nullable null defaults preserve declared method and constructor storage
 - emit: Es6UnitOrchestrator: writer results distinguish empty success from absent payloads and reject inconsistent pairs
 - driver: CompilerPackageReuse: clean terminal predicate rejects partial cleanup and typed failures

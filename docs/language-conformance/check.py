@@ -8,6 +8,7 @@ from pathlib import Path
 STAGES = {
     'lex': 'Lexer/src/flat/lexer',
     'parse': 'Parser/src/flat/parser/flat',
+    'parser-core': 'Parser-Core/src/flat/parser',
     'index': 'Declaration-Index/src/flat/semantic/declarations',
     'bind': 'Name-Binding/src/flat/semantic/binding',
     'type': 'Type-System/src/flat/semantic/types',
@@ -65,7 +66,8 @@ def reference(root, key, value):
         if anchor not in text:
             raise ValueError('missing documentation excerpt')
         return
-    text = read(packages / ('Flat-' + STAGES[key]) / f'{source}_Test.flat')
+    directory = STAGES[key] if key == 'parser-core' else 'Flat-' + STAGES[key]
+    text = read(packages / directory / f'{source}_Test.flat')
     matches = [m for m in TEST.finditer(text) if m[1] == anchor]
     if len(matches) != 1:
         raise ValueError('expected one matching Flat test declaration')

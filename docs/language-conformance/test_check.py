@@ -39,6 +39,14 @@ class InventoryTest(unittest.TestCase):
         check(self.root, ROW)
         check(self.root, ROW.split('- parse')[0] + '- Gap: No Flat example located\n- Open: Can a callback recurse?')
 
+    def test_parser_core_reference(self):
+        row = ROW.replace('parse: FunctionCallParser', 'parser-core: ParseOperation')
+        self.write('packages/Parser-Core/src/flat/parser/ParseOperation_Test.flat',
+                   '    test `parses calls`() {')
+        check(self.root, row)
+        with self.assertRaises(ValueError):
+            check(self.root, row.replace('parses calls', 'missing case'))
+
     def test_structure(self):
         for bad in ['', ROW + ROW, ROW.replace('parse:', 'passed:'), ROW.split('- Open')[0],
                     ROW.replace('parse:', 'type:'), ROW.replace('docs/example', '../example'),
