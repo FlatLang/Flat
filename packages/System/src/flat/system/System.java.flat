@@ -27,7 +27,7 @@ class {
         }
     }
 
-    public static async execute(String[] arguments, String workingDirectory = null, Bool: silent = false, Bool: shell = true) -> ExecutionResponse {
+    public static async execute(String[] arguments, String? workingDirectory = null, Bool: silent = false, Bool: shell = true) -> ExecutionResponse {
         native_array native var Char[] dataBuffer
 
         let stdout = Array<String>()
@@ -49,10 +49,10 @@ class {
         )
     }
 
-    public static async execute(String command, String workingDirectory = null, Bool: silent = false, Bool: shell = true) =>
+    public static async execute(String command, String? workingDirectory = null, Bool: silent = false, Bool: shell = true) =>
         execute(command.splitOnTopLevel(SyntaxStringFunctions.WHITESPACE), workingDirectory, silent: silent, shell: shell)
 
-    public static getEnv(String name) -> String {
+    public static getEnv(String name) -> String? => null {
         native_array native var Char[] data
 
         external {
