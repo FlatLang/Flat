@@ -592,6 +592,39 @@ testable class {
         }
     }
 
+    test `nested interpolation keeps quoted operands and callback braces together`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nested-operand"), "one")
+        var String source = "\""
+        source += '#'
+        source += "{items.map({ \"["
+        source += '#'
+        source += "{values.map({ \"}\" }).join(\", \")}]\" })}\""
+        let parsed = PrimitiveExpressionParser().parse([token(source, Token.Type.STRING, 1)], snapshot, 20)
+        let interpolation = (PrimitiveInterpolatedStringSyntax)parsed
+        let segment = interpolation.segmentValues().first
+        expect(segment.range.start.column).toBe(2)
+        expect(segment.range.end.column).toBe(source.count)
+        expect(segment.range.startTokenIndex).toBe(20)
+    }
+
+    test `nested quoted brace cannot close a missing outer hole`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-outer"), "one")
+        var String source = "\"x "
+        source += '#'
+        source += "{\""
+        source += '#'
+        source += "{\"}\"}\"\""
+        var ParseFailure failure
+        try {
+            PrimitiveExpressionParser().parse([token(source, Token.Type.STRING, 1)], snapshot, 20)
+        } catch (Exception error) { failure = (ParseFailure)error }
+        expect(failure.diagnostic.code).toBe("unterminated-string-interpolation")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(20)
+        expect(failure.diagnostic.range.endTokenIndex).toBe(21)
+        expect(failure.diagnostic.range.start.column).toBe(4)
+        expect(failure.diagnostic.range.end.column).toBe(source.count)
+    }
+
     test `quoted braces do not terminate braced interpolation`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:quoted-braces"), "one")
         let braces = ["{", "}"]
