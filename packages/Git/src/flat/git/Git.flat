@@ -186,7 +186,7 @@ class {
     }
 
     public async show(
-        String format = null,
+        String? format = null,
         Bool noPatch = false,
         Bool: silent = false
     ) => Git.show(
@@ -197,7 +197,7 @@ class {
     )
 
     public static async show(
-        String format = null,
+        String? format = null,
         Bool noPatch = false,
         String: workingDirectory = System.workingDirectory,
         Bool: silent = false
@@ -210,12 +210,12 @@ class {
         if (format != null) args.add("--format=#{format}")
         if (noPatch) args.add("-s")
 
-        return System.execute(args, workingDirectory, silent, shell: false)
+        return System.executeExact(args, workingDirectory, silent, shell: false)
     }
 
     public async log(
         Int count = 0,
-        String pretty = null,
+        String? pretty = null,
         Bool oneline = false,
         Bool: silent = false
     ) => Git.log(
@@ -228,7 +228,7 @@ class {
 
     public static async log(
         Int count = 0,
-        String pretty = null,
+        String? pretty = null,
         Bool oneline = false,
         String: workingDirectory = System.workingDirectory,
         Bool: silent = false
@@ -242,7 +242,7 @@ class {
         if (pretty != null) args.add("--pretty=#{pretty}")
         if (oneline) args.add("--oneline")
 
-        return System.execute(args, workingDirectory, silent, shell: false)
+        return System.executeExact(args, workingDirectory, silent, shell: false)
     }
 
     public async deleteTag(
@@ -328,7 +328,7 @@ class {
     }
 
     public async pushTags(
-        String: remote = null,
+        String? : remote = null,
         Bool: silent = false
     ) => Git.pushTags(
         remote,
@@ -337,7 +337,7 @@ class {
     )
 
     public static async pushTags(
-        String: remote = null,
+        String? : remote = null,
         String: workingDirectory = System.workingDirectory,
         Bool: silent = false
     ) -> ExecutionResponse {
@@ -346,7 +346,7 @@ class {
             "push",
         ]
 
-        if (remote) {
+        if (remote != null) {
                 args.add(remote)
         }
 
@@ -356,7 +356,7 @@ class {
     }
 
     public async push(
-        String: branch = null,
+        String? : branch = null,
         String: remote = "origin",
         Bool: silent = false
     ) => Git.push(
@@ -367,7 +367,7 @@ class {
     )
 
     public static async push(
-        String: branch = null,
+        String? : branch = null,
         String: remote = "origin",
         String: workingDirectory = System.workingDirectory,
         Bool: silent = false
@@ -377,7 +377,7 @@ class {
             "push",
         ]
 
-        if (branch) {
+        if (branch != null) {
                 args.addAll([remote, branch])
         }
 
@@ -387,8 +387,8 @@ class {
     public async clone(
         String url,
         Int: depth = 0,
-        String: outputDirectory = null,
-        String: branch = null,
+        String? : outputDirectory = null,
+        String? : branch = null,
         Bool: silent = false
     ) => Git.clone(
         url,
@@ -402,8 +402,8 @@ class {
     public static async clone(
         String url,
         Int: depth = 0,
-        String: outputDirectory = null,
-        String: branch = null,
+        String? : outputDirectory = null,
+        String? : branch = null,
         String: workingDirectory = System.workingDirectory,
         Bool: silent = false
     ) -> ExecutionResponse {
@@ -417,11 +417,11 @@ class {
             args.addAll(["--depth", "#depth"])
         }
 
-        if (branch) {
+        if (branch != null) {
             args.addAll(["--branch", branch])
         }
 
-        if (outputDirectory) {
+        if (outputDirectory != null) {
             args.add(outputDirectory)
         }
 
@@ -430,7 +430,7 @@ class {
 
     public async fetch(
         String: origin = "origin",
-        String: ref = null,
+        String? : ref = null,
         Int: depth = 0,
         Bool: silent = false
     ) => Git.fetch(
@@ -443,7 +443,7 @@ class {
 
     public static async fetch(
         String: origin = "origin",
-        String: ref = null,
+        String? : ref = null,
         Int: depth = 0,
         String: workingDirectory = System.workingDirectory,
         Bool: silent = false
@@ -454,7 +454,7 @@ class {
             origin,
         ]
 
-        if (ref) args.add(ref)
+        if (ref != null) args.add(ref)
 
         args.addAll(["--depth", depth.toString()])
 
@@ -496,7 +496,7 @@ class {
         construct(
             visible Bool: upToDate,
             visible Bool: success,
-            visible ExecutionResponse: executionResponse
+            visible ExecutionResponse?: executionResponse
         ) {}
 
         override public toString() => "|

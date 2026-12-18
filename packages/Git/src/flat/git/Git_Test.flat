@@ -11,6 +11,29 @@ testable class {
         expect(value).toNotBe(null)
     }
 
+    async test `optional show and log formats preserve defaults and literal arguments`() {
+        let root = File("#{System.workingDirectory}/.git-format-#{Time.currentTimeMillis}")
+        try {
+            Git.init(root.location, silent: true)
+            let git = Git(root)
+            let commit = System.executeExact(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.com",
+                "commit", "--allow-empty", "-m", "Local subject"], root.location, silent: true, shell: false)
+            expect(commit.exitCode).toBe(0)
+            let shown = git.show(noPatch: true, silent: true)
+            expect(shown.stdout.join().contains("Local subject")).toBe(true)
+            let formatted = git.show(format: "literal ; %s", noPatch: true, silent: true)
+            expect(formatted.stdout.join().trim()).toBe("literal ; Local subject")
+            let plain = git.log(count: 1, pretty: null, silent: true)
+            expect(plain.stdout.join().contains("Local subject")).toBe(true)
+            let pretty = Git.log(1, "format:%s", workingDirectory: root.location, silent: true)
+            expect(pretty.stdout.join().trim()).toBe("Local subject")
+            let invalid = git.log(pretty: "not-a-git-pretty-format", silent: true)
+            expect(invalid.exitCode != 0).toBe(true)
+        } finally {
+            root.delete(recursive: true, force: true)
+        }
+    }
+
     async test `can fetch remote info`() {
         let fixture = createRemoteFixture()
         let info = Git.remoteInfo(fixture.location, silent: true)
