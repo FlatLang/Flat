@@ -1786,6 +1786,29 @@ class {
         FunctionSemanticType originalCallbackContract = null
     ) -> BoundExpression {
         if (!syntax) throw Exception("Reduced method expression syntax is required")
+        if (syntax.class.isOfType(PrimitiveArmValueSyntax.class)) {
+            let arm = (PrimitiveArmValueSyntax)syntax
+            let declarations = arm.declarations()
+            let prefix = PrimitiveStatementSyntax[]
+            for (declaration in declarations) prefix.add(declaration)
+            // Reuse ordinary local binding for ordered lookup, inference and conversions.
+            // Only the result sees the arm bindings; setup stays on the selected edge.
+            let bound = PrimitiveControlStatementBinder().bind(PrimitiveStatementSyntaxResult(prefix),
+                arm.range.snapshot, locals, constructors, receiver, fields, arrayGetter, arraySetter,
+                publishedFields, scopedTypeResolver, typeHierarchy)
+            let scoped = LocalBinding[]:addAll(locals)
+            let setup = BoundStatement[]
+            for (statement in bound.statements()) {
+                let declaration = (BoundLocalDeclarationStatement)statement
+                let local = declaration.local
+                scoped.add(LocalBinding(local.name, local.symbolIdentity, local.semanticType,
+                    mutableStorage: declarations[setup.count].mutable))
+                setup.add(BoundLocalDeclarationStatement(declaration.range, local,
+                    declaration.initializer, declaration.conversion, evaluationLocal: true))
+            }
+            let result = expression(arm.value, receiver, fields, scoped, requiredType)
+            return BoundEvaluationExpression(arm.range, result.semanticType, setup, result)
+        }
         let floatingLiteral = PrimitiveFloatingLiteralBinder.bind(syntax, requiredType)
         if (floatingLiteral) return floatingLiteral
         if (syntax.class.isOfType(PrimitiveMemberCallSyntax.class) &&

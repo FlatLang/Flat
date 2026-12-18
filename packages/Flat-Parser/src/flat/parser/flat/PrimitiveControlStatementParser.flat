@@ -39,6 +39,16 @@ class {
         return parseStatement()
     }
 
+    // A value arm can end with a bare reference or literal, not just a call.
+    public armLocal(Token[] values, SourceSnapshotIdentity sourceSnapshot, Int offset, Int start) -> PrimitiveLocalDeclarationSyntax {
+        tokens = values
+        snapshot = sourceSnapshot
+        tokenIndexOffset = offset
+        index = start
+        let statement = parseSimple(true)
+        return (PrimitiveLocalDeclarationSyntax)statement
+    }
+
     parseStatements(Bool insideBody) -> PrimitiveStatementSyntax[] {
         let statements = PrimitiveStatementSyntax[]
         while (index < tokens.count && (!insideBody || tokens[index].value != "}")) {
@@ -630,7 +640,12 @@ class {
         value == ":" || value == "?:" || value == "==" || value == "!=" || value == "<" ||
         value == ">" || value == "<=" || value == ">=" || assignmentOperator(value)
 
-    parseSimple() -> PrimitiveStatementSyntax {
+    armResultStart(Int cursor) -> Bool {
+        let token = tokens[cursor]
+        return token.type != Token.Type.SYMBOL && token.value != "else"
+    }
+
+    parseSimple(Bool armDeclaration = false) -> PrimitiveStatementSyntax {
         let start = index
         let line = tokens[start].location.lineNumber
         var Int braceDepth
@@ -641,7 +656,7 @@ class {
             if (braceDepth == 0 && parenthesisDepth == 0 && bracketDepth == 0 && (value == ";" || value == "}" ||
                 (index > start && tokens[index].location.lineNumber > tokens[index - 1].endLineNumber &&
                     !expressionContinuation(tokens[index - 1].value) &&
-                    (controlStart(index) || statementStart(index))))) break
+                    (controlStart(index) || statementStart(index) || (armDeclaration && armResultStart(index)))))) break
             if (value == "{") braceDepth++
             else if (value == "}") braceDepth--
             else if (value == "(") parenthesisDepth++
@@ -656,7 +671,7 @@ class {
         let terminated = index < tokens.count && tokens[index].value == ";"
         let boundary = index >= tokens.count || tokens[index].value == "}" ||
             (tokens[index].location.lineNumber > line &&
-                (controlStart(index) || statementStart(index)))
+                (controlStart(index) || statementStart(index) || (armDeclaration && armResultStart(index))))
         if (!terminated && !boundary) {
             syntax("Expected terminated statement", start)
         }

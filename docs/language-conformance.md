@@ -437,6 +437,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Match, labels and fallthrough
 
 - README: Match after an indexed initializer
+- README: Locals in if initializers
+- parse: PrimitiveExpressionParser: if value keeps ordered arm locals and the final value range
+- parse: PrimitiveExpressionParser: if value rejects a local without a result
+- bind: primitive/PrimitiveClassBinder: if initializer arms bind distinct evaluation locals
 - README: Return if blocks
 - parse: PrimitiveControlStatementParser: return if scopes locals and preserves explicit and implicit arm ranges
 - parse: PrimitiveControlStatementParser: return if rejects missing results and tokens after explicit exits

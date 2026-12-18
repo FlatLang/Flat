@@ -367,6 +367,30 @@ testable class {
         expect(alternative.range.endTokenIndex).toBe(chain.range.endTokenIndex)
     }
 
+    async test `if value keeps ordered arm locals and the final value range`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:arm"), "one")
+        let stream = Lexer().lex("if (ok) {\nlet start = find() + 1\nlet end = next(start)\ntext.substring(start, end)\n} else { other }")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
+        let choice = (PrimitiveConditionalSyntax)parsed
+        let arm = choice.whenTrue
+        expect(arm.expressionKind()).toBe("arm-value")
+        expect(arm.range.startTokenIndex).toBe(25)
+        expect(arm.range.end.lineNumber).toBe(4)
+        expect(choice.whenFalse.expressionKind()).toBe("reference")
+    }
+
+    async test `if value rejects a local without a result`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-result"), "one")
+        let stream = Lexer().lex("if (ok) { let x = 1 } else { 0 }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(29)
+    }
+
     async test `else if value requires a final else`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-final-else"), "one")
         let stream = Lexer().lex("if (a) { b } else if (c) { d }")

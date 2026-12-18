@@ -1,0 +1,19 @@
+package flat/parser/flat
+
+import flat/compiler/models
+
+/** Ordered declarations visible only to later declarations and the result of this arm. */
+data class extends PrimitiveExpressionSyntax {
+    var PrimitiveLocalDeclarationSyntax[] locals
+
+    public construct(SourceRange range, PrimitiveLocalDeclarationSyntax[] declarations,
+        visible PrimitiveExpressionSyntax value) {
+        if (!range || !declarations || declarations.isEmpty || declarations.any({ !_ }) || declarations.any({ !_.initializer }) || !value)
+            throw Exception("An arm requires initialized locals and a result")
+        super(range)
+        locals = PrimitiveLocalDeclarationSyntax[]:addAll(declarations)
+    }
+
+    public declarations() -> PrimitiveLocalDeclarationSyntax[] => PrimitiveLocalDeclarationSyntax[]:addAll(locals)
+    override public expressionKind() => "arm-value"
+}

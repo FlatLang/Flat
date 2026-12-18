@@ -7,6 +7,26 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `if initializer arms bind distinct evaluation locals`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:arm-scope"), "one")
+        let stream = Lexer().lex("class Picker { run(Bool ok) -> Int { let result = if (ok) { let x = 1; x } else { let x = 2; x }; return result } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let statement = unit.functionUnits().firstOrNull({ _.name == "run" }).statements().first
+        let local = (BoundLocalDeclarationStatement)statement
+        let choice = (BoundConditionalExpression)local.initializer
+        let left = (BoundEvaluationExpression)choice.whenTrue
+        let right = (BoundEvaluationExpression)choice.whenFalse
+        let setup = left.setup().first
+        let declaration = (BoundLocalDeclarationStatement)setup
+        let read = (BoundReferenceExpression)left.value
+        let other = (BoundReferenceExpression)right.value
+        expect(declaration.evaluationLocal).toBe(true)
+        expect(read.symbolIdentity.value).toBe(declaration.local.symbolIdentity.value)
+        expect(read.symbolIdentity.value).toNotBe(other.symbolIdentity.value)
+    }
+
     async test `if store tests the same receiver field that it writes`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:if-store"), "one")
         let stream = Lexer().lex("class Picker { var Bool ready; run() { if (ready = false) return } }")

@@ -246,6 +246,23 @@ class {
 
     parseIfBranch() -> PrimitiveExpressionSyntax {
         requireIfToken("{")
+        let first = index
+        let declarations = PrimitiveLocalDeclarationSyntax[]
+        while (index < tokens.count && (tokens[index].value == "let" || tokens[index].value == "var")) {
+            let local = PrimitiveControlStatementParser().armLocal(tokens, snapshot, tokenIndexOffset, index)
+            if (!local.initializer) syntax("Arm local requires an initializer", index)
+            declarations.add(local)
+            index = local.range.endTokenIndex - tokenIndexOffset
+            if (index < tokens.count && tokens[index].value == ";") index++
+        }
+        if (declarations.isNotEmpty) {
+            if (index >= tokens.count || tokens[index].value == "}" || tokens[index].value == "return" ||
+                tokens[index].value == "throw") syntax("Expected a result after arm locals", index)
+            let result = parseConditional()
+            let arm = PrimitiveArmValueSyntax(range(first, index), declarations, result)
+            requireIfToken("}")
+            return arm
+        }
         if (index < tokens.count && tokens[index].value == "throw") {
             let start = index++
             if (index >= tokens.count || tokens[index].value == "}") syntax("Throw arm requires a value", start)
