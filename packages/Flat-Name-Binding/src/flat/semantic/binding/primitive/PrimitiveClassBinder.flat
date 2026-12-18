@@ -340,7 +340,7 @@ class {
             fields.add(BoundFieldUnit(
                 field.name, identity, fieldType, fieldRange,
                 field.visibleField, initializer, field.staticField, field.mutableField,
-                nativeArrayStorage: field.nativeArrayStorage, ownerIdentity: typeIdentity
+                nativeArrayStorage: field.nativeArrayStorage, ownerIdentity: typeIdentity, readOnlyField: field.readOnlyField
             ))
             fieldIndex++
             } finally {
@@ -610,7 +610,8 @@ class {
                     callables: constructors, classGenericParameters: classParameters,
                     receiverType: type, interfaces: interfaces, implementationOwner: owner,
                     implementationRange: syntax.range, declarationContext: declarationContext,
-                    lookupRange: syntax.range, hierarchy: typeHierarchy), typeHierarchy
+                    lookupRange: syntax.range, hierarchy: typeHierarchy), typeHierarchy,
+                initializingOwner: typeIdentity
             )
         } catch (Exception error) {
             throw Exception("Constructor #{owner.name} token #{syntax.range.startTokenIndex}: #{error.message}")
@@ -2694,6 +2695,7 @@ class {
             if (!targetObject.class.isOfType(BoundMemberAccessExpression.class)) throw Exception("Member assignment value requires a stored field")
             let target = (BoundMemberAccessExpression)targetObject
             if (target.safeAccess) throw Exception("Safe member assignment is not supported")
+            requireWritableMember(target, fields, publishedFields)
             let operand = expression(value.value, receiver, fields, locals)
             return bindMemberCompound(value.range, target, value.assignmentOperator, operand,
                 declarationContext, constructors, typeHierarchy, explicitStorage: true)
@@ -3955,6 +3957,15 @@ class {
             throw Exception("Postfix update requires a numeric local or field at #{value.range.startTokenIndex}")
         }
         return BoundPostfixUpdateExpression(value.range, target.semanticType, target, value.updateOperator)
+    }
+
+    public static requireWritableMember(BoundMemberAccessExpression target, BoundFieldUnit[] fields,
+        BoundFieldUnit[] available, DeclarationIdentity initializingOwner = null) {
+        let field = fields.firstOrNull({ _.identity.value == target.memberIdentity.value }) ?:
+            available.firstOrNull({ _.identity.value == target.memberIdentity.value })
+        if (field && field.readOnlyField && (!initializingOwner || field.staticField ||
+            initializingOwner.value != field.canonicalOwner().value))
+            throw Exception("Cannot assign read-only field '#{field.name}' at #{target.range.startTokenIndex}")
     }
 
     public static bindPrefixField(PrimitiveUnarySyntax value, BoundMemberAccessExpression target,

@@ -156,6 +156,7 @@ class {
         let foreignDeclarations = PrimitiveExternalDeclarationSyntax[]
         var Int fieldModifierStart = -1
         while (index < tokens.count && tokens[index].value != "}") {
+            var Bool storedLet = false
             if (externalDeclarationAt(index)) {
                 if (fieldModifierStart >= 0) syntax("Unexpected modifier before external declaration", index)
                 foreignDeclarations.add(parseExternalDeclaration())
@@ -328,7 +329,13 @@ class {
                     }
                 }
                 if (readOnly && (propertyCursor + 1 >= tokens.count || tokens[propertyCursor].type != Token.Type.IDENTIFIER ||
-                    tokens[propertyCursor + 1].value != "=>")) syntax("Expected read-only property name and '=>'", propertyCursor)
+                    tokens[propertyCursor + 1].value == "<=>")) syntax("Expected read-only property name or field", propertyCursor)
+                if (readOnly && tokens[propertyCursor + 1].value != "=>" && tokens[index].value == "let") {
+                    // Only an arrow publishes a getter. Keep the let token in the storage range.
+                    storedLet = true
+                    if (fieldModifierStart < 0) fieldModifierStart = index
+                    index = typeStart
+                }
                 if (typedProperty && propertyCursor + 1 < tokens.count &&
                     tokens[propertyCursor].type == Token.Type.IDENTIFIER &&
                     (tokens[propertyCursor + 1].value == "=>" ||
@@ -596,7 +603,7 @@ class {
                     nativeArrayStorage: nativeArrayStorage,
                     nativeScalarStorage: nativeFieldModifier && !nativeArrayStorage && !typeName.endsWith("[]"),
                     dataEqualsIgnoreRange: equalsIgnore, dataToStringIgnoreRange: toStringIgnore,
-                    dataIgnoreRange: dataIgnore
+                    dataIgnoreRange: dataIgnore, readOnlyField: storedLet
                 ))
                 visibleField = false
                 staticField = false

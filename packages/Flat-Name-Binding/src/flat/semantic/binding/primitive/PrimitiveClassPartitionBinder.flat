@@ -1706,7 +1706,8 @@ class {
                         implementationOwner: syntax, implementationRange: field.range,
                         nativeArrayStorage: field.nativeArrayStorage, nativeScalarStorage: field.nativeScalarStorage), fieldRange,
                     field.visibleField, staticField: field.staticField,
-                    mutableField: field.mutableField, nativeArrayStorage: field.nativeArrayStorage, ownerIdentity: ownerIdentity
+                    mutableField: field.mutableField, nativeArrayStorage: field.nativeArrayStorage, ownerIdentity: ownerIdentity,
+                    readOnlyField: field.readOnlyField
                 ))
                 ordinal++
             }

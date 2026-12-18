@@ -73,7 +73,7 @@ testable class {
         }
     }
 
-    async test `stored let fields retain distinct external values and reject method writes`() {
+    async test `stored readonly fields preserve per instance values and reject writes`() {
         let source = Es6ArtifactFiles.read(File("test-fixtures/readonly-storage/Main.flat"))
         let sink = MemoryCompilerArtifactSink()
         let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([

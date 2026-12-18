@@ -51,6 +51,8 @@ class {
         return null
     }
 
+    var DeclarationIdentity currentInitializingOwner
+
     public bind(
         PrimitiveStatementSyntaxResult syntax,
         SourceSnapshotIdentity snapshot,
@@ -63,7 +65,8 @@ class {
         BoundFieldUnit[] availableFields = BoundFieldUnit[],
         PrimitiveStructuralTypeResolver typeResolver = null,
         TypeHierarchyComponent hierarchy = null,
-        PrimitiveExpressionBinder expressionBinder = null
+        PrimitiveExpressionBinder expressionBinder = null,
+        DeclarationIdentity initializingOwner = null
     ) -> PrimitiveStatementBindingResult {
         if (!syntax || !snapshot || !locals || !callables || !fields ||
             !availableFields || availableFields.any({ !_ })) {
@@ -71,6 +74,7 @@ class {
         }
         let diagnostic = controlDiagnostic(syntax.statements())
         if (diagnostic) throw Exception("#{diagnostic.code} at #{diagnostic.range.startTokenIndex}..#{diagnostic.range.endTokenIndex}: #{diagnostic.message}")
+        currentInitializingOwner = initializingOwner
         currentExpressions = expressionBinder ?: PrimitiveExpressionBinder()
         currentHierarchy = hierarchy
         currentTypeResolver = typeResolver ?: PrimitiveStructuralTypeResolver(callables: callables)
@@ -618,6 +622,10 @@ class {
                 }
                 let target = (BoundMemberAccessExpression)targetObject
                 if (target.safeAccess) throw Exception("Safe member assignment is not supported")
+                let ownReceiver = value.target.receiver.class.isOfType(PrimitiveReferenceSyntax.class) &&
+                    ((PrimitiveReferenceSyntax)value.target.receiver).name == "this"
+                PrimitiveClassBinder.requireWritableMember(target, fields, currentAvailableFields,
+                    ownReceiver ? currentInitializingOwner : null)
                 let operand = classExpression(
                     value.value, receiver, fields, scopeLocals, callables
                 )
@@ -659,6 +667,9 @@ class {
                         }
                     }
                     if (!field) throw Exception("Unknown local '#{value.name}'")
+                    if (field.readOnlyField && (!currentInitializingOwner || field.staticField ||
+                        currentInitializingOwner.value != field.canonicalOwner().value))
+                        throw Exception("Cannot assign read-only field '#{field.name}' at #{value.range.startTokenIndex}")
                     if (field.staticField) {
                         staticTarget = BoundReferenceExpression(value.range, field.semanticType,
                             field.name, field.identity, staticOwner: field.canonicalOwner(),
@@ -1165,6 +1176,7 @@ class {
             if (!targetObject.class.isOfType(BoundMemberAccessExpression.class)) throw Exception("Member assignment value requires a stored field")
             let target = (BoundMemberAccessExpression)targetObject
             if (target.safeAccess) throw Exception("Safe member assignment is not supported")
+            PrimitiveClassBinder.requireWritableMember(target, fields, currentAvailableFields)
             let operand = classExpression(value.value, receiver, fields, locals, callables)
             return PrimitiveClassBinder.bindMemberCompound(value.range, target, value.assignmentOperator,
                 operand, currentTypeResolver.declarationContext, callables, currentHierarchy, explicitStorage: true)

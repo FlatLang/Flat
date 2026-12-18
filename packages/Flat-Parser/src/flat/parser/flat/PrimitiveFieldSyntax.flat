@@ -16,7 +16,8 @@ data class {
         visible Bool nativeScalarStorage = false,
         visible SourceRange dataEqualsIgnoreRange = null,
         visible SourceRange dataToStringIgnoreRange = null,
-        visible SourceRange dataIgnoreRange = null
+        visible SourceRange dataIgnoreRange = null,
+        visible Bool readOnlyField = false
     ) {
         if (!range || !typeName || typeName.trim().count == 0 ||
             !name || name.trim().count == 0) {

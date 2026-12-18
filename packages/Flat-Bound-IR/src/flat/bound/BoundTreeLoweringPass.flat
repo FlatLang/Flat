@@ -33,7 +33,7 @@ abstract class extends BoundFunctionLoweringPass {
     public lowerField(BoundFieldUnit field) -> BoundFieldUnit => BoundFieldUnit(
         field.name, field.identity, field.semanticType, field.range, field.visibleField,
         lowerExpression(field.initializer), field.staticField, field.mutableField,
-        field.nativeArrayStorage, field.ownerIdentity)
+        field.nativeArrayStorage, field.ownerIdentity, field.readOnlyField)
 
     public lowerConstructorPlan(BoundConstructorPlan plan) -> BoundConstructorPlan {
         if (!plan) return null

@@ -156,7 +156,7 @@ data class {
                 let canonicalField = fields[existingFieldIndex]
                 if (canonicalField.typeName != field.typeName ||
                     canonicalField.visibleField != field.visibleField ||
-                    canonicalField.staticField != field.staticField) {
+                    canonicalField.staticField != field.staticField || canonicalField.readOnlyField != field.readOnlyField) {
                     throw Exception("Class overlay field must preserve canonical declaration shape")
                 }
                 fields[existingFieldIndex] = PrimitiveFieldSyntax(
@@ -167,7 +167,7 @@ data class {
                     (canonicalField.nativeScalarStorage || field.nativeScalarStorage) &&
                         !canonicalField.nativeArrayStorage && !field.nativeArrayStorage,
                     canonicalField.dataEqualsIgnoreRange, canonicalField.dataToStringIgnoreRange,
-                    canonicalField.dataIgnoreRange
+                    canonicalField.dataIgnoreRange, canonicalField.readOnlyField
                 )
             } else fields.add(field)
         }

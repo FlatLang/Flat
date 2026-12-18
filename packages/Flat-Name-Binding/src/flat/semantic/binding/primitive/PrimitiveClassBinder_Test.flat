@@ -184,7 +184,8 @@ testable class {
         valid.emit("start")
         let parsed = PrimitiveClassParser().parse(valid.consumeAll<Token>("data"), snapshot)
         expect(PrimitiveClassBinder().bind(parsed, snapshot).typeUnit.fieldUnits().first.readOnlyField).toBe(true)
-        for (write in ["count = 9", "this.count = 9", "count += 1"]) {
+        let writes = ["count = 9", "this.count = 9", "count += 1"]
+        for (write in writes) {
             let stream = Lexer().lex(header + "public reset() { " + write + " } }")
             stream.emit("start")
             var String failure = null

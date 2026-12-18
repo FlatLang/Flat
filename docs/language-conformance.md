@@ -190,6 +190,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: mutable block property rejects a missing setter body
 - bind: primitive/PrimitiveClassBinder: block property writes select the setter unless a local shadows it
 - driver: Compiler: package linker executes mutable block property writes and reads
+- README: Stored let fields
+- parse: PrimitiveClassParser: stored let fields retain ranges and do not consume adjacent getters
+- bind: primitive/PrimitiveClassBinder: stored let fields allow constructor initialization but reject method writes
+- driver: CompilerPackage: stored readonly fields preserve per instance values and reject writes
 - README: Read-only let getters
 - parse: PrimitiveClassParser: let getter separates adjacent members without publishing storage
 - parse: PrimitiveClassParser: let getter rejects writable arrows and incomplete headers
