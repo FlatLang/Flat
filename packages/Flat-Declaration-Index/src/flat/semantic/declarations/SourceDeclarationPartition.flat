@@ -19,6 +19,6 @@ class {
         scopes[scope.identity.value] = scope
     }
 
-    public get(String value) -> DeclarationScope => scopes[value]
+    public get(String value) -> DeclarationScope? => scopes[value]
     visible Int scopeCount => scopes.count
 }

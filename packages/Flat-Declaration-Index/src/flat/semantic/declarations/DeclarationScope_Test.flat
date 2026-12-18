@@ -51,6 +51,32 @@ testable class {
         expect(secondScope.duplicateCandidates("Example").count).toBe(2)
     }
 
+    async test `roots have no parent and sealed children keep their parent for late lookups`() {
+        let fixture = DeclarationIndex_TestFixture()
+        let root = DeclarationScope(fixture.packageScope)
+        let explicitRoot = DeclarationScope(fixture.packageScope, null)
+        let child = root.openChild(ScopeIdentity(fixture.snapshot, "function", 1))
+        expect(root.parent).toBe(null)
+        expect(explicitRoot.parent).toBe(null)
+        expect(child.parent).toBe(root)
+
+        child.seal()
+        let lookup = child.lookup("Missing")
+        expect(lookup.completed).toBe(false)
+        root.seal()
+        let result = await lookup.get()
+        expect(((MissingDeclaration)result).sealedScope).toBe(root.identity)
+    }
+
+    test `source scope lookup distinguishes missing and registered identities`() {
+        let fixture = DeclarationIndex_TestFixture()
+        let source = SourceDeclarationPartition(fixture.snapshot)
+        let scope = DeclarationScope(ScopeIdentity(fixture.snapshot, "source"))
+        expect(source.get(scope.identity.value)).toBe(null)
+        source.register(scope)
+        expect(source.get(scope.identity.value)).toBe(scope)
+    }
+
     async test `missing lookup completes only after relevant scope chain seals`() {
         let fixture = DeclarationIndex_TestFixture()
         let parent = DeclarationScope(fixture.packageScope)

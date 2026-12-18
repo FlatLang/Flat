@@ -22,7 +22,7 @@ class {
 
     public construct(
         visible ScopeIdentity identity,
-        visible DeclarationScope parent = null
+        visible DeclarationScope? parent = null
     ) {
         if (!identity) throw Exception("Declaration scope requires an identity")
     }
@@ -73,8 +73,8 @@ class {
             pendingCount++
         } else if (let symbol = symbols[name]) {
             completion.complete(FoundDeclaration(symbol))
-        } else if (parent) {
-            parent.resolveLookup(name, completion)
+        } else if (let enclosing = parent) {
+            enclosing.resolveLookup(name, completion)
         } else {
             completion.complete(MissingDeclaration(name, identity))
         }
@@ -101,9 +101,9 @@ class {
             if (let symbol = symbols[name]) {
                 let DeclarationLookupResult result = FoundDeclaration(symbol)
                 pendingLookups.complete(result)
-            } else if (parent) {
+            } else if (let enclosing = parent) {
                 for (lookup in pendingLookups.lookups) {
-                    parent.resolveLookup(name, lookup)
+                    enclosing.resolveLookup(name, lookup)
                 }
             } else {
                 let DeclarationLookupResult result = MissingDeclaration(name, identity)
