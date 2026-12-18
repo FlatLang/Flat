@@ -30,20 +30,20 @@ class DateTime implements Comparable<DateTime>, LessThanOperator<DateTime>, Less
     visible static Byte[] MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
     visible static Byte[] LEAP_MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
-    public construct(String input, String: format = null) {
-        if (format == null) {
+    public construct(String input, String?: format = null) {
+        if (format != null) {
+            Regex.getMatches("yyyy", format).forEach(match => {
+                year = Int.parseInt(input.substring(match.start, match.end))
+            })
+            Regex.getMatches("MM", format).forEach(match => {
+                month = Int.parseInt(input.substring(match.start, match.end))
+            })
+            Regex.getMatches("dd", format).forEach(match => {
+                dayOfMonth = Int.parseInt(input.substring(match.start, match.end))
+            })
+        } else {
             throw Exception("implicit formats not implemented yet")
         }
-
-        Regex.getMatches("yyyy", format).forEach(match => {
-            year = Int.parseInt(input.substring(match.start, match.end))
-        })
-        Regex.getMatches("MM", format).forEach(match => {
-            month = Int.parseInt(input.substring(match.start, match.end))
-        })
-        Regex.getMatches("dd", format).forEach(match => {
-            dayOfMonth = Int.parseInt(input.substring(match.start, match.end))
-        })
 
         this(year: year, month: month, dayOfMonth: dayOfMonth)
     }
@@ -162,11 +162,11 @@ class DateTime implements Comparable<DateTime>, LessThanOperator<DateTime>, Less
     }
 
     class InvalidDateException extends Exception {
-        public construct(String message = null) => super(message)
+        public construct(String? message = null) => super(message)
     }
 
     class InvalidDateFormatException extends InvalidDateException {
-        public construct(String message = null) => super(message)
+        public construct(String? message = null) => super(message)
     }
 
     public static now() -> DateTime => null

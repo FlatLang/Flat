@@ -14,7 +14,5 @@ class Date {
 
     public updateTime() {}
 
-    public formatDate(String str, Int first = month, Int second = day, Int third = year, Int fourth = hour, Int fifth = minute, Int sixth = second) -> String {
-        return null
-    }
+    public formatDate(String str, Int first = month, Int second = day, Int third = year, Int fourth = hour, Int fifth = minute, Int sixth = second) -> String? => null
 }

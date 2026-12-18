@@ -20,6 +20,10 @@ testable class {
         expect(DateTime.InvalidDateFormatException("bad").message).toBe("bad")
     }
 
+    test `unimplemented legacy date formatting returns no text`() {
+        expect(Date().formatDate("yyyy") == null).toBe(true)
+    }
+
     test `can create`() {
         let value = Time()
 
