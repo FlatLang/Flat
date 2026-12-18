@@ -12,7 +12,8 @@ data class {
         String[] pathValues,
         visible PrimitiveExpressionSyntax expression = null,
         visible Bool suppressAwait = false,
-        visible PrimitiveStatementSyntax statement = null
+        visible PrimitiveStatementSyntax statement = null,
+        visible String commentText = null
     ) {
         if (!range || text == null || !pathValues) {
             throw Exception("External code segment requires literal text, a path, or an expression")
@@ -33,7 +34,7 @@ data class {
             throw Exception("Unsupported external statement interpolation")
         }
         let forms = (text.count > 0 ? 1 : 0) + (pathValues.isNotEmpty ? 1 : 0) +
-            (expression ? 1 : 0) + (statement ? 1 : 0)
+            (expression ? 1 : 0) + (statement ? 1 : 0) + (commentText != null ? 1 : 0)
         if (forms != 1) {
             throw Exception("External code segment requires exactly one segment form")
         }
@@ -41,7 +42,7 @@ data class {
         path.addAll(pathValues)
     }
 
-    public interpolated() => path.isNotEmpty || expression != null || statement != null
+    public interpolated() => commentText != null || path.isNotEmpty || expression != null || statement != null
     public expressionSegment() => expression != null
     public pathValues() -> String[] => String[]:addAll(path)
 }

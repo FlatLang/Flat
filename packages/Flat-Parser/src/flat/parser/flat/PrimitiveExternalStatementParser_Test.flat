@@ -7,6 +7,39 @@ import flat/lexer/Lexer
 
 /** Focused external-block syntax coverage isolated from ordinary Flat test syntax. */
 testable class {
+    test `external comment preserves adjacent projection and code span`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:comment"), "one")
+        var String code = ""
+        code += '#'
+        code += "{[Comment \"@vite-ignore\"]}"
+        let boundary = code.count
+        code += '#'
+        code += "{module.chars.data}"
+        let range = SourceRange(snapshot, 9, 10, Location(lineNumber: 1, column: 12),
+            Location(lineNumber: 1, column: 12 + code.count))
+        let segments = PrimitiveExternalCodeSegmentParser().parse(token(code, Token.Type.CODE, 12), range, 9)
+        expect(segments.count).toBe(2)
+        expect(segments.first.range.end.column).toBe(12 + boundary)
+        expect(segments.last.range.start.column).toBe(12 + boundary)
+        expect(segments.first.commentText).toBe("@vite-ignore")
+        expect(segments.last.pathValues().join(".")).toBe("module.chars.data")
+    }
+
+    test `external comment requires one quoted argument`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-comment"), "one")
+        var String code = ""
+        code += '#'
+        code += "{[Comment name]}"
+        let range = SourceRange(snapshot, 9, 10, Location(lineNumber: 1, column: 12),
+            Location(lineNumber: 1, column: 12 + code.count))
+        var ParseFailure failure
+        try { PrimitiveExternalCodeSegmentParser().parse(token(code, Token.Type.CODE, 12), range, 9) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-external-comment")
+        expect(failure.diagnostic.range.start.column).toBe(23)
+        expect(failure.diagnostic.range.startTokenIndex).toBe(9)
+    }
+
     test `external projection preserves the arrow parameter and trailing member`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:arrow"), "one")
         var String code = ""

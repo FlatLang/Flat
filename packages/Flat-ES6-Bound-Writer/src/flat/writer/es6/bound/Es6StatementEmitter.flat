@@ -18,7 +18,10 @@ class {
                 return Es6CodeResult(diagnostic: Es6BackendDiagnostic("es6.native-storage-plan", "Native storage requires a complete enclosing lexical name plan", statement.range))
         }
         for (segment in statement.segmentValues()) {
-            if (!segment.interpolated()) code += segment.text
+            if (segment.commentText != null) {
+                // Preserve quote escapes verbatim, but never let payload text end the block.
+                code += "/* " + segment.commentText.replace("*/", "*\\/") + " */"
+            } else if (!segment.interpolated()) code += segment.text
             else if (segment.statement) {
                 // Use the enclosing name plan and keep any evaluation setup at the insertion site.
                 let nested = Es6StatementOrchestrator(expressions, this).emit(segment.statement)

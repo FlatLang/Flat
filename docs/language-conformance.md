@@ -475,6 +475,11 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Target selection, external code and parameter ABI
 
 - README: Parameter `external_name`
+- README: External comment interpolation
+- Java: annotations/CommentAnnotation.decodeStatement
+- parse: PrimitiveExternalStatementParser: external comment preserves adjacent projection and code span
+- parse: PrimitiveExternalStatementParser: external comment requires one quoted argument
+- emit: Es6StatementEmitter: external comments escape each terminator before adjacent code
 - README: External statement interpolation
 - README: External callback projections
 - bind: primitive/PrimitiveClassBinder: member callback infers named inputs but checks explicit types

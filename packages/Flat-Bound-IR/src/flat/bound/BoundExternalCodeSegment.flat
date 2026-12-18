@@ -9,19 +9,21 @@ data class {
         visible String text,
         visible BoundExpression value = null,
         visible String rendering = null,
-        visible BoundStatement statement = null
+        visible BoundStatement statement = null,
+        visible String commentText = null
     ) {
         if (statement && !statement.class.isOfType(BoundMemberAssignmentStatement.class) &&
             !statement.class.isOfType(BoundThrowStatement.class) &&
             !statement.class.isOfType(BoundReturnStatement.class)) {
             throw Exception("Unsupported external statement interpolation")
         }
-        if (!range || text == null || (text.count > 0 && (value || statement)) ||
-            (text.count == 0 && !value && !statement) || (value && !rendering) ||
+        if (!range || text == null || (commentText != null && (text.count > 0 || value || statement || rendering)) ||
+            (text.count > 0 && (value || statement)) ||
+            (text.count == 0 && !value && !statement && commentText == null) || (value && !rendering) ||
             (statement && (value || rendering))) {
             throw Exception("Bound external segment requires one literal, rendered value or statement")
         }
     }
 
-    public interpolated() => value != null || statement != null
+    public interpolated() => commentText != null || value != null || statement != null
 }

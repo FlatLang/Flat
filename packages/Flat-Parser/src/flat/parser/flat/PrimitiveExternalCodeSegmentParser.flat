@@ -53,6 +53,25 @@ class {
                     let source = code.value.substring(pathStart, cursor)
                     var Token[] parts = parser.expressionTokens(source, expressionRange.start)
                     if (suppressAwait) parts = parts.take(parts.count - 1)
+                    // Keep array operands such as [Comment] and [Comment, other] as expressions.
+                    if (parts.count >= 3 && parts.first.value == "[" && parts[1].value == "Comment" &&
+                        (parts[2].type == Token.Type.STRING || parts[2].type == Token.Type.IDENTIFIER)) {
+                        if (parts.count != 4 || parts[2].type != Token.Type.STRING || parts[3].value != "]") {
+                            let bad = parts[2].type != Token.Type.STRING ? 2 :
+                                parts.count <= 3 || parts[3].value != "]" ? 3 : 4
+                            throw ParseFailure.atTokens("invalid-external-comment", "Expected one quoted Comment argument",
+                                statementRange.snapshot, parts, bad, codeTokenIndex, expressionRange)
+                        }
+                        if (suppressAwait) throw ParseFailure(ParserDiagnostic("invalid-external-comment",
+                            "Comment cannot suppress await", statementRange.snapshot, suffixRange))
+                        let quoted = parts[2].value
+                        cursor++
+                        segments.add(PrimitiveExternalCodeSegmentSyntax(
+                            range(code, statementRange, codeTokenIndex, interpolationStart, cursor),
+                            "", String[], commentText: quoted.substring(1, quoted.count - 1)))
+                        literalStart = cursor
+                        continue
+                    }
                     let returning = parts.first.value == "return"
                     let throwing = parts.first.value == "throw"
                     let storing = parts.count > 1 && parts.first.type == Token.Type.IDENTIFIER && parts[1].value == "="

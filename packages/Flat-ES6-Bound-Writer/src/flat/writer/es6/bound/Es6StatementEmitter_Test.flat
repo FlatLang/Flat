@@ -4,6 +4,16 @@ import flat/semantic/types
 import flat/bound
 
 testable class {
+    test `external comments escape each terminator before adjacent code`() {
+        let range = Es6BoundWriter_TestFixture().range()
+        let statement = BoundExternalStatement(range, "es6", [
+            BoundExternalCodeSegment(range, "", commentText: "a*/b*/"),
+            BoundExternalCodeSegment(range, "next()")
+        ])
+        let result = Es6StatementEmitter().emitExternal(statement)
+        expect(result.code.trim()).toBe("/* a*\\/b*\\/ */next()")
+    }
+
     test `static reference stores preserve canonical owner in statement and value positions`() {
         let fixture = Es6BoundWriter_TestFixture()
         let owner = fixture.declaration("type", "Trace", 20)
