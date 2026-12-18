@@ -195,6 +195,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Generic arguments, projection and reification
 
 - README: Nested generic class declaration
+- parse: PrimitiveControlStatementParser: standalone getter paths separate after stores without splitting continued values
+- parse: PrimitiveControlStatementParser: same line getter without a separator remains invalid
+- driver: CompilerPackage: standalone getter after a store runs once only on the taken branch
 - README: Dotted generic calls after a newline
 - parse: PrimitiveControlStatementParser: dotted generic calls start separate statements after calls
 - parse: PrimitiveControlStatementParser: dotted comparisons and continued generic operands stay in their initializer

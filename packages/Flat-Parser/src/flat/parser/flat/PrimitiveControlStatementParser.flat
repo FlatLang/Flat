@@ -564,6 +564,11 @@ class {
             if (cursor + 1 >= tokens.count || tokens[cursor + 1].type != Token.Type.IDENTIFIER) return false
             cursor += 2
         }
+        // A complete dotted read can invoke a getter for its effects. Only
+        // accept it at a statement boundary, never partway through an operand.
+        if (next == "." && !safePath && cursor > tokenIndex + 1 &&
+            (cursor == tokens.count || tokens[cursor].value == ";" || tokens[cursor].value == "}" ||
+                tokens[cursor].location.lineNumber > tokens[cursor - 1].endLineNumber)) return true
         if (cursor >= tokens.count) return false
         // Safe navigation can start a call, not a local declaration or write.
         if (safePath && tokens[cursor].value != "<") return tokens[cursor].value == "("
