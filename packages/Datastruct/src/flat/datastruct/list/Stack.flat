@@ -3,7 +3,7 @@ package flat/datastruct/list
 class Stack<E> {
     visible var Int count
 
-    var ListNode<E> top
+    var ListNode<E>? top
 
     visible Bool isEmpty => count == 0
     visible Bool isNotEmpty => count > 0
@@ -16,7 +16,7 @@ class Stack<E> {
         }
     }
 
-    construct(this ListNode<E> top) {}
+    construct(this ListNode<E>? top) {}
 
     public push(E data) => data {
         let node = ListNode(data, top)
@@ -26,13 +26,14 @@ class Stack<E> {
     }
 
     public pop() -> E {
-        if (isEmpty) {
+        let node = top
+        if (node == null || isEmpty) {
             throw EmptyStackException()
         }
 
-        E data = top.data
+        E data = node.data
 
-        top = top.next
+        top = node.next
 
         count--
 

@@ -11,15 +11,21 @@ class LinkedList<E> implements List<E>
 
 	public E first => start?.data {
 		set {
-            start = ListNode(value, start)
+			prepend(value)
 		}
 	}
 
 	public E last => current?.data {
 		set {
-            current.next = ListNode(value)
-			current = current.next
+			add(value)
 		}
+	}
+
+	prepend(E value) {
+		let node = ListNode(value, start)
+		if (start == null) current = node
+		start = node
+		size++
 	}
 
 	public addAll(E[] data) -> LinkedList<E> {
@@ -33,12 +39,11 @@ class LinkedList<E> implements List<E>
 	public add(E data) -> LinkedList<E> {
 		ListNode<E> node = ListNode(data)
 
-		if (start) {
-			current.next = node
-		}
-		else {
-			start     = node
-			current = node
+		let tail = current
+		if (tail != null) {
+			tail.next = node
+		} else {
+			start = node
 		}
 
 		current = node
@@ -49,23 +54,22 @@ class LinkedList<E> implements List<E>
 	}
 
 	public remove(E data) -> LinkedList<E> {
-		if (start.data == data) {
-			start = start.next
-		}
-
-		var ListNode<E> prev = start
-		var ListNode<E> cur    = start.next
-
-		while (cur) {
-			E d = cur.data
-
-			if (d == data) {
-				prev.next = cur.next
-
+		var ListNode<E>? prev = null
+		var cur = start
+		while (cur != null) {
+			let next = cur.next
+			if (cur.data == data) {
+				if (prev != null) {
+					prev.next = next
+				} else {
+					start = next
+				}
+				if (next == null) current = prev
 				size--
+			} else {
+				prev = cur
 			}
-
-			cur = cur.next
+			cur = next
 		}
 
 		return this
@@ -191,28 +195,12 @@ class LinkedList<E> implements List<E>
 	}
 
 	override public reverse() -> LinkedList<E> {
-		LinkedList<E> list = LinkedList()
-
-		var ListNode<E> prev = null
-		var ListNode<E> current = null
-		var ListNode<E> next = null
-
-		if (start) {
-			current = start.clone()
+		let list = LinkedList<E>()
+		var node = start
+		while (node != null) {
+			list.prepend(node.data)
+			node = node.next
 		}
-
-		while (current) {
-			next = current.next
-			current.next = null
-
-			if (next) next = next.clone()
-			if (prev) current.next = prev.clone()
-
-			prev = current
-			current = next
-		}
-
-		list.start = prev
 
 		return list
 	}

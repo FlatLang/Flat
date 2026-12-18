@@ -15,6 +15,23 @@ testable class {
         expect(head.next == null).toBe(true)
     }
 
+    test `removing a terminal node keeps the list appendable and reverse independent`() {
+        let list = LinkedList<String>()
+        list.add("one")
+        list.add("two")
+        list.remove("two")
+        list.add("three")
+        expect(list.last).toBe("three")
+        let reversed = list.reverse()
+        expect(reversed.first).toBe("three")
+        expect(reversed.last).toBe("one")
+        expect(list.first).toBe("one")
+        list.remove("one")
+        list.remove("three")
+        expect(list.iterator.hasNext).toBe(false)
+        expect(list.size).toBe(0)
+    }
+
     test `list traversal and stack pop terminate after the last node`() {
         let list = LinkedList<String>()
         list.add("one")
