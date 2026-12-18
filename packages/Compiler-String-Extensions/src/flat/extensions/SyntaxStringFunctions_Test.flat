@@ -3,6 +3,16 @@ package flat/extensions
 import flat/extensions/SyntaxStringFunctions
 
 testable class {
+    test `next word distinguishes missing input from an empty word and honors fallback`() {
+        expect("  blue sky".nextWord()).toBe("blue")
+        expect("".nextWord()).toBe("")
+        expect("   ".nextWord(defaultReturnValue: "missing")).toBe("")
+        expect("blue".nextWord(5) == null).toBe(true)
+        expect("blue".nextWord(-1, defaultReturnValue: null) == null).toBe(true)
+        expect("blue".nextWord(5, defaultReturnValue: "missing")).toBe("missing")
+        expect("blue".nextWord(3, direction: -1)).toBe("blue")
+    }
+
     test `escaped interpolation markers cannot consume a later quote or bracket`() {
         var String source = "\"literal "
         source += '\\'
