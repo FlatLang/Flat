@@ -3,6 +3,25 @@ package flat/extensions
 import flat/extensions/SyntaxStringFunctions
 
 testable class {
+    test `dot split preserves missing and supplied arrays and ignores nested dots`() {
+        expect("plain".splitAtDotOperator() == null).toBe(true)
+        expect("".splitAtDotOperator(null) == null).toBe(true)
+        let fallback = ["missing"]
+        let missed = "plain".splitAtDotOperator(fallback) ?: String[]
+        expect(missed).toBe(["missing"])
+        missed.add("same")
+        expect(fallback.count).toBe(2)
+        let pieces = "a.b(c.d).e".splitAtDotOperator(fallback) ?: String[]
+        expect(pieces).toBe(["a", "b(c.d)", "e"])
+        expect(fallback.count).toBe(2)
+    }
+
+    test `generic search returns the matched argument or null`() {
+        expect("Box<Int>".searchGenericType(7)).toBe("Int")
+        expect("Box".searchGenericType(2) == null).toBe(true)
+        expect("Box<Int>".searchGenericType(0, false) == null).toBe(true)
+    }
+
     test `next word distinguishes missing input from an empty word and honors fallback`() {
         expect("  blue sky".nextWord()).toBe("blue")
         expect("".nextWord()).toBe("")
