@@ -5042,14 +5042,48 @@ testable class {
         if (!capacityFailure) throw Exception("Invalid context capacity accepted")
     }
 
-    async test `namespace static and alias imports reject actual metadata ranges`() {
+    async test `explicit static collisions preserve use range and canonical order`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = ["class Left { public static pick() -> Int { return 1; } }",
+            "class Right { public static pick() -> Int { return 2; } }",
+            "class Consumer { static run() -> Int { return pick(); } }"]
+        var Int index
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-import:#{index}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let imports = PrimitiveBindingImport[]
+            if (index == 2) {
+                imports.add(PrimitiveBindingImport("lib/Right", syntax.range, true))
+                imports.add(PrimitiveBindingImport("lib/Left", syntax.range, true))
+            }
+            contexts.add(PrimitiveSourceBindingContext(index == 2 ? "app" : "lib", snapshot, [syntax], importValues: imports))
+            index++
+        }
+        let statement = contexts.last.classValues().first.methodValues().first.statements().first
+        let returned = (PrimitiveReturnSyntax)statement
+        var BindingDiagnostic firstDiagnostic
+        var BindingDiagnostic reversedDiagnostic
+        try { PrimitiveClassPartitionBinder().bindContexts(contexts) }
+        catch (PrimitiveContextBindingException error) { firstDiagnostic = error.diagnostic }
+        try { PrimitiveClassPartitionBinder().bindContexts(contexts.reverse()) }
+        catch (PrimitiveContextBindingException error) { reversedDiagnostic = error.diagnostic }
+        expect(firstDiagnostic.code).toBe("binding.import-ambiguous")
+        expect(firstDiagnostic.range).toBe(returned.value.range)
+        expect(firstDiagnostic.candidateValues.count).toBe(2)
+        expect(firstDiagnostic.candidateValues).toBe(reversedDiagnostic.candidateValues)
+        expect(firstDiagnostic.candidateValues.first.compareTo(firstDiagnostic.candidateValues.last) < 0).toBe(true)
+    }
+
+    async test `missing static owner and alias imports reject actual metadata ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:unsupported-import"), "one")
         let stream = Lexer().lex("class Use { construct() {} }")
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let imports = [PrimitiveBindingImport("other/Widget", syntax.range, staticImport: true),
             PrimitiveBindingImport("other/Widget", syntax.range, alias: "Renamed")]
-        let expected = ["binding.import-static-unsupported", "binding.import-alias-unsupported"]
+        let expected = ["binding.import-unresolved", "binding.import-alias-unsupported"]
         var Int index
         for (value in imports) {
             let context = PrimitiveSourceBindingContext("consumer", snapshot, [syntax], importValues: [value])

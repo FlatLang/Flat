@@ -1112,7 +1112,9 @@ class {
         }
         if (syntax.class.isOfType(PrimitiveReferenceSyntax.class)) {
             let value = (PrimitiveReferenceSyntax)syntax
-            if (value.name == "this" || value.name == "super") {
+            if (value.name == "this" || value.name == "super" ||
+                (currentTypeResolver && currentTypeResolver.declarationContext &&
+                    currentTypeResolver.declarationContext.hasStaticImports())) {
                 return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
                     callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
                     currentAvailableFields, currentHierarchy)
@@ -1815,6 +1817,11 @@ class {
                 let bound = currentExpressions.bindNested(syntax, locals, callables)
                 if (!bound.succeeded) throw Exception(bound.diagnostic.message)
                 return bound.expression
+            }
+            if (currentTypeResolver && currentTypeResolver.declarationContext &&
+                currentTypeResolver.declarationContext.hasStaticImports() && !locals.any({ _.name == value.name })) {
+                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                    currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
             if (!receiver && currentTypeResolver && !locals.any({ _.name == value.name }) &&
                 callables.any((candidate) => candidate.name == value.name && candidate.callableKind.value == "static-method" &&

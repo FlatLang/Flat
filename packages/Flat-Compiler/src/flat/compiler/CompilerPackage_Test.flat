@@ -1653,7 +1653,7 @@ testable class {
     }
 
     async test `source import forms retain typed diagnostics and actual consumer location`() {
-        String[] importForms = ["import static beta/Widget", "import beta/Widget as Chosen"]
+        String[] importForms = ["import static missing/Widget", "import beta/Widget as Chosen"]
         for (importText in importForms) {
             let sources = namespaceSources(importText)
             let sink = MemoryCompilerArtifactSink()
@@ -1663,9 +1663,9 @@ testable class {
             expect(summary.artifactCount).toBe(0)
             expect(sink.artifacts().count).toBe(0)
             let code = importText.contains("static")
-                ? "binding.import-static-unsupported" : "binding.import-alias-unsupported"
+                ? "binding.import-unresolved" : "binding.import-alias-unsupported"
             expect(summary.packageDiagnostic.contains(code)).toBe(true)
-            expect(summary.packageDiagnostic.contains("beta/Widget")).toBe(true)
+            expect(summary.packageDiagnostic.contains(importText.contains("static") ? "missing/Widget" : "beta/Widget")).toBe(true)
             expect(summary.packageDiagnostic.contains("app/Consumer.flat:2:1")).toBe(true)
         }
     }

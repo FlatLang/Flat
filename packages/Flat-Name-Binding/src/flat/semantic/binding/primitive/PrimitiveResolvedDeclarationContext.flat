@@ -70,14 +70,18 @@ class {
     public validateImports() {
         let imports = owner.importValues().sort({ _a.range.startTokenIndex - _b.range.startTokenIndex })
         for (value in imports) {
-            if (value.staticImport) fail("binding.import-static-unsupported", value.importedName, value.range)
             if (value.alias != null) fail("binding.import-alias-unsupported", value.importedName, value.range)
             if (value.importedName.contains("*")) fail("binding.import-wildcard-unsupported", value.importedName, value.range)
+            if (value.staticImport) {
+                staticOwner(value)
+                continue
+            }
             let found = importCandidates(value.importedName)
             if (found.isEmpty) fail("binding.import-unresolved", value.importedName, value.range)
             for (selected in found) {
                 let conflicts = DeclarationIdentity[]
                 for (other in imports) {
+                    if (other.staticImport) continue
                     for (identity in importCandidates(other.importedName)) {
                         if (identity.name == selected.name && conflicts.none({ _.value == identity.value })) {
                             conflicts.add(identity)
@@ -124,6 +128,40 @@ class {
         return found.sort({ _a.value.compareTo(_b.value) })
     }
 
+    staticOwner(PrimitiveBindingImport value) -> DeclarationIdentity {
+        let selected = candidates(value.importedName)
+        if (selected.isEmpty) fail("binding.import-unresolved", value.importedName, value.range)
+        if (selected.count != 1) fail("binding.import-ambiguous", value.importedName, value.range, selected)
+        if (!classFor(selected.first)) fail("binding.import-static-owner", value.importedName, value.range)
+        return selected.first
+    }
+
+    public hasStaticImports() -> Bool => lexicalSources.any((source) => source.importValues().any({ _.staticImport }))
+
+    // A source imports members, not a namespace. Diagnose collisions only at a use,
+    // after lexical lookup, and never let an inaccessible declaration hide an export.
+    public importedOwner(String name, SourceRange useRange, Bool call) -> DeclarationIdentity {
+        let found = DeclarationIdentity[]
+        var Bool hidden
+        for (source in lexicalSources) {
+            for (value in source.importValues()) {
+                if (!value.staticImport) continue
+                let identity = staticOwner(value)
+                let syntax = classFor(identity)
+                let exported = call ? syntax.methodValues().any((method) =>
+                    method.name == name && method.staticMethod && method.publicMethod) :
+                    syntax.fieldValues().any((field) => field.name == name && field.staticField && field.visibleField)
+                if (exported) {
+                    if (found.none({ _.value == identity.value })) found.add(identity)
+                } else if (call ? syntax.methodValues().any({ _.name == name }) :
+                    syntax.fieldValues().any({ _.name == name })) hidden = true
+            }
+        }
+        if (found.count > 1) fail("binding.import-ambiguous", name, useRange, found.sort({ _a.value.compareTo(_b.value) }))
+        if (found.isEmpty && hidden) fail("binding.import-inaccessible", name, useRange)
+        return found.isEmpty ? null : found.first
+    }
+
     /** Only configured canonical owners which declare this static member are admitted. */
     public staticDefaultOwners(String memberName, SourceRange consumerRange) -> DeclarationIdentity[] {
         let found = DeclarationIdentity[]
@@ -156,6 +194,7 @@ class {
         if (found.isNotEmpty) return found
         for (lexical in lexicalSources) {
             for (value in lexical.importValues()) {
+                if (value.staticImport) continue
                 for (identity in importCandidates(value.importedName)) {
                     if (identity.name == name && found.none({ _.value == identity.value })) found.add(identity)
                 }
