@@ -39,11 +39,42 @@ class {
         return result
     }
 
+    /** A token is either a concrete declaration or a slot on the current receiver. */
+    public static requireTokens(GenericDeclaration declaration, SemanticType[] arguments,
+        SourceRange range, UserClassSemanticType receiver) {
+        if (!declaration) return
+        for (parameter in declaration.genericParameters()) {
+            if (!parameter.runtimeReified) continue
+            if (parameter.ordinal < arguments.count) {
+                let actual = arguments[parameter.ordinal]
+                if (actual.kind() == "user-class" || actual.kind() == "generic-instance") continue
+                if (actual.kind() == "generic-parameter" && receiver) {
+                    let forwarded = (GenericParameterSemanticType)actual
+                    if (forwarded.runtimeReified && forwarded.ownerIdentity.value == receiver.declarationIdentity.value) continue
+                }
+            }
+            unavailable(parameter, range)
+        }
+    }
+
+    static unavailable(GenericParameterSemanticType parameter, SourceRange range) {
+        let message = "Missing reified argument for #{parameter.ownerIdentity.name}.#{parameter.name}"
+        if (!range) throw Exception(message)
+        throw PrimitiveContextBindingException(BindingDiagnostic("binding.reified-argument", message,
+            SyntaxIslandIdentity(range.snapshot, "reified-argument", range.startTokenIndex), range))
+    }
+
     /** All explicit applications, including constructors, obey the same owner substitution. */
     public static check(GenericParameterSemanticType[] parameters, SemanticType[] arguments,
         SourceRange range, TypeHierarchyComponent hierarchy, PrimitiveResolvedDeclarationContext context,
         PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity snapshot,
         PrimitiveTypeReferenceSyntax[] references = PrimitiveTypeReferenceSyntax[]) {
+        for (parameter in parameters) {
+            if (!parameter.runtimeReified || parameter.ordinal >= arguments.count) continue
+            let actual = arguments[parameter.ordinal]
+            if (actual.kind() == "generic-parameter" && !((GenericParameterSemanticType)actual).runtimeReified)
+                unavailable(parameter, references.isEmpty ? range : references[parameter.ordinal].range)
+        }
         if (parameters.none({ _.constraint != null })) return
         let substitution = GenericSubstitution(parameters, arguments)
         for (parameter in parameters) {

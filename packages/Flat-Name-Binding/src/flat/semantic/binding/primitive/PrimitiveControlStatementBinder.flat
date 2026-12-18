@@ -1030,7 +1030,7 @@ class {
         if (owner.kind() == "generic-instance") return PrimitiveClassBinder.appliedInstanceCandidates(
             (GenericInstanceSemanticType)owner, name, callables, currentHierarchy)
         if (owner.kind() == "user-class" && currentHierarchy) return PrimitiveClassBinder.inheritedInstanceCandidates(
-            owner, name, callables, currentHierarchy)
+            owner, name, callables, currentHierarchy, currentTypeResolver ? currentTypeResolver.declarationContext : null)
         return callables.filter((candidate) => candidate.callableKind.value == "instance-method" &&
             candidate.ownerType.value() == owner.value() && candidate.name == name)
     }
@@ -1325,8 +1325,8 @@ class {
             let candidates = callables.filter((candidate) =>
                 candidate.callableKind.value == "constructor" &&
                 candidate.ownerType.declarationIdentity.name == value.typeName
-            ).map((candidate) => typeArguments.isEmpty ? candidate :
-                currentTypeResolver.instantiateConstruction(candidate, value, currentHierarchy))
+            ).map((candidate) => currentTypeResolver.instantiateConstruction(candidate, value,
+                currentHierarchy, receiver ? currentTypeResolver.receiverType : null))
             if (candidates.isEmpty && value.typeName == "Array" &&
                 typeArguments.count == 1 && arguments.count == 1) {
                 if (arguments.first.semanticType.value() != SemanticTypes.intType().value()) {
@@ -1783,8 +1783,8 @@ class {
                 candidate.callableKind.value == "constructor" &&
                 (resolvedOwner ? candidate.ownerType.declarationIdentity.value == resolvedOwner.value :
                     candidate.name == value.typeName)
-            ).map((candidate) => typeArguments.isEmpty ? candidate :
-                currentTypeResolver.instantiateConstruction(candidate, value, currentHierarchy))
+            ).map((candidate) => currentTypeResolver.instantiateConstruction(candidate, value,
+                currentHierarchy, receiver ? currentTypeResolver.receiverType : null))
             if (candidates.isEmpty && value.typeName == "Array" &&
                 typeArguments.count == 1 && arguments.count == 1) {
                 if (arguments.first.semanticType.value() != SemanticTypes.intType().value()) {
@@ -1903,6 +1903,8 @@ class {
                 candidate.name == value.name
             )
             if (constructorCandidates.isNotEmpty) {
+                for (candidate in constructorCandidates) PrimitiveClassParameters.requireTokens(
+                    candidate.ownerGenericDeclaration, SemanticType[], value.range, null)
                 try {
                     return PrimitiveStringAdapter.call(value.name, constructorCandidates, null, arguments,
                         currentTypeResolver.declarationContext, callables, currentHierarchy, callRange: value.range,

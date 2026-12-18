@@ -9,6 +9,65 @@ import flat/time/Time
 
 /** Generated normalized allocation protocol tests, independent of producer scheduling. */
 testable class {
+    async test `inherited tokens reach direct and normalized constructors without field stages`() {
+        let f = Es6BoundWriter_TestFixture()
+        let parent = UserClassSemanticType(f.declaration("class", "Pattern", 330))
+        let concrete = UserClassSemanticType(f.declaration("class", "Concrete", 331))
+        let child = UserClassSemanticType(f.declaration("class", "Child", 332))
+        let leaf = UserClassSemanticType(f.declaration("class", "Leaf", 333))
+        let other = UserClassSemanticType(f.declaration("class", "Other", 334))
+        let erased = GenericParameterSemanticType(parent.declarationIdentity, "E", 0)
+        let t = GenericParameterSemanticType(parent.declarationIdentity, "T", 1, null, true)
+        let u = GenericParameterSemanticType(child.declarationIdentity, "U", 0, null, true)
+        let baseDeclaration = GenericDeclaration(parent.declarationIdentity, [erased, t], parent)
+        let declaration = GenericDeclaration(child.declarationIdentity, [u], child)
+        let base = entry(f, parent, "constructor", 335)
+        let edge = BoundParentConstructorCall(base, BoundExpression[], TypeConversion[], f.range())
+        let writer = Es6UnitOrchestrator()
+        let expressions = Es6ExpressionOrchestrator()
+        let token = expressions.emit(BoundTypeMetadataExpression(f.range(), parent,
+            SemanticTypes.objectType(), false, null, t)).code
+        let parents = BoundFunctionUnit[]
+        addStages(f, parents, parent, [base], ["this.captured = " + token + ";"])
+        parents.add(planned(f, base, null, [base.identity.declaration], BoundStatement[], BoundFunctionParameter[], BoundExpression[]))
+        let root = writer.emitType(BoundTypeUnit(parent.declarationIdentity, parent, parents, f.range()), 0)
+        let direct = entry(f, concrete, "constructor", 336)
+        let ctor = BoundFunctionUnit(direct.identity.declaration, "Concrete", SemanticTypes.unitType(),
+            BoundStatement[], f.range(), constructorFunction: true, parentConstructorCall: edge)
+        let fixed = writer.emitType(BoundTypeUnit(concrete.declarationIdentity, concrete, [ctor], f.range(),
+            parentType: parent, parentInstance: GenericInstanceSemanticType(parent, [other, leaf]),
+            parentGenericDeclaration: baseDeclaration), 1)
+        let field = BoundConstructorPlan.fieldInitializerIdentity(child.declarationIdentity)
+        let functions = BoundFunctionUnit[]
+        functions.add(BoundFunctionUnit(field, "fields", SemanticTypes.unitType(), BoundStatement[], f.range()))
+        let calls = String[]
+        let entries = [entry(f, child, "constructor", 337), entry(f, child, "constructor-overload", 338)]
+        for (target in entries) {
+            let factory = target.identity.declaration.syntaxIdentity.kind == "constructor-overload"
+            let body = BoundConstructorPlan.bodyInitializerIdentity(target.identity.declaration)
+            functions.add(BoundFunctionUnit(body, "body", SemanticTypes.unitType(),
+                [host(f, factory ? "this.factory=true;" : "this.factory=false;")], f.range()))
+            functions.add(planned(f, target, edge, [target.identity.declaration], BoundStatement[],
+                BoundFunctionParameter[], BoundExpression[], factory))
+            let instance = GenericInstanceSemanticType(child, [factory ? other : leaf])
+            let selected = CallableSignature(target.identity, "Child", CallableKind("constructor"),
+                SemanticType[], instance, child, ownerGenericDeclaration: declaration)
+            calls.add(expressions.emit(BoundCallExpression(f.range(), instance, selected, BoundExpression[], TypeConversion[])).code)
+        }
+        let forwarded = writer.emitType(BoundTypeUnit(child.declarationIdentity, child, functions, f.range(),
+            parentType: parent, parentInstance: GenericInstanceSemanticType(parent, [leaf, u]),
+            parentGenericDeclaration: baseDeclaration), 2)
+        expect(forwarded.fragment.code.contains(Es6NameMangler.mangle(field.value))).toBe(false)
+        let first = Es6NameMangler.mangle(leaf.declarationIdentity.value)
+        let second = Es6NameMangler.mangle(other.declarationIdentity.value)
+        execute("let receivers=[],events=[],fields=0;\n" + root.fragment.code + fixed.fragment.code + forwarded.fragment.code +
+            "class " + first + " {} class " + second + " {} const c=new " + Es6NameMangler.mangle(concrete.declarationIdentity.value) +
+            "(), a=" + calls[0] + ", b=" + calls[1] + "; if(c.captured!==" + first + " || a.captured!==" + first +
+            " || b.captured!==" + second + " || a.factory || !b.factory) throw Error('inherited tokens');" +
+            "let failed=false; try { new " + Es6NameMangler.mangle(child.declarationIdentity.value) +
+            "(); } catch(e) { failed=e instanceof TypeError; } if(!failed) throw Error('missing token'); console.log('ok');")
+    }
+
     async test `empty field stages emit neither a helper nor a call`() {
         let f = Es6BoundWriter_TestFixture()
         let owner = UserClassSemanticType(f.declaration("class", "Empty", 300))

@@ -10,6 +10,56 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `empty derived types retain concrete and forwarded parent tokens`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-tokens"), "one")
+        let stream = Lexer().lex("class Class {} class Node {} class Leaf extends Node {} class Pattern<reified T extends Node> { public getNodeType() => T.class } class Child extends Pattern<Leaf> {} class Forward<reified U extends Node> extends Pattern<U> { public make() -> Pattern<U> { return Pattern<U>(); } } class Main { public static main() { let first = Child(); let second = Forward<Node>(); let a = first.getNodeType(); let b = second.getNodeType(); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("demo", snapshot, classes)]).typeUnits()
+        let child = units.firstOrNull({ _.identity.name == "Child" })
+        let pattern = units.firstOrNull({ _.identity.name == "Pattern" })
+        let forwarded = units.firstOrNull({ _.identity.name == "Forward" })
+        expect(child.fieldUnits().isEmpty).toBe(true)
+        expect(child.parentInstance.typeArguments().first.value()).toBe(units.firstOrNull({ _.identity.name == "Leaf" }).semanticType.value())
+        let formal = child.parentGenericDeclaration.genericParameters().first
+        expect(formal.runtimeReified).toBe(true)
+        expect(formal.ownerIdentity.value).toBe(pattern.identity.value)
+        expect(forwarded.parentGenericDeclaration.genericParameters().first.value()).toBe(formal.value())
+        Object argument = forwarded.parentInstance.typeArguments().first
+        let actual = (GenericParameterSemanticType)argument
+        expect(actual.runtimeReified).toBe(true)
+        expect(actual.ownerIdentity.value).toBe(forwarded.identity.value)
+        let make = forwarded.functionUnits().firstOrNull({ _.name == "make" })
+        Object statement = make.statements().first
+        let returned = (BoundReturnStatement)statement
+        Object application = returned.value.semanticType
+        let constructed = (GenericInstanceSemanticType)application
+        expect(constructed.typeArguments().first.value()).toBe(actual.value())
+    }
+
+    async test `unavailable tokens fail at the parent or allocation site`() {
+        let cases = ["class Child extends Pattern {}", "class Child<U extends Node> extends Pattern<U> {}",
+            "class Use { make() { let p = Pattern(); } }", "class Use<U extends Node> { make() { let p = Pattern<U>(); } }",
+            "class Use<reified U extends Node> { public static make() { let p = Pattern<U>(); } }"]
+        for (source in cases) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-token"), "one")
+            let stream = Lexer().lex("class Node {} class Pattern<reified T extends Node> {} #source")
+            stream.emit("start")
+            let classes = PrimitiveClassSyntax[]
+            for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+                classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+            }
+            var PrimitiveContextBindingException failure
+            try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("demo", snapshot, classes)]) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            expect(failure != null).toBe(true)
+            expect(failure.diagnostic.code).toBe("binding.reified-argument")
+            expect(failure.diagnostic.range.snapshot).toBe(snapshot)
+        }
+    }
     async test `reified parameter bounds admit the exact declaration and its descendants`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:reified-accepted"), "one")
         let stream = Lexer().lex("class Node {} class Child extends Node {} class Pattern<reified T extends Node> {} class Use { exact() -> Pattern<Node> { return Pattern<Node>(); } derived() -> Pattern<Child> { return Pattern<Child>(); } }")

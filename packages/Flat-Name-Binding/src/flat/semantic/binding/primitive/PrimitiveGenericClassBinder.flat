@@ -33,7 +33,8 @@ class {
         metadata.add(BoundMetadataUnit("generic", "instantiation-key", work.key))
         return BoundTypeUnit(
             bound.identity, bound.semanticType, bound.functionUnits(), bound.range,
-            metadataValues: metadata, fieldValues: bound.fieldUnits(), parentType: bound.parentType
+            metadataValues: metadata, fieldValues: bound.fieldUnits(), parentType: bound.parentType,
+            parentInstance: bound.parentInstance, parentGenericDeclaration: bound.parentGenericDeclaration
         )
     }
 }

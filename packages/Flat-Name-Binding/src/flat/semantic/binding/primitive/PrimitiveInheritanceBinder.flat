@@ -88,12 +88,14 @@ class {
             BoundTypeUnit(
                 parent.identity, parent.semanticType, parentFunctions, parent.range,
                 metadataValues: parent.metadata(), fieldValues: parent.fieldUnits(),
-                parentType: parent.parentType
+                parentType: parent.parentType, parentInstance: parent.parentInstance,
+                parentGenericDeclaration: parent.parentGenericDeclaration
             ),
             BoundTypeUnit(
                 child.identity, child.semanticType, childFunctions, child.range,
                 metadataValues: child.metadata(),
-                fieldValues: child.fieldUnits(), parentType: parent.semanticType
+                fieldValues: child.fieldUnits(), parentType: parent.semanticType,
+                parentInstance: child.parentInstance, parentGenericDeclaration: child.parentGenericDeclaration
             )
         )
     }

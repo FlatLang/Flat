@@ -100,7 +100,7 @@ class {
         functions.add(BoundFunctionUnit(initializerIdentity, getter.name + "$initialize",
             getter.returnType, getter.statements(), range, staticFunction: getter.staticFunction))
         return BoundTypeUnit(input.identity, input.semanticType, functions, input.range,
-            input.metadata(), fields, input.parentType)
+            input.metadata(), fields, input.parentType, input.parentInstance, input.parentGenericDeclaration)
     }
     public static lowerDataClass(BoundDataClassType input) -> BoundTypeUnit {
         if (!input) throw Exception("Data class lowering requires input")

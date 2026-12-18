@@ -568,6 +568,8 @@ class {
         let resolution = OverloadResolver.resolveChecked(syntax.name, candidates, checks, syntax.range)
         if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
         let call = calls.firstOrNull((value) => value.target.identity.value == resolution.selected.identity.value)
+        if (call.target.callableKind.value == "constructor") PrimitiveClassParameters.requireTokens(
+            call.target.ownerGenericDeclaration, SemanticType[], syntax.range, null)
         if (call.argumentValues().count == call.target.parameterTypes().count) return call
         let declaration = functionDeclaration(call.target)
         if (!declaration) throw Exception("Omitted arguments require selected declaration default evidence")
@@ -969,7 +971,7 @@ class {
             let candidates = callables.filter((candidate) =>
                 candidate.callableKind.value == "constructor" &&
                 candidate.ownerType.declarationIdentity.name == value.typeName
-            ).map((candidate) => typeArguments.isEmpty ? candidate :
+            ).map((candidate) =>
                 PrimitiveStructuralTypeResolver(callables: callables, declarationContext: currentDeclarationContext,
                     lookupRange: value.range, hierarchy: currentHierarchy).instantiateConstruction(candidate, value, currentHierarchy))
             if (value.namedArgumentValues().isNotEmpty) {

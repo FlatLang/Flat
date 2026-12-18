@@ -353,7 +353,36 @@ class {
     runtimeSlot(GenericParameterSemanticType parameter) -> String =>
         "__flatArgument_" + Es6NameMangler.mangle(parameter.ownerIdentity.value) + "_at_" + parameter.ordinal
 
-    runtimeToken(GenericParameterSemanticType parameter) -> String => "this." + runtimeSlot(parameter)
+    runtimeToken(GenericParameterSemanticType parameter) -> String =>
+        "((token) => { if (typeof token !== 'function') throw new TypeError('Missing reified class token'); " +
+            "return token; })(this." + runtimeSlot(parameter) + ")"
+
+    runtimeArgument(SemanticType type) -> Es6CodeResult {
+        if (type.kind() == "user-class") return Es6CodeResult(code:
+            Es6NameMangler.mangle(((UserClassSemanticType)type).declarationIdentity.value))
+        if (type.kind() == "generic-instance") return Es6CodeResult(code:
+            Es6NameMangler.mangle(((GenericInstanceSemanticType)type).declarationType.declarationIdentity.value))
+        if (type.kind() == "generic-parameter" && ((GenericParameterSemanticType)type).runtimeReified) {
+            return Es6CodeResult(code: runtimeToken((GenericParameterSemanticType)type))
+        }
+        return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
+            "es6.unsupported-reified-argument", "Reified class argument requires a runtime constructor token"))
+    }
+
+    // Class getters live on the derived prototype before either allocation path runs.
+    // Defer concrete references until use, and resolve forwarded slots on the receiver.
+    public emitParentTokens(BoundTypeUnit owner) -> Es6CodeResult {
+        if (!owner.parentGenericDeclaration) return Es6CodeResult(code: "")
+        let types = owner.parentInstance.typeArguments()
+        var String getters = ""
+        for (parameter in owner.parentGenericDeclaration.genericParameters()) {
+            if (!parameter.runtimeReified) continue
+            let token = runtimeArgument(types[parameter.ordinal])
+            if (!token.emitted) return token
+            getters += "get " + runtimeSlot(parameter) + "() { return " + token.code + "; }\n"
+        }
+        return Es6CodeResult(code: getters)
+    }
 
     // A private allocation prototype carries immutable, non-enumerable tokens before
     // the first initializer runs. Inherit the real constructor and instanceof chain.
@@ -370,18 +399,9 @@ class {
         let slots = String[]
         for (parameter in parameters) {
             if (!parameter.runtimeReified) continue
-            let type = types[parameter.ordinal]
-            var String token = null
-            if (type.kind() == "user-class") {
-                token = Es6NameMangler.mangle(((UserClassSemanticType)type).declarationIdentity.value)
-            } else if (type.kind() == "generic-instance") {
-                token = Es6NameMangler.mangle(((GenericInstanceSemanticType)type).declarationType.declarationIdentity.value)
-            } else if (type.kind() == "generic-parameter" && ((GenericParameterSemanticType)type).runtimeReified) {
-                token = runtimeToken((GenericParameterSemanticType)type)
-            }
-            if (!token) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
-                "es6.unsupported-reified-argument", "Reified class argument requires a runtime constructor token"))
-            slots.add(runtimeSlot(parameter) + ": { value: " + token + " }")
+            let token = runtimeArgument(types[parameter.ordinal])
+            if (!token.emitted) return token
+            slots.add(runtimeSlot(parameter) + ": { value: " + token.code + " }")
         }
         let allocation = "Object.assign(function() {}, { prototype: Object.create(" + owner +
             ".prototype, { " + slots.join(", ") + " }) })"

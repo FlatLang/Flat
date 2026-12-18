@@ -16,7 +16,8 @@ class {
         metadata.add(BoundMetadataUnit("data-class", bound.identity.name, "structural"))
         return BoundTypeUnit(
             bound.identity, bound.semanticType, bound.functionUnits(), bound.range,
-            metadataValues: metadata, fieldValues: bound.fieldUnits(), parentType: bound.parentType
+            metadataValues: metadata, fieldValues: bound.fieldUnits(), parentType: bound.parentType,
+            parentInstance: bound.parentInstance, parentGenericDeclaration: bound.parentGenericDeclaration
         )
     }
 }

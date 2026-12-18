@@ -4,6 +4,19 @@ import flat/compiler/models
 import flat/semantic/types
 
 testable class {
+    test `parent evidence must match the direct parent declaration`() {
+        let fixture = BoundIR_TestFixture()
+        let child = UserClassSemanticType(fixture.declaration("class", "Child", 50))
+        let parent = UserClassSemanticType(fixture.declaration("class", "Pattern", 51))
+        let parameter = GenericParameterSemanticType(parent.declarationIdentity, "T", 0, null, true)
+        var Bool rejected
+        try {
+            BoundTypeUnit(child.declarationIdentity, child, BoundFunctionUnit[], fixture.range(),
+                parentInstance: GenericInstanceSemanticType(parent, [child]),
+                parentGenericDeclaration: GenericDeclaration(parent.declarationIdentity, [parameter], parent))
+        } catch (Exception error) { rejected = error.message.contains("parent application") }
+        expect(rejected).toBe(true)
+    }
     test `runtime metadata requires a reified parameter of the receiver`() {
         let fixture = BoundIR_TestFixture()
         let owner = UserClassSemanticType(fixture.declaration("class", "Pattern", 50))

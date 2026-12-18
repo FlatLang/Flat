@@ -256,7 +256,8 @@ class {
         }
         let loweredType = BoundTypeUnit(
             typeUnit.identity, typeUnit.semanticType, loweredFunctions, typeUnit.range,
-            typeUnit.metadata(), typeUnit.fieldUnits().map((field) => CollectionControlLoweringPass().lowerField(field)), typeUnit.parentType
+            typeUnit.metadata(), typeUnit.fieldUnits().map((field) => CollectionControlLoweringPass().lowerField(field)),
+            typeUnit.parentType, typeUnit.parentInstance, typeUnit.parentGenericDeclaration
         )
         // All validated constructor plans share one parameterless field stage.
         // Omit its declaration and every call together only when it has no work.
@@ -269,6 +270,9 @@ class {
             }
         }
         let methods = String[]
+        let inherited = statements.expressions.emitParentTokens(loweredType)
+        if (!inherited.emitted) return Es6TypeSectionsResult(diagnostic: inherited.diagnostic)
+        if (inherited.code.isNotEmpty) methods.add(inherited.code)
         for (functionUnit in loweredFunctions) {
             if (functionUnit.abstractFunction || (emptyFields && functionUnit.identity.value == emptyFields.value)) continue
             let method = functionUnit.constructorPlan ?

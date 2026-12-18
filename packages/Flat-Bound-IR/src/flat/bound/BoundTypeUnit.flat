@@ -15,13 +15,24 @@ data class {
         visible SourceRange range,
         BoundMetadataUnit[] metadataValues = BoundMetadataUnit[],
         BoundFieldUnit[] fieldValues = BoundFieldUnit[],
-        visible UserClassSemanticType parentType = null
+        visible UserClassSemanticType parentType = null,
+        visible GenericInstanceSemanticType parentInstance = null,
+        visible GenericDeclaration parentGenericDeclaration = null
     ) {
         if (!identity || !semanticType || !functionUnits || functionUnits.any({ !_ }) || !range ||
             !metadataValues || metadataValues.any({ !_ }) ||
             !fieldValues || fieldValues.any({ !_ }) ||
             identity.syntaxIdentity.snapshot != range.snapshot) {
             throw Exception("Bound type requires identity, semantic type, functions, and range")
+        }
+        // Parent arguments are ordered by the declaration, not by reified slot count.
+        if (parentInstance || parentGenericDeclaration) {
+            if (!parentType || !parentInstance || !parentGenericDeclaration ||
+                parentInstance.declarationType.value() != parentType.value() ||
+                parentGenericDeclaration.identity.value != parentType.declarationIdentity.value ||
+                parentGenericDeclaration.genericParameters().count != parentInstance.typeArguments().count) {
+                throw Exception("Bound parent application requires aligned declaration and arguments")
+            }
         }
         let constructors = functionUnits.filter({ _.constructorFunction })
         BoundConstructorPlanValidator.validate(identity, semanticType, parentType, functionUnits)

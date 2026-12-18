@@ -219,6 +219,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Generic arguments, projection and reification
 
 - README: Reified class parameters
+- bind: primitive/PrimitiveClassPartitionBinder: empty derived types retain concrete and forwarded parent tokens
+- bind: primitive/PrimitiveClassPartitionBinder: unavailable tokens fail at the parent or allocation site
+- ir: BoundIR: parent evidence must match the direct parent declaration
+- emit: Es6ConstructorPlanExecution: inherited tokens reach direct and normalized constructors without field stages
 - parse: PrimitiveClassParser: retains reified parameter names separately from bounds
 - parse: PrimitiveClassParser: rejects malformed reified parameters and missing bounds
 - type: GenericSemantics: reification preserves owner and ordinal identity

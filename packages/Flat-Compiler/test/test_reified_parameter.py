@@ -47,6 +47,34 @@ class ReifiedParameter(unittest.TestCase):
     def test_distinct_runtime_identity(self):
         self.check(SOURCE)
 
+    def test_selected_constructor_reads_metadata(self):
+        source = SOURCE.replace('    public getNodeType() => T.class', '''    visible Class captured
+    public construct(Int value) { captured = T.class }
+    public construct(Bool flag) { captured = T.class }
+    public getNodeType() => captured''')
+        self.check(source.replace('Pattern<Leaf>()', 'Pattern<Leaf>(1)').replace('Pattern<Node>()', 'Pattern<Node>(true)'))
+
+    def test_inherited(self):
+        source = SOURCE.replace('class Main', '''class Concrete extends Pattern<Leaf> {}
+class Derived<reified U extends Node> extends Pattern<U> {}
+class Main''')
+        self.check(source.replace('Pattern<Leaf>()', 'Concrete()').replace('Pattern<Node>()', 'Derived<Node>()'))
+
+    def test_forwarded(self):
+        source = SOURCE.replace('class Main', '''class Factory<reified U extends Node> {
+    public create() -> Pattern<U> { return Pattern<U>() }
+}
+class Main''')
+        self.check(source.replace('Pattern<Leaf>()', 'Factory<Leaf>().create()')
+                   .replace('Pattern<Node>()', 'Factory<Node>().create()'))
+
+    def test_unavailable(self):
+        for declaration in ['class Raw extends Pattern {}',
+                            'class Erased<U extends Node> extends Pattern<U> {}',
+                            'class Static<reified U extends Node> { public static make() => Pattern<U>() }']:
+            with self.subTest(declaration=declaration):
+                self.check(SOURCE.replace('class Main', declaration + '\nclass Main'), 'reified')
+
     def test_invalid(self):
         for old, new, error in [('reified T', 'T', 'reified'), ('extends Node>', 'extends >', 'Invalid Flat top-level type header'),
                                 ('Pattern<Leaf>', 'Pattern<Other>', 'bound'),

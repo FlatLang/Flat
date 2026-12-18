@@ -477,7 +477,8 @@ class {
                         let retained = units[unitIndex]
                         units[unitIndex] = BoundTypeUnit(retained.identity, retained.semanticType,
                             retained.functionUnits().map({ dispatch.lower(_) }), retained.range,
-                            retained.metadata(), retained.fieldUnits(), retained.parentType)
+                            retained.metadata(), retained.fieldUnits(), retained.parentType,
+                            retained.parentInstance, retained.parentGenericDeclaration)
                         unitIndex++
                     }
                     completed.add(identity.value)

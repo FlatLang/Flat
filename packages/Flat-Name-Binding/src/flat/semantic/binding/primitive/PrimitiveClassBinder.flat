@@ -81,6 +81,8 @@ class {
         boundType = type
         classParameters = PrimitiveClassParameters.bind(syntax, typeIdentity,
             declarationContext: declarationContext, callables: availableConstructors)
+        var GenericInstanceSemanticType parentInstance = null
+        var GenericDeclaration parentDeclaration = null
         if (parentConstructor && syntax.parentType && syntax.parentType.typeArguments().isNotEmpty) {
             let resolver = PrimitiveStructuralTypeResolver(callables: availableConstructors,
                 classGenericParameters: classParameters, receiverType: type,
@@ -94,6 +96,9 @@ class {
             GenericInstanceSemanticType instance = (GenericInstanceSemanticType)instanceSource
             if (instance.declarationType.value() != parentConstructor.ownerType.value())
                 throw Exception("Declared parent application does not match direct parent declaration")
+            parentInstance = instance
+            parentDeclaration = directParentConstructors.first.ownerGenericDeclaration
+            PrimitiveClassParameters.requireTokens(parentDeclaration, instance.typeArguments(), syntax.parentType.range, type)
             let specialized = CallableSignature[]
             for (candidate in directParentConstructors) {
                 if (!candidate.ownerGenericDeclaration ||
@@ -112,6 +117,9 @@ class {
                 specialized.add(candidate.instantiateConstructor(arguments))
             }
             directParentConstructors = specialized
+        } else if (parentConstructor) {
+            PrimitiveClassParameters.requireTokens(directParentConstructors.first.ownerGenericDeclaration,
+                SemanticType[], syntax.parentType ? syntax.parentType.range : syntax.range, type)
         }
         publishedFields = BoundFieldUnit[]
         publishedFields.addAll(availableFields)
@@ -438,7 +446,8 @@ class {
         return PrimitiveClassBindingResult(BoundTypeUnit(
             typeIdentity, type, plannedFunctions, syntax.range,
             metadataValues: metadata, fieldValues: fields,
-            parentType: parentConstructor ? parentConstructor.ownerType : null
+            parentType: parentConstructor ? parentConstructor.ownerType : null,
+            parentInstance: parentInstance, parentGenericDeclaration: parentDeclaration
         ))
     }
 
@@ -2477,7 +2486,7 @@ class {
                 (GenericInstanceSemanticType)candidateReceiverType : null
             let candidates = receiverInstance ? appliedInstanceCandidates(receiverInstance, value.memberName, constructors, typeHierarchy) :
                 candidateReceiverType.kind() == "user-class" && typeHierarchy ?
-                inheritedInstanceCandidates(candidateReceiverType, value.memberName, constructors, typeHierarchy) :
+                inheritedInstanceCandidates(candidateReceiverType, value.memberName, constructors, typeHierarchy, declarationContext) :
                 constructors.filter((candidate) => candidate.callableKind.value == "instance-method" &&
                     candidate.ownerType.value() == candidateReceiverType.value() && candidate.name == value.memberName)
             var BoundExpression callOwner = owner
@@ -3100,6 +3109,7 @@ class {
                 }
                 return candidate
             })
+            for (candidate in candidates) requireConstructionTokens(candidate, value.range, receiver)
             if (value.namedArgumentValues().isNotEmpty) {
                 for (argument in value.namedArgumentValues()) arguments.add(expression(argument.value, receiver, fields, locals))
                 return PrimitiveNamedConstruction.bind(value, candidates, arguments, typeHierarchy)
@@ -3439,10 +3449,12 @@ class {
                     (receiver ? receiver.semanticType.value() : "none") + "; candidates=" + evidence.join(" | "))
             }
             let callReceiver = applicableInstanceCandidates.isNotEmpty ? receiver : null
-            if (!callReceiver && candidates.all({ _.callableKind.value == "constructor" }))
+            if (!callReceiver && candidates.all({ _.callableKind.value == "constructor" })) {
+                for (candidate in candidates) requireConstructionTokens(candidate, value.range, receiver)
                 return PrimitiveStringAdapter.call(value.name, candidates, null, arguments,
                     declarationContext, constructors, typeHierarchy, callRange: value.range,
                     sourceArguments: value.argumentValues())
+            }
             let resolution = OverloadResolver.resolve(
                 value.name, candidates, callReceiver ? callReceiver.semanticType : null,
                 callArguments.map({ _.semanticType }), value.range, typeHierarchy
@@ -3836,7 +3848,8 @@ class {
     }
 
     public static inheritedInstanceCandidates(SemanticType receiver, String name,
-        CallableSignature[] callables, TypeHierarchyComponent hierarchy) -> CallableSignature[] {
+        CallableSignature[] callables, TypeHierarchyComponent hierarchy,
+        PrimitiveResolvedDeclarationContext context = null) -> CallableSignature[] {
         let result = CallableSignature[]
         if (!hierarchy || receiver.kind() != "user-class") return result
         let type = (UserClassSemanticType)receiver
@@ -3844,6 +3857,19 @@ class {
             candidate.name == name && candidate.ownerType &&
             (!candidate.ownerGenericDeclaration || candidate.ownerType.value() == type.value()) &&
             (candidate.ownerType.value() == type.value() || hierarchy.distance(type, candidate.ownerType) > 0))
+        // A non-generic child can inherit an applied parent. Keep its signature
+        // owned by the parent and let the normal receiver conversion prove the edge.
+        if (context && callables.any((method) => method.name == name && method.ownerGenericDeclaration &&
+            method.callableKind.value == "instance-method" && hierarchy.distance(type, method.ownerType) > 0)) {
+            let syntax = context.classFor(type.declarationIdentity)
+            if (syntax && syntax.genericParameters().isEmpty && syntax.parentType && syntax.parentType.typeArguments().isNotEmpty) {
+                let resolver = PrimitiveStructuralTypeResolver(declarationContext: context.scopeFor(type.declarationIdentity),
+                    lookupRange: syntax.parentType.range, hierarchy: hierarchy)
+                Object application = resolver.resolveReference(syntax.parentType)
+                let parent = (GenericInstanceSemanticType)application
+                visible.addAll(appliedInstanceCandidates(parent, name, callables, hierarchy))
+            }
+        }
         for (candidate in visible) {
             let distance = hierarchy.distance(type, candidate.ownerType)
             if (visible.any((nearer) => hierarchy.distance(type, nearer.ownerType) < distance &&
@@ -4260,6 +4286,13 @@ class {
             return left.typeArguments().map({ _.value() }) == right.typeArguments().map({ _.value() })
         }
         return inherited.value() == inheritedOwner.value() && implementation.value() == implementationOwner.value()
+    }
+
+    requireConstructionTokens(CallableSignature candidate, SourceRange range, BoundReferenceExpression receiver) {
+        if (!candidate.ownerGenericDeclaration) return
+        let arguments = candidate.returnType.kind() == "generic-instance" ?
+            ((GenericInstanceSemanticType)candidate.returnType).typeArguments() : SemanticType[]
+        PrimitiveClassParameters.requireTokens(candidate.ownerGenericDeclaration, arguments, range, receiver ? boundType : null)
     }
 
     contextualConstructor(CallableSignature candidate, SemanticType requiredType) -> CallableSignature {

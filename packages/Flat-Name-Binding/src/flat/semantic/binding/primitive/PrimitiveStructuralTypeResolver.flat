@@ -277,8 +277,10 @@ class {
     }
 
     public instantiateConstruction(CallableSignature candidate, PrimitiveConstructionSyntax syntax,
-        TypeHierarchyComponent component) -> CallableSignature {
+        TypeHierarchyComponent component, UserClassSemanticType receiver = null) -> CallableSignature {
         let arguments = syntax.typeArgumentNames().map({ resolveAt(_, syntax.range) })
+        PrimitiveClassParameters.requireTokens(candidate.ownerGenericDeclaration, arguments, syntax.range, receiver)
+        if (arguments.isEmpty) return candidate
         if (candidate.ownerGenericDeclaration) {
             PrimitiveClassParameters.check(candidate.ownerGenericDeclaration.genericParameters(), arguments,
                 syntax.range, component, declarationContext, syntaxes, snapshot)
