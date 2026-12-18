@@ -10,7 +10,7 @@ data class {
     visible BindingVisibility visibility
     visible BindingReceiverRequirement receiverRequirement
     visible PackageIdentity packageIdentity
-    visible DeclarationIdentity ownerType
+    visible DeclarationIdentity? ownerType
     visible String name => symbol.name
 
     public construct(
@@ -19,7 +19,7 @@ data class {
         BindingVisibility visibility,
         BindingReceiverRequirement receiverRequirement,
         PackageIdentity packageIdentity,
-        DeclarationIdentity ownerType = null
+        DeclarationIdentity? ownerType = null
     ) {
         if (!symbol || !origin || !visibility || !receiverRequirement || !packageIdentity) {
             throw Exception("Binding candidate requires symbol, origin, visibility, receiver, and package")

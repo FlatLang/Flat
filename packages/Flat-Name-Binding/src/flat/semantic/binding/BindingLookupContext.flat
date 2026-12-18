@@ -5,13 +5,13 @@ import flat/compiler/models
 /** Immutable access context for one independently bound work item. */
 data class {
     visible PackageIdentity packageIdentity
-    visible DeclarationIdentity ownerType
+    visible DeclarationIdentity? ownerType
     visible Bool staticContext
     visible DeclarationIdentity[] visibleProtectedOwners
 
     public construct(
         PackageIdentity packageIdentity,
-        DeclarationIdentity ownerType,
+        DeclarationIdentity? ownerType,
         Bool staticContext = false,
         DeclarationIdentity[] visibleProtectedOwners = DeclarationIdentity[]
     ) {

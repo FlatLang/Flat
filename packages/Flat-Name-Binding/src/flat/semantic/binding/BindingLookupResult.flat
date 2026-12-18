@@ -5,7 +5,7 @@ data class {
     visible String name
     visible BindingCandidate[] candidates
     visible Bool found => candidates.isNotEmpty
-    visible BindingCandidate candidate => candidates.first
+    visible BindingCandidate? candidate => candidates.first
 
     public construct(String name, BindingCandidate[] candidates) {
         if (!name || name.trim().count == 0 || !candidates) {

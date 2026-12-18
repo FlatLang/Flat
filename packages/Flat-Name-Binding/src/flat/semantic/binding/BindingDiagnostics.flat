@@ -7,7 +7,7 @@ class {
         BinderWorkItem work,
         SourceRange referenceRange,
         BindingLookupResult result
-    ) -> BindingDiagnostic {
+    ) -> BindingDiagnostic => null {
         if (!work || !referenceRange || !result) {
             throw Exception("Binding diagnostic lookup requires work, range, and result")
         }
@@ -34,7 +34,6 @@ class {
                 values
             )
         }
-        return null
     }
 
     public static ordered(BindingDiagnostic[] diagnostics) -> BindingDiagnostic[] {

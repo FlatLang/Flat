@@ -25,10 +25,12 @@ class {
         if (candidate.visibility.value == "package") {
             return candidate.packageIdentity == context.packageIdentity
         }
+        let owner = candidate.ownerType
+        if (!owner) return false
         if (candidate.visibility.value == "private") {
-            return candidate.ownerType == context.ownerType
+            return owner == context.ownerType
         }
         return candidate.packageIdentity == context.packageIdentity ||
-            context.visibleProtectedOwners.contains(candidate.ownerType)
+            context.visibleProtectedOwners.contains(owner)
     }
 }

@@ -22,8 +22,13 @@ class {
             }
             let result = lookup.lookup(reference.segments(), context)
             let diagnostic = BindingDiagnostics.fromLookup(work, reference.range, result)
-            if (diagnostic) diagnostics.add(diagnostic)
-            else bound.add(BoundReference(reference, result.candidate))
+            if (diagnostic) {
+                diagnostics.add(diagnostic)
+            } else if (let candidate = result.candidate) {
+                bound.add(BoundReference(reference, candidate))
+            } else {
+                throw Exception("Binding lookup produced neither a candidate nor a diagnostic")
+            }
         }
         return BindingWorkResult(work, bound, diagnostics)
     }

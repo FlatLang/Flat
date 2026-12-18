@@ -40,8 +40,8 @@ class BinderWorkItem_TestFixture {
         String origin,
         String visibility = "public",
         String receiver = "none",
-        PackageIdentity packageIdentity = null,
-        DeclarationIdentity ownerType = null
+        PackageIdentity? packageIdentity = null,
+        DeclarationIdentity? ownerType = null
     ) -> BindingCandidate {
         let packageValue = packageIdentity ?: this.packageIdentity
         let symbolScope = ScopeIdentity(packageValue, "package")
@@ -63,10 +63,10 @@ class BinderWorkItem_TestFixture {
 
     public lookup(
         BindingLayer[] locals = BindingLayer[],
-        BindingLayer parameters = null,
-        BindingLayer members = null,
-        BindingLayer types = null,
-        BindingLayer packageDeclarations = null,
+        BindingLayer? parameters = null,
+        BindingLayer? members = null,
+        BindingLayer? types = null,
+        BindingLayer? packageDeclarations = null,
         BindingLayer[] imports = BindingLayer[]
     ) -> LayeredBindingLookup {
         return LayeredBindingLookup(
