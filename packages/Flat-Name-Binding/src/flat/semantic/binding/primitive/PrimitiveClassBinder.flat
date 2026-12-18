@@ -83,13 +83,14 @@ class {
             declarationContext: declarationContext, callables: availableConstructors)
         var GenericInstanceSemanticType parentInstance = null
         var GenericDeclaration parentDeclaration = null
-        if (parentConstructor && syntax.parentType && syntax.parentType.typeArguments().isNotEmpty) {
+        let declaredParent = syntax.parentType
+        if (parentConstructor && declaredParent != null && declaredParent.typeArguments().isNotEmpty) {
             let resolver = PrimitiveStructuralTypeResolver(callables: availableConstructors,
                 classGenericParameters: classParameters, receiverType: type,
                 interfaces: interfaceSyntaxValues, implementationOwner: syntax,
-                implementationRange: syntax.parentType.range, declarationContext: declarationContext,
-                lookupRange: syntax.parentType.range, hierarchy: typeHierarchy)
-            let resolved = resolver.resolveReference(syntax.parentType)
+                implementationRange: declaredParent.range, declarationContext: declarationContext,
+                lookupRange: declaredParent.range, hierarchy: typeHierarchy)
+            let resolved = resolver.resolveReference(declaredParent)
             if (!resolved.class.isOfType(GenericInstanceSemanticType.class))
                 throw Exception("Declared parent requires a generic class application")
             Object instanceSource = resolved
@@ -98,7 +99,7 @@ class {
                 throw Exception("Declared parent application does not match direct parent declaration")
             parentInstance = instance
             parentDeclaration = directParentConstructors.first.ownerGenericDeclaration
-            PrimitiveClassParameters.requireTokens(parentDeclaration, instance.typeArguments(), syntax.parentType.range, type)
+            PrimitiveClassParameters.requireTokens(parentDeclaration, instance.typeArguments(), declaredParent.range, type)
             let specialized = CallableSignature[]
             for (candidate in directParentConstructors) {
                 if (!candidate.ownerGenericDeclaration ||
@@ -119,7 +120,7 @@ class {
             directParentConstructors = specialized
         } else if (parentConstructor) {
             PrimitiveClassParameters.requireTokens(directParentConstructors.first.ownerGenericDeclaration,
-                SemanticType[], syntax.parentType ? syntax.parentType.range : syntax.range, type)
+                SemanticType[], declaredParent != null ? declaredParent.range : syntax.range, type)
         }
         publishedFields = BoundFieldUnit[]
         publishedFields.addAll(availableFields)
@@ -3889,10 +3890,11 @@ class {
         if (context && callables.any((method) => method.name == name && method.ownerGenericDeclaration &&
             method.callableKind.value == "instance-method" && hierarchy.distance(type, method.ownerType) > 0)) {
             let syntax = context.classFor(type.declarationIdentity)
-            if (syntax && syntax.genericParameters().isEmpty && syntax.parentType && syntax.parentType.typeArguments().isNotEmpty) {
+            let declaredParent = syntax?.parentType
+            if (syntax && syntax.genericParameters().isEmpty && declaredParent != null && declaredParent.typeArguments().isNotEmpty) {
                 let resolver = PrimitiveStructuralTypeResolver(declarationContext: context.scopeFor(type.declarationIdentity),
-                    lookupRange: syntax.parentType.range, hierarchy: hierarchy)
-                Object application = resolver.resolveReference(syntax.parentType)
+                    lookupRange: declaredParent.range, hierarchy: hierarchy)
+                Object application = resolver.resolveReference(declaredParent)
                 let parent = (GenericInstanceSemanticType)application
                 visible.addAll(appliedInstanceCandidates(parent, name, callables, hierarchy))
             }

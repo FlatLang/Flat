@@ -369,10 +369,11 @@ class {
                     }
                     let genericParameters = PrimitiveClassParameters.bind(syntax, type.declarationIdentity, scope)
                     let templates = GenericInstanceSemanticType[]
-                    if (syntax.parentType && syntax.parentType.typeArguments().isNotEmpty) {
+                    let declaredParent = syntax.parentType
+                    if (declaredParent != null && declaredParent.typeArguments().isNotEmpty) {
                         let resolver = PrimitiveStructuralTypeResolver(syntaxes: syntaxes, classGenericParameters: genericParameters,
                             declarationContext: scope, lookupRange: syntax.range)
-                        let parent = resolver.resolveReference(syntax.parentType)
+                        let parent = resolver.resolveReference(declaredParent)
                         templates.add((GenericInstanceSemanticType)parent)
                     }
                     contextHierarchy.add(TypeHierarchyDeclaration(type, "class", parents,
@@ -961,7 +962,8 @@ class {
                 // Parent edges identify source declarations, not expression types.
                 // In particular String/Bool/numeric spellings resolve to builtin
                 // value types in the structural resolver, never hierarchy nodes.
-                if (!syntax.parentType || syntax.parentType.typeArguments().isEmpty) {
+                let declaredParent = syntax.parentType
+                if (declaredParent == null || declaredParent.typeArguments().isEmpty) {
                     let parentSyntax = syntaxes.firstOrNull({ _.name == syntax.parentName })
                     if (!scope && !parentSyntax) throw Exception("Unknown hierarchy parent '#{syntax.parentName}'")
                     let parentIdentity = scope ? scope.resolve(syntax.parentName, syntax.range) : DeclarationIdentity(
@@ -969,7 +971,7 @@ class {
                         "class", parentSyntax.name)
                     directParents.add(UserClassSemanticType(parentIdentity))
                 } else {
-                    let parent = concreteResolver.resolveReference(syntax.parentType)
+                    let parent = concreteResolver.resolveReference(declaredParent)
                     let instance = (GenericInstanceSemanticType)parent
                     directParents.add(instance.declarationType)
                     concreteParents.add(instance)

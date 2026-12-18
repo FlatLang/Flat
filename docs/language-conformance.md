@@ -249,6 +249,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: unavailable tokens fail at the parent or allocation site
 - ir: BoundIR: parent evidence must match the direct parent declaration
 - emit: Es6ConstructorPlanExecution: inherited tokens reach direct and normalized constructors without field stages
+- parse: PrimitiveClassParser: class parameters distinguish absent bounds from supplied type references
 - parse: PrimitiveClassParser: retains reified parameter names separately from bounds
 - parse: PrimitiveClassParser: rejects malformed reified parameters and missing bounds
 - type: GenericSemantics: reification preserves owner and ordinal identity

@@ -20,8 +20,9 @@ class {
                 runtimeReified: parameter.runtimeReified))
         }
         for (parameter in syntax.genericParameters()) {
-            if (!parameter.runtimeReified || !parameter.bound) continue
             let bound = parameter.bound
+            if (bound == null) continue
+            if (!parameter.runtimeReified) continue
             let path = String[]:addAll(resolvingBounds)
             path.add(owner.value)
             let resolver = PrimitiveStructuralTypeResolver(syntaxes, callables, snapshot,

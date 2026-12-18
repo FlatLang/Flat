@@ -115,7 +115,7 @@ testable class {
         try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("demo", snapshot, [syntax])]) }
         catch (PrimitiveContextBindingException error) { failure = error }
         expect(failure.diagnostic.code).toBe("binding.type-unresolved")
-        expect(failure.diagnostic.range).toBe(syntax.genericParameters().first.bound.range)
+        expect(failure.diagnostic.range).toBe(syntax.genericParameters().first.bound?.range)
     }
     async test `file companions stay lexical while namespace imports select roots in either order`() {
         let library = SourceSnapshotIdentity(SourceIdentity("lib/Host.flat"), "one")

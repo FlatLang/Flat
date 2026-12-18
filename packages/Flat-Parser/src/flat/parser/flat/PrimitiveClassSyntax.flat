@@ -39,16 +39,16 @@ data class {
         visible Bool abstractClass = false,
         PrimitiveArrayOverrideSyntax[] arrayOverrideValues = PrimitiveArrayOverrideSyntax[],
         PrimitiveConstructorSyntax[] constructorValues = PrimitiveConstructorSyntax[],
-        visible PrimitiveTypeReferenceSyntax parentType = null,
-        visible SourceRange extensionModifierRange = null,
+        visible PrimitiveTypeReferenceSyntax? parentType = null,
+        visible SourceRange? extensionModifierRange = null,
         PrimitiveClassParameterSyntax[] parameterValues = PrimitiveClassParameterSyntax[],
         visible String? enclosingPath = null, PrimitiveClassSyntax[] nestedValues = PrimitiveClassSyntax[],
-        visible SourceRange nestedPublicRange = null, visible SourceRange nestedStaticRange = null,
-        visible SourceRange testableRange = null,
+        visible SourceRange? nestedPublicRange = null, visible SourceRange? nestedStaticRange = null,
+        visible SourceRange? testableRange = null,
         PrimitiveTestSyntax[] caseValues = PrimitiveTestSyntax[],
         PrimitiveReferenceSyntax[] memberValues = PrimitiveReferenceSyntax[],
         PrimitiveExternalDeclarationSyntax[] externalValues = PrimitiveExternalDeclarationSyntax[],
-        visible SourceRange nestedPrivateRange = null
+        visible SourceRange? nestedPrivateRange = null
     ) {
         if (!range || !name || name.trim().count == 0 ||
             (genericParameterName && genericParameterName.trim().count == 0) ||
@@ -101,8 +101,9 @@ data class {
         return true
     }
 
-    sameType(PrimitiveTypeReferenceSyntax left, PrimitiveTypeReferenceSyntax right) -> Bool {
-        if (!left || !right) return !left && !right
+    sameType(PrimitiveTypeReferenceSyntax? left, PrimitiveTypeReferenceSyntax? right) -> Bool {
+        if (left == null) return right == null
+        if (right == null) return false
         if (left.name != right.name || left.arrayDimensions != right.arrayDimensions ||
             left.nullableType != right.nullableType) return false
         let first = left.typeArguments()
@@ -118,7 +119,7 @@ data class {
 
     /** Existing children repeat the canonical header. Only a selected declaration
      * source may introduce new children, retaining their own syntax identities. */
-    public mergedWith(PrimitiveClassSyntax overlay, SourceSnapshotIdentity declarationSource = null) -> PrimitiveClassSyntax {
+    public mergedWith(PrimitiveClassSyntax overlay, SourceSnapshotIdentity? declarationSource = null) -> PrimitiveClassSyntax {
         if (!overlay || overlay.name != name || overlay.enclosingPath != enclosingPath) {
             throw Exception("Class overlay merge requires same-name syntax under the same owner")
         }

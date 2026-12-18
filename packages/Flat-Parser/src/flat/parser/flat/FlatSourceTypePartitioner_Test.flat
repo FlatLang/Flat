@@ -113,7 +113,8 @@ testable class {
         let child = merged.nestedClasses().first
         expect(child.declarationPath()).toBe("Future/CompletableFuture")
         expect(child.range).toBe(canonical.range)
-        expect(child.parentType.range).toBe(canonical.parentType.range)
+        expect(canonical.parentType).toNotBe(null)
+        expect(child.parentType?.range).toBe(canonical.parentType?.range)
         expect(child.genericParameters().first.range).toBe(canonical.genericParameters().first.range)
         expect(child.nestedPublicRange).toBe(canonical.nestedPublicRange)
         expect(child.nestedStaticRange).toBe(canonical.nestedStaticRange)

@@ -4,13 +4,24 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    requiredParent(PrimitiveClassSyntax syntax) -> PrimitiveTypeReferenceSyntax {
+        let parent = syntax.parentType
+        if (parent == null) throw Exception("Expected a declared parent")
+        return parent
+    }
+
+    requiredRange(SourceRange? range) -> SourceRange {
+        if (range == null) throw Exception("Expected a class modifier range")
+        return range
+    }
+
     async test `nested visibility retains explicit private and static modifiers`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:private-child"), "one")
         let stream = Lexer().lex("class Outer { private static class Secret {} class Child {} }")
         stream.emit("start")
         let children = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot).nestedClasses()
-        expect(children.first.nestedPrivateRange.start.column).toBe(15)
-        expect(children.first.nestedStaticRange.start.column).toBe(23)
+        expect(requiredRange(children.first.nestedPrivateRange).start.column).toBe(15)
+        expect(requiredRange(children.first.nestedStaticRange).start.column).toBe(23)
         expect(children.last.nestedPrivateRange).toBe(null)
     }
 
@@ -647,7 +658,7 @@ testable class {
         let stream = Lexer().lex("testable class { test async " + tick + "a case" + tick + "() {} async test another() {} }")
         stream.emit("start")
         let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, implicitName: "Cases")
-        expect(parsed.testableRange.startTokenIndex).toBe(0)
+        expect(requiredRange(parsed.testableRange).startTokenIndex).toBe(0)
         expect(parsed.tests().first.description).toBe("a case")
         expect(parsed.tests().last.methodName).toBe("another")
         expect(parsed.methodValues().count).toBe(2)
@@ -1060,10 +1071,10 @@ testable class {
         let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let child = parsed.nestedClasses().first
         expect(child.declarationPath()).toBe("Future/CompletableFuture")
-        expect(child.parentType.name).toBe("Future")
+        expect(requiredParent(child).name).toBe("Future")
         expect(child.range.start.column).toBe(19)
-        expect(child.nestedPublicRange.start.column).toBe(19)
-        expect(child.nestedStaticRange.start.column).toBe(26)
+        expect(requiredRange(child.nestedPublicRange).start.column).toBe(19)
+        expect(requiredRange(child.nestedStaticRange).start.column).toBe(26)
     }
 
     async test `consecutive native Future fields keep independent storage modifiers`() {
@@ -1285,6 +1296,22 @@ testable class {
         expect(fields.first.range.endTokenIndex).toBe(fields.last.range.startTokenIndex)
     }
 
+    async test `class parameters distinguish absent bounds from supplied type references`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:optional-bound"), "one")
+        let stream = Lexer().lex("class Box<T> {}")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let range = syntax.genericParameters().first.range
+        expect(syntax.parentType).toBe(null)
+        expect(syntax.genericParameters().first.bound).toBe(null)
+        expect(PrimitiveClassParameterSyntax("T", 0, range).bound).toBe(null)
+        expect(PrimitiveClassParameterSyntax("T", 0, range, true, null).bound).toBe(null)
+        let reference = PrimitiveTypeReferenceSyntax(range, "Node")
+        let constrained = PrimitiveClassParameterSyntax("T", 0, range, true, reference)
+        expect(constrained.bound).toBe(reference)
+        expect(constrained.runtimeReified).toBe(true)
+    }
+
     async test `retains reified parameter names separately from bounds`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:pattern"), "one")
         let stream = Lexer().lex("class TokenPattern<reified NodeType extends Node, T, U extends Box<T>> extends Pattern {}")
@@ -1296,13 +1323,17 @@ testable class {
         expect(formals.first.range.start.column).toBe(28)
         expect(formals.first.range.endTokenIndex).toBe(formals.first.range.startTokenIndex + 1)
         expect(formals.first.runtimeReified).toBe(true)
-        expect(formals.first.bound.name).toBe("Node")
-        expect(formals.first.bound.range.start.column).toBe(45)
-        expect(formals.first.bound.range.endTokenIndex).toBe(formals.first.bound.range.startTokenIndex + 1)
+        let firstBound = formals.first.bound
+        let lastBound = formals.last.bound
+        if (firstBound == null) throw Exception("Missing reified bound")
+        if (lastBound == null) throw Exception("Missing ordinary bound")
+        expect(firstBound.name).toBe("Node")
+        expect(firstBound.range.start.column).toBe(45)
+        expect(firstBound.range.endTokenIndex).toBe(firstBound.range.startTokenIndex + 1)
         expect(formals[1].runtimeReified).toBe(false)
         expect(formals[1].bound == null).toBe(true)
         expect(formals.last.runtimeReified).toBe(false)
-        expect(formals.last.bound.typeArguments().first.name).toBe("T")
+        expect(lastBound.typeArguments().first.name).toBe("T")
         expect(parsed.parentName).toBe("Pattern")
     }
 
@@ -1411,8 +1442,8 @@ testable class {
             40, "SyntaxStringFunctions")
         expect(parsed.name).toBe("SyntaxStringFunctions")
         expect(parsed.range.startTokenIndex).toBe(40)
-        expect(parsed.extensionModifierRange.startTokenIndex).toBe(40)
-        expect(parsed.extensionModifierRange.endTokenIndex).toBe(41)
+        expect(requiredRange(parsed.extensionModifierRange).startTokenIndex).toBe(40)
+        expect(requiredRange(parsed.extensionModifierRange).endTokenIndex).toBe(41)
         expect(parsed.fieldValues().first.name).toBe("LIMIT")
     }
 
@@ -1662,9 +1693,9 @@ testable class {
         let tokens = stream.consumeAll<Token>("data")
         let syntax = PrimitiveClassParser().parse(tokens, snapshot, 40)
         expect(syntax.parentName).toBe("Number")
-        expect(syntax.parentType.name).toBe("Number")
-        expect(syntax.parentType.typeArguments().first.name).toBe("Short")
-        expect(syntax.parentType.range.snapshot).toBe(snapshot)
+        expect(requiredParent(syntax).name).toBe("Number")
+        expect(requiredParent(syntax).typeArguments().first.name).toBe("Short")
+        expect(requiredParent(syntax).range.snapshot).toBe(snapshot)
         var Int parentStart = -1
         var Int argumentStart = -1
         var Int parentEnd = -1
@@ -1675,31 +1706,31 @@ testable class {
             if (token.value == ">") parentEnd = index + 1
             index++
         }
-        expect(syntax.parentType.range.startTokenIndex).toBe(40 + parentStart)
-        expect(syntax.parentType.range.endTokenIndex).toBe(40 + parentEnd)
-        expect(syntax.parentType.range.start.column).toBe(tokens[parentStart].location.column)
-        expect(syntax.parentType.range.end.column).toBe(tokens[parentEnd - 1].endColumn)
-        expect(syntax.parentType.typeArguments().first.range.startTokenIndex).toBe(40 + argumentStart)
-        expect(syntax.parentType.typeArguments().first.range.endTokenIndex).toBe(41 + argumentStart)
-        let arguments = syntax.parentType.typeArguments()
+        expect(requiredParent(syntax).range.startTokenIndex).toBe(40 + parentStart)
+        expect(requiredParent(syntax).range.endTokenIndex).toBe(40 + parentEnd)
+        expect(requiredParent(syntax).range.start.column).toBe(tokens[parentStart].location.column)
+        expect(requiredParent(syntax).range.end.column).toBe(tokens[parentEnd - 1].endColumn)
+        expect(requiredParent(syntax).typeArguments().first.range.startTokenIndex).toBe(40 + argumentStart)
+        expect(requiredParent(syntax).typeArguments().first.range.endTokenIndex).toBe(41 + argumentStart)
+        let arguments = requiredParent(syntax).typeArguments()
         arguments.clear()
-        expect(syntax.parentType.typeArguments().count).toBe(1)
+        expect(requiredParent(syntax).typeArguments().count).toBe(1)
 
         let nestedStream = Lexer().lex("class Child extends pkg.Parent<Left<Short>, Right<Int[]>?> implements Marker {}")
         nestedStream.emit("start")
         let nestedTokens = nestedStream.consumeAll<Token>("data")
         let nested = PrimitiveClassParser().parse(nestedTokens, snapshot)
         expect(nested.parentName).toBe("pkg.Parent")
-        expect(nested.parentType.name).toBe("pkg.Parent")
-        expect(nested.parentType.typeArguments().count).toBe(2)
-        expect(nested.parentType.typeArguments().first.name).toBe("Left")
-        expect(nested.parentType.typeArguments().first.typeArguments().first.name).toBe("Short")
-        expect(nested.parentType.typeArguments().last.name).toBe("Right")
-        expect(nested.parentType.typeArguments().last.nullableType).toBe(true)
-        expect(nested.parentType.typeArguments().last.typeArguments().first.name).toBe("Int")
-        expect(nested.parentType.typeArguments().last.typeArguments().first.arrayDimensions).toBe(1)
-        let firstArgument = nested.parentType.typeArguments().first
-        let lastArgument = nested.parentType.typeArguments().last
+        expect(requiredParent(nested).name).toBe("pkg.Parent")
+        expect(requiredParent(nested).typeArguments().count).toBe(2)
+        expect(requiredParent(nested).typeArguments().first.name).toBe("Left")
+        expect(requiredParent(nested).typeArguments().first.typeArguments().first.name).toBe("Short")
+        expect(requiredParent(nested).typeArguments().last.name).toBe("Right")
+        expect(requiredParent(nested).typeArguments().last.nullableType).toBe(true)
+        expect(requiredParent(nested).typeArguments().last.typeArguments().first.name).toBe("Int")
+        expect(requiredParent(nested).typeArguments().last.typeArguments().first.arrayDimensions).toBe(1)
+        let firstArgument = requiredParent(nested).typeArguments().first
+        let lastArgument = requiredParent(nested).typeArguments().last
         expect(firstArgument.range.start.column).toBe(nestedTokens[firstArgument.range.startTokenIndex].location.column)
         expect(firstArgument.range.end.column).toBe(nestedTokens[firstArgument.range.endTokenIndex - 1].endColumn)
         expect(lastArgument.range.start.column).toBe(nestedTokens[lastArgument.range.startTokenIndex].location.column)
@@ -1708,15 +1739,15 @@ testable class {
         expect(nestedTokens[lastArgument.range.startTokenIndex].value).toBe("Right")
         expect(nestedTokens[lastArgument.range.endTokenIndex - 1].value).toBe("?")
         expect(nested.implementedTypeNames()).toBe(["Marker"])
-        expect(nested.parentType.arrayDimensions).toBe(0)
-        expect(nested.parentType.nullableType).toBe(false)
+        expect(requiredParent(nested).arrayDimensions).toBe(0)
+        expect(requiredParent(nested).nullableType).toBe(false)
         let deepStream = Lexer().lex("class Child extends Parent<Box<List<Short>>> {}")
         deepStream.emit("start")
         let deep = PrimitiveClassParser().parse(deepStream.consumeAll<Token>("data"), snapshot)
-        expect(deep.parentType.typeArguments().first.typeArguments().first.typeArguments().first.name).toBe("Short")
+        expect(requiredParent(deep).typeArguments().first.typeArguments().first.typeArguments().first.name).toBe("Short")
         let originalArguments = PrimitiveTypeReferenceSyntax[]
-        originalArguments.add(syntax.parentType.typeArguments().first)
-        let copied = PrimitiveTypeReferenceSyntax(syntax.parentType.range, "Number", originalArguments)
+        originalArguments.add(requiredParent(syntax).typeArguments().first)
+        let copied = PrimitiveTypeReferenceSyntax(requiredParent(syntax).range, "Number", originalArguments)
         originalArguments.clear()
         expect(copied.typeArguments().count).toBe(1)
     }
@@ -1732,7 +1763,7 @@ testable class {
         expect(overlay.parentType == null).toBe(true)
         let merged = canonical.mergedWith(overlay)
         expect(merged.parentType).toBe(canonical.parentType)
-        expect(merged.parentType.typeArguments().first.name).toBe("Int")
+        expect(requiredParent(merged).typeArguments().first.name).toBe("Int")
         let legacy = PrimitiveClassSyntax(canonical.range, canonical.name,
             canonical.genericParameterName, canonical.parentName, canonical.fieldValues(),
             canonical.constructorValue, canonical.methodValues())
@@ -1741,15 +1772,15 @@ testable class {
         let plainStream = Lexer().lex("class Child extends Parent {}")
         plainStream.emit("start")
         let plain = PrimitiveClassParser().parse(plainStream.consumeAll<Token>("data"), snapshot)
-        expect(plain.parentType.name).toBe("Parent")
-        expect(plain.parentType.typeArguments().isEmpty).toBe(true)
+        expect(requiredParent(plain).name).toBe("Parent")
+        expect(requiredParent(plain).typeArguments().isEmpty).toBe(true)
         let implicitStream = Lexer().lex("class extends Number<Short> {}")
         implicitStream.emit("start")
         let implicitSyntax = PrimitiveClassParser().parse(implicitStream.consumeAll<Token>("data"),
             snapshot, implicitName: "Short")
         expect(implicitSyntax.name).toBe("Short")
         expect(implicitSyntax.parentName).toBe("Number")
-        expect(implicitSyntax.parentType.typeArguments().first.name).toBe("Short")
+        expect(requiredParent(implicitSyntax).typeArguments().first.name).toBe("Short")
     }
 
     async test `malformed parent arguments reject at original source tokens`() {

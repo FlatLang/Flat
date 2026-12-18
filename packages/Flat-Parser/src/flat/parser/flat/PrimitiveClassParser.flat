@@ -52,13 +52,13 @@ class {
 
     parseClass(String? implicitName, String? enclosingPath) -> PrimitiveClassSyntax {
         let start = index
-        var SourceRange nestedPrivateRange
-        var SourceRange nestedPublicRange
-        var SourceRange nestedStaticRange
+        var SourceRange? nestedPrivateRange = null
+        var SourceRange? nestedPublicRange = null
+        var SourceRange? nestedStaticRange = null
         if (enclosingPath && tokens[index].value == "public") { nestedPublicRange = range(index, index + 1); index++ }
         else if (enclosingPath && tokens[index].value == "private") { nestedPrivateRange = range(index, index + 1); index++ }
         if (enclosingPath && tokens[index].value == "static") { nestedStaticRange = range(index, index + 1); index++ }
-        var SourceRange testableRange
+        var SourceRange? testableRange = null
         let members = PrimitiveReferenceSyntax[]
         let cases = PrimitiveTestSyntax[]
         if (index < tokens.count && tokens[index].value == "[") {
@@ -80,7 +80,7 @@ class {
         }
         var Bool abstractClass
         var Bool dataClass
-        var SourceRange extensionModifierRange
+        var SourceRange? extensionModifierRange = null
         if (index < tokens.count && tokens[index].value == "extension") {
             extensionModifierRange = range(index, index + 1)
             index++
@@ -112,7 +112,7 @@ class {
                 requireParameterIdentifier("Expected generic parameter name")
                 let parameterName = tokens[index++].value
                 if (parameters.any({ _.name == parameterName })) syntax("Duplicate generic parameter '#parameterName'", parameterStart)
-                var PrimitiveTypeReferenceSyntax bound = null
+                var PrimitiveTypeReferenceSyntax? bound = null
                 if (index < tokens.count && tokens[index].value == "extends") {
                     index++
                     requireParameterIdentifier("Expected generic parameter bound")
@@ -127,11 +127,12 @@ class {
             require(">")
         }
         var String parentName
-        var PrimitiveTypeReferenceSyntax parentType
+        var PrimitiveTypeReferenceSyntax? parentType = null
         if (index < tokens.count && tokens[index].value == "extends") {
             index++
-            parentType = parentTypeReference(false)
-            parentName = parentType.name
+            let reference = parentTypeReference(false)
+            parentType = reference
+            parentName = reference.name
         }
         let implementedTypeNames = String[]
         if (index < tokens.count && tokens[index].value == "implements") {
