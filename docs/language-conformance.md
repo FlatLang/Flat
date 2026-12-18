@@ -116,6 +116,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: receiver label missing a name points to the closing parenthesis
 - driver: CompilerPackage: receiver label stores before the body and rejects positional construction
 - parse: PrimitiveClassParser: constructor colon follows the full type and preserves defaults
+- bind: primitive/PrimitiveClassBinder: promoted constructor fields retain declared mutability
 - parse: PrimitiveClassParser: compact nullable constructor labels retain defaults and source indexes
 - parse: PrimitiveClassParser: compact nullable constructor labels reject repeated nullable suffixes
 - driver: CompilerPackage: compact nullable constructor labels execute defaults and reject positional input
