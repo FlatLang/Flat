@@ -425,7 +425,7 @@ extension class {
         return defaultReturnValue
     }
 
-    public splitAtDotOperator(String this, String[] defaultReturnValue = null) -> String[] {
+    public splitAtDotOperator(String this, String[]? defaultReturnValue = null) -> String[]? => null {
         var prev = 0
         var dot    = findDotOperatorIndex()
 
@@ -671,7 +671,7 @@ extension class {
         return substring(start, index)
     }
 
-    public searchGenericType(String this, Int start, Bool backwards = true) -> String => null {
+    public searchGenericType(String this, Int start, Bool backwards = true) -> String? => null {
         if (backwards) {
             var Int stack = 0
             var Int index = 0
