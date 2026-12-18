@@ -1,0 +1,15 @@
+package app
+class Stamp {
+    visible var Long millis
+    public construct(this Long: millis) {
+        let stored = this.millis
+        external js { console.log('body', String(#{stored})); }
+    }
+}
+class Main {
+    public static main() {
+        let stamp = Stamp(millis: 42)
+        let result = stamp.millis
+        external js { console.log('read', String(#{result})); }
+    }
+}

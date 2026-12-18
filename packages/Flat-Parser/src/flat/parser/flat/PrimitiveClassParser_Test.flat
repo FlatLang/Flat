@@ -447,6 +447,35 @@ testable class {
         expect(failure.diagnostic.range.endTokenIndex).toBe(41 + equalsIndex)
     }
 
+    async test `receiver labels preserve field writes and named only limits`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:receiver-label"), "one")
+        let stream = Lexer().lex("class Stamp { construct(Int n, this Long: millis, this Int?: offset = null) {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 40)
+        let parameters = parsed.constructorValue.parameterValues()
+        expect(parsed.constructorValue.positionalLimit()).toBe(1)
+        expect(parameters[1].initializesExistingField).toBe(true)
+        expect(parameters[1].requiresName).toBe(true)
+        expect(parameters[1].typeName).toBe("Long")
+        expect(parameters[1].range.startTokenIndex).toBe(48)
+        expect(parameters[1].range.endTokenIndex).toBe(52)
+        expect(parameters.last.initializesExistingField).toBe(true)
+        expect(parameters.last.requiresName).toBe(true)
+        expect(parameters.last.typeName).toBe("Int?")
+    }
+
+    async test `receiver label missing a name points to the closing parenthesis`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-label"), "one")
+        let stream = Lexer().lex("class Stamp { construct(this Long:) {} }")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(tokens, snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.message.contains("Expected parameter name")).toBe(true)
+        expect(tokens[failure.diagnostic.range.startTokenIndex].value).toBe(")")
+    }
+
     async test `compact nullable constructor labels retain defaults and source indexes`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:compact-label"), "one")
         let stream = Lexer().lex("class Options { construct(Int?: level = null, Bool? : flag = null) {} }")

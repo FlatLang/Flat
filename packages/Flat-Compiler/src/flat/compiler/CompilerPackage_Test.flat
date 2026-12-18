@@ -12,6 +12,34 @@ import flat/semantic/binding/primitive/PrimitiveDefaultImport
 
 /** Public package API acceptance, separate from direct linker feature tests. */
 testable class {
+    async test `receiver label stores before the body and rejects positional construction`() {
+        let source = Es6ArtifactFiles.read(File("test-fixtures/receiver-label/Main.flat"))
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
+            CompilerSource("app/Main.flat", source)]), sink, "receiver-label.js", mainClass: "app/Main").completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+        expect(summary.succeeded).toBe(true)
+        let root = File(".flat-receiver-label-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "receiver-label.js")
+            Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
+            let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("body 42\nread 42\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+        let invalid = [source.replace("millis: 42", "42"), source.replace("millis: 42", "wrong: 42"),
+            source.replace("millis: 42", "millis: true"), source.replace("this Long: millis", "this Long:"),
+            source.replace("visible var Long millis", "visible var Long other")]
+        for (text in invalid) {
+            let rejected = MemoryCompilerArtifactSink()
+            let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
+                CompilerSource("app/Main.flat", text)]), rejected, "invalid.js", mainClass: "app/Main").completion.get()
+            expect(failure.succeeded).toBe(false)
+            expect(rejected.artifacts().count).toBe(0)
+        }
+    }
+
     async test `arrow constructor calls the receiver once after field initialization`() {
         let source = Es6ArtifactFiles.read(File("test-fixtures/arrow-constructor/Main.flat"))
         let sink = MemoryCompilerArtifactSink()
