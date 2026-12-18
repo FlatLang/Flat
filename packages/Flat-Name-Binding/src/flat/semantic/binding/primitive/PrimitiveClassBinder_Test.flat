@@ -528,7 +528,8 @@ testable class {
         let type = PrimitiveClassBinder().bind(
             PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot
         ).typeUnit
-        let statement = (Object)type.functionUnits().firstOrNull({ _.name == "run" }).statements().first
+        let statements = type.functionUnits().firstOrNull({ _.name == "run" }).statements()
+        let statement = (Object)statements.first
         let returned = (BoundReturnStatement)statement
         expect(returned.value.class.isOfType(BoundEvaluationExpression.class)).toBe(true)
         expect(returned.value.semanticType.value()).toBe("primitive:Int")

@@ -545,6 +545,7 @@ class {
     statementStart(Int tokenIndex) -> Bool {
         if (tokenIndex >= tokens.count) return false
         let value = tokens[tokenIndex].value
+        if (value == "++" || value == "--") return true
         if (value == "let" || value == "var" || value == "return" ||
             value == "fallthrough" || value == "break" || value == "continue" || value == "throw" || value == "native") return true
         if (tokens[tokenIndex].type != Token.Type.IDENTIFIER ||

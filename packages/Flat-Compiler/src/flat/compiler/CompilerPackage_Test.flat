@@ -31,6 +31,8 @@ testable class {
         let invalid = [source.replace("++month", "++42"), source.replace("++month", "++missing"),
             source.replace("++month", "++"), source.replace("++month", "++month + 1"),
             source.replace("--clock.month", "--clock?.month"),
+            source.replace("--clock.month", "++frozen").replace("clock.run()", "clock.run(); let frozen = 3"),
+            source.replace("--clock.month", "--clock.fixed").replace("public run()", "visible Int fixed = 2; public run()"),
             source.replace("--clock.month", "--clock.run()"),
             source.replace("let value = --clock.month", "let value = ++storedFlag").replace("clock.run()", "clock.run(); var Bool storedFlag = false")]
         for (text in invalid) {

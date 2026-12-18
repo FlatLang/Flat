@@ -2837,7 +2837,11 @@ class {
                     callbackScope ? callbackScope.asyncFunction : (scopedTypeResolver && scopedTypeResolver.asyncMethod))
             }
             if (value.operator == "++" || value.operator == "--") {
-                return PrimitiveExpressionBinder.bindPrefixUpdate(value.range, value.operator, operand)
+                if (operand.class.isOfType(BoundMemberAccessExpression.class)) {
+                    return PrimitiveClassBinder.bindPrefixField(value, (BoundMemberAccessExpression)operand,
+                        fields, publishedFields, declarationContext, constructors, typeHierarchy)
+                }
+                return PrimitiveExpressionBinder.bindPrefixUpdate(value.range, value.operator, operand, locals)
             }
             if (value.operator == "!") {
                 if (receiver) {
@@ -3951,6 +3955,20 @@ class {
             throw Exception("Postfix update requires a numeric local or field at #{value.range.startTokenIndex}")
         }
         return BoundPostfixUpdateExpression(value.range, target.semanticType, target, value.updateOperator)
+    }
+
+    public static bindPrefixField(PrimitiveUnarySyntax value, BoundMemberAccessExpression target,
+        BoundFieldUnit[] fields, BoundFieldUnit[] available, PrimitiveResolvedDeclarationContext context,
+        CallableSignature[] callables, TypeHierarchyComponent hierarchy) -> BoundEvaluationExpression {
+        let field = fields.firstOrNull({ _.identity.value == target.memberIdentity.value }) ?:
+            available.firstOrNull({ _.identity.value == target.memberIdentity.value })
+        if (!field || field.staticField || !field.mutableField || target.safeAccess)
+            throw Exception("Prefix update requires mutable instance storage at #{value.operand.range.startTokenIndex}")
+        if (!TypeOperations.unary("+", target.semanticType, value.range).valid)
+            throw Exception("Prefix update requires a numeric field at #{value.operand.range.startTokenIndex}")
+        return bindMemberCompound(value.range, target, value.operator == "++" ? "+=" : "-=",
+            BoundLiteralExpression(value.range, SemanticTypes.intType(), "1"), context, callables, hierarchy,
+            explicitStorage: true)
     }
 
     /** Retain receiver, operation and stored result in source order without replaying the lvalue. */

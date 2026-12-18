@@ -1404,7 +1404,11 @@ class {
                     currentTypeResolver && currentTypeResolver.asyncMethod)
             }
             if (value.operator == "++" || value.operator == "--") {
-                return PrimitiveExpressionBinder.bindPrefixUpdate(value.range, value.operator, operand)
+                if (operand.class.isOfType(BoundMemberAccessExpression.class)) {
+                    return PrimitiveClassBinder.bindPrefixField(value, (BoundMemberAccessExpression)operand,
+                        fields, currentAvailableFields, null, callables, currentHierarchy)
+                }
+                return PrimitiveExpressionBinder.bindPrefixUpdate(value.range, value.operator, operand, locals)
             }
             if (value.operator == "!") {
                 let absence = PrimitiveExpressionBinder.bindReferenceNegation(value.range, operand)

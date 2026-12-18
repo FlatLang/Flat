@@ -117,6 +117,11 @@ class {
         if (first == "native" && start + 1 < end && tokens[start + 1].value == "[") return PrimitiveExpressionStatementSyntax(
             range(start, end), expression(start, end)
         )
+        if (first == "++" || first == "--") {
+            let update = expression(start, end)
+            if (!update.class.isOfType(PrimitiveUnarySyntax.class)) syntax("Expected prefix update", start, end)
+            return PrimitiveExpressionStatementSyntax(range(start, end), update)
+        }
         if (first != "continue" && bareLocal(tokens, start, end)) return parseLocal(start, end)
         var Int assignmentCursor = start
         var Int assignmentDepth

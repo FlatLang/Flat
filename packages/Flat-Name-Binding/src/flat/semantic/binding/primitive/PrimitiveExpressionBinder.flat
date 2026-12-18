@@ -49,11 +49,14 @@ class {
     var SourceRange originalCallbackRange
     var LocalBinding[] implicitParameters = LocalBinding[]
     /** Local prefix updates store and yield the new value using the assignment-value contract. */
-    public static bindPrefixUpdate(SourceRange range, String operator, BoundExpression operand) -> BoundExpression {
+    public static bindPrefixUpdate(SourceRange range, String operator, BoundExpression operand, LocalBinding[] locals) -> BoundExpression {
         if (!operand.class.isOfType(BoundReferenceExpression.class)) {
             throw Exception("Prefix update requires a local reference")
         }
         let target = (BoundReferenceExpression)operand
+        let local = locals.firstOrNull({ _.identity.value == target.symbolIdentity.value })
+        if (local && !local.mutableStorage && local.identity.symbolKind != "field")
+            throw Exception("Prefix update requires mutable storage at #{range.startTokenIndex}")
         if (!TypeOperations.unary("+", target.semanticType, range).valid) {
             throw Exception("Prefix update requires a numeric local")
         }
@@ -1452,7 +1455,7 @@ class {
             let value = (PrimitiveUnarySyntax)syntax
             let operand = bindSyntax(value.operand, locals, callables)
             if (value.operator == "++" || value.operator == "--") {
-                return bindPrefixUpdate(value.range, value.operator, operand)
+                return bindPrefixUpdate(value.range, value.operator, operand, locals)
             }
             if (value.operator == "!") {
                 let absence = bindReferenceNegation(value.range, operand)
