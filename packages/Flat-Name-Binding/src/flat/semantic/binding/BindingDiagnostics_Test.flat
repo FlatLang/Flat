@@ -22,6 +22,7 @@ testable class {
         )
         let found = BindingReference(["found"], fixture.range(15, 16))
         let missing = BindingReference(["missing"], fixture.range(12, 13))
+        expect(BindingDiagnostics.fromLookup(work, found.range, lookup.lookup(found.segments(), context))).toBe(null)
         let result = NameBinder(lookup).bind(work, [found, missing], context)
 
         expect(result.boundReferences().count).toBe(1)
@@ -58,6 +59,8 @@ testable class {
             missing
         )
 
+        if (!ambiguousDiagnostic) throw Exception("Expected an ambiguous lookup diagnostic")
+        if (!missingDiagnostic) throw Exception("Expected an unresolved lookup diagnostic")
         expect(ambiguousDiagnostic.code).toBe("binding.ambiguous")
         expect(ambiguousDiagnostic.candidateValues).toBe([
             earlier.symbol.identity.value,

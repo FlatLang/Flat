@@ -3,6 +3,45 @@ package flat/semantic/binding
 import flat/compiler/models
 
 testable class {
+    test `optional candidate inputs preserve the selected package and owner`() {
+        let fixture = BinderWorkItem_TestFixture()
+        let other = PackageIdentity("workspace", "flat/other")
+        let owner = fixture.declaration("class", "Owner", 4)
+        let local = fixture.candidate("localValue", 1, "local")
+        let fallback = fixture.candidate("fallback", 2, "type", packageIdentity: null, ownerType: null)
+        let member = fixture.candidate("memberValue", 3, "member", packageIdentity: other, ownerType: owner)
+
+        expect(local.packageIdentity).toBe(fixture.packageIdentity)
+        expect(local.ownerType).toBe(null)
+        expect(fallback.packageIdentity).toBe(fixture.packageIdentity)
+        expect(fallback.symbol.scopeIdentity.packageIdentity).toBe(fixture.packageIdentity)
+        expect(member.packageIdentity).toBe(other)
+        expect(member.symbol.scopeIdentity.packageIdentity).toBe(other)
+        expect(member.ownerType).toBe(owner)
+    }
+
+    test `absent layers are independent and ownerless lookups cannot access private members`() {
+        let fixture = BinderWorkItem_TestFixture()
+        let owner = fixture.declaration("class", "Owner", 4)
+        let context = BindingLookupContext(fixture.packageIdentity, null)
+        let ownerContext = BindingLookupContext(fixture.packageIdentity, owner)
+        let lookup = fixture.lookup(parameters: null, members: null, types: null, packageDeclarations: null)
+        let hidden = fixture.candidate("hidden", 1, "member", visibility: "private", ownerType: owner)
+        lookup.members.add(hidden)
+        expect(lookup.lookup("hidden", context).candidate).toBe(null)
+        expect(lookup.lookup("hidden", ownerContext).candidate).toBe(hidden)
+        expect(lookup.parameters.find("hidden", ownerContext).isEmpty).toBe(true)
+        expect(fixture.lookup().lookup("hidden", ownerContext).found).toBe(false)
+    }
+
+    test `members and restricted visibility still require an owner`() {
+        let fixture = BinderWorkItem_TestFixture()
+        var Int rejected
+        try { fixture.candidate("a", 1, "member") } catch (Exception error) { rejected++ }
+        try { fixture.candidate("b", 2, "type", visibility: "private") } catch (Exception error) { rejected++ }
+        try { fixture.candidate("c", 3, "type", visibility: "protected") } catch (Exception error) { rejected++ }
+        expect(rejected).toBe(3)
+    }
     test `lookup precedence covers locals parameters members types package and imports`() {
         let fixture = BinderWorkItem_TestFixture()
         let owner = fixture.declaration("class", "Example", 20)
