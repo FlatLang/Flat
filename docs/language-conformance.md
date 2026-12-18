@@ -26,6 +26,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: ImportParser: only a complete import path publishes an AST node
 - parse: PackageParser: only a complete package path publishes an AST node
 - parse: PrimitiveClassParser: static import visibility distinguishes exported and private members
+- bind: primitive/PrimitiveClassPartitionBinder: namespace imports select distinct Widget identities without renaming syntax
+- bind: primitive/PrimitiveClassPartitionBinder: namespace missing imports retain canonical diagnostics
+- bind: primitive/PrimitiveClassPartitionBinder: infers owner generic constructor through a source-owned array receiver
 - bind: primitive/PrimitiveClassPartitionBinder: forwarded receiver retains generic owner identity
 - bind: primitive/PrimitiveClassPartitionBinder: explicit static collisions preserve use range and canonical order
 - bind: primitive/PrimitiveClassPartitionBinder: missing static owner and alias imports reject actual metadata ranges

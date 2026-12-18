@@ -3,6 +3,7 @@ package flat/writer
 import flat/ast
 import flat/parser/matchers
 import flat/compiler/models
+import flat/datastruct/list/ArrayIterator
 import flat/log
 
 import flat/writer/WriterPatternExtensions
