@@ -215,6 +215,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Bare typed arrow getters
 - parse: PrimitiveClassParser: bare applied getters separate from initialized generic fields and each other
 - parse: PrimitiveClassParser: malformed applied getter type does not form a member boundary
+- parse: PrimitiveClassParser: nullable getters retain their suffix between stored fields
+- parse: PrimitiveClassParser: nullable getter rejects repeated suffix at second question mark
 - parse: PrimitiveClassParser: bare typed getter follows a nested lazy property expression
 - parse: PrimitiveClassParser: same line typed getter cannot terminate an arrow expression
 - README: Array-valued arrow getters

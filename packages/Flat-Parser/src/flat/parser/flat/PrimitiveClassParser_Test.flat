@@ -1829,6 +1829,34 @@ testable class {
         expect(methods[4].declaration()).toBe(null)
     }
 
+    async test `nullable getters retain their suffix between stored fields`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-getter"), "one")
+        let stream = Lexer().lex("class Snapshot { var Source[] values\n" +
+            "visible String? mainClass => ownedMainClass?.concat(\"\")\n" +
+            "var String? ownedMainClass\nString? copy => mainClass\nInt[]? items => null }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(syntax.fieldValues().count).toBe(2)
+        let getters = syntax.methodValues()
+        expect(getters.count).toBe(3)
+        expect(getters.first.name).toBe("mainClass")
+        expect(getters.first.returnTypeName).toBe("String?")
+        expect(getters.first.range.end.lineNumber).toBe(2)
+        expect(getters[1].returnTypeName).toBe("String?")
+        expect(getters.last.returnTypeName).toBe("Int[]?")
+    }
+
+    async test `nullable getter rejects repeated suffix at second question mark`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-getter"), "one")
+        let stream = Lexer().lex("class Snapshot { visible String? ? mainClass => null }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+        expect(failure.diagnostic.range.start.column).toBe(34)
+    }
+
     async test `nested multi argument nullable types share callable and property grammar`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:interface-nested-types"), "one")
         let stream = Lexer().lex("interface Contract { visible Pair<Int,Box<String[]>>? value " +

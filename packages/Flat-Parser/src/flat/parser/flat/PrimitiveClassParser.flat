@@ -313,23 +313,7 @@ class {
                 }
                 let typeStart = propertyCursor
                 let typedProperty = readOnly || visibleProperty || lazyProperty || bareGetterAt(typeStart)
-                if (typedProperty && propertyCursor < tokens.count &&
-                    tokens[propertyCursor].type == Token.Type.IDENTIFIER) {
-                    propertyCursor++
-                    if (propertyCursor < tokens.count && tokens[propertyCursor].value == "<") {
-                        var Int depth
-                        while (propertyCursor < tokens.count) {
-                            let part = tokens[propertyCursor++].value
-                            if (part == "<") depth++
-                            else if (part == ">") depth--
-                            if (depth == 0) break
-                        }
-                    }
-                    while (propertyCursor + 1 < tokens.count &&
-                        tokens[propertyCursor].value == "[" && tokens[propertyCursor + 1].value == "]") {
-                        propertyCursor += 2
-                    }
-                }
+                if (typedProperty) propertyCursor = fieldTypeEnd(typeStart)
                 if (readOnly && (propertyCursor + 1 >= tokens.count || tokens[propertyCursor].type != Token.Type.IDENTIFIER ||
                     tokens[propertyCursor + 1].value == "<=>")) syntax("Expected read-only property name or field", propertyCursor)
                 if (readOnly && tokens[propertyCursor + 1].value != "=>" && tokens[index].value == "let") {
@@ -1375,15 +1359,17 @@ class {
     bareGetterAt(Int start) -> Bool {
         if (start + 2 >= tokens.count || tokens[start].type != Token.Type.IDENTIFIER) return false
         if (tokens[start + 1].type == Token.Type.IDENTIFIER) return tokens[start + 2].value == "=>"
-        if (start + 4 >= tokens.count ||
-            (tokens[start + 1].value != "[" && tokens[start + 1].value != "<")) return false
+        if (start + 3 >= tokens.count ||
+            (tokens[start + 1].value != "[" && tokens[start + 1].value != "<" &&
+                tokens[start + 1].value != "?")) return false
         var Int name
         try { name = fieldTypeEnd(start) }
         catch (ParseFailure error) { return false }
         if (name + 1 >= tokens.count || tokens[name].type != Token.Type.IDENTIFIER ||
             tokens[name + 1].value != "=>") return false
-        if (tokens[name - 1].value == "]") return true
-        if (tokens[name - 1].value != ">") return false
+        let suffix = tokens[name - 1].value == "?" ? name - 2 : name - 1
+        if (suffix == start || tokens[suffix].value == "]") return true
+        if (tokens[suffix].value != ">") return false
         // Balanced angles alone do not establish a well-formed applied type.
         try { PrimitiveFunctionParser().parseTypeTokens(tokens.skip(start).take(name - start), snapshot) }
         catch (ParseFailure error) { return false }
