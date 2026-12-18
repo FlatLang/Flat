@@ -86,6 +86,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Construction and delegation
 
+- parse: PrimitiveClassParser: arrow constructor call owns nested arguments and leaves the next method
+- parse: PrimitiveClassParser: arrow constructor rejects a bare name without a call
+- driver: CompilerPackage: arrow constructor calls the receiver once after field initialization
+
 - Java: Constructor.decodeStatement
 - parse: PrimitiveClassParser: parent delegation owns its nested body but not the next method
 - bind: primitive/PrimitiveInheritanceBinder: trailing parent delegation follows the terminal child initializer

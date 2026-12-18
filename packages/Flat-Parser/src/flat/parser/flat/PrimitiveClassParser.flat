@@ -784,7 +784,10 @@ class {
             let directWrite = index + 1 < tokens.count && tokens[index].type == Token.Type.IDENTIFIER && tokens[index + 1].value == "="
             let receiverWrite = index + 3 < tokens.count && tokens[index].value == "this" &&
                 tokens[index + 1].value == "." && tokens[index + 2].type == Token.Type.IDENTIFIER && tokens[index + 3].value == "="
-            if (directWrite || receiverWrite) {
+            // An ordinary call is a body effect, not a constructor edge.
+            let ordinaryCall = index + 1 < tokens.count && tokens[index].type == Token.Type.IDENTIFIER &&
+                tokens[index].value != "super" && tokens[index].value != "this" && tokens[index + 1].value == "("
+            if (directWrite || receiverWrite || ordinaryCall) {
                 let end = declarationEnd(start)
                 let body = PrimitiveStatementParser().parse(tokens.skip(index).take(end - index), snapshot,
                     index + tokenIndexOffset).statements()
