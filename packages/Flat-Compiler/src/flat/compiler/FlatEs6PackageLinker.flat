@@ -60,7 +60,7 @@ class {
 
     public async link(
         CompilerSource[] sourceValues,
-        DeclarationIdentity arrayDeclaration = null,
+        DeclarationIdentity? arrayDeclaration = null,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
     ) -> String {
         if (!sourceValues || sourceValues.any({ !_ }) || sourceValues.count > maxSources) {
@@ -80,7 +80,7 @@ class {
     public async linkSources(
         CompilerSourceProvider provider,
         String[] identities,
-        DeclarationIdentity arrayDeclaration = null,
+        DeclarationIdentity? arrayDeclaration = null,
         String? mainClass = null,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
     ) -> String {
@@ -103,8 +103,8 @@ class {
     async linkSelected(
         CompilerSourceProvider provider,
         String[] ordered,
-        DeclarationIdentity arrayDeclaration,
-        CompilerSource[] suppliedSources = null,
+        DeclarationIdentity? arrayDeclaration,
+        CompilerSource[]? suppliedSources = null,
         String? mainClass = null,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
     ) -> String {

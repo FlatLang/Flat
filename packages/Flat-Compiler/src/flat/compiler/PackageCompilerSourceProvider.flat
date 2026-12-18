@@ -25,9 +25,9 @@ class extends CompilerSourceProvider {
 
     public construct(private CompilerSourceProvider source, private CompilerSession session,
         private String[] ordered, visible Int capacity, visible Int maxCharacters,
-        private CompilerSourceReadSchedule schedule = null,
-        private CompilerSourceReadObserver observer = null,
-        private CompilerInvocationObserver invocationObserver = null) {
+        private CompilerSourceReadSchedule? schedule = null,
+        private CompilerSourceReadObserver? observer = null,
+        private CompilerInvocationObserver? invocationObserver = null) {
         if (!source || !session || !ordered || capacity <= 0 || maxCharacters <= 0) {
             throw Exception("Package source reads require source, session and positive bounds")
         }

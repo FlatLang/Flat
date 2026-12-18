@@ -15,9 +15,9 @@ class CompilerCli {
         System.exit(run(invocation))
     }
 
-    public static async run(String[] args, CompilerInvocationObserver observer = null,
-        CompilerSourceReadSchedule sourceReadSchedule = null,
-        CompilerInvocationAdmissionStream admissionStream = null) -> Int {
+    public static async run(String[] args, CompilerInvocationObserver? observer = null,
+        CompilerSourceReadSchedule? sourceReadSchedule = null,
+        CompilerInvocationAdmissionStream? admissionStream = null) -> Int {
         var Bool diagnosticBatchEmitted
         var CompilationSummary terminalSummary
         var String diagnosticRevision = "unavailable-before-terminal-session"
@@ -214,8 +214,8 @@ class CompilerCli {
      * Session artifact acceptance means staging, not destination publication.
      */
     public static publishArtifacts(SpooledCompilerArtifactSink spool,
-        FilesystemCompilerArtifactSink destination, Exception primaryFailure = null) {
-        var Exception failure = primaryFailure
+        FilesystemCompilerArtifactSink destination, Exception? primaryFailure = null) {
+        var Exception? failure = primaryFailure
         var Exception cleanupFailure
         var Bool published
         try {

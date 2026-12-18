@@ -90,7 +90,7 @@ testable class {
         visible var String observedIdentity
         override public async linkSources(
             CompilerSourceProvider provider, String[] identities,
-            DeclarationIdentity arrayDeclaration = null, String? mainClass = null,
+            DeclarationIdentity? arrayDeclaration = null, String? mainClass = null,
             PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
         ) -> String {
             observedIdentity = identities.first.concat("")
@@ -126,7 +126,7 @@ testable class {
         visible var Bool cleaned
         override public async linkSources(
             CompilerSourceProvider provider, String[] identities,
-            DeclarationIdentity arrayDeclaration = null, String? mainClass = null,
+            DeclarationIdentity? arrayDeclaration = null, String? mainClass = null,
             PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
         ) -> String {
             try { provider.load(identities.first) }
@@ -428,7 +428,7 @@ testable class {
 
         override public async linkSources(
             CompilerSourceProvider provider, String[] identities,
-            DeclarationIdentity arrayDeclaration = null, String? mainClass = null,
+            DeclarationIdentity? arrayDeclaration = null, String? mainClass = null,
             PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
         ) -> String {
             calls++

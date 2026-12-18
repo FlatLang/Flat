@@ -54,7 +54,7 @@ class {
     }
 
     async walk(File file, SourceExclusion[] exclusions, String[] visited, Int depth,
-        cancelled() -> Bool, File globBase = null, String pattern = null) {
+        cancelled() -> Bool, File? globBase = null, String? pattern = null) {
         checkCancellation(cancelled)
         if (depth > maxDepth) throw Exception("Source discovery exceeds configured depth capacity")
         for (exclusion in exclusions) {

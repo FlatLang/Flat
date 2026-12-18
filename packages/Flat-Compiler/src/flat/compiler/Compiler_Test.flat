@@ -269,7 +269,7 @@ testable class {
 
         override public async linkSources(
             CompilerSourceProvider provider, String[] identities,
-            DeclarationIdentity arrayDeclaration = null, String? mainClass = null,
+            DeclarationIdentity? arrayDeclaration = null, String? mainClass = null,
             PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
         ) -> String {
             observedCount = defaultImports.count
@@ -310,7 +310,7 @@ testable class {
 
         override public async linkSources(
             CompilerSourceProvider provider, String[] identities,
-            DeclarationIdentity arrayDeclaration = null, String? mainClass = null,
+            DeclarationIdentity? arrayDeclaration = null, String? mainClass = null,
             PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
         ) -> String {
             calls++
@@ -573,11 +573,11 @@ testable class {
         visible var Bool cleanupEntered
         visible Future.CompletableFuture<Bool> cleanupStarted = Future.create<Bool>()
         public construct(visible Future<Bool> gate, visible Bool fail = false,
-            visible Future<Bool> cleanupGate = null) =>
+            visible Future<Bool>? cleanupGate = null) =>
             super(maxSources: 64, maxSourceCharacters: 65536, maxTokensPerSource: 8192,
                 maxTypes: 256, maxFragments: 256)
         override public async linkSources(CompilerSourceProvider provider, String[] identities,
-            DeclarationIdentity arrayDeclaration = null, String? mainClass = null,
+            DeclarationIdentity? arrayDeclaration = null, String? mainClass = null,
             PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]) -> String {
             entered = true
             try {
@@ -1704,7 +1704,7 @@ testable class {
         Es6ArtifactFiles.remove(root)
     }
 
-    async fixtureClass(CompilerSource source, String name, String target = null) -> PrimitiveClassSyntax {
+    async fixtureClass(CompilerSource source, String name, String? target = null) -> PrimitiveClassSyntax {
         let snapshot = SourceSnapshotIdentity(SourceIdentity(source.identity), "compiler-input")
         let stream = Lexer().lexInterpolated(source.text)
         stream.emit("start")

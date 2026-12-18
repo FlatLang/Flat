@@ -18,12 +18,12 @@ class {
         visible Executor executor = InlineExecutor(),
         visible FlatEs6SourceCompiler sourceCompiler = FlatEs6SourceCompiler(),
         visible FlatEs6PackageLinker packageLinker = FlatEs6PackageLinker(),
-        private CompilerPackageReuse packageReuse = null,
+        private CompilerPackageReuse? packageReuse = null,
         visible Int maxActiveSources = 1,
         visible Int maxQueuedSources = 0,
-        private CompilerSourceReadSchedule sourceReadSchedule = null,
-        private CompilerSourceReadObserver sourceReadObserver = null,
-        private CompilerInvocationObserver invocationObserver = null
+        private CompilerSourceReadSchedule? sourceReadSchedule = null,
+        private CompilerSourceReadObserver? sourceReadObserver = null,
+        private CompilerInvocationObserver? invocationObserver = null
     ) {
         if (maxActiveSources <= 0 || maxQueuedSources < 0 ||
             maxActiveSources > 2147483647 - maxQueuedSources) {
@@ -90,7 +90,7 @@ class {
         String artifactIdentity,
         CompilerSession session,
         String? mainClass,
-        CompilerPackageSnapshot snapshot = null,
+        CompilerPackageSnapshot? snapshot = null,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
     ) -> CompilerSession {
         if (!sources || !sink || !session) throw Exception("Package start requires provider, sink and session")
@@ -239,7 +239,7 @@ class {
         String artifactIdentity,
         String? mainClass,
         CompilerSession session,
-        CompilerPackageSnapshot snapshot = null,
+        CompilerPackageSnapshot? snapshot = null,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
     ) {
         if (session.cancelled) return
