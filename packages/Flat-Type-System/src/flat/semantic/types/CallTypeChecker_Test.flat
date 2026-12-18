@@ -1,6 +1,22 @@
 package flat/semantic/types
 
 testable class {
+    test `call results distinguish absent and supplied diagnostics`() {
+        let fixture = TypeSystem_TestFixture()
+        let type = SemanticTypes.unitType()
+        let target = fixture.signature("run", "function", SemanticType[], type, null)
+        let omitted = CallCheckResult(target, TypeConversion[], type)
+        let absent = CallCheckResult(target, TypeConversion[], type, null)
+        let diagnostic = TypeDiagnostic("type.call-arity", "Wrong arity", fixture.range())
+        let rejected = CallCheckResult(target, TypeConversion[], SemanticTypes.errorType(), diagnostic)
+
+        expect(omitted.valid).toBe(true)
+        expect(omitted.diagnostic).toBe(null)
+        expect(absent.valid).toBe(true)
+        expect(absent.diagnostic).toBe(null)
+        expect(rejected.valid).toBe(false)
+        expect(rejected.diagnostic).toBe(diagnostic)
+    }
     test `static getter evidence rejects method inputs`() {
         let fixture = TypeSystem_TestFixture()
         var Exception failure
