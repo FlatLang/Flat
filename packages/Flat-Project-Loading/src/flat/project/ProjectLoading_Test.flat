@@ -51,6 +51,10 @@ testable class {
         expect(package.defaultImports.count).toBe(1)
         expect(package.defaultImports.first.staticImport).toBe(true)
         expect(ProjectImport("flat/example/Value").alias).toBe(null)
+        let unaliased = ProjectImport("flat/example/Value", true, null)
+        expect(unaliased.alias == null).toBe(true)
+        expect(unaliased.staticImport).toBe(true)
+        expect(unaliased.location).toBe("flat/example/Value")
     }
 
     test `project model owns immutable package dependency import and target options`() {
@@ -185,7 +189,9 @@ testable class {
         let provider = InMemorySourceProvider()
         let identity = SourceIdentity("memory:Example.flat")
         provider.add(identity, "sha256:abc", "class Example {}")
-        let loaded = provider.load(identity)
+        let SourceProvider lookup = provider
+        expect(lookup.load(SourceIdentity("memory:missing.flat")) == null).toBe(true)
+        let loaded = lookup.load(identity)
 
         expect(provider.identities()).toBe([identity])
         expect(loaded.snapshot.value).toBe("memory:Example.flat@sha256:abc")
