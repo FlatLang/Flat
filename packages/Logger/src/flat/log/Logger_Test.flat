@@ -19,6 +19,28 @@ testable class {
         Logger.resetLoggingLevels()
     }
 
+    async test `optional destinations preserve single shared and per level precedence`() {
+        let defaults = Logger(null, label: null, stream: null, streams: null, infoStreams: null)
+        expect(Object.referenceEquals(defaults.infoStreams, Logger.defaultInfoStreams)).toBe(true)
+        let single = Logger(stream: Console.out, streams: [Console.error], infoStreams: [Console.warn])
+        expect(Object.referenceEquals(single.infoStreams.first, Console.out)).toBe(true)
+        let shared = Logger(streams: [Console.error], infoStreams: [Console.warn])
+        expect(Object.referenceEquals(shared.infoStreams.first, Console.error)).toBe(true)
+        let specific = Logger(infoStreams: [Console.warn])
+        expect(Object.referenceEquals(specific.infoStreams.first, Console.warn)).toBe(true)
+        expect(Object.referenceEquals(specific.errorStreams, Logger.defaultErrorStreams)).toBe(true)
+    }
+
+    async test `line suffix applies independently to every line`() {
+        let log = Logger(showFormatting: false)
+        log.lineSuffix = "!"
+        let output = Console.out.captureOutput({ log.info("one\ntwo") })
+        expect(output).toBe(["one!\ntwo!"])
+        log.linePrefix = ">"
+        let both = Console.out.captureOutput({ log.info("one\ntwo") })
+        expect(both).toBe([">one!\n>two!"])
+    }
+
     async test `can log a basic trace message`() {
         Logger.defaultLoggingLevel = Logger.TRACE
         Logger.defaultShowFormatting = false
