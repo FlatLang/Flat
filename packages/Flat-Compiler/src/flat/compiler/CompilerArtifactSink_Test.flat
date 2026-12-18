@@ -763,7 +763,7 @@ testable class {
             publications++
             if (throwOnDelivery) throw Exception("observer delivery failure")
         }
-        override public finalized(CompilerArtifactLifecycleBinding binding, String path, Bool removed, Exception failure) {
+        override public finalized(CompilerArtifactLifecycleBinding binding, String path, Bool removed, Exception? failure) {
             check(binding)
             if (removed == File(path).exists) invalidObservation = true
             finalizers++

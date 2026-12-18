@@ -53,7 +53,7 @@ testable class {
             if (!File(binding.destination).isFile) invalid = true
             publicationCount++
         }
-        override public finalized(CompilerArtifactLifecycleBinding binding, String path, Bool removed, Exception failure) {
+        override public finalized(CompilerArtifactLifecycleBinding binding, String path, Bool removed, Exception? failure) {
             check(binding)
             if (!removed || failure != null || File(path).exists) invalid = true
             finalizedCount++

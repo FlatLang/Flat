@@ -46,7 +46,7 @@ testable class {
             if (!File(destination).isFile || File(payload).exists) invalid = true
             if (throwCallbacks) throw Exception("controlled observer failure")
         }
-        override public finalized(CompilerArtifactLifecycleBinding binding, String path, Bool removed, Exception failure) {
+        override public finalized(CompilerArtifactLifecycleBinding binding, String path, Bool removed, Exception? failure) {
             check(binding)
             finalizedCount++
             lastRemoved = removed

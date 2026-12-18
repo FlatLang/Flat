@@ -26,7 +26,7 @@ class extends CompilerArtifactSink {
     visible Int pendingCleanupCount => pendingCleanup.count
 
     public construct(visible File root, visible Int cleanupCapacity = 64,
-        visible String revision = "", visible CompilerArtifactLifecycleObserver observer = null) {
+        visible String revision = "", visible CompilerArtifactLifecycleObserver? observer = null) {
         if (!root || cleanupCapacity <= 0) throw Exception("Filesystem artifact sink requires root and positive cleanup capacity")
         if (observer && (!revision || revision.count == 0)) throw Exception("Artifact observer requires revision")
         Es6ArtifactFiles.ensureDirectory(root)

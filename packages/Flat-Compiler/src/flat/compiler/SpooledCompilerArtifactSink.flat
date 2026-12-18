@@ -40,8 +40,8 @@ class extends CompilerArtifactSink {
     var Bool mutating
 
     public construct(visible File root, visible Int capacity, visible Long maxBytes = 1048576,
-        visible String revision = "", visible File destination = null,
-        visible CompilerArtifactLifecycleObserver observer = null) {
+        visible String revision = "", visible File? destination = null,
+        visible CompilerArtifactLifecycleObserver? observer = null) {
         if (!root || capacity <= 0 || maxBytes <= 0) {
             throw Exception("Spooled sink requires root and positive count and byte capacities")
         }

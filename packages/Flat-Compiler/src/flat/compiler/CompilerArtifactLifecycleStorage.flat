@@ -7,13 +7,13 @@ import flat/writer/es6/bound
 class {
     var Bool created
     var Bool payloadCreated
-    visible var Exception failure
+    visible var Exception? failure
 
-    public construct(visible File file, visible CompilerArtifactLifecycleBinding binding,
-        visible CompilerArtifactLifecycleObserver observer, visible File payload = null) {}
+    public construct(visible File file, visible CompilerArtifactLifecycleBinding? binding,
+        visible CompilerArtifactLifecycleObserver? observer, visible File? payload = null) {}
 
     /** lstat distinguishes an absent entry from inaccessible storage and dangling links. */
-    public static pathPresent(File path) -> Bool {
+    public static pathPresent(File? path) -> Bool {
         if (!path) return false
         var Bool present
         native_array native var Char[] errorMessage
@@ -37,13 +37,13 @@ class {
     observeExisting() {
         if (!created && pathPresent(file)) {
             created = true
-            if (observer) {
+            if (observer && binding) {
                 try { observer.temporaryCreated(binding, file.normalizedLocation) } catch (Exception error) {}
             }
         }
         if (payload && !payloadCreated && pathPresent(payload)) {
             payloadCreated = true
-            if (observer) {
+            if (observer && binding) {
                 try { observer.temporaryCreated(binding, payload.normalizedLocation) } catch (Exception error) {}
             }
         }
@@ -55,22 +55,22 @@ class {
     }
 
     observeAbsent() {
-        if (payloadCreated && !pathPresent(payload)) {
+        if (payload && payloadCreated && !pathPresent(payload)) {
             payloadCreated = false
-            if (observer) {
+            if (observer && binding) {
                 try { observer.temporaryRemoved(binding, payload.normalizedLocation) } catch (Exception error) {}
             }
         }
         if (created && !pathPresent(file)) {
             created = false
-            if (observer) {
+            if (observer && binding) {
                 try { observer.temporaryRemoved(binding, file.normalizedLocation) } catch (Exception error) {}
             }
         }
     }
 
     public publicationObserved() {
-        if (observer) {
+        if (observer && binding) {
             try { observer.published(binding) } catch (Exception error) {}
         }
     }
@@ -88,7 +88,7 @@ class {
             observeAbsent()
             removed = !pathPresent(file) && !pathPresent(payload)
         } catch (Exception error) { if (!failure) failure = error }
-        if (observer) {
+        if (observer && binding) {
             try { observer.finalized(binding, file.normalizedLocation, removed, failure) }
             catch (Exception error) {}
         }

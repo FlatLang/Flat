@@ -71,8 +71,8 @@ class CompilerProductionDriver {
         var Int sequence
         visible var Int deliveryFailures
 
-        emit(CompilerArtifactLifecycleBinding binding, String transition, String path = null,
-            Bool removed = false, Exception failure = null) {
+        emit(CompilerArtifactLifecycleBinding binding, String transition, String? path = null,
+            Bool removed = false, Exception? failure = null) {
             try {
                 sequence++
                 let encodedPath = path != null ? CompilerEvidence.quote(path) : "null"
@@ -92,7 +92,7 @@ class CompilerProductionDriver {
         override public published(CompilerArtifactLifecycleBinding binding) {
             emit(binding, "published")
         }
-        override public finalized(CompilerArtifactLifecycleBinding binding, String path, Bool removed, Exception failure) {
+        override public finalized(CompilerArtifactLifecycleBinding binding, String path, Bool removed, Exception? failure) {
             emit(binding, "finalized", path, removed, failure)
         }
     }

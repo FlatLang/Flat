@@ -14,5 +14,5 @@ abstract class {
     public temporaryCreated(CompilerArtifactLifecycleBinding binding, String path) {}
     public temporaryRemoved(CompilerArtifactLifecycleBinding binding, String path) {}
     public published(CompilerArtifactLifecycleBinding binding) {}
-    public finalized(CompilerArtifactLifecycleBinding binding, String path, Bool removed, Exception failure) {}
+    public finalized(CompilerArtifactLifecycleBinding binding, String path, Bool removed, Exception? failure) {}
 }

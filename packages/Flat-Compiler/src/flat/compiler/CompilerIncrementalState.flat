@@ -22,14 +22,14 @@ class extends CompilerSourceProvider {
     native var Object state
     private var Bool admissionEmissionStarted
     private CompilerSourceProvider provider
-    private CompilerArtifactLifecycleObserver manifestObserver
+    private CompilerArtifactLifecycleObserver? manifestObserver
     private var CompilerArtifactLifecycleStorage manifestTemporary
     private var CompilerArtifactLifecycleBinding manifestBinding
     visible Bool reused
 
     public construct(CompilerSourceProvider provider, File[] files, String[] arguments,
         File destination, Long maxArtifactBytes, Int maxSourceCharacters = 1048576,
-        String toolLocation = null, CompilerArtifactLifecycleObserver manifestObserver = null) {
+        String? toolLocation = null, CompilerArtifactLifecycleObserver? manifestObserver = null) {
         if (!provider || !files || !arguments || !destination || maxArtifactBytes <= 0 ||
             maxSourceCharacters <= 0) throw Exception("Persistent compiler state requires bounded inputs")
         this.provider = provider
