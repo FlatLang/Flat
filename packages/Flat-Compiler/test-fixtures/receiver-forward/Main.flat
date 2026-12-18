@@ -1,0 +1,11 @@
+package probe
+class Main {
+    public static main() {
+        let first = Writer()
+        let other = Writer()
+        let Writer result = first.line(7).write(8)
+        let same = result == first
+        let distinct = result != other
+        external js { console.log(#{same}, #{distinct}); }
+    }
+}

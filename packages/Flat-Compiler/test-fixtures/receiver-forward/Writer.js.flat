@@ -1,0 +1,6 @@
+package probe
+class {
+    public write(Int data) => this {
+        external js { console.log(#{data}); }
+    }
+}

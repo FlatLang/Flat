@@ -1,0 +1,5 @@
+package probe
+class Writer {
+    public construct() {}
+    public line(Int data) => write(data)
+}
