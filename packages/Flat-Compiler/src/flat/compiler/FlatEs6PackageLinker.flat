@@ -81,7 +81,7 @@ class {
         CompilerSourceProvider provider,
         String[] identities,
         DeclarationIdentity arrayDeclaration = null,
-        String mainClass = null,
+        String? mainClass = null,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
     ) -> String {
         if (!provider || !identities || identities.count > maxSources ||
@@ -105,7 +105,7 @@ class {
         String[] ordered,
         DeclarationIdentity arrayDeclaration,
         CompilerSource[] suppliedSources = null,
-        String mainClass = null,
+        String? mainClass = null,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
     ) -> String {
         if (!defaultImports) throw Exception("Flat ES6 package requires configured imports")
@@ -290,7 +290,7 @@ class {
         }
         provider.checkpoint()
         var String entrypointCode = ""
-        if (mainClass) {
+        if (mainClass != null) {
             // Resolve a qualified declaration through the same immutable source
             // contexts as binding; emitted names and source filenames are not APIs.
             let declarations = PrimitiveResolvedDeclarationContext(contexts.first, contexts)

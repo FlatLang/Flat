@@ -4,21 +4,21 @@ import flat/datastruct/HashMap
 
 data class {
     visible String target
-    visible String runtime
-    visible String mainClass
+    visible String? runtime
+    visible String? mainClass
     visible Bool library
-    visible String outputFile
-    visible String outputDirectory
+    visible String? outputFile
+    visible String? outputDirectory
     visible Int maxConcurrency
     visible HashMap<String, String> applicationProperties
 
     public construct(
         String target,
-        String runtime = null,
-        String mainClass = null,
+        String? runtime = null,
+        String? mainClass = null,
         Bool library = false,
-        String outputFile = null,
-        String outputDirectory = null,
+        String? outputFile = null,
+        String? outputDirectory = null,
         Int maxConcurrency = 1,
         HashMap<String, String> applicationProperties = HashMap()
     ) {

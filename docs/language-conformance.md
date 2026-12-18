@@ -38,6 +38,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - emit: Es6EntrypointEmitter: rejects incompatible signatures and wrapper representations
 - emit: Es6EntrypointEmitter: declared array argv requires matching storage constructor evidence
 - driver: CompilerPackage: rejects noncanonical argument collection
+- driver: CompilerCli: ordinary CLI accepts explicit Node runtime for library and selected main
+- emit: Es6ArtifactOutput: file only and directory only options preserve destination policy
+- emit: Es6ArtifactOutput: rejects non es6 and missing output policy
 - driver: CompilerCli: production String wrapper argv uses its selected native-string constructor
 - node: Es6HelloExecution: assembles commits and executes minimal Hello Flat artifact under Node
 - Open: Can an overloaded main receive the documented String array with empty and non-ASCII CLI arguments intact?

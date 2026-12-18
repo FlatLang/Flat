@@ -69,7 +69,8 @@ class CompilerCli {
             if (options.target.toLowerCase() != "es6") {
                 throw Exception("Compilation supports only -target es6")
             }
-            if (options.runtime && options.runtime.toLowerCase() != "node") {
+            let runtime = options.runtime
+            if (runtime != null && runtime.toLowerCase() != "node") {
                 throw Exception("ES6 compilation supports only -target-runtime node")
             }
             let compilerConcurrency = options.maxConcurrency

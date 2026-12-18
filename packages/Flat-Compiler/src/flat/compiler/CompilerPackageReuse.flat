@@ -32,7 +32,7 @@ class {
         retained = null
     }
 
-    protected capture(CompilerSource[] sources, String mainClass, FlatEs6PackageLinker linker,
+    protected capture(CompilerSource[] sources, String? mainClass, FlatEs6PackageLinker linker,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[],
         String toolFingerprint = "unspecified") -> CompilerPackageSnapshot {
         if (!toolFingerprint || toolFingerprint.trim().count == 0 || !defaultImports ||
@@ -67,7 +67,7 @@ class {
             Long ownedDefaultBytes = value.location.count
             bytes += ownedDefaultBytes * 4
         }
-        if (mainClass) {
+        if (mainClass != null) {
             Long mainBytes = mainClass.count
             bytes += mainBytes * 4
         }
@@ -143,8 +143,8 @@ class {
 
 class CompilerPackageSnapshot extends CompilerSourceProvider {
         var CompilerSource[] values
-        visible String mainClass => ownedMainClass != null ? ownedMainClass.concat("") : null
-        var String ownedMainClass
+        visible String? mainClass => ownedMainClass?.concat("")
+        var String? ownedMainClass
         visible FlatEs6PackageLinker linker
         visible String options => ownedOptions.concat("")
         var String ownedOptions
@@ -159,7 +159,7 @@ class CompilerPackageSnapshot extends CompilerSourceProvider {
             return defaults.map((value) => PrimitiveDefaultImport(value.location, value.staticImport))
         }
 
-        protected construct(CompilerSource[] values, String mainClass, FlatEs6PackageLinker linker,
+        protected construct(CompilerSource[] values, String? mainClass, FlatEs6PackageLinker linker,
             String options, Long bytes, Long ticket, PrimitiveDefaultImport[] defaults,
             String toolFingerprint) {
             this.values = CompilerSource[]

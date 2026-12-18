@@ -269,7 +269,7 @@ testable class {
 
         override public async linkSources(
             CompilerSourceProvider provider, String[] identities,
-            DeclarationIdentity arrayDeclaration = null, String mainClass = null,
+            DeclarationIdentity arrayDeclaration = null, String? mainClass = null,
             PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
         ) -> String {
             observedCount = defaultImports.count
@@ -310,7 +310,7 @@ testable class {
 
         override public async linkSources(
             CompilerSourceProvider provider, String[] identities,
-            DeclarationIdentity arrayDeclaration = null, String mainClass = null,
+            DeclarationIdentity arrayDeclaration = null, String? mainClass = null,
             PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
         ) -> String {
             calls++
@@ -577,7 +577,7 @@ testable class {
             super(maxSources: 64, maxSourceCharacters: 65536, maxTokensPerSource: 8192,
                 maxTypes: 256, maxFragments: 256)
         override public async linkSources(CompilerSourceProvider provider, String[] identities,
-            DeclarationIdentity arrayDeclaration = null, String mainClass = null,
+            DeclarationIdentity arrayDeclaration = null, String? mainClass = null,
             PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]) -> String {
             entered = true
             try {

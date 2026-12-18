@@ -90,7 +90,7 @@ testable class {
         visible var String observedIdentity
         override public async linkSources(
             CompilerSourceProvider provider, String[] identities,
-            DeclarationIdentity arrayDeclaration = null, String mainClass = null,
+            DeclarationIdentity arrayDeclaration = null, String? mainClass = null,
             PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
         ) -> String {
             observedIdentity = identities.first.concat("")
@@ -126,7 +126,7 @@ testable class {
         visible var Bool cleaned
         override public async linkSources(
             CompilerSourceProvider provider, String[] identities,
-            DeclarationIdentity arrayDeclaration = null, String mainClass = null,
+            DeclarationIdentity arrayDeclaration = null, String? mainClass = null,
             PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
         ) -> String {
             try { provider.load(identities.first) }
@@ -428,7 +428,7 @@ testable class {
 
         override public async linkSources(
             CompilerSourceProvider provider, String[] identities,
-            DeclarationIdentity arrayDeclaration = null, String mainClass = null,
+            DeclarationIdentity arrayDeclaration = null, String? mainClass = null,
             PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
         ) -> String {
             calls++
@@ -611,7 +611,9 @@ testable class {
         let loaded = snapshot.load("dep/Value.flat")
         loaded.identity.chars[0] = 'x'
         loaded.text.chars[0] = 'x'
-        snapshot.mainClass.chars[0] = 'x'
+        let exposedMain = snapshot.mainClass
+        if (exposedMain == null) throw Exception("Missing main class snapshot")
+        exposedMain.chars[0] = 'x'
         snapshot.options.chars[0] = 'x'
         expect(snapshot.matches(original)).toBe(true)
         let code = "safe".concat("")

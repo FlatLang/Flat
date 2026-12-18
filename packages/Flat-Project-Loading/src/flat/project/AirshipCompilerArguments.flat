@@ -11,11 +11,11 @@ class {
         let defaults = DefaultImport[]
         let properties = HashMap<String, String>()
         var String target = "flat"
-        var String runtime
-        var String mainClass
+        var String? runtime = null
+        var String? mainClass = null
         var Bool library
-        var String outputFile
-        var String outputDirectory
+        var String? outputFile = null
+        var String? outputDirectory = null
         var Int concurrency = 1
         var Bool parallel
         var Bool explicitConcurrency

@@ -77,7 +77,7 @@ class {
         CompilerArtifactSink sink,
         String artifactIdentity,
         CompilerSession session,
-        String mainClass = null,
+        String? mainClass = null,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
     ) -> CompilerSession {
         return startSelectedPackage(sources, sink, artifactIdentity, session, mainClass,
@@ -89,7 +89,7 @@ class {
         CompilerArtifactSink sink,
         String artifactIdentity,
         CompilerSession session,
-        String mainClass,
+        String? mainClass,
         CompilerPackageSnapshot snapshot = null,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
     ) -> CompilerSession {
@@ -170,7 +170,7 @@ class {
         CompilerSourceProvider sources,
         CompilerArtifactSink artifacts,
         String artifactIdentity,
-        String mainClass = null,
+        String? mainClass = null,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
     ) -> CompilerSession {
         let session = CompilerSession()
@@ -196,7 +196,7 @@ class {
         CompilerSource[] sources,
         CompilerArtifactSink sink,
         String artifactIdentity,
-        String mainClass = null,
+        String? mainClass = null,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[],
         String toolFingerprint = "unspecified"
     ) -> CompilerSession {
@@ -237,7 +237,7 @@ class {
         String[] ordered,
         CompilerArtifactSink sink,
         String artifactIdentity,
-        String mainClass,
+        String? mainClass,
         CompilerSession session,
         CompilerPackageSnapshot snapshot = null,
         PrimitiveDefaultImport[] defaultImports = PrimitiveDefaultImport[]
