@@ -494,7 +494,7 @@ class {
     }
 
     // Follow only unique forwarding edges; leave cycles and ambiguity to typed binding.
-    forwardingResult(PrimitiveFunctionSyntax origin, PrimitiveClassSyntax owner,
+    forwardingResult(PrimitiveFunctionSyntax origin, PrimitiveClassSyntax owner, SemanticType selfType,
         PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity snapshot) -> SemanticType {
         var PrimitiveFunctionSyntax method = origin
         var PrimitiveClassSyntax current = owner
@@ -551,6 +551,12 @@ class {
             if (candidates.count != 1 || candidates.first.genericParameterNames().isNotEmpty) return null
             method = candidates.first
         }
+        // A receiver result is not a lexical type name. Qualified edges only
+        // select static methods and must never borrow the enclosing receiver.
+        if (method.returnTypeName == "this") {
+            if (current == owner && !method.staticMethod) return selfType
+            return null
+        }
         return signatureType(method.returnTypeName, syntaxes, snapshot, GenericParameterSemanticType[],
             GenericParameterSemanticType[], current, method.range,
             nativeArrayStorage: method.nativeArrayReturnModifierRange != null,
@@ -559,6 +565,7 @@ class {
 
     seedLocalCallResult(
         PrimitiveCallSyntax seedCall,
+        SemanticType selfType,
         PrimitiveClassSyntax syntax,
         PrimitiveClassSyntax[] syntaxes,
         SourceSnapshotIdentity snapshot,
@@ -573,6 +580,7 @@ class {
             // copied into the caller's declaration scope during signature seeding.
             if (target.genericParameterNames().isNotEmpty) { continue; }
             var SemanticType resultType = target.inferredReturnType ? SemanticTypes.unknownType() :
+                target.returnTypeName == "this" && !target.staticMethod ? selfType :
                 signatureType(target.returnTypeName, syntaxes, snapshot, classGeneric, GenericParameterSemanticType[], syntax, target.range,
                     nativeArrayStorage: target.nativeArrayReturnModifierRange != null,
                     nativeScalarStorage: target.nativeReturnModifierRange != null && target.nativeArrayReturnModifierRange == null)
@@ -1404,7 +1412,7 @@ class {
                         }
                     }
                     if (inferredMethodReturn.kind() == "unknown") {
-                        let forwarded = forwardingResult(method, syntax, syntaxes, snapshot)
+                        let forwarded = forwardingResult(method, syntax, selfType, syntaxes, snapshot)
                         if (forwarded) inferredMethodReturn = forwarded
                     }
                     if (inferredMethodReturn.kind() == "unknown" && inferredSyntax.value &&
@@ -1427,7 +1435,7 @@ class {
                         let localCall = (PrimitiveCallSyntax)inferredSyntax.value
                         if (!method.parameterValues().any({ _.name == localCall.name }) &&
                             !syntax.fieldValues().any({ _.name == localCall.name })) {
-                            let seedResult = seedLocalCallResult(localCall, syntax, syntaxes, snapshot, classGeneric)
+                            let seedResult = seedLocalCallResult(localCall, selfType, syntax, syntaxes, snapshot, classGeneric)
                             if (seedResult) inferredMethodReturn = seedResult
                         }
                     }

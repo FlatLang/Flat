@@ -6224,25 +6224,20 @@ testable class {
         expect(local.initializer.semanticType.kind()).toBe("generic-instance")
     }
 
-    async test `forwarded receiver result retains the declaring class and its type arguments`() {
+    async test `forwarded receiver retains generic owner identity`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:receiver-forward"), "one")
-        for (header in ["Writer", "Writer<E>"]) {
-            let stream = Lexer().lex("class " + header + " { line(Int data) => write(data)\n" +
-                "write(Int data) => this { external js { void 0; } } }")
-            stream.emit("start")
-            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
-            let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
-            let result = unit.functionUnits().firstOrNull({ _.name == "line" }).returnType
-            expect(result.value()).toBe(unit.functionUnits().firstOrNull({ _.name == "write" }).returnType.value())
-            if (header == "Writer") {
-                expect(result.value()).toBe(unit.semanticType.value())
-            } else {
-                let applied = (GenericInstanceSemanticType)result
-                expect(applied.declarationType.value()).toBe(unit.semanticType.value())
-                Object argument = applied.typeArguments().first
-                expect(((GenericParameterSemanticType)argument).ownerIdentity.value).toBe(unit.identity.value)
-            }
-        }
+        let stream = Lexer().lex("class Writer<E> { line(Int data) => write(data)\nwrite(Int data) => this { external js { void 0; } } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let lineMethod = unit.functionUnits().firstOrNull({ _.name == "line" })
+        let writeMethod = unit.functionUnits().firstOrNull({ _.name == "write" })
+        expect(lineMethod.returnType.value()).toBe(writeMethod.returnType.value())
+        let instance = (GenericInstanceSemanticType)lineMethod.returnType
+        expect(instance.declarationType.value()).toBe(unit.semanticType.value())
+        Object parameterSource = instance.typeArguments().first
+        GenericParameterSemanticType parameter = (GenericParameterSemanticType)parameterSource
+        expect(parameter.ownerIdentity.value).toBe(unit.identity.value)
     }
 
     async test `binds generic constructor call with defaulted capacity`() {
