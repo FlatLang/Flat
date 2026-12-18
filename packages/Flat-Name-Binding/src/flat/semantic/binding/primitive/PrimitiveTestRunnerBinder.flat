@@ -35,7 +35,7 @@ class {
             owner.fieldValues(), owner.constructorValue, methods, owner.implementedTypeNames(), owner.abstractClass,
             owner.arrayOverrideValues(), owner.constructorValues(), owner.parentType, owner.extensionModifierRange,
             owner.genericParameters(), owner.enclosingPath, owner.nestedClasses(), owner.nestedPublicRange,
-            owner.nestedStaticRange, owner.testableRange, owner.tests(), members)
+            owner.nestedStaticRange, owner.testableRange, owner.tests(), members, nestedPrivateRange: owner.nestedPrivateRange)
     }
 
     appendCase(PrimitiveStatementSyntax[] body, String owner, PrimitiveTestSyntax item) {

@@ -4,6 +4,16 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `nested visibility retains explicit private and static modifiers`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:private-child"), "one")
+        let stream = Lexer().lex("class Outer { private static class Secret {} class Child {} }")
+        stream.emit("start")
+        let children = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot).nestedClasses()
+        expect(children.first.nestedPrivateRange.start.column).toBe(15)
+        expect(children.first.nestedStaticRange.start.column).toBe(23)
+        expect(children.last.nestedPrivateRange).toBe(null)
+    }
+
     async test `static import visibility distinguishes exported and private members`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:exports"), "one")
         let stream = Lexer().lex("class Tools { public static Int code = 1; static Int hidden = 2; " +

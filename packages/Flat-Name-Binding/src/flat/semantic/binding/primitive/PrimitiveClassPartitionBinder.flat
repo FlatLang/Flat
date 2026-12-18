@@ -1032,7 +1032,8 @@ class {
         return PrimitiveClassSyntax(syntax.range, syntax.name, syntax.genericParameterName,
             syntax.parentName, fields, syntax.constructorValue, methods,
             syntax.implementedTypeNames(), syntax.abstractClass,
-            syntax.arrayOverrideValues(), syntax.constructorValues(), syntax.parentType, syntax.extensionModifierRange, syntax.genericParameters(), syntax.enclosingPath, syntax.nestedClasses(), syntax.nestedPublicRange, syntax.nestedStaticRange)
+            syntax.arrayOverrideValues(), syntax.constructorValues(), syntax.parentType, syntax.extensionModifierRange, syntax.genericParameters(), syntax.enclosingPath, syntax.nestedClasses(), syntax.nestedPublicRange, syntax.nestedStaticRange,
+            nestedPrivateRange: syntax.nestedPrivateRange)
     }
 
     publishTraitStorage(PrimitiveClassSyntax syntax, String implementedName,
@@ -1317,7 +1318,7 @@ class {
             syntax.fieldValues(), syntax.constructorValue, syntax.methodValues(),
             syntax.implementedTypeNames(), syntax.abstractClass,
             syntax.arrayOverrideValues(), syntax.constructorValues(), parameterValues: syntax.genericParameters(), enclosingPath: syntax.enclosingPath, nestedValues: syntax.nestedClasses(),
-            nestedPublicRange: syntax.nestedPublicRange, nestedStaticRange: syntax.nestedStaticRange
+            nestedPublicRange: syntax.nestedPublicRange, nestedStaticRange: syntax.nestedStaticRange, nestedPrivateRange: syntax.nestedPrivateRange
         )
     }
 

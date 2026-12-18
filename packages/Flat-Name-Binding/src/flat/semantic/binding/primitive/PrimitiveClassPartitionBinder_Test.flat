@@ -117,6 +117,30 @@ testable class {
         expect(failure.diagnostic.code).toBe("binding.type-unresolved")
         expect(failure.diagnostic.range).toBe(syntax.genericParameters().first.bound.range)
     }
+    async test `dotted import selects the exact nested identity in either source order`() {
+        let library = SourceSnapshotIdentity(SourceIdentity("lib/Outer.flat"), "one")
+        let stream = Lexer().lex("class Outer { class Inner { class Error {} } }")
+        stream.emit("start")
+        let outer = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), library)
+        let source = PrimitiveSourceBindingContext("lib", library, [outer])
+        let app = SourceSnapshotIdentity(SourceIdentity("app/Main.flat"), "one")
+        let other = Lexer().lex("class Main {}")
+        other.emit("start")
+        let main = PrimitiveClassParser().parse(other.consumeAll<Token>("data"), app)
+        let consumer = PrimitiveSourceBindingContext("app", app, [main],
+            importValues: [PrimitiveBindingImport("lib/Outer.Inner.Error", main.range)])
+        let sources = [source, consumer]
+        let orders = [false, true]
+        for (reversed in orders) {
+            let context = PrimitiveResolvedDeclarationContext(consumer, reversed ? sources.reverse() : sources)
+            context.validateImports()
+            let selected = context.resolve("Error", main.range)
+            expect(selected.value).toBe(context.classIdentity(outer.nestedClasses().first.nestedClasses().first).value)
+            expect(context.qualifiedName(selected)).toBe("lib/Outer/Inner/Error")
+            expect(context.visibleCandidates("Inner").count).toBe(0)
+        }
+    }
+
     async test `qualified applied type selects the imported owner and exact nested declaration`() {
         let library = SourceSnapshotIdentity(SourceIdentity("lib/Future.flat"), "one")
         let stream = Lexer().lex("class Future { public static class CompletableFuture<T> {} }")

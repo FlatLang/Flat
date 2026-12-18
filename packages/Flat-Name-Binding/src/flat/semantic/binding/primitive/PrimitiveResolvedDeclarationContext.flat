@@ -49,7 +49,8 @@ class {
     }
 
     /** Match a class first, otherwise expand exactly the admitted namespace, as Flat imports do. */
-    importCandidates(String importedName) -> DeclarationIdentity[] {
+    importCandidates(String importedName, SourceRange importRange = null) -> DeclarationIdentity[] {
+        if (importedName.contains(".")) return nestedImportCandidates(importedName, importRange)
         let exact = candidates(importedName)
         if (exact.isNotEmpty) return exact
         let result = DeclarationIdentity[]
@@ -57,6 +58,36 @@ class {
             if (source.namespaceName != importedName) continue
             for (syntax in source.classValues()) result.add(classIdentity(syntax))
             for (syntax in source.interfaceValues()) result.add(interfaceIdentity(syntax))
+        }
+        return result.sort({ _a.value.compareTo(_b.value) })
+    }
+
+    // Slashes select a namespace; dots walk only children of the selected root.
+    // Flattening both into a canonical path could admit a top-level namesake.
+    nestedImportCandidates(String importedName, SourceRange importRange) -> DeclarationIdentity[] {
+        let slash = importedName.lastIndexOf("/", defaultReturnValue: -1)
+        let namespaceName = slash < 0 ? "" : importedName.substring(0, slash)
+        let path = importedName.substring(slash + 1).split(".")
+        let result = DeclarationIdentity[]
+        for (source in sources) {
+            if (source.namespaceName != namespaceName) continue
+            for (root in source.classValues()) {
+                if (root.name != path.first) continue
+                var PrimitiveClassSyntax current = root
+                var Int index = 1
+                while (current && index < path.count) {
+                    let segment = path[index++]
+                    current = current.nestedClasses().firstOrNull({ _.name == segment })
+                    if (current && current.nestedPrivateRange) {
+                        if (importRange) fail("binding.import-private", importedName, importRange, [classIdentity(current)])
+                        current = null
+                    }
+                }
+                if (current) {
+                    let identity = classIdentity(current)
+                    if (result.none({ _.value == identity.value })) result.add(identity)
+                }
+            }
         }
         return result.sort({ _a.value.compareTo(_b.value) })
     }
@@ -76,7 +107,7 @@ class {
                 staticOwner(value)
                 continue
             }
-            let found = importCandidates(value.importedName)
+            let found = importCandidates(value.importedName, value.range)
             if (found.isEmpty) fail("binding.import-unresolved", value.importedName, value.range)
             for (selected in found) {
                 let conflicts = DeclarationIdentity[]
@@ -129,7 +160,7 @@ class {
     }
 
     staticOwner(PrimitiveBindingImport value) -> DeclarationIdentity {
-        let selected = candidates(value.importedName)
+        let selected = value.importedName.contains(".") ? nestedImportCandidates(value.importedName, value.range) : candidates(value.importedName)
         if (selected.isEmpty) fail("binding.import-unresolved", value.importedName, value.range)
         if (selected.count != 1) fail("binding.import-ambiguous", value.importedName, value.range, selected)
         if (!classFor(selected.first)) fail("binding.import-static-owner", value.importedName, value.range)

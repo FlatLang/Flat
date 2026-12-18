@@ -47,7 +47,8 @@ data class {
         visible SourceRange testableRange = null,
         PrimitiveTestSyntax[] caseValues = PrimitiveTestSyntax[],
         PrimitiveReferenceSyntax[] memberValues = PrimitiveReferenceSyntax[],
-        PrimitiveExternalDeclarationSyntax[] externalValues = PrimitiveExternalDeclarationSyntax[]
+        PrimitiveExternalDeclarationSyntax[] externalValues = PrimitiveExternalDeclarationSyntax[],
+        visible SourceRange nestedPrivateRange = null
     ) {
         if (!range || !name || name.trim().count == 0 ||
             (genericParameterName && genericParameterName.trim().count == 0) ||
@@ -126,6 +127,7 @@ data class {
                 !sameParameters(overlay.genericParameters()) ||
                 implementedTypeNames() != overlay.implementedTypeNames() ||
                 abstractClass != overlay.abstractClass ||
+                (nestedPrivateRange == null) != (overlay.nestedPrivateRange == null) ||
                 (nestedPublicRange == null) != (overlay.nestedPublicRange == null) ||
                 (nestedStaticRange == null) != (overlay.nestedStaticRange == null)) {
                 throw Exception("Incompatible nested class overlay '#{declarationPath()}'")
@@ -229,7 +231,7 @@ data class {
             overlay.arrayOverrideValues().isNotEmpty ?
                 overlay.arrayOverrideValues() : arrayOverrideValues(),
             mergedConstructors, parentType, extensionModifierRange, parameters, enclosingPath, mergedChildren, nestedPublicRange, nestedStaticRange,
-            testableRange, cases, members, externalDeclarations():addAll(overlay.externalDeclarations())
+            testableRange, cases, members, externalDeclarations():addAll(overlay.externalDeclarations()), nestedPrivateRange
         )
     }
 

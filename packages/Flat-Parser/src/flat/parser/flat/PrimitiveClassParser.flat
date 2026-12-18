@@ -52,9 +52,11 @@ class {
 
     parseClass(String implicitName, String enclosingPath) -> PrimitiveClassSyntax {
         let start = index
+        var SourceRange nestedPrivateRange
         var SourceRange nestedPublicRange
         var SourceRange nestedStaticRange
         if (enclosingPath && tokens[index].value == "public") { nestedPublicRange = range(index, index + 1); index++ }
+        else if (enclosingPath && tokens[index].value == "private") { nestedPrivateRange = range(index, index + 1); index++ }
         if (enclosingPath && tokens[index].value == "static") { nestedStaticRange = range(index, index + 1); index++ }
         var SourceRange testableRange
         let members = PrimitiveReferenceSyntax[]
@@ -243,7 +245,7 @@ class {
                 continue
             }
             var Int classIndex = index
-            if (tokens[classIndex].value == "public") classIndex++
+            if (tokens[classIndex].value == "public" || tokens[classIndex].value == "private") classIndex++
             if (classIndex < tokens.count && tokens[classIndex].value == "static") classIndex++
             if (dataClassAt(classIndex)) classIndex++
             if (classIndex < tokens.count && tokens[classIndex].value == "class") {
@@ -643,7 +645,7 @@ class {
             range(start, index), name, genericParameterName, parentName,
             fields, constructorValue, methods, implementedTypeNames, abstractClass,
             arrayOverrides, constructorValues, parentType, extensionModifierRange, parameters, enclosingPath, children, nestedPublicRange, nestedStaticRange,
-            testableRange, cases, members, foreignDeclarations
+            testableRange, cases, members, foreignDeclarations, nestedPrivateRange
         )
     }
 

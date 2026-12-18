@@ -64,6 +64,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Nested data classes
 - parse: PrimitiveClassParser: nested data declaration owns its fields and ordered constructor inputs
 - parse: PrimitiveClassParser: nested data declaration rejects missing and duplicate names at the header
+- README: Dotted nested imports
+- parse: PrimitiveClassParser: nested visibility retains explicit private and static modifiers
+- bind: primitive/PrimitiveClassPartitionBinder: dotted import selects the exact nested identity in either source order
 - README: Nested class names in lexical scope
 - parse: PrimitiveClassParser: arrow methods stop at nested classes without splitting class access
 - parse: PrimitiveClassParser: missing nested name after arrow reports the child header
