@@ -1213,8 +1213,14 @@ class {
         var Int name
         try { name = fieldTypeEnd(start) }
         catch (ParseFailure error) { return false }
-        return name + 1 < tokens.count && tokens[name - 1].value == "]" &&
-            tokens[name].type == Token.Type.IDENTIFIER && tokens[name + 1].value == "=>"
+        if (name + 1 >= tokens.count || tokens[name].type != Token.Type.IDENTIFIER ||
+            tokens[name + 1].value != "=>") return false
+        if (tokens[name - 1].value == "]") return true
+        if (tokens[name - 1].value != ">") return false
+        // Balanced angles alone do not establish a well-formed applied type.
+        try { PrimitiveFunctionParser().parseTypeTokens(tokens.skip(start).take(name - start), snapshot) }
+        catch (ParseFailure error) { return false }
+        return true
     }
 
     /** Locate a finite field type; signature grammar validates its spelling. */

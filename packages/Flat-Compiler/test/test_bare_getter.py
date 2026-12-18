@@ -23,6 +23,23 @@ class Main {
 '''
 
 
+NESTED = '''package probe
+class Box<T> { public construct(visible T value) {} }
+class Pair<A, B> { public construct(visible B value) {} }
+class Main {
+    static make() -> Pair<Box<Int>, Int> { return Pair<Box<Int>, Int>(42) }
+    Pair<Box<Int>, Int> stored = make()
+    Pair<Box<Int>, Int> first => stored
+    Pair<Box<Int>, Int> second => first
+    public static main() {
+        let owner = Main()
+        let result = owner.second.value
+        external js { console.log(#{result}); }
+    }
+}
+'''
+
+
 class BareGetterTest(unittest.TestCase):
     def compile_source(self, source, output):
         path = output.with_suffix('.flat')
@@ -37,8 +54,18 @@ class BareGetterTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(subprocess.check_output(['node', output], text=True, timeout=10), '7\n')
 
+    def test_applied_getters_after_initialized_storage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / 'Main.js'
+            result = self.compile_source(NESTED, output)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(subprocess.check_output(['node', output], text=True, timeout=10), '42\n')
+
     def test_invalid_getter_does_not_emit(self):
         for source, diagnostic in [
+            (NESTED.replace('second => first', 'second => 42'), "Method 'second' cannot return"),
+            (NESTED.replace('second => first', 'second =>'), 'Expected property body'),
+            (NESTED.replace('stored\n    Pair', 'stored Pair'), "Unexpected token 'Pair'"),
             (SOURCE.replace('1)\n    Group', '1) Group'), "Unexpected token 'GroupTokenPattern'"),
             (SOURCE.replace('=> GroupTokenPattern(6)', '=>'), 'Expected property body'),
         ]:

@@ -76,6 +76,38 @@ testable class {
         expect(failure.diagnostic.range.start.lineNumber).toBe(2)
     }
 
+    async test `bare applied getters separate from initialized generic fields and each other`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-getter"), "one")
+        let source = "class Writer { Stack<HashMap<Class<Node>, Writer>> maps = Stack([HashMap()])\n" +
+            " HashMap<Class<Node>, Writer> current => maps.peek()\n" +
+            " HashMap<Class<Node>, Writer> alias => current\n var Bool done = false }"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        let fields = parsed.fieldValues()
+        let methods = parsed.methodValues()
+        expect(fields.map({ _.name })).toBe(["maps", "done"])
+        expect(methods.map({ _.name })).toBe(["current", "alias"])
+        expect(methods.all((method) => method.propertyGetter && !method.lazyProperty)).toBe(true)
+        expect(methods.first.returnTypeName).toBe("HashMap<Class<Node>,Writer>")
+        expect(methods.first.range.start.lineNumber).toBe(2)
+        expect(methods.first.range.start.column).toBe(2)
+        expect(fields.first.range.endTokenIndex).toBe(methods.first.range.startTokenIndex)
+        expect(methods.first.range.endTokenIndex).toBe(methods.last.range.startTokenIndex)
+    }
+
+    async test `malformed applied getter type does not form a member boundary`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-applied-getter"), "one")
+        let stream = Lexer().lex("class Box { Int a = 1\n Pair<Int,> bad => a }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure).toNotBe(null)
+        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+        expect(failure.diagnostic.range.start.column).toBe(2)
+    }
+
     async test `bare typed getter follows a nested lazy property expression`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bare-getter"), "one")
         let stream = Lexer().lex("class Box { override lazy Pattern pattern => GroupTokenPattern<Node>([\n testClassesPattern, GroupTokenPattern([token])\n ])\n\n GroupTokenPattern testClassesPattern => GroupTokenPattern([token]) }")
