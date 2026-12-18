@@ -1628,7 +1628,9 @@ class {
                 ownerIdentity, classGeneric, owner
             ) : null
             let indexType = signatureType(
-                override.indexParameter.typeName, syntaxes, snapshot
+                override.indexParameter.typeName, syntaxes, snapshot, classGeneric,
+                implementationOwner: syntax, implementationRange: override.range,
+                lookupRange: override.indexParameter.range
             )
             var SemanticType elementType = override.elementTypeName == "inferred"
                 ? SemanticTypes.unknownType()

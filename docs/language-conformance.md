@@ -365,6 +365,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Nullable declared array arguments
 - bind: primitive/PrimitiveCanonicalTextConversion: explicit nullable structural suffix preserves array and function return boundaries
 - bind: primitive/PrimitiveClassPartitionBinder: constructor materializes array literals before nullable lift alongside native storage
+- README: Generic indexer keys
+- bind: primitive/PrimitiveClassPartitionBinder: generic indexer retains owner slots for key and value
 - README: Braced indexer following stored fields
 - README: Expression-bodied indexed assignment
 - README: Indexed receiver writes

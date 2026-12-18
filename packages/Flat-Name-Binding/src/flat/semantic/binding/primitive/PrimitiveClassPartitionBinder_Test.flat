@@ -3129,7 +3129,7 @@ testable class {
         expect(parameter.constraint.value()).toBe(unit.semanticType.value())
     }
 
-    async test `index key and value retain distinct declaring class parameters`() {
+    async test `generic indexer retains owner slots for key and value`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-index"), "one")
         let stream = Lexer().lex("class Table<K, V> { var V slot; this[K key] -> V { get { return slot; } set { slot = value; } } }")
         stream.emit("start")
