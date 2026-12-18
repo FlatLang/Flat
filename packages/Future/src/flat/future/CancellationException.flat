@@ -1,7 +1,5 @@
 package flat/future
 
 class extends Exception {
-    public construct(String message = null) {
-        super(message)
-    }
+    public construct(String? message = null) => super(message)
 }

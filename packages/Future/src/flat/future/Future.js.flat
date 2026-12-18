@@ -19,14 +19,17 @@ class<TType> {
     }
 
     exceptionOccurred() {
+        let failure = exception
+        if (failure == null) return
         exceptionListeners.forEach({
-          _(exception)
+            _(failure)
         })
     }
 
     public async get() -> TType {
-        if (exception) {
-            throw exception
+        let failure = exception
+        if (failure != null) {
+            throw failure
         }
         external {
             try {

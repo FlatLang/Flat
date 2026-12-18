@@ -267,8 +267,10 @@ testable class {
 
         expectAsync(async { future.get() }).toThrowWithMessage(Exception.class, "broken")
         expect(future.completed).toBe(true)
-        expect(future.exception.message).toBe("broken")
-        expect(Object.referenceEquals(future.exception, error)).toBe(true)
+        let failure = future.exception
+        if (failure == null) throw Exception("Expected a failed future")
+        expect(failure.message).toBe("broken")
+        expect(Object.referenceEquals(failure, error)).toBe(true)
         expect(independent.get()).toBe("unaffected")
         expect(independent.exception).toBe(null)
     }

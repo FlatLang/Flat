@@ -6,7 +6,7 @@ class<TType> {
 
     visible var Bool completed
     visible var Bool cancelled
-    visible var Exception exception
+    visible var Exception? exception
 
     construct() {}
 
