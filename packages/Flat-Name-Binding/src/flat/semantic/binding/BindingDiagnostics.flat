@@ -7,7 +7,7 @@ class {
         BinderWorkItem work,
         SourceRange referenceRange,
         BindingLookupResult result
-    ) -> BindingDiagnostic => null {
+    ) -> BindingDiagnostic? => null {
         if (!work || !referenceRange || !result) {
             throw Exception("Binding diagnostic lookup requires work, range, and result")
         }
