@@ -3,6 +3,19 @@ package flat/thread
 import flat/thread/Thread
 
 testable class {
+    test `thread locals distinguish missing and supplied values and remove independently`() {
+        let empty = ThreadLocal<String>()
+        let initialized = ThreadLocal<String>("first")
+        expect(empty.get()).toBe(null)
+        expect(empty.remove()).toBe(null)
+        expect(initialized.get()).toBe("first")
+        empty.set("second")
+        expect(empty.get()).toBe("second")
+        expect(initialized.remove()).toBe("first")
+        expect(initialized.get()).toBe(null)
+        expect(initialized.remove()).toBe(null)
+        expect(empty.remove()).toBe("second")
+    }
     test `can create`() {
         let value = Thread()
 
