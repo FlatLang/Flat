@@ -1171,6 +1171,32 @@ testable class {
         expect(command.contains(Airship.flatHome + "/bin/flatc")).toBe(false)
     }
 
+    test async `binary shorthand resolves from output while explicit paths survive loading`() {
+        let root = File(".airship-binaries-#{Time.currentTimeMillis}")
+        root.mkdirs()
+        try {
+            FileWriter(File(root, "flat.json")):write(
+                "{\"name\":\"BinaryContract\",\"defaultTarget\":\"es6\",\"sources\":{\"main\":{\"bin\":\"tool\",\"outFile\":\"run.js\"},\"test\":{\"bin\":{\"check\":\"custom/check.js\"}}}} "):close()
+            let airship = Airship(["--use-links", "-f", root.normalizedLocation, "-t", "es6"])
+            let main = airship.requireSourceForPackage("main")
+            let tool = main.binaries.first
+            expect(tool.name).toBe("tool")
+            expect(tool.value).toBe(main.outDirectory + "/run.js")
+            let check = airship.requireSourceForPackage("test").binaries.first
+            expect(check.name).toBe("check")
+            expect(check.value).toBe("custom/check.js")
+            // A source supplied after normalization must fail before creating a launcher.
+            let unresolved = PackageBinary("unresolved-#{Time.currentTimeMillis}")
+            airship.package.mainSource = main.copy(binaries: [unresolved])
+            assertAsyncThrows(async { airship.binaryService.create("main") }, InvalidCommandException.class,
+                "Missing binary path for #{unresolved.name}")
+            expect(File(Airship.flatHome + "/bin/.dist/#{unresolved.name}").isDirectory).toBe(false)
+        } finally {
+            if (File(root, "flat.json").isFile) Airship.clearCache(File(root, "flat.json").normalizedLocation)
+            root.delete(recursive: true)
+        }
+    }
+
     test async `omitted source dependencies remain an empty source-owned list`() {
         let root = File(".airship-optional-dependencies-#{Time.currentTimeMillis}")
         root.mkdirs()

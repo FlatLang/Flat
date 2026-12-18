@@ -45,8 +45,10 @@ class {
             }
 
             for (bin in source.binaries) {
+                let path = bin.value
+                if (path == null) throw InvalidCommandException("Missing binary path for #{bin.name}")
                 let distDirectory = File(Airship.flatHome + "/bin/.dist/#{bin.name}"):mkdirs()
-                let targetFile = File(airship.packageLocation, bin.value)
+                let targetFile = File(airship.packageLocation, path)
                 let distFile = File(distDirectory, targetFile.name)
                 let distFileLocation = ".dist/#{bin.name}/#{distFile.name}"
 

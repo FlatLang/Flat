@@ -412,7 +412,7 @@ class {
         }
     }
 
-    getDefaultOutFile(String packageTarget) -> String {
+    getDefaultOutFile(String packageTarget) -> String? => null {
         match target {
             "js" => fallthrough
             "es6" => {
@@ -436,7 +436,7 @@ class {
                     outFile: outFile,
                     source: source.source ?: "src",
                     binaries: source.binaries.map({
-                        return _x.value
+                        return _x.value != null
                             ? _x
                             : _x.copy(value: outDirectory + (outFile ? "/" + outFile : ""))
                     })
