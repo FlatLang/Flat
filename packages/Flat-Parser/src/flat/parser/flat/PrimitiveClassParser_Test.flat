@@ -797,6 +797,36 @@ testable class {
         expect(methods.last.abstractMethod).toBe(false)
     }
 
+    async test `data ignore preserves mutable storage but omits constructor inputs`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:ParserBase.flat"), "one")
+        let stream = Lexer().lex("data class ParserBase { visible Int id\npublic data_ignore var TokenMatch lastMatch\npublic data_ignore var ParseContext context\nvisible Int next }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        let fields = parsed.fieldValues()
+        expect(fields.map({ _.name })).toBe(["id", "lastMatch", "context", "next"])
+        expect(fields[1].mutableField).toBe(true)
+        expect(fields[1].visibleField).toBe(true)
+        expect(fields[1].typeName).toBe("TokenMatch")
+        expect(fields[1].dataIgnoreRange.start.column).toBe(8)
+        expect(fields[2].dataIgnoreRange.start.lineNumber).toBe(3)
+        expect(fields[3].dataIgnoreRange == null).toBe(true)
+        expect(parsed.constructorValues().first.parameterValues().map({ _.name })).toBe(["id", "next"])
+    }
+
+    async test `data ignore rejects duplicate markers and nonstorage members`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-ignore"), "one")
+        let suffixes = ["data_ignore Int n", "var var Int n", "read() -> Int => 1", "var Int n => 1"]
+        for (suffix in suffixes) {
+            let stream = Lexer().lex("data class Box {\npublic data_ignore " + suffix + " }")
+            stream.emit("start")
+            var ParseFailure failure = null
+            try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+            expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+        }
+    }
+
     async test `Lexeme data field modifiers preserve the stored field and adjacent declarations`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Lexeme.flat"), "one")
         let stream = Lexer().lex("data class Lexeme { visible String value\nvisible data_equals_ignore data_tostring_ignore Location location\nvisible Int next }")

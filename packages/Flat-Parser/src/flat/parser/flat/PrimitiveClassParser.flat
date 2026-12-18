@@ -168,12 +168,17 @@ class {
                     PrimitiveFunctionParameterSyntax[], "Unit", body, staticMethod: true, asyncMethod: asyncBlock, staticInitializer: true))
                 continue
             }
+            var SourceRange dataIgnore = null
             var SourceRange equalsIgnore = null
             var SourceRange toStringIgnore = null
             if (dataFieldModifier(tokens[index].value)) {
                 if (fieldModifierStart < 0) fieldModifierStart = index
                 while (index < tokens.count && dataFieldModifier(tokens[index].value)) {
-                    if (tokens[index].value == "data_equals_ignore") {
+                    if (tokens[index].value == "data_ignore") {
+                        if (dataIgnore) syntax("Duplicate data_ignore field modifier", index)
+                        dataIgnore = range(index, index + 1)
+                        visibleField = true
+                    } else if (tokens[index].value == "data_equals_ignore") {
                         if (equalsIgnore) syntax("Duplicate data_equals_ignore field modifier", index)
                         equalsIgnore = range(index, index + 1)
                     } else {
@@ -182,8 +187,15 @@ class {
                     }
                     index++
                 }
+                // Consume var here so the data modifier ranges stay with this field.
+                if (index < tokens.count && tokens[index].value == "var") {
+                    if (mutableField) syntax("Duplicate var field modifier", index)
+                    mutableField = true
+                    index++
+                    if (index < tokens.count && tokens[index].value == "var") syntax("Duplicate var field modifier", index)
+                }
                 let end = fieldTypeEnd(index)
-                if (end <= index || end >= tokens.count || tokens[end].type != Token.Type.IDENTIFIER ||
+                if (end <= index || end >= tokens.count || dataFieldModifier(tokens[index].value) || tokens[end].type != Token.Type.IDENTIFIER ||
                     end + 1 < tokens.count && (tokens[end + 1].value == "(" || tokens[end + 1].value == "{" ||
                         tokens[end + 1].value == "=>" || tokens[end + 1].value == "<=>"))
                     syntax("Data field modifier requires a stored field", index)
@@ -557,7 +569,8 @@ class {
                     visibleField, initializer, staticField, mutableField,
                     nativeArrayStorage: nativeArrayStorage,
                     nativeScalarStorage: nativeFieldModifier && !nativeArrayStorage && !typeName.endsWith("[]"),
-                    dataEqualsIgnoreRange: equalsIgnore, dataToStringIgnoreRange: toStringIgnore
+                    dataEqualsIgnoreRange: equalsIgnore, dataToStringIgnoreRange: toStringIgnore,
+                    dataIgnoreRange: dataIgnore
                 ))
                 visibleField = false
                 staticField = false
@@ -580,7 +593,7 @@ class {
             if (dataClass) {
                 // Use the same field assignment contract as an explicit `this Type name` input.
                 for (field in fields) {
-                    if (field.visibleField && !field.staticField && !field.initializer) {
+                    if (field.visibleField && !field.dataIgnoreRange && !field.staticField && !field.initializer) {
                         inputs.add(PrimitiveFunctionParameterSyntax(
                             field.range, field.typeName, field.name, initializesExistingField: true
                         ))
@@ -1262,7 +1275,8 @@ class {
         return true
     }
 
-    dataFieldModifier(String value) -> Bool => value == "data_equals_ignore" || value == "data_tostring_ignore"
+    dataFieldModifier(String value) -> Bool =>
+        value == "data_ignore" || value == "data_equals_ignore" || value == "data_tostring_ignore"
 
     asyncStaticBlock(Int cursor) -> Bool => cursor + 2 < tokens.count &&
         tokens[cursor].value == "async" && tokens[cursor + 1].value == "static" && tokens[cursor + 2].value == "{"

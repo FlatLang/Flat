@@ -154,7 +154,8 @@ data class {
                     canonicalField.nativeArrayStorage || field.nativeArrayStorage,
                     (canonicalField.nativeScalarStorage || field.nativeScalarStorage) &&
                         !canonicalField.nativeArrayStorage && !field.nativeArrayStorage,
-                    canonicalField.dataEqualsIgnoreRange, canonicalField.dataToStringIgnoreRange
+                    canonicalField.dataEqualsIgnoreRange, canonicalField.dataToStringIgnoreRange,
+                    canonicalField.dataIgnoreRange
                 )
             } else fields.add(field)
         }
