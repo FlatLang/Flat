@@ -7,8 +7,8 @@ import flat/future
 class {
     static Logger log = Logger(EventStream.class)
 
-    HashMap<String, Array<action(Object, EventStream)>> eventListeners = HashMap()
-    HashMap<String, Array<Object>> eventBacklog = HashMap()
+    HashMap<String, Array<action(Object?, EventStream)>> eventListeners = HashMap()
+    HashMap<String, Array<Object?>> eventBacklog = HashMap()
 
     Future[] pendingFutures = Future[]
 
@@ -19,7 +19,15 @@ class {
         visible Bool backlogMissedEvents = false
     ) {}
 
-    public emit<DataType>(String eventType, DataType data = null) => data {
+    // Signals have no payload. Keep their absence out of generic payload inference.
+    public emit(String eventType) -> Object? => dispatch(eventType, null)
+
+    public emit<DataType>(String eventType, DataType data) => data {
+        if (closed) return null
+        dispatch(eventType, data)
+    }
+
+    dispatch(String eventType, Object? data) -> Object? => data {
         if (closed) return null
 
         if (backlogEvents) {
@@ -34,7 +42,7 @@ class {
     public on<DataType>(String eventType, action(DataType data, EventStream stream)) => this {
         if (closed) return this
 
-        let a(Object data, EventStream stream) = action
+        let a(Object? data, EventStream stream) = action
 
         eventListeners.getOrDefault(eventType, { Array() }).add(a)
 
