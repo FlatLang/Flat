@@ -1,0 +1,33 @@
+package flat/datastruct
+
+import flat/datastruct/list/ListNode
+import flat/datastruct/list/LinkedList
+import flat/datastruct/list/Stack
+
+testable class {
+    test `terminal link defaults to null and cloning retains the next node`() {
+        let tail = ListNode<String>("tail")
+        let head = ListNode<String>("head", tail)
+        expect(tail.next == null).toBe(true)
+        let copy = head.clone()
+        head.next = null
+        expect(copy.next?.data).toBe("tail")
+        expect(head.next == null).toBe(true)
+    }
+
+    test `list traversal and stack pop terminate after the last node`() {
+        let list = LinkedList<String>()
+        list.add("one")
+        list.add("two")
+        let iterator = list.iterator
+        expect(iterator.stepNext).toBe("one")
+        expect(iterator.stepNext).toBe("two")
+        expect(iterator.hasNext).toBe(false)
+        let stack = Stack<String>()
+        stack.push("one")
+        stack.push("two")
+        expect(stack.pop()).toBe("two")
+        expect(stack.pop()).toBe("one")
+        expect(stack.isEmpty).toBe(true)
+    }
+}

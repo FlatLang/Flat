@@ -6,7 +6,8 @@ import flat/time/Timer
 import flat/io/FancyOutputStream
 
 [TestSuite [
-    HashMap_Test
+    HashMap_Test,
+    ListNode_Test
 ]]
 class {
     public static async main(String[] args) {
