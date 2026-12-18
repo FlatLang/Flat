@@ -9,7 +9,7 @@ class {
      * It adapts each Node argv native string to the declared entrypoint element type.
      */
     public emit(BoundTypeUnit owner, BoundFunctionUnit selectedMain,
-        CallableSignature nativeStringConstructor = null, CallableSignature arrayConstructor = null) -> Es6CodeResult {
+        CallableSignature? nativeStringConstructor = null, CallableSignature? arrayConstructor = null) -> Es6CodeResult {
         if (!owner || !selectedMain) {
             return failure("es6.entrypoint-owner", "Entrypoint requires a selected type and member")
         }

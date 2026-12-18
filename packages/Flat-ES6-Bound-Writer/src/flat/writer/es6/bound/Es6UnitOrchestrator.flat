@@ -243,7 +243,7 @@ class {
             sections.declarations + sections.metadata + effects))
     }
 
-    public emitTypeSections(BoundTypeUnit typeUnit, Int ordinal, BoundTypeUnit[] partition = null) -> Es6TypeSectionsResult {
+    public emitTypeSections(BoundTypeUnit typeUnit, Int ordinal, BoundTypeUnit[]? partition = null) -> Es6TypeSectionsResult {
         if (!typeUnit) throw Exception("ES6 type unit is required")
         if (typeUnit.functionUnits().any({ _.lazyProperty })) {
             return Es6TypeSectionsResult(diagnostic: Es6BackendDiagnostic(

@@ -19,7 +19,7 @@ class {
     }
 
     public emitGenericResult(SemanticType concreteType, Es6CodeResult value,
-        CallableSignature resultBoxingConstructor = null) -> Es6CodeResult {
+        CallableSignature? resultBoxingConstructor = null) -> Es6CodeResult {
         if (!value.emitted || concreteType.kind() != "primitive") return value
         var CallableSignature[] candidates = boxingTargets
         if (resultBoxingConstructor) {
@@ -129,7 +129,7 @@ class {
         return Es6CodeResult(code: "(\"\" + " + segmentCode.join(" + ") + ")")
     }
 
-    public emitReference(BoundReferenceExpression expression, Es6NativeNamePlan namePlan = null, Es6NativeScope scope = null) -> Es6CodeResult {
+    public emitReference(BoundReferenceExpression expression, Es6NativeNamePlan? namePlan = null, Es6NativeScope? scope = null) -> Es6CodeResult {
         if (!expression) throw Exception("ES6 reference emission requires an expression")
         let field = namePlan ? namePlan.referenceName(expression.symbolIdentity.value, scope) : Es6NameMangler.mangle(expression.symbolIdentity.value)
         return Es6CodeResult(code: expression.staticOwner ?
@@ -237,7 +237,7 @@ class {
     public emitConversion(
         BoundConversionExpression expression,
         Es6CodeResult value,
-        CallableSignature resultBoxingConstructor = null
+        CallableSignature? resultBoxingConstructor = null
     ) -> Es6CodeResult {
         if (!expression || !value) {
             throw Exception("ES6 conversion emission requires expression and value")

@@ -16,7 +16,7 @@ class {
     public submitFunction(
         BoundFunctionUnit functionUnit,
         Int ordinal,
-        Future<Bool> readiness = null
+        Future<Bool>? readiness = null
     ) -> Future<Es6EmissionResult> {
         if (!functionUnit) throw Exception("ES6 coordinated function requires a unit")
         let Future.CompletableFuture<Es6EmissionResult> completion = Future.create<Es6EmissionResult>()

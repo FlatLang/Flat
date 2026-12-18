@@ -250,8 +250,7 @@ class {
             throw Exception("ES6 assignment requires statement and value")
         }
         if (!value.emitted) return value
-        let name = expressions.emit(statement.target).code
-        return Es6CodeResult(code: value.setup + name + " = " + value.code + ";\n")
+        return emitAssignmentValue(expressions.emit(statement.target), value)
     }
 
     public emitMemberAssignment(

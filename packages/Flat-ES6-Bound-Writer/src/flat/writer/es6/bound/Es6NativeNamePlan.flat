@@ -245,7 +245,7 @@ class extends BoundTreeLoweringPass {
         }
     }
 
-    public scopeFor(BoundStatement[] values, BoundLambdaExpression lambda = null) -> Es6NativeScope =>
+    public scopeFor(BoundStatement[] values, BoundLambdaExpression? lambda = null) -> Es6NativeScope =>
         scopes.firstOrNull((candidate) => candidate.matches(values, lambda))
 
     public referenceName(String identity, Es6NativeScope scope) -> String {
@@ -306,7 +306,7 @@ class extends BoundTreeLoweringPass {
         return false
     }
 
-    public prelude(BoundStatement[] values, BoundLambdaExpression lambda = null) -> String {
+    public prelude(BoundStatement[] values, BoundLambdaExpression? lambda = null) -> String {
         let scope = scopeFor(values, lambda)
         if (!scope) return ""
         var String code = ""
@@ -325,7 +325,7 @@ class Es6NativeScope {
     var BoundStatement[] values
     var BoundLambdaExpression lambda
     visible Es6NativeScope parent
-    public construct(BoundStatement[] values, BoundLambdaExpression lambda = null, Es6NativeScope parent = null) {
+    public construct(BoundStatement[] values, BoundLambdaExpression? lambda = null, Es6NativeScope? parent = null) {
         this.parent = parent
         this.values = BoundStatement[]:addAll(values)
         this.lambda = lambda

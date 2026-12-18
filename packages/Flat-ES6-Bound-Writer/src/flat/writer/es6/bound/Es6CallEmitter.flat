@@ -65,7 +65,7 @@ class {
     public emitConstructorCall(
         String ownerName,
         String argumentText,
-        String constructorName = null
+        String? constructorName = null
     ) -> String {
         if (constructorName) {
             return ownerName + "." + constructorName + "(" + argumentText + ")"

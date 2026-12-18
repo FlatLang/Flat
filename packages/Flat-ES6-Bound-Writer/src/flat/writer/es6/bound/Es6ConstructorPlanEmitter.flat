@@ -8,7 +8,7 @@ class {
     public static allocationName(DeclarationIdentity entry) -> String =>
         Es6NameMangler.mangle(entry.value) + "__allocate"
 
-    public emit(BoundFunctionUnit functionUnit, BoundTypeUnit owner, DeclarationIdentity emptyFields = null) -> Es6CodeResult {
+    public emit(BoundFunctionUnit functionUnit, BoundTypeUnit owner, DeclarationIdentity? emptyFields = null) -> Es6CodeResult {
         let expressions = Es6ExpressionOrchestrator()
         try { return emitBody(functionUnit, owner, expressions, emptyFields) }
         finally { expressions.resetOwner() }

@@ -7,7 +7,7 @@ class {
         String[] parameterNames,
         String body,
         Bool asyncFunction = false,
-        String externalName = null
+        String? externalName = null
     ) -> String {
         let name = externalName ?: Es6NameMangler.mangle(stableIdentity)
         return (asyncFunction ? "async " : "") + "function " + name + "(" + parameterNames.join(", ") + ") {\n" +
@@ -20,7 +20,7 @@ class {
         String body,
         Bool staticMethod = false,
         Bool asyncMethod = false,
-        String externalName = null
+        String? externalName = null
     ) -> String {
         let name = externalName ?: Es6NameMangler.mangle(stableIdentity)
         let prefix = (staticMethod ? "static " : "") + (asyncMethod ? "async " : "")

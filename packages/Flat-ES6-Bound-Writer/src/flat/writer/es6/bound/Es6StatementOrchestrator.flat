@@ -107,7 +107,9 @@ class {
             for (caught in value.catchValues()) {
                 let body = emitAll(caught.statements())
                 if (!body.emitted) return body
-                catches.add(statements.emitCatch(caught, body, expressions).code)
+                let handler = statements.emitCatch(caught, body, expressions)
+                if (!handler.emitted) return handler
+                catches.add(handler.code)
             }
             let tryBody = emitAll(value.tryValues())
             if (!tryBody.emitted) return tryBody

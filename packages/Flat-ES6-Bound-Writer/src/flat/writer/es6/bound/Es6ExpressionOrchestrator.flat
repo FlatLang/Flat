@@ -39,7 +39,7 @@ class {
         return plan.diagnostic
     }
     public generatedName(String preferred) -> String => namePlan ? namePlan.generatedName(preferred) : preferred
-    public scopePrelude(BoundStatement[] values, BoundLambdaExpression lambda = null) -> String =>
+    public scopePrelude(BoundStatement[] values, BoundLambdaExpression? lambda = null) -> String =>
         namePlan ? namePlan.prelude(values, lambda) : ""
     public resetOwner() {
         namePlan = null
@@ -86,13 +86,11 @@ class {
             let value = (BoundInterpolatedStringExpression)expression
             let segmentCode = String[]
             for (segment in value.segmentValues()) {
-                if (segment.literal()) segmentCode.add(expressions.emitLiteral(
-                    BoundLiteralExpression(segment.range, SemanticTypes.stringType(), segment.literalSourceValue)).code)
-                else {
-                    let emitted = emit(segment.expression)
-                    if (!emitted.emitted) return emitted
-                    segmentCode.add(emitted.code)
-                }
+                let emitted = segment.literal() ? expressions.emitLiteral(
+                    BoundLiteralExpression(segment.range, SemanticTypes.stringType(), segment.literalSourceValue)) :
+                    emit(segment.expression)
+                if (!emitted.emitted) return emitted
+                segmentCode.add(emitted.code)
             }
             return expressions.emitInterpolatedString(value, segmentCode)
         }
@@ -484,7 +482,7 @@ class {
         return Es6CodeResult(code: calls.emitNativeCall(expression.nativeName, arguments.code))
     }
 
-    public emitArguments(BoundExpression[] values, Int[] parameterSlots = null, CallableSignature target = null) -> Es6CodeResult {
+    public emitArguments(BoundExpression[] values, Int[]? parameterSlots = null, CallableSignature? target = null) -> Es6CodeResult {
         // Capture converted operands before permuting them. Omitted trailing defaults
         // need no padding; interior holes trigger the parent's normal default path.
         if (parameterSlots) {
