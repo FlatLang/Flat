@@ -4,6 +4,7 @@ import flat/ast
 import flat/datastruct/HashMap
 import flat/compiler/models/Token
 import flat/log
+import flat/parser/ParseContext
 
 data class extends TokenMatch<GroupTokenPattern> {
     static Logger log = Logger(GroupTokenMatch.class)
