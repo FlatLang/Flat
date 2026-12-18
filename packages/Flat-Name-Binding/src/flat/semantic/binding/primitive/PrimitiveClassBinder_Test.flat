@@ -177,6 +177,23 @@ testable class {
         expect(update.semanticType.value()).toBe("primitive:Int")
     }
 
+    async test `stored let fields allow constructor initialization but reject method writes`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:readonly"), "one")
+        let header = "class Clock { let Int count\npublic construct(Int n) { count = n } "
+        let valid = Lexer().lex(header + "public read() -> Int => count }")
+        valid.emit("start")
+        let parsed = PrimitiveClassParser().parse(valid.consumeAll<Token>("data"), snapshot)
+        expect(PrimitiveClassBinder().bind(parsed, snapshot).typeUnit.fieldUnits().first.readOnlyField).toBe(true)
+        for (write in ["count = 9", "this.count = 9", "count += 1"]) {
+            let stream = Lexer().lex(header + "public reset() { " + write + " } }")
+            stream.emit("start")
+            var String failure = null
+            try { PrimitiveClassBinder().bind(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot) }
+            catch (Exception error) { failure = error.message }
+            expect(failure.contains("read-only field 'count'")).toBe(true)
+        }
+    }
+
     async test `let getter has no writable storage or setter`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:let-write"), "one")
         let declaration = "class Box { let Int[] items => [1] public run() { "

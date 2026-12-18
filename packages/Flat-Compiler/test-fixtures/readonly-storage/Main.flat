@@ -1,0 +1,19 @@
+package app
+class Clock {
+    let Object jsDate
+    let Int count = 7
+    public construct(Int n) {
+        external js { #{jsDate} = new Date(#{n}); }
+    }
+    public show() {
+        external js { console.log(#{jsDate}.getTime(), #{count}); }
+    }
+}
+class Main {
+    public static main() {
+        let first = Clock(42)
+        let second = Clock(99)
+        first.show()
+        second.show()
+    }
+}

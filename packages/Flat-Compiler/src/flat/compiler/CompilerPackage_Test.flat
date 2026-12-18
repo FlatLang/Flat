@@ -73,6 +73,38 @@ testable class {
         }
     }
 
+    async test `stored let fields retain distinct external values and reject method writes`() {
+        let source = Es6ArtifactFiles.read(File("test-fixtures/readonly-storage/Main.flat"))
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
+            CompilerSource("app/Main.flat", source)]), sink, "readonly-storage.js", mainClass: "app/Main").completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+        expect(summary.succeeded).toBe(true)
+        let root = File(".flat-readonly-storage-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "readonly-storage.js")
+            Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
+            let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("42 7\n99 7\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+        let invalid = [source.replace("let Object jsDate", "let Object;"),
+            source.replace("let Int count = 7", "let Int count = true"),
+            source.replace("public show() {", "public show() { count = 9;"),
+            source.replace("public show() {", "public show() { this.count += 1;"),
+            source.replace("public show() {", "public show() { ++count;"),
+            source.replace("public show() {", "public show() { count++;"),
+            source.replace("let Int count", "let var Int count")]
+        for (text in invalid) {
+            let rejected = MemoryCompilerArtifactSink()
+            let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
+                CompilerSource("app/Main.flat", text)]), rejected, "invalid.js", mainClass: "app/Main").completion.get()
+            expect(failure.succeeded).toBe(false)
+            expect(rejected.artifacts().count).toBe(0)
+        }
+    }
+
     async test `receiver label stores before the body and rejects positional construction`() {
         let source = Es6ArtifactFiles.read(File("test-fixtures/receiver-label/Main.flat"))
         let sink = MemoryCompilerArtifactSink()

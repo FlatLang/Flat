@@ -14,7 +14,7 @@ testable class {
         let identity = SymbolIdentity(declaration, "field")
         let value = BoundLiteralExpression(range, SemanticTypes.intType(), "7")
         let field = BoundFieldUnit("storage", identity, SemanticTypes.intType(), range,
-            initializer: value, staticField: true, ownerIdentity: owner)
+            initializer: value, staticField: true, ownerIdentity: owner, readOnlyField: true)
         expect(field.canonicalOwner()).toBe(owner)
         expect(field.identity).toBe(identity)
         expect(field.range).toBe(range)
@@ -23,6 +23,7 @@ testable class {
         copies.add(CoreLanguageLoweringPass().lowerField(field))
         copies.add(CollectionControlLoweringPass().lowerField(field))
         for (copy in copies) {
+            expect(copy.readOnlyField).toBe(true)
             expect(copy.ownerIdentity).toBe(owner)
             expect(copy.canonicalOwner()).toBe(owner)
             expect(copy.identity).toBe(identity)

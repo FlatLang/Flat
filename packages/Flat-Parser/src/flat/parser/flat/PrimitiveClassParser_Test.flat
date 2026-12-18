@@ -228,6 +228,21 @@ testable class {
         expect(failure.diagnostic.range.start.column).toBe(36)
     }
 
+    async test `stored let fields retain ranges and do not consume adjacent getters`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:stored-let"), "one")
+        let stream = Lexer().lex("class Clock { let Object jsDate\nlet Int count = 7\nlet Int size => count\npublic construct() {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
+        let fields = parsed.fieldValues()
+        expect(fields.map({ _.name })).toBe(["jsDate", "count"])
+        expect(fields.first.readOnlyField).toBe(true)
+        expect(fields.first.mutableField).toBe(false)
+        expect(fields.first.range.startTokenIndex).toBe(23)
+        expect(fields.first.range.endTokenIndex).toBe(26)
+        expect(fields.last.initializer.expressionKind()).toBe("literal")
+        expect(parsed.methodValues().first.name).toBe("size")
+    }
+
     async test `let getter separates adjacent members without publishing storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:let-getter"), "one")
         let stream = Lexer().lex("class Box { visible Int first => 1\n let Node[] items => [Node()]\n let Int size => 1 }")
