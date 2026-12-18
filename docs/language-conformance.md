@@ -143,6 +143,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Java: variables/VariableDeclaration.getLazy
 - ir: BoundIR: lazy instance lowering preserves receiver and virtual getter dispatch
 - README: Typed static lazy arrays
+- README: Visible lazy block getters
+- parse: PrimitiveClassParser: static lazy block getter keeps its modifiers and following member boundary
+- parse: PrimitiveClassParser: lazy block getter rejects a setter at its keyword
 - parse: PrimitiveClassParser: lazy array and generic getters separate from storage and each other
 - parse: PrimitiveClassParser: lazy calls stay in initializers and missing lazy bodies fail locally
 - README: Static initialization blocks

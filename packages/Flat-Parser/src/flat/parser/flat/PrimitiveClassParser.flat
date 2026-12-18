@@ -389,12 +389,14 @@ class {
             }
             if (tokens[index].value == "visible" || tokens[index].value == "var") {
                 let staticGetter = index + 1 < tokens.count && tokens[index + 1].value == "static"
-                let typeStart = index + (staticGetter ? 2 : 1)
+                let modifierEnd = index + (staticGetter ? 2 : 1)
+                let lazyGetter = tokens[index].value == "visible" && lazyHeaderAt(modifierEnd)
+                let typeStart = modifierEnd + (lazyGetter ? 1 : 0)
                 let nameIndex = fieldTypeEnd(typeStart)
                 if (nameIndex > typeStart && nameIndex + 2 < tokens.count &&
                     tokens[nameIndex].type == Token.Type.IDENTIFIER &&
-                    tokens[nameIndex + 1].value == "{" && tokens[nameIndex + 2].value == "get") {
-                    parseBlockProperty(nameIndex, methods, staticGetter)
+                    tokens[nameIndex + 1].value == "{" && (lazyGetter || tokens[nameIndex + 2].value == "get")) {
+                    parseBlockProperty(typeStart, nameIndex, methods, staticGetter, lazyGetter)
                     continue
                 }
             }
@@ -1085,10 +1087,10 @@ class {
         }
     }
 
-    parseBlockProperty(Int nameIndex, PrimitiveFunctionSyntax[] methods, Bool staticGetter) {
+    parseBlockProperty(Int typeStart, Int nameIndex, PrimitiveFunctionSyntax[] methods, Bool staticGetter, Bool lazyGetter) {
         let start = index
-        let writable = tokens[index++].value == "var"
-        if (staticGetter) index++
+        let writable = tokens[index].value == "var"
+        index = typeStart
         let returnType = PrimitiveFunctionParser().parseTypeTokens(
             tokens.skip(index).take(nameIndex - index), snapshot, tokenIndexOffset + index
         )
@@ -1111,7 +1113,8 @@ class {
         } else {
             require("}")
             methods.add(PrimitiveFunctionSyntax(range(start, index), name,
-                PrimitiveFunctionParameterSyntax[], returnType, getter, staticMethod: staticGetter, propertyGetter: true))
+                PrimitiveFunctionParameterSyntax[], returnType, getter, staticMethod: staticGetter,
+                lazyProperty: lazyGetter, propertyGetter: true))
         }
     }
 

@@ -1037,6 +1037,34 @@ testable class {
         expect(fields.last.typeName).toBe("X[]")
     }
 
+    async test `static lazy block getter keeps its modifiers and following member boundary`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lazy-block"), "one")
+        let stream = Lexer().lex("class Holder {\nexternal type Path\nvisible static lazy Path path { get { external { return require('path'); } } }\nvisible Int next { get { return 1 } }\n}")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let methods = parsed.methodValues()
+        expect(methods.count).toBe(2)
+        let getter = methods.first
+        expect(getter.name).toBe("path")
+        expect(getter.staticMethod && getter.lazyProperty && getter.propertyGetter).toBe(true)
+        expect(getter.returnTypeName).toBe("Path")
+        expect(getter.range.start.lineNumber).toBe(3)
+        expect(getter.range.start.column).toBe(1)
+        expect(getter.range.endTokenIndex).toBe(methods.last.range.startTokenIndex)
+        expect(methods.last.lazyProperty || methods.last.staticMethod).toBe(false)
+    }
+
+    async test `lazy block getter rejects a setter at its keyword`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lazy-set"), "one")
+        let stream = Lexer().lex("class Holder { visible static lazy Int size { get { return 1 }\nset { } } }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+        expect(failure.diagnostic.range.start.column).toBe(1)
+    }
+
     async test `static lazy array property does not require visible modifier`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lazy-array"), "one")
         let stream = Lexer().lex("class Codes { static lazy String[] CODES => [\"one\", \"two\"] }")

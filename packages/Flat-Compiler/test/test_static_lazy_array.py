@@ -9,6 +9,50 @@ PACKAGE = Path(__file__).resolve().parents[1]
 
 
 class StaticLazyArrayTests(unittest.TestCase):
+    def test_static_lazy_block(self):
+        source = '''package probe
+class Holder {
+    visible static lazy Int size {
+        get {
+            external { console.log('init'); }
+            return 0
+        }
+    }
+}
+class Main {
+    public static main() {
+        external { console.log('before'); }
+        let first = Holder.size
+        let second = Holder.size
+        external { console.log(#{first}, #{second}); }
+    }
+}
+'''
+        for before, after, error in [
+            ('return 0', 'return 0', None),
+            ('return 0', 'return false', 'cannot return'),
+            ('return 0', 'return missing', 'binding.unresolved-reference'),
+            ('lazy Int', 'lazy lazy Int', 'Duplicate lazy modifier'),
+            ('get {', 'set {', "Expected 'get'"),
+            ('return 0', 'return 0 } set {', "Expected '}'"),
+        ]:
+            with self.subTest(after=after), tempfile.TemporaryDirectory() as tmp:
+                src = Path(tmp) / 'Main.flat'
+                src.write_text(source.replace(before, after))
+                output = Path(tmp) / 'main.js'
+                result = subprocess.run(['node', PACKAGE / 'dist/es6/index.js', src, '-target', 'es6',
+                                         '-main', 'probe/Main', '-o', output], cwd=tmp, capture_output=True,
+                                        text=True, timeout=30)
+                log = result.stdout + result.stderr
+                if error:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(error, log)
+                    self.assertFalse(output.exists())
+                else:
+                    self.assertEqual(result.returncode, 0, log)
+                    self.assertEqual(subprocess.check_output(['node', output], text=True, timeout=10),
+                                     'before\ninit\n0 0\n')
+
     def test_instance_lazy_getters(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / 'main.js'
