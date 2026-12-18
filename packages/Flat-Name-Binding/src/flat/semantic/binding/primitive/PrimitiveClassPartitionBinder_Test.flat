@@ -2361,6 +2361,21 @@ testable class {
         expect(message).toBe("Constructor parameter conflicts with field 'location'")
     }
 
+    async test `constructor default resolves a qualified static call with earlier parameters`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-default"), "one")
+        let stream = Lexer().lex("class Box { construct(Int n, Int size = Box.mark(n)) {} " +
+            "public static mark(Int n) -> Int { return n; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let bound = PrimitiveClassPartitionBinder().bind([syntax]).typeUnits().first
+        let parameters = bound.functionUnits().first.parameterValues()
+        Object source = parameters.last.defaultValue
+        BoundCallExpression call = (BoundCallExpression)source
+        expect(call.target.callableKind.value).toBe("static-method")
+        expect(call.target.name).toBe("mark")
+        expect(call.receiver == null).toBe(true)
+    }
+
     async test `explicit nullable array null constructor default retains annotated parameter type`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-native-default"), "one")
         let stream = Lexer().lex("class Meta { construct(visible Int[]? values = null) {} }")

@@ -101,6 +101,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassBinder: delegating constructor cannot pass a named parameter positionally
 - type: OverloadResolver: constructor labels restrict positional applicability before ranking
 - README: Calls in constructor defaults
+- bind: primitive/PrimitiveClassPartitionBinder: constructor default resolves a qualified static call with earlier parameters
 - parse: PrimitiveClassParser: constructor defaults retain inner calls and following parameters
 - parse: PrimitiveClassParser: constructor default reports the mismatched inner delimiter
 - bind: primitive/PrimitiveClassPartitionBinder: publishes forwarded constructor results before binding earlier consumers

@@ -30,11 +30,11 @@ class Main {
 
 
 class NamedSuperTests(unittest.TestCase):
-    def compile_child(self, arguments=None, error=None):
+    def compile_child(self, arguments=None, error=None, source=SOURCE):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / 'Main.flat'
             out = Path(tmp) / 'main.js'
-            source = SOURCE if arguments is None else SOURCE.replace(
+            source = source if arguments is None else source.replace(
                 'last: Main.mark(3),\n        first: Main.mark(1)', arguments)
             src.write_text(source)
             result = subprocess.run(['node', COMPILER, src, '-target', 'es6', '-main',
@@ -54,6 +54,29 @@ class NamedSuperTests(unittest.TestCase):
 
     def test_numeric_labels_and_trailing_default(self):
         self.assertEqual(self.compile_child('first: 64, middle: 256'), '64 256 8\n')
+
+    def test_chained_defaults_and_trailing_parents(self):
+        source = '''package probe
+class Root {
+    public construct(visible Int first, visible Int middle = Main.mark(8), visible Int last = 9) {}
+}
+class Parent extends Root {
+    public construct(Int n) => super(last: Main.mark(3), first: Main.mark(n)) {
+        external js { console.log('parent', #{n}); }
+    }
+}
+class Child extends Parent {
+    public construct(Int n, Int extra = Main.mark(n + 5)) => super(n + extra) {
+        external js { console.log('child', #{n}, #{extra}); }
+    }
+    public construct(Bool use) => this(n: Main.mark(1))
+    public construct() => this(true)
+}
+''' + 'class Main {' + SOURCE.split('class Main {')[1]
+        self.assertEqual(self.compile_child(source=source),
+                         '1\n6\nchild 1 6\nparent 7\n3\n7\n8\n7 8 3\n')
+        self.compile_child(source=source.replace('Main.mark(8)', 'Main.mark(true)'),
+                           error='mark')
 
     def test_invalid_parent_arguments(self):
         for args in ['bad: 1', 'first: true', 'last: 1', '1, first: 2']:

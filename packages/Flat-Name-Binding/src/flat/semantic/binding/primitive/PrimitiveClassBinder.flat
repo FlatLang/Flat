@@ -1413,7 +1413,9 @@ class {
                     )
                     if (!bound.succeeded) throw Exception(bound.diagnostic.message)
                     defaultValue = bound.expression
-                } else if (receiver) {
+                } else if (receiver || (!method && value.defaultValue.class.isOfType(PrimitiveMemberCallSyntax.class))) {
+                    // Constructor defaults have no receiver, but qualified calls still
+                    // need class lookup and the previously bound parameter scope.
                     defaultValue = expression(
                         value.defaultValue, receiver, fields, defaultLocals, requiredType: type
                     )
