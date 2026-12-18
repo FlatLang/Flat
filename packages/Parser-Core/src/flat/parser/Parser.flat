@@ -14,7 +14,7 @@ class {
             SourceIdentity("memory:parser-operation"),
             "unspecified"
         ),
-        ParseRecoveryPolicy recoveryPolicy = null,
+        ParseRecoveryPolicy? recoveryPolicy = null,
         Int inputCapacity = 1,
         Int maxPendingInputSends = 1,
         Int outputCapacity = 1,

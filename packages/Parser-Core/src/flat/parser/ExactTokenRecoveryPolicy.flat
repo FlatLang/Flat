@@ -6,10 +6,10 @@ import flat/compiler/models/Token
 class extends ParseRecoveryPolicy {
     public construct(
         visible Int tokenType,
-        visible String tokenValue = null
+        visible String? tokenValue = null
     ) {}
 
     override public shouldResume(Token token, Int tokenIndex) -> Bool {
-        return token && token.type == tokenType && (!tokenValue || token.value == tokenValue)
+        return token && token.type == tokenType && (tokenValue == null || token.value == tokenValue)
     }
 }

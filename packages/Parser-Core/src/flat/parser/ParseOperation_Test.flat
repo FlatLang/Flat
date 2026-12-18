@@ -6,6 +6,16 @@ import flat/eventstream
 import flat/future
 
 testable class {
+    test `recovery accepts any spelling only when the filter is absent`() {
+        let token = Token(value: "package", type: Token.Type.IDENTIFIER)
+        expect(ExactTokenRecoveryPolicy(Token.Type.IDENTIFIER).shouldResume(token, 0)).toBe(true)
+        expect(ExactTokenRecoveryPolicy(Token.Type.IDENTIFIER, null).shouldResume(token, 1)).toBe(true)
+        expect(ExactTokenRecoveryPolicy(Token.Type.IDENTIFIER, "package").shouldResume(token, 2)).toBe(true)
+        expect(ExactTokenRecoveryPolicy(Token.Type.IDENTIFIER, "import").shouldResume(token, 3)).toBe(false)
+        expect(ExactTokenRecoveryPolicy(Token.Type.SYMBOL).shouldResume(token, 4)).toBe(false)
+        expect(ExactTokenRecoveryPolicy(Token.Type.IDENTIFIER, "").shouldResume(token, 5)).toBe(false)
+    }
+
     async test `parse operation is active immediately without startup signal`() {
         let operation = Parser().operation(
             PackageParser(),
