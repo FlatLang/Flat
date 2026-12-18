@@ -51,13 +51,17 @@ class {
     /** Resolve the key slot before adapting source text. The ordinary checker
      * still validates the receiver and the resulting argument conversion. */
     public static indexedRead(PrimitiveArrayAccessSyntax access, BoundExpression owner,
-        BoundExpression index, CallableSignature getter, PrimitiveResolvedDeclarationContext context,
-        CallableSignature[] callables, TypeHierarchyComponent hierarchy) -> BoundCallExpression {
+        BoundExpression index, CallableSignature getter, PrimitiveResolvedDeclarationContext? context,
+        CallableSignature[] callables, TypeHierarchyComponent? hierarchy) -> BoundCallExpression {
         let selected = owner.semanticType.kind() == "generic-instance" && getter.ownerGenericDeclaration
             ? getter.instantiateReceiver((GenericInstanceSemanticType)owner.semanticType) : getter
-        let key = storageText(access.index, index, selected.parameterTypes().first, context, callables, hierarchy)
+        var BoundExpression key = index
+        if (context != null) {
+            key = storageText(access.index, index, selected.parameterTypes().first, context, callables, hierarchy)
+        }
         let checked = CallTypeChecker.check(selected, owner.semanticType, [key.semanticType], access.range, hierarchy)
-        if (!checked.valid) throw Exception(checked.diagnostic.message)
+        let diagnostic = checked.diagnostic
+        if (diagnostic != null) throw Exception(diagnostic.message)
         return BoundCallExpression(access.range, checked.semanticType, checked.target, owner,
             [key], checked.argumentConversions())
     }
