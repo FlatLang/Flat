@@ -1,0 +1,13 @@
+package app
+class Main {
+    static async run(Object data) {
+        let async func() = data
+        invoke(func)
+        external js { console.log('after'); }
+    }
+    static async invoke(async next()) { next() }
+    static async relay(async action()) { run(action) }
+    public static async main() {
+        relay(async { external js { console.log('start'); await Promise.resolve(); console.log('done'); } })
+    }
+}

@@ -12,6 +12,36 @@ import flat/semantic/binding/primitive/PrimitiveDefaultImport
 
 /** Public package API acceptance, separate from direct linker feature tests. */
 testable class {
+    async test `async local forwards an erased callback and waits for its completion`() {
+        let source = Es6ArtifactFiles.read(File("test-fixtures/async-local/Main.flat"))
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
+            CompilerSource("app/Main.flat", source)]), sink, "async-local.js", mainClass: "app/Main").completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+        expect(summary.succeeded).toBe(true)
+        let root = File(".flat-async-local-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "async-local.js")
+            Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
+            let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("start\ndone\nafter\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+        let invalid = [source.replace("func() = data", "func() = 7"),
+            source.replace("func() = data", "func() = missing"),
+            source.replace("func() = data", "func(Int n,) = data"),
+            source.replace("func() = data", "func(Int n) = data"),
+            source.replace("async next()", "next()")]
+        for (text in invalid) {
+            let rejected = MemoryCompilerArtifactSink()
+            let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
+                CompilerSource("app/Main.flat", text)]), rejected, "invalid.js", mainClass: "app/Main").completion.get()
+            expect(failure.succeeded).toBe(false)
+            expect(rejected.artifacts().count).toBe(0)
+        }
+    }
+
     async test `foreign declarations preserve selected neighbors and reject malformed prototypes`() {
         let source = Es6ArtifactFiles.read(File("test-fixtures/external-declarations/Main.flat"))
         let sink = MemoryCompilerArtifactSink()

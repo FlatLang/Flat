@@ -4,9 +4,21 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `async callback locals preserve name signature and source extent`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-local"), "one")
+        let stream = Lexer().lex("let async func() = data")
+        stream.emit("start")
+        let statement = PrimitiveStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements().first
+        let local = (PrimitiveLocalDeclarationSyntax)statement
+        expect(local.name).toBe("func")
+        expect(local.declaredTypeName).toBe("async func()")
+        expect(local.range.startTokenIndex).toBe(20)
+        expect(local.initializer.range.start.column).toBe(20)
+    }
+
     async test `invalid applied and callback locals retain syntax failures`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-local"), "one")
-        let sources = ["Box<> item = value", "let action(Int value,) = callback"]
+        let sources = ["Box<> item = value", "let action(Int value,) = callback", "let async action(Int value,) = callback"]
         for (source in sources) {
             let stream = Lexer().lex(source)
             stream.emit("start")

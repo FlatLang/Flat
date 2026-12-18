@@ -7,6 +7,21 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `async callback storage recovers erased Object without changing implicit conversions`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-storage"), "one")
+        let stream = Lexer().lex("let async func() = data")
+        stream.emit("start")
+        let syntax = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let id = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "method", 0), "method", "run")
+        let data = LocalBinding("data", SymbolIdentity(id, "parameter", 0), SemanticTypes.objectType())
+        let statement = PrimitiveControlStatementBinder().bind(syntax, snapshot, [data]).statements().first
+        let local = (BoundLocalDeclarationStatement)statement
+        let type = (FunctionSemanticType)local.local.semanticType
+        expect(type.asyncFunction).toBe(true)
+        expect(local.conversion.conversionKind).toBe("reference-cast")
+        expect(TypeConversions.classify(data.semanticType, type).applicable).toBe(false)
+    }
+
     async test `unmatched local match initializes primitive and nullable reference storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:match-defaults"), "one")
         let stream = Lexer().lex("let n = match (0) { 1 => 7 }\nlet text = match (0) { 1 => \"hit\" }")
