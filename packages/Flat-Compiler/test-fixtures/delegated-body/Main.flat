@@ -1,0 +1,20 @@
+package app
+class Parent {
+    public construct(Int n) {
+        external js { console.log('parent', #{n}); }
+    }
+}
+class Child extends Parent {
+    public construct(Int n) => super(n + 1) {
+        if (n > 0) {
+            external js { console.log('child', #{n}); }
+        }
+    }
+    public next() { external js { console.log('next'); } }
+}
+class Main {
+    public static main() {
+        let child = Child(4)
+        child.next()
+    }
+}

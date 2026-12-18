@@ -21,6 +21,10 @@ testable class {
         let path = DeclarationIdentity[]:addAll([identity])
         let setup = BoundStatement[]
         let plan = BoundConstructorPlan(entry, fieldIdentity, setup, null, calls, path, fixture.range())
+        var Bool rejected
+        try { BoundConstructorPlan(entry, fieldIdentity, setup, null, calls, path, fixture.range(), parentAfterBody: true) }
+        catch (Exception error) { rejected = true }
+        expect(rejected).toBe(true)
         calls.clear()
         path.clear()
         let snapshot = plan.initializationCalls()

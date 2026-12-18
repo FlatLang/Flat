@@ -12,6 +12,34 @@ import flat/semantic/binding/primitive/PrimitiveDefaultImport
 
 /** Public package API acceptance, separate from direct linker feature tests. */
 testable class {
+    async test `delegated constructor executes its body before the selected parent`() {
+        let source = Es6ArtifactFiles.read(File("test-fixtures/delegated-body/Main.flat"))
+        let sink = MemoryCompilerArtifactSink()
+        let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
+            CompilerSource("app/Main.flat", source)]), sink, "delegate.js", mainClass: "app/Main").completion.get()
+        if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+        expect(summary.succeeded).toBe(true)
+        let root = File(".flat-delegated-body-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let output = File(root, "delegate.js")
+            Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
+            let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("child 4\nparent 5\nnext\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+        let invalid = [source.replace("super(n + 1)", "super(true)"),
+            source.replace("super(n + 1)", "super(n + 1"),
+            source.replace("n > 0", "unknown > 0"), source.replace("extends Parent", "")]
+        for (text in invalid) {
+            let rejected = MemoryCompilerArtifactSink()
+            let failure = Compiler().compilePackage(MemoryCompilerSourceProvider([
+                CompilerSource("app/Main.flat", text)]), rejected, "invalid.js", mainClass: "app/Main").completion.get()
+            expect(failure.succeeded).toBe(false)
+            expect(rejected.artifacts().count).toBe(0)
+        }
+    }
+
     async test `lazy arguments skip unused effects and replay on every read`() {
         let source = Es6ArtifactFiles.read(File("test-fixtures/lazy-parameter/Main.flat"))
         let sink = MemoryCompilerArtifactSink()

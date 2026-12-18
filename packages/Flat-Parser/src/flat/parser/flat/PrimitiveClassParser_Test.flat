@@ -4,6 +4,17 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `parent delegation owns its nested body but not the next method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-body"), "one")
+        let stream = Lexer().lex("class Child extends Parent { construct(Int n, func(Int) -> Bool) => super((n)) { if (n > 0) { func(n); } }\n public next() {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        expect(parsed.constructorValue.parentArgumentValues().count).toBe(1)
+        expect(parsed.constructorValue.statements().count).toBe(1)
+        expect(parsed.constructorValue.range.end.lineNumber).toBe(1)
+        expect(parsed.methodValues().first.name).toBe("next")
+    }
+
     async test `static constant ends before a bare method with a typed parameter`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-levels"), "one")
         let stream = Lexer().lex("class Levels { static Int BINARY_LEVELS = 7\n\n parseLevel(Int level) -> Int { return level } }")

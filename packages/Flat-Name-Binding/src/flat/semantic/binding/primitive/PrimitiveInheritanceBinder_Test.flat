@@ -7,6 +7,20 @@ import flat/bound
 import flat/semantic/types
 
 testable class {
+    async test `trailing parent delegation follows the terminal child initializer`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-body"), "one")
+        let parentStream = Lexer().lex("class Parent { construct(Int n) {} }")
+        parentStream.emit("start")
+        let parent = PrimitiveClassParser().parse(parentStream.consumeAll<Token>("data"), snapshot)
+        let stream = Lexer().lex("class Child extends Parent { var Int x; construct(Int n) => super(n) { x = n; } }")
+        stream.emit("start")
+        let child = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveInheritanceBinder().bind(parent, child, snapshot).childType
+        let plan = unit.functionUnits().firstOrNull({ _.constructorFunction }).constructorPlan
+        expect(plan.parentAfterBody).toBe(true)
+        expect(plan.parentCall.argumentValues().count).toBe(1)
+    }
+
     async test `derived delegating primary publishes one checked allocation path`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:derived-this-initialization"), "one")
         let parentStream = Lexer().lex("class Object { public construct() {} }")
