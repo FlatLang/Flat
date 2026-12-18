@@ -3,6 +3,43 @@ package flat/readline
 import flat/readline/ReadLine
 
 testable class {
+    async test `offline prompts retry with optional messages and map only accepted answers`() {
+        external js {
+            const rl = require('readline');
+            const original = rl.createInterface;
+            const answers = ['raw', 'bad', 'ok', 'bad', 'yes', 'bad', 'n'];
+            const prompts = [];
+            let closed = 0;
+            rl.createInterface = () => {
+                const input = new (require('events').EventEmitter)();
+                input.question = (prompt, done) => {
+                    if (!answers.length) throw Error('Unexpected retry');
+                    prompts.push(prompt);
+                    done(answers.shift());
+                };
+                input.close = () => { closed++; input.emit('close'); };
+                return input;
+            };
+        }
+        try {
+            let raw = ReadLine.question("raw")
+            expect(raw).toBe("raw")
+            let mapped = ReadLine.question("retry", { _ == "ok" }, { _.toUpperCase() }, null)
+            expect(mapped).toBe("OK")
+            let yes = ReadLine.boolQuestion("default")
+            let no = ReadLine.boolQuestion("custom", "Answer again")
+            expect(yes).toBe(true)
+            expect(no).toBe(false)
+        } finally {
+            external js {
+                rl.createInterface = original;
+                if (closed !== 7 || prompts.join(',') !== 'raw,retry,retry,default,default,custom,custom') {
+                    throw Error('Unexpected prompt lifecycle: ' + prompts.join(','));
+                }
+            }
+        }
+    }
+
     test `can create`() {
         let value = ReadLine()
 

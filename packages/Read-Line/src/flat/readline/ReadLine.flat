@@ -7,7 +7,7 @@ class {
 
     public static async boolQuestion(
         String value,
-        String invalidResponseMessage = null
+        String? invalidResponseMessage = null
     ) =>
         Bool.fromString(question(
             value,
@@ -38,7 +38,7 @@ class {
         String value,
         responseMatcher(String) -> Bool = { true },
         responseMapper(String) -> String = { _ },
-        String invalidResponseMessage = null
+        String? invalidResponseMessage = null
     ) -> String => null {
         native_array native var Char[] data
         var String response
@@ -57,7 +57,7 @@ class {
         return if (responseMatcher(response)) {
             responseMapper(response)
         } else {
-            if (invalidResponseMessage) {
+            if (invalidResponseMessage != null) {
                 log.info(invalidResponseMessage)
             }
 
