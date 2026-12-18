@@ -45,6 +45,14 @@ data class {
 
     /** Parses only this owned member on demand; unsupported bodies fail at their source boundary. */
     public implementation() -> PrimitiveFunctionSyntax {
+        // Property expressions are already parsed. Publish a getter rather
+        // than fabricating method tokens or turning a read into stored state.
+        if (implementationTokens.isEmpty && defaultValue && !storageProperty && declarationTokens.isEmpty) {
+            return PrimitiveFunctionSyntax(range, name, PrimitiveFunctionParameterSyntax[], returnTypeName,
+                [PrimitiveReturnSyntax(defaultValue.range, defaultValue)], propertyGetter: true,
+                nativeReturnModifierRange: nativeReturnModifierRange,
+                nativeArrayReturnModifierRange: nativeArrayReturnModifierRange)
+        }
         if (implementationTokens.isEmpty) return null
         try {
             return PrimitiveFunctionParser().parse(implementationTokens,

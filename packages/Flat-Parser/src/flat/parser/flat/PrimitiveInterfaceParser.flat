@@ -391,9 +391,13 @@ class {
             tokens[candidate].type != Token.Type.IDENTIFIER) return false
         if (modified && candidate + 1 < tokens.count &&
             tokens[candidate + 1].value == "(") return true
-        return candidate + 2 < tokens.count &&
-            tokens[candidate + 1].type == Token.Type.IDENTIFIER &&
-            (tokens[candidate + 2].value == "=>" || tokens[candidate + 2].value == "(")
+        // Consume only complete array suffixes, not indexing expressions.
+        var Int nameIndex = candidate + 1
+        while (nameIndex + 1 < tokens.count && tokens[nameIndex].value == "[" &&
+            tokens[nameIndex + 1].value == "]") nameIndex += 2
+        return nameIndex + 1 < tokens.count &&
+            tokens[nameIndex].type == Token.Type.IDENTIFIER &&
+            (tokens[nameIndex + 1].value == "=>" || tokens[nameIndex + 1].value == "(")
     }
 
     modifier(String value) -> Bool =>

@@ -40,6 +40,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Classes, inheritance, traits and interfaces
 
+- parse: PrimitiveClassParser: consecutive getters retain array headers and separate defaults
+- parse: PrimitiveClassParser: missing getter value reports the next array header
+- driver: CompilerPackage: consecutive getters execute inherited scalar and array defaults
+
 - README: Abstract methods with implicit Unit
 - README: Root class metadata
 - ir: BoundIR: root metadata rejects an initializer owned by another declaration

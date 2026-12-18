@@ -4,7 +4,7 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
-    async test `consecutive trait getters retain array headers and separate defaults`() {
+    async test `consecutive getters retain array headers and separate defaults`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:runner"), "one")
         let stream = Lexer().lex("trait Runner { visible Model model => null\n" +
             "visible Case[] cases => model.cases\nvisible String description => model.description\npublic async run() {} }")
@@ -18,7 +18,7 @@ testable class {
         expect(members.last.implementation().asyncMethod).toBe(true)
     }
 
-    async test `missing trait getter value reports the next array header`() {
+    async test `missing getter value reports the next array header`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-runner"), "one")
         let stream = Lexer().lex("trait Runner { visible Int first =>\nvisible Int[] cases => [1] }")
         stream.emit("start")

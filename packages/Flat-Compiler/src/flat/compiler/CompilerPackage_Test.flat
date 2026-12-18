@@ -12,7 +12,7 @@ import flat/semantic/binding/primitive/PrimitiveDefaultImport
 
 /** Public package API acceptance, separate from direct linker feature tests. */
 testable class {
-    async test `consecutive trait getters execute inherited scalar and array defaults`() {
+    async test `consecutive getters execute inherited scalar and array defaults`() {
         let source = Es6ArtifactFiles.read(File("test-fixtures/trait-getters/Main.flat"))
         let sink = MemoryCompilerArtifactSink()
         let summary = Compiler().compilePackage(MemoryCompilerSourceProvider([
