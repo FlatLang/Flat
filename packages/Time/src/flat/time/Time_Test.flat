@@ -1,6 +1,25 @@
 package flat/time
 
 testable class {
+    test `implicit date formats still fail for omitted and explicit null`() {
+        let reason = "implicit formats not implemented yet"
+        expect({ DateTime("2024-02-29") }).toThrowWithMessage(Exception.class, reason)
+        expect({ DateTime("2024-02-29", format: null) }).toThrowWithMessage(Exception.class, reason)
+    }
+
+    test `explicit date format selects component positions`() {
+        let parsed = DateTime("29/02/2024", format: "dd/MM/yyyy")
+        expect(parsed.year).toBe(2024)
+        expect(parsed.month).toBe(2)
+        expect(parsed.dayOfMonth).toBe(29)
+    }
+
+    test `date errors retain absent empty and supplied messages`() {
+        expect(DateTime.InvalidDateException().message == null).toBe(true)
+        expect(DateTime.InvalidDateFormatException("").message).toBe("")
+        expect(DateTime.InvalidDateFormatException("bad").message).toBe("bad")
+    }
+
     test `can create`() {
         let value = Time()
 
