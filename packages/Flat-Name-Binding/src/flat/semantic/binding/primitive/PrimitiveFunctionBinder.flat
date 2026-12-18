@@ -71,8 +71,7 @@ class {
                     // Only earlier parameters are in scope, including captured callback values.
                     let value = PrimitiveExpressionBinder(functions).bind(defaultSource,
                         requiredType: parameterType, locals: locals, callables: signatures)
-                    if (!value.succeeded) throw Exception(value.diagnostic.message)
-                    defaultValue = value.expression
+                    defaultValue = value.requireExpression()
                 }
                 parameters.add(BoundFunctionParameter(parameter.name, identity, parameterType, defaultValue, parameter.externalParameterName, parameter.lazyParameter))
                 locals.add(LocalBinding(parameter.name, identity, parameterType, mutableStorage: !parameter.lazyParameter))

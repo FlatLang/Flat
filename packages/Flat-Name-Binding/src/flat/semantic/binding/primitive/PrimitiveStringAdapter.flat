@@ -13,7 +13,7 @@ class {
      * semantic common type still belongs to TypeOperations, not this adapter. */
     public static conditionalText(PrimitiveExpressionSyntax syntax, BoundExpression value,
         SemanticType opposite, PrimitiveResolvedDeclarationContext context,
-        CallableSignature[] callables, TypeHierarchyComponent hierarchy = null) -> BoundExpression {
+        CallableSignature[] callables, TypeHierarchyComponent? hierarchy = null) -> BoundExpression {
         if (value.semanticType.kind() != "string" ||
             (opposite.kind() != "user-class" && opposite.kind() != "generic-instance" &&
                 opposite.kind() != "generic-parameter")) return value
@@ -39,7 +39,7 @@ class {
      * lift. Native variables remain native; the ordinary checker proves the lift. */
     public static storageText(PrimitiveExpressionSyntax syntax, BoundExpression value,
         SemanticType required, PrimitiveResolvedDeclarationContext context,
-        CallableSignature[] callables, TypeHierarchyComponent hierarchy = null) -> BoundExpression {
+        CallableSignature[] callables, TypeHierarchyComponent? hierarchy = null) -> BoundExpression {
         let target = required.kind() == "nullable" ?
             ((NullableSemanticType)required).underlyingType : required
         let canonical = context ? context.candidates("flat/String") : null
@@ -55,7 +55,7 @@ class {
     /** A literal may acquire selected declared collection storage; an existing
      * array expression is never reinterpreted by this operation. */
     public static materializeArrayLiteral(PrimitiveExpressionSyntax syntax, BoundExpression value,
-        SemanticType required, CallableSignature[] callables, TypeHierarchyComponent hierarchy) -> BoundExpression {
+        SemanticType required, CallableSignature[] callables, TypeHierarchyComponent? hierarchy) -> BoundExpression {
         if (!syntax || !syntax.class.isOfType(PrimitiveArraySyntax.class) ||
             !value.class.isOfType(BoundArrayExpression.class) || required.kind() != "generic-instance") return value
         let instance = (GenericInstanceSemanticType)required
@@ -78,7 +78,7 @@ class {
     }
 
     public static sourceTextReceiver(PrimitiveExpressionSyntax syntax, BoundExpression value,
-        PrimitiveResolvedDeclarationContext context, CallableSignature[] callables, TypeHierarchyComponent hierarchy = null) -> BoundExpression {
+        PrimitiveResolvedDeclarationContext context, CallableSignature[] callables, TypeHierarchyComponent? hierarchy = null) -> BoundExpression {
         let canonical = context ? context.candidates("flat/String") : null
         if (!canonical || canonical.count != 1) return value
         return conditionalText(syntax, value, UserClassSemanticType(canonical.first), context, callables, hierarchy)
@@ -96,7 +96,7 @@ class {
     }
 
     public static wrap(BoundExpression value, SemanticType required,
-        PrimitiveResolvedDeclarationContext context, CallableSignature[] callables, TypeHierarchyComponent hierarchy = null) -> BoundExpression {
+        PrimitiveResolvedDeclarationContext context, CallableSignature[] callables, TypeHierarchyComponent? hierarchy = null) -> BoundExpression {
         if (value.semanticType.value() == required.value()) return value
         if (value.semanticType.kind() == "nullable" || required.kind() == "nullable")
             throw Exception("Nullable text adaptation requires single-evaluation null-preserving lowering")
@@ -151,13 +151,14 @@ class {
     }
 
     /** Ordinary overloads win before any representation-changing candidate. */
-    public static call(String name, CallableSignature[] candidates, BoundExpression receiver,
+    public static call(String name, CallableSignature[] candidates, BoundExpression? receiver,
         BoundExpression[] arguments, PrimitiveResolvedDeclarationContext context,
-        CallableSignature[] callables, TypeHierarchyComponent hierarchy,
-        Bool safeAccess = false, SourceRange callRange = null,
-        PrimitiveExpressionSyntax[] sourceArguments = null,
+        CallableSignature[] callables, TypeHierarchyComponent? hierarchy,
+        Bool safeAccess = false, SourceRange? callRange = null,
+        PrimitiveExpressionSyntax[]? sourceArguments = null,
         Bool sourceTextOnly = false) -> BoundCallExpression {
-        let range = callRange ?: receiver.range
+        let range = callRange ?: receiver?.range
+        if (!range) throw Exception("A receiverless call requires a source range")
         let receiverType = safeAccess && receiver && receiver.semanticType.kind() == "nullable" ?
             ((NullableSemanticType)receiver.semanticType).underlyingType : receiver ? receiver.semanticType : null
         let exact = OverloadResolver.resolve(name, candidates, receiverType,
@@ -191,7 +192,7 @@ class {
                 let required = candidate.parameterTypes()[index]
                 let contextualArray = sourceArguments && index < sourceArguments.count &&
                     sourceArguments[index].class.isOfType(PrimitiveArraySyntax.class) && arrayStorageType(required).kind() == "generic-instance"
-                if (contextualArray) {
+                if (sourceArguments && contextualArray) {
                     try {
                         adapted.add(materializeArrayLiteral(sourceArguments[index], argument,
                             arrayStorageType(required), callables, hierarchy))
@@ -225,8 +226,8 @@ class {
         return calls.firstOrNull({ _.target.identity.value == selected.selected.identity.value })
     }
 
-    static resolvedCall(CallCheckResult checked, BoundExpression receiver,
-        BoundExpression[] arguments, Bool safeAccess, SourceRange range, TypeHierarchyComponent hierarchy) -> BoundCallExpression {
+    static resolvedCall(CallCheckResult checked, BoundExpression? receiver,
+        BoundExpression[] arguments, Bool safeAccess, SourceRange range, TypeHierarchyComponent? hierarchy) -> BoundCallExpression {
         let resultType = safeAccess && checked.semanticType.kind() != "unit" && checked.semanticType.kind() != "nullable" ?
             NullableSemanticType(checked.semanticType) : checked.semanticType
         let receiverType = receiver && safeAccess && receiver.semanticType.kind() == "nullable" ?
@@ -239,7 +240,7 @@ class {
     /** Resolve the source-declared canonical String addition contract, never a native coercion. */
     public static plus(BoundExpression left, BoundExpression right,
         PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
-        TypeHierarchyComponent hierarchy, SourceRange callRange = null) -> BoundCallExpression {
+        TypeHierarchyComponent? hierarchy, SourceRange? callRange = null) -> BoundCallExpression {
         if (!context) return null
         let strings = context.candidates("flat/String")
         let operators = context.candidates("flat/operators/PlusOperator")
@@ -276,7 +277,7 @@ class {
     /** Primitive concatenation follows canonical source-declared scalar toString contracts. */
     static textOperand(BoundExpression value, SemanticType required,
         PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
-        TypeHierarchyComponent hierarchy) -> BoundExpression {
+        TypeHierarchyComponent? hierarchy) -> BoundExpression {
         if (value.semanticType.value() == required.value()) return value
         if (value.semanticType.kind() == "string") return wrap(value, required, context, callables, hierarchy)
         if (declaredTextReference(value.semanticType)) {
@@ -325,7 +326,7 @@ class {
 
     /** No overload retry or representation adaptation may repair canonical evidence. */
     static checkedTextCall(CallableSignature target, BoundExpression receiver, BoundExpression[] arguments,
-        SemanticType required, SourceRange range, TypeHierarchyComponent hierarchy) -> BoundCallExpression {
+        SemanticType required, SourceRange range, TypeHierarchyComponent? hierarchy) -> BoundCallExpression {
         let checked = CallTypeChecker.check(target, receiver ? receiver.semanticType : null,
             arguments.map((argument) => argument.semanticType), range, hierarchy)
         if (!checked.valid) throw Exception(checked.diagnostic.message)

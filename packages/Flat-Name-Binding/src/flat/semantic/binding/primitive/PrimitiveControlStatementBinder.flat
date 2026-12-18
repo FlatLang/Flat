@@ -9,21 +9,21 @@ import flat/semantic/binding/BindingDiagnostic
 /** Recursively binds structured control syntax with branch-local lexical scopes. */
 class {
     var PrimitiveExpressionBinder currentExpressions
-    var TypeHierarchyComponent currentHierarchy
+    var TypeHierarchyComponent? currentHierarchy
     var PrimitiveStructuralTypeResolver currentTypeResolver
-    var CallableSignature currentArrayGetter
-    var CallableSignature currentArraySetter
+    var CallableSignature? currentArrayGetter
+    var CallableSignature? currentArraySetter
     var BoundFieldUnit[] currentAvailableFields
 
     /** Report unowned continues at their source range. Stop at loop boundaries:
      * the nearest loop owns all jumps in its body, including through cleanup. */
-    public controlDiagnostic(PrimitiveStatementSyntax[] statements) -> PrimitiveExpressionDiagnostic {
+    public controlDiagnostic(PrimitiveStatementSyntax[] statements) -> PrimitiveExpressionDiagnostic? => null {
         for (statement in statements) {
             if (statement.class.isOfType(PrimitiveContinueSyntax.class)) {
                 return PrimitiveExpressionDiagnostic("semantic.continue-outside-loop",
                     "Continue requires an enclosing loop", statement.range)
             }
-            var PrimitiveExpressionDiagnostic diagnostic
+            var PrimitiveExpressionDiagnostic? diagnostic
             if (statement.class.isOfType(PrimitiveIfSyntax.class)) {
                 let branch = (PrimitiveIfSyntax)statement
                 diagnostic = controlDiagnostic(branch.thenValues())
@@ -45,22 +45,22 @@ class {
         return null
     }
 
-    var DeclarationIdentity currentInitializingOwner
+    var DeclarationIdentity? currentInitializingOwner
 
     public bind(
         PrimitiveStatementSyntaxResult syntax,
         SourceSnapshotIdentity snapshot,
         LocalBinding[] locals = LocalBinding[],
         CallableSignature[] callables = CallableSignature[],
-        BoundReferenceExpression receiver = null,
+        BoundReferenceExpression? receiver = null,
         BoundFieldUnit[] fields = BoundFieldUnit[],
-        CallableSignature arrayGetter = null,
-        CallableSignature arraySetter = null,
+        CallableSignature? arrayGetter = null,
+        CallableSignature? arraySetter = null,
         BoundFieldUnit[] availableFields = BoundFieldUnit[],
-        PrimitiveStructuralTypeResolver typeResolver = null,
-        TypeHierarchyComponent hierarchy = null,
-        PrimitiveExpressionBinder expressionBinder = null,
-        DeclarationIdentity initializingOwner = null
+        PrimitiveStructuralTypeResolver? typeResolver = null,
+        TypeHierarchyComponent? hierarchy = null,
+        PrimitiveExpressionBinder? expressionBinder = null,
+        DeclarationIdentity? initializingOwner = null
     ) -> PrimitiveStatementBindingResult {
         if (!syntax || !snapshot || !locals || !callables || !fields ||
             !availableFields || availableFields.any({ !_ })) {
@@ -85,7 +85,7 @@ class {
         SourceSnapshotIdentity snapshot,
         LocalBinding[] parentLocals,
         CallableSignature[] callables,
-        BoundReferenceExpression receiver,
+        BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields,
         Bool loopBody = false
     ) -> BoundStatement[] {
@@ -164,8 +164,7 @@ class {
                             locals: scopeLocals, callables: callables,
                             explicitConversion: true
                         )
-                        if (!boundLabel.succeeded) throw Exception(boundLabel.diagnostic.message)
-                        label = boundLabel.expression
+                        label = boundLabel.requireExpression()
                     }
                     cases.add(BoundSwitchCase(
                         caseValue.range, label,
@@ -985,7 +984,7 @@ class {
     bindStructuredNamedCall(
         SourceRange range, String name, BoundExpression owner,
         PrimitiveExpressionSyntax[] positional, PrimitiveMixedNamedArgumentSyntax[] named,
-        BoundReferenceExpression receiver, BoundFieldUnit[] fields,
+        BoundReferenceExpression? receiver, BoundFieldUnit[] fields,
         LocalBinding[] locals, CallableSignature[] callables
     ) -> BoundExpression {
         if (!owner) throw Exception("Named structured call requires an instance receiver")
@@ -1021,12 +1020,12 @@ class {
     }
 
     // Block setters use a non-identifier suffix so ordinary methods cannot intercept writes.
-    propertyWrite(SourceRange range, BoundExpression owner, String name, PrimitiveExpressionSyntax operand,
-        BoundReferenceExpression receiver, BoundFieldUnit[] fields, LocalBinding[] locals,
-        CallableSignature[] callables, CallableSignature[] qualified = null) -> BoundExpressionStatement {
+    propertyWrite(SourceRange range, BoundExpression? owner, String name, PrimitiveExpressionSyntax operand,
+        BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals,
+        CallableSignature[] callables, CallableSignature[]? qualified = null) -> BoundExpressionStatement? => null {
         let setterName = name + "="
         // A missing owner denotes an unqualified write unless a type was resolved above.
-        var BoundExpression target = qualified ? null : (owner ?: receiver)
+        var BoundExpression? target = qualified ? null : (owner ?: receiver)
         var CallableSignature[] candidates = qualified ?: (target ?
             instanceCandidates(target.semanticType, setterName, callables) : CallableSignature[])
         if (candidates.isEmpty && !owner && currentTypeResolver && currentTypeResolver.receiverType) {
@@ -1051,7 +1050,7 @@ class {
     }
 
     // A field used as a value also hides a type qualifier in a setter call.
-    referenceField(String name, BoundReferenceExpression receiver, BoundFieldUnit[] fields) -> BoundFieldUnit {
+    referenceField(String name, BoundReferenceExpression? receiver, BoundFieldUnit[] fields) -> BoundFieldUnit? => null {
         let field = fields.firstOrNull({ _.name == name })
         if (field || !receiver) return field
         return currentAvailableFields.firstOrNull((candidate) => candidate.name == name &&
@@ -1060,7 +1059,7 @@ class {
 
     classExpression(
         PrimitiveExpressionSyntax syntax,
-        BoundReferenceExpression receiver,
+        BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields,
         LocalBinding[] incomingLocals,
         CallableSignature[] callables
@@ -1159,7 +1158,7 @@ class {
                 candidate.ownerType.value() == receiver.semanticType.value() &&
                 candidate.name == value.name && candidate.parameterTypes().isEmpty
             )
-            if (properties.isNotEmpty) {
+            if (receiver && properties.isNotEmpty) {
                 let resolution = OverloadResolver.resolve(
                     value.name, properties, receiver.semanticType,
                     SemanticType[], value.range
@@ -1828,8 +1827,7 @@ class {
             if (!receiver && !locals.any((local) => local.name == value.name) &&
                 callables.any((candidate) => candidate.name == value.name && candidate.callableKind.value == "function")) {
                 let bound = currentExpressions.bindNested(syntax, locals, callables)
-                if (!bound.succeeded) throw Exception(bound.diagnostic.message)
-                return bound.expression
+                return bound.requireExpression()
             }
             if (currentTypeResolver && currentTypeResolver.declarationContext &&
                 currentTypeResolver.declarationContext.hasStaticImports() && !locals.any({ _.name == value.name })) {
@@ -1953,7 +1951,7 @@ class {
                 candidate.callableKind.value == "instance-method" && receiver &&
                 candidate.ownerType.value() == receiver.semanticType.value()
             )
-            if (candidates.isNotEmpty) {
+            if (receiver && candidates.isNotEmpty) {
                 let resolution = OverloadResolver.resolve(
                     value.name, candidates, receiver.semanticType,
                     arguments.map({ _.semanticType }), value.range
@@ -1972,19 +1970,20 @@ class {
             }
         }
         let result = currentExpressions.bindNested(syntax, locals, callables)
-        if (!result.succeeded) {
+        let diagnostic = result.diagnostic
+        if (diagnostic) {
             throw PrimitiveContextBindingException(BindingDiagnostic(
-                result.diagnostic.code, result.diagnostic.message,
-                SyntaxIslandIdentity(result.diagnostic.range.snapshot, "structured-expression",
-                    result.diagnostic.range.startTokenIndex), result.diagnostic.range))
+                diagnostic.code, diagnostic.message,
+                SyntaxIslandIdentity(diagnostic.range.snapshot, "structured-expression",
+                    diagnostic.range.startTokenIndex), diagnostic.range))
         }
-        return result.expression
+        return result.requireExpression()
     }
 
     localType(
         String name,
         CallableSignature[] callables,
-        BoundReferenceExpression receiver
+        BoundReferenceExpression? receiver
     ) -> SemanticType {
         return currentTypeResolver.resolve(name)
     }
@@ -2096,9 +2095,9 @@ class {
         PrimitiveExpressionSyntax syntax,
         LocalBinding[] locals,
         CallableSignature[] callables,
-        BoundReferenceExpression receiver,
+        BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields,
-        BoundStatement[] conditionSetup = null
+        BoundStatement[]? conditionSetup = null
     ) -> BoundExpression {
         if (syntax.class.isOfType(PrimitiveAssignmentConditionSyntax.class)) {
             let assignment = ((PrimitiveAssignmentConditionSyntax)syntax).assignment
@@ -2122,7 +2121,7 @@ class {
     }
 
     storedValue(PrimitiveAssignmentSyntax assignment, LocalBinding[] locals, CallableSignature[] callables,
-        BoundReferenceExpression receiver, BoundFieldUnit[] fields, Bool allowField) -> BoundEvaluationExpression {
+        BoundReferenceExpression? receiver, BoundFieldUnit[] fields, Bool allowField) -> BoundEvaluationExpression {
         let local = locals.reverse().firstOrNull({ _.name == assignment.name })
         if (local && local.identity.symbolKind != "field") {
             if (local.identity.symbolKind != "local" || !local.mutableStorage)
@@ -2143,7 +2142,7 @@ class {
     }
 
     /** Oracle reference conditions test presence; never target-language truthiness. */
-    public conditionValue(BoundExpression input, BoundStatement[] conditionSetup = null, Bool presenceOnly = false) -> BoundExpression {
+    public conditionValue(BoundExpression input, BoundStatement[]? conditionSetup = null, Bool presenceOnly = false) -> BoundExpression {
         var BoundExpression expression = input
         let type = expression.semanticType
         if (type.value() == SemanticTypes.boolType().value()) return expression

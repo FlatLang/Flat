@@ -253,7 +253,7 @@ class {
                 if (inferredMethodReturn.kind() == "unknown" && inferredValue) {
                     let inferred = PrimitiveExpressionBinder().bind(inferredValue,
                         declarationContext: declarationContext)
-                    if (inferred.succeeded) inferredMethodReturn = methodTypeResolver(method).inferredExpressionResult(inferred.expression.semanticType)
+                    if (inferred.succeeded) inferredMethodReturn = methodTypeResolver(method).inferredExpressionResult(inferred.requireExpression().semanticType)
                 }
             }
             var SemanticType declaredMethodReturnType = method.inferredReturnType
@@ -324,23 +324,22 @@ class {
                 let untyped = PrimitiveExpressionBinder().bind(
                     fieldSource, callables: constructors, declarationContext: declarationContext
                 )
-                if (!untyped.succeeded) throw Exception(untyped.diagnostic.message)
-                if (untyped.expression.semanticType.kind() == "null") {
+                let untypedValue = untyped.requireExpression()
+                if (untypedValue.semanticType.kind() == "null") {
                     if (fieldType.kind() != "nullable" && !referenceType(fieldType)) {
                         throw Exception("Primitive field '#{field.name}' cannot be null")
                     }
                     fieldType = fieldType.kind() == "nullable" ? fieldType : NullableSemanticType(fieldType)
-                    initializer = untyped.expression
-                } else if (untyped.expression.semanticType.kind() == "string" &&
+                    initializer = untypedValue
+                } else if (untypedValue.semanticType.kind() == "string" &&
                     fieldType.kind() == "user-class") {
-                    initializer = adaptText(untyped.expression, fieldType)
+                    initializer = adaptText(untypedValue, fieldType)
                 } else {
                     let bound = PrimitiveExpressionBinder().bind(
                         fieldSource, requiredType: fieldType,
                         callables: constructors, declarationContext: declarationContext
                     )
-                    if (!bound.succeeded) throw Exception(bound.diagnostic.message)
-                    initializer = bound.expression
+                    initializer = bound.requireExpression()
                 }
             } else if (fieldType.kind() == "primitive") {
                 // Field storage has a Flat default even when the declaration has no initializer.
@@ -1440,8 +1439,7 @@ class {
                         defaultSource, requiredType: type, locals: defaultLocals,
                         declarationContext: declarationContext
                     )
-                    if (!bound.succeeded) throw Exception(bound.diagnostic.message)
-                    defaultValue = bound.expression
+                    defaultValue = bound.requireExpression()
                 } else if (receiver || (!method && defaultSource.class.isOfType(PrimitiveMemberCallSyntax.class))) {
                     // Constructor defaults have no receiver, but qualified calls still
                     // need class lookup and the previously bound parameter scope.
@@ -1459,8 +1457,7 @@ class {
                     // below, before assignment checking; native references remain checked.
                     bound = PrimitiveExpressionBinder().bind(defaultSource, requiredType: sourceText ? null : type,
                         locals: defaultLocals, callables: constructors, declarationContext: declarationContext)
-                    if (!bound.succeeded) throw Exception(bound.diagnostic.message)
-                    defaultValue = bound.expression
+                    defaultValue = bound.requireExpression()
                 }
                 defaultValue = type.kind() == "nullable" ? PrimitiveStringAdapter.storageText(
                     defaultSource, defaultValue, type, declarationContext, constructors, typeHierarchy) : adaptText(defaultValue, type)
@@ -1528,7 +1525,7 @@ class {
 
     public bindScopedExpression(
         PrimitiveExpressionSyntax syntax,
-        BoundReferenceExpression receiver,
+        BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields,
         LocalBinding[] locals,
         CallableSignature[] callables,
@@ -1590,7 +1587,7 @@ class {
 
     /** Local inference is a collection boundary only with a visible published
      * Array constructor. The context-free expression binder remains raw storage. */
-    bindInferredLocalArray(PrimitiveArraySyntax syntax, BoundReferenceExpression receiver,
+    bindInferredLocalArray(PrimitiveArraySyntax syntax, BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
         let declarations = declarationContext ? declarationContext.visibleCandidates("Array") : null
         if (!declarations || declarations.isEmpty) return expression(syntax, receiver, fields, locals)
@@ -1761,7 +1758,7 @@ class {
 
     expression(
         PrimitiveExpressionSyntax syntax,
-        BoundReferenceExpression receiver,
+        BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields,
         LocalBinding[] incomingLocals,
         SemanticType? requiredType = null,
@@ -1814,7 +1811,7 @@ class {
 
     expressionValue(
         PrimitiveExpressionSyntax syntax,
-        BoundReferenceExpression receiver,
+        BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields,
         LocalBinding[] locals,
         SemanticType? requiredType = null,
@@ -1926,8 +1923,7 @@ class {
                 locals, constructors, typeHierarchy,
                 originalContract: originalCallbackContract
             )
-            if (!bound.succeeded) throw Exception(bound.diagnostic.message)
-            return bound.expression
+            return bound.requireExpression()
         }
         // Explicit runtime metadata receivers bind through ordinary expression
         // lookup below. A static scope rejects `this` there, not every receiver.
@@ -2238,8 +2234,7 @@ class {
                                         callbackLocals, constructors, typeHierarchy,
                                         originalContract: callbackDeclaration(candidate, index)
                                     )
-                                    if (!bound.succeeded) throw Exception(bound.diagnostic.message)
-                                    arguments[index] = bound.expression
+                                    arguments[index] = bound.requireExpression()
                                 }
                                 index++
                             }
@@ -2388,8 +2383,7 @@ class {
                                     (PrimitiveLambdaSyntax)argument, (FunctionSemanticType)context,
                                     callbackLocals, constructors, typeHierarchy,
                                     originalContract: callbackDeclaration(candidate, index))
-                                if (!bound.succeeded) throw Exception(bound.diagnostic.message)
-                                arguments[index] = bound.expression
+                                arguments[index] = bound.requireExpression()
                             }
                             index++
                         }
@@ -3221,8 +3215,7 @@ class {
                                     let callback = bindCallback((PrimitiveLambdaSyntax)argument,
                                         (FunctionSemanticType)context, scoped, constructors, typeHierarchy,
                                         originalContract: callbackDeclaration(candidate, index))
-                                    if (!callback.succeeded) throw Exception(callback.diagnostic.message)
-                                    arguments[index] = callback.expression
+                                    arguments[index] = callback.requireExpression()
                                 }
                                 index++
                             }
@@ -3814,8 +3807,7 @@ class {
             requiredType: syntax.class.isOfType(PrimitiveArraySyntax.class) ? requiredType : null,
             hierarchy: typeHierarchy, declarationContext: declarationContext
         )
-        if (!result.succeeded) throw Exception(result.diagnostic.message)
-        return result.expression
+        return result.requireExpression()
     }
 
     positionalArgumentsApplicable(
@@ -3837,7 +3829,7 @@ class {
     defaultArgument(
         CallableSignature target,
         Int parameterIndex,
-        BoundReferenceExpression receiver,
+        BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields
     ) -> BoundExpression {
         let method = boundSyntax.methodValues().firstOrNull((candidate) =>
@@ -3868,8 +3860,7 @@ class {
                 defaultSource, requiredType: target.parameterTypes()[parameterIndex],
                 locals: defaultLocals, declarationContext: declarationContext
             )
-            if (!bound.succeeded) throw Exception(bound.diagnostic.message)
-            return bound.expression
+            return bound.requireExpression()
         }
         return expression(defaultSource, receiver, fields, defaultLocals)
     }
@@ -4205,7 +4196,7 @@ class {
 
     /** Bind supplied named static arguments in lexical order, then reorder references only. */
     bindNamedStaticDefault(PrimitiveCallSyntax value, CallableSignature[] candidates,
-        BoundReferenceExpression receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
+        BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
         let checks = CallCheckResult[]
         let calls = BoundExpression[]
         for (candidate in candidates) {
@@ -4257,7 +4248,7 @@ class {
         throw Exception("Resolved named static call has no bound invocation")
     }
 
-    bindAppliedInstance(PrimitiveConstructionSyntax value, BoundReferenceExpression receiver,
+    bindAppliedInstance(PrimitiveConstructionSyntax value, BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
         let types = value.typeArgumentNames().map({ typeOf(_) })
         let inputs = value.argumentValues()
@@ -4305,7 +4296,7 @@ class {
         throw Exception("Resolved generic call has no bound invocation")
     }
 
-    implicitInstanceCandidates(String name, BoundReferenceExpression receiver) -> CallableSignature[] {
+    implicitInstanceCandidates(String name, BoundReferenceExpression? receiver) -> CallableSignature[] {
         if (!receiver) return CallableSignature[]
         let candidates = constructors.filter((candidate) => candidate.name == name &&
             candidate.callableKind.value == "instance-method" &&
@@ -4357,7 +4348,7 @@ class {
         return inherited.value() == inheritedOwner.value() && implementation.value() == implementationOwner.value()
     }
 
-    requireConstructionTokens(CallableSignature candidate, SourceRange range, BoundReferenceExpression receiver) {
+    requireConstructionTokens(CallableSignature candidate, SourceRange range, BoundReferenceExpression? receiver) {
         if (!candidate.ownerGenericDeclaration) return
         let arguments = candidate.returnType.kind() == "generic-instance" ?
             ((GenericInstanceSemanticType)candidate.returnType).typeArguments() : SemanticType[]
@@ -4389,7 +4380,7 @@ class {
 
     member(
         PrimitiveMemberAccessSyntax syntax,
-        BoundReferenceExpression receiver,
+        BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields
     ) -> BoundMemberAccessExpression {
         if (!syntax.receiver.class.isOfType(PrimitiveReferenceSyntax.class) ||

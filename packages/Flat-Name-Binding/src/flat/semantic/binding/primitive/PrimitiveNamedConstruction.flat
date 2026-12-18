@@ -45,7 +45,7 @@ class {
     }
 
     public static bind(PrimitiveConstructionSyntax site, CallableSignature[] candidates,
-        BoundExpression[] inputs, TypeHierarchyComponent hierarchy = null) -> BoundExpression {
+        BoundExpression[] inputs, TypeHierarchyComponent? hierarchy = null) -> BoundExpression {
         let prefix = site.argumentValues()
         let labels = site.namedArgumentValues()
         let checks = CallCheckResult[]

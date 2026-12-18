@@ -8,19 +8,19 @@ import flat/semantic/types
 
 /** Resolves opaque-code interpolation roots and selected ES6 runtime projections. */
 class PrimitiveOpaqueCodeBinder {
-    var PrimitiveStructuralTypeResolver currentTypeResolver
-    var TypeHierarchyComponent currentHierarchy
+    var PrimitiveStructuralTypeResolver? currentTypeResolver
+    var TypeHierarchyComponent? currentHierarchy
     var BoundFieldUnit[] currentAvailableFields
 
     public bind(
         PrimitiveExternalStatementSyntax syntax,
         LocalBinding[] locals,
-        BoundReferenceExpression receiver = null,
+        BoundReferenceExpression? receiver = null,
         BoundFieldUnit[] fields = BoundFieldUnit[],
         CallableSignature[] callables = CallableSignature[],
         BoundFieldUnit[] availableFields = BoundFieldUnit[],
-        PrimitiveStructuralTypeResolver typeResolver = null,
-        TypeHierarchyComponent hierarchy = null
+        PrimitiveStructuralTypeResolver? typeResolver = null,
+        TypeHierarchyComponent? hierarchy = null
     ) -> BoundExternalStatement {
         if (!syntax || !locals || !fields || !availableFields ||
             availableFields.any({ !_ })) {
@@ -254,7 +254,7 @@ class PrimitiveOpaqueCodeBinder {
     /** Reuse ordinary statement binding, but never search unrelated published
      * fields or silently write through a lexical shadow in an opaque callback. */
     bindHole(PrimitiveStatementSyntax statement, LocalBinding[] locals,
-        BoundReferenceExpression receiver, BoundFieldUnit[] fields,
+        BoundReferenceExpression? receiver, BoundFieldUnit[] fields,
         CallableSignature[] callables) -> BoundStatement {
         let range = statement.range
         if (statement.class.isOfType(PrimitiveAssignmentSyntax.class)) {
@@ -276,7 +276,7 @@ class PrimitiveOpaqueCodeBinder {
     bindExpression(
         PrimitiveExpressionSyntax syntax,
         LocalBinding[] locals,
-        BoundReferenceExpression receiver,
+        BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields,
         CallableSignature[] callables,
         Bool suppressAwait = false
@@ -429,8 +429,7 @@ class PrimitiveOpaqueCodeBinder {
             }
         }
         let result = PrimitiveExpressionBinder().bind(syntax, locals: locals, callables: callables)
-        if (!result.succeeded) throw Exception(result.diagnostic.message)
-        return result.expression
+        return result.requireExpression()
     }
 
     /** Project a computed text result only at the external value boundary.

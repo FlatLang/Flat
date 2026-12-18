@@ -412,14 +412,14 @@ class {
                 if (fieldSource == null) throw Exception("Trait static field requires an initializer")
                 let value = PrimitiveExpressionBinder().bind(fieldSource, requiredType: fieldType,
                     callables: signatures, hierarchy: contextHierarchy, declarationContext: scope)
-                if (!value.succeeded) {
+                if (let diagnostic = value.diagnostic) {
                     throw PrimitiveContextBindingException(BindingDiagnostic("binding.trait-field-initializer",
-                        "Invalid trait field initializer '#{field.name}': #{value.diagnostic.message}",
+                        "Invalid trait field initializer '#{field.name}': #{diagnostic.message}",
                         SyntaxIslandIdentity(field.range.snapshot, "field", field.range.startTokenIndex),
                         fieldSource.range))
                 }
                 storage.add(BoundFieldUnit(field.name, PrimitiveFieldIdentity.create(owner, field.name, field.range),
-                    fieldType, field.range, visibleField: true, initializer: value.expression,
+                    fieldType, field.range, visibleField: true, initializer: value.requireExpression(),
                     staticField: true, ownerIdentity: owner))
             }
             fields.addAll(storage)
@@ -600,9 +600,9 @@ class {
                         if (returned.value && returned.value.class.isOfType(PrimitiveLiteralSyntax.class)) {
                             let typed = PrimitiveExpressionBinder().bind(returned.value,
                                 declarationContext: signatureContext ? signatureContext.scopeForSnapshot(target.range.snapshot) : null)
-                            if (typed.succeeded) {
-                                if (literalResult && literalResult.value() != typed.expression.semanticType.value()) { conflictingLiteral = true; }
-                                literalResult = typed.expression.semanticType
+                            if (let literal = typed.expression) {
+                                if (literalResult && literalResult.value() != literal.semanticType.value()) { conflictingLiteral = true; }
+                                literalResult = literal.semanticType
                             }
                         }
                     }
@@ -1459,7 +1459,7 @@ class {
                         if (inferred.succeeded) inferredMethodReturn = PrimitiveStructuralTypeResolver(
                             declarationContext: signatureContext ? signatureContext.scopeForSnapshot(method.range.snapshot) : null,
                             implementationOwner: syntax, implementationRange: method.range
-                        ).inferredExpressionResult(inferred.expression.semanticType)
+                        ).inferredExpressionResult(inferred.requireExpression().semanticType)
                     }
                 }
                 let declaredReturnType = method.inferredReturnType

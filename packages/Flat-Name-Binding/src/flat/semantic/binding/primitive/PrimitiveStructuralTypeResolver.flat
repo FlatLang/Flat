@@ -16,17 +16,17 @@ class {
         visible PrimitiveClassSyntax[] syntaxes = PrimitiveClassSyntax[],
         visible CallableSignature[] callables = CallableSignature[],
         visible SourceSnapshotIdentity? snapshot = null,
-        visible GenericParameterSemanticType genericParameter = null,
-        visible UserClassSemanticType receiverType = null,
+        visible GenericParameterSemanticType? genericParameter = null,
+        visible UserClassSemanticType? receiverType = null,
         GenericParameterSemanticType[] methodGenericParameters = GenericParameterSemanticType[],
         visible PrimitiveInterfaceSyntax[] interfaces = PrimitiveInterfaceSyntax[],
-        visible PrimitiveClassSyntax implementationOwner = null,
-        visible SourceRange implementationRange = null,
-        visible PrimitiveResolvedDeclarationContext declarationContext = null,
-        visible SourceRange lookupRange = null,
+        visible PrimitiveClassSyntax? implementationOwner = null,
+        visible SourceRange? implementationRange = null,
+        visible PrimitiveResolvedDeclarationContext? declarationContext = null,
+        visible SourceRange? lookupRange = null,
         GenericParameterSemanticType[] classGenericParameters = GenericParameterSemanticType[],
         visible Bool asyncMethod = false,
-        visible TypeHierarchyComponent hierarchy = null,
+        visible TypeHierarchyComponent? hierarchy = null,
         String[] resolvingBounds = String[]
     ) {
         boundPath = String[]:addAll(resolvingBounds)
@@ -277,7 +277,7 @@ class {
     }
 
     public instantiateConstruction(CallableSignature candidate, PrimitiveConstructionSyntax syntax,
-        TypeHierarchyComponent component, UserClassSemanticType receiver = null) -> CallableSignature {
+        TypeHierarchyComponent component, UserClassSemanticType? receiver = null) -> CallableSignature {
         let arguments = syntax.typeArgumentNames().map({ resolveAt(_, syntax.range) })
         PrimitiveClassParameters.requireTokens(candidate.ownerGenericDeclaration, arguments, syntax.range, receiver)
         if (arguments.isEmpty) return candidate
@@ -466,9 +466,9 @@ class {
 
     /** Follow retained member ownership with semantic substitution at each source-local edge. */
     traitParameter(String implemented, String name, String[] path,
-        PrimitiveResolvedDeclarationContext edgeContext = null,
+        PrimitiveResolvedDeclarationContext? edgeContext = null,
         GenericParameterSemanticType[] edgeParameters = GenericParameterSemanticType[],
-        GenericSubstitution edgeSubstitution = null) -> SemanticType {
+        GenericSubstitution? edgeSubstitution = null) -> SemanticType {
         let open = implemented.indexOf("<", defaultReturnValue: -1)
         let contractName = open < 0 ? implemented : implemented.substring(0, open)
         let contract = edgeContext ? edgeContext.interfaceFor(

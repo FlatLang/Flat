@@ -45,8 +45,8 @@ class {
     }
 
     var SymbolIdentity[] specializedGenericParameters = SymbolIdentity[]
-    var FunctionSemanticType originalCallbackContract
-    var SourceRange originalCallbackRange
+    var FunctionSemanticType? originalCallbackContract
+    var SourceRange? originalCallbackRange
     var LocalBinding[] implicitParameters = LocalBinding[]
     /** Local prefix updates store and yield the new value using the assignment-value contract. */
     public static bindPrefixUpdate(SourceRange range, String operator, BoundExpression operand, LocalBinding[] locals) -> BoundExpression {
@@ -72,8 +72,8 @@ class {
     }
 
     var Int implicitParameterIndex
-    var TypeHierarchyComponent currentHierarchy
-    var PrimitiveResolvedDeclarationContext currentDeclarationContext
+    var TypeHierarchyComponent? currentHierarchy
+    var PrimitiveResolvedDeclarationContext? currentDeclarationContext
 
     /** Context supplies parameter types; call applicability validates the inferred result. */
     statementReferences(BoundStatement[] statements, String identity) -> Bool {
@@ -324,9 +324,9 @@ class {
 
     public bindCallback(PrimitiveLambdaSyntax syntax, FunctionSemanticType context,
         LocalBinding[] locals, CallableSignature[] callables,
-        TypeHierarchyComponent hierarchy = null,
-        FunctionSemanticType originalContract = null,
-        PrimitiveResolvedDeclarationContext declarationContext = null) -> PrimitiveExpressionBindingResult {
+        TypeHierarchyComponent? hierarchy = null,
+        FunctionSemanticType? originalContract = null,
+        PrimitiveResolvedDeclarationContext? declarationContext = null) -> PrimitiveExpressionBindingResult {
         originalCallbackContract = originalContract
         originalCallbackRange = syntax.range
         specializedGenericParameters = SymbolIdentity[]
@@ -358,12 +358,12 @@ class {
 
     public bind(
         PrimitiveExpressionSyntax syntax,
-        SemanticType requiredType = null,
+        SemanticType? requiredType = null,
         LocalBinding[] locals = LocalBinding[],
         CallableSignature[] callables = CallableSignature[],
         Bool explicitConversion = false,
-        TypeHierarchyComponent hierarchy = null,
-        PrimitiveResolvedDeclarationContext declarationContext = null
+        TypeHierarchyComponent? hierarchy = null,
+        PrimitiveResolvedDeclarationContext? declarationContext = null
     ) -> PrimitiveExpressionBindingResult {
         currentHierarchy = hierarchy
         currentDeclarationContext = declarationContext
@@ -415,7 +415,7 @@ class {
         }
     }
 
-    public static convertBound(BoundExpression expression, SemanticType requiredType, Bool explicitConversion, TypeHierarchyComponent hierarchy) -> PrimitiveExpressionBindingResult {
+    public static convertBound(BoundExpression expression, SemanticType? requiredType, Bool explicitConversion, TypeHierarchyComponent? hierarchy) -> PrimitiveExpressionBindingResult {
         if (!requiredType) return PrimitiveExpressionBindingResult(expression: expression)
         let conversion = TypeConversions.classify(
             expression.semanticType, requiredType, explicit: explicitConversion, hierarchy: hierarchy
@@ -553,9 +553,9 @@ class {
                             candidateLocals, callables, currentHierarchy, (FunctionSemanticType)required, currentDeclarationContext)
                         : binder.bind(argument, locals: candidateLocals, callables: callables,
                             hierarchy: currentHierarchy, declarationContext: currentDeclarationContext)
-                    if (!result.succeeded) throw Exception(result.diagnostic.message)
-                    arguments.add(required.kind() == "function" ? adaptCallbackReference(result.expression,
-                        (FunctionSemanticType)required, currentDeclarationContext, callables) : result.expression)
+                    let boundArgument = result.requireExpression()
+                    arguments.add(required.kind() == "function" ? adaptCallbackReference(boundArgument,
+                        (FunctionSemanticType)required, currentDeclarationContext, callables) : boundArgument)
                     index++
                 }
                 let checked = CallTypeChecker.check(candidate, null,
@@ -601,8 +601,7 @@ class {
                 let result = PrimitiveExpressionBinder(functionDeclarations, expansionPath, expansionSites).bind(defaultSource,
                     requiredType: type, locals: defaultLocals, callables: callables,
                     hierarchy: currentHierarchy, declarationContext: currentDeclarationContext)
-                if (!result.succeeded) throw Exception(result.diagnostic.message)
-                value = result.expression
+                value = result.requireExpression()
                 conversion = TypeConversions.classify(value.semanticType, type, hierarchy: currentHierarchy)
             }
             let identity = SymbolIdentity(DeclarationIdentity(
@@ -625,7 +624,7 @@ class {
         PrimitiveExpressionSyntax syntax,
         LocalBinding[] locals,
         CallableSignature[] callables,
-        SemanticType requiredType = null
+        SemanticType? requiredType = null
     ) -> BoundExpression {
         let floatingLiteral = PrimitiveFloatingLiteralBinder.bind(syntax, requiredType)
         if (floatingLiteral) return floatingLiteral

@@ -7,6 +7,42 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    test `static scopes reject this and do not inherit a previous instance receiver`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:control-receiver"), "one")
+        let range = SourceRange(snapshot, 0, 1, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 5))
+        let owner = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Owner")
+        let receiver = BoundReferenceExpression(range, UserClassSemanticType(owner), "this", SymbolIdentity(owner, "receiver"))
+        let syntax = PrimitiveStatementSyntaxResult([
+            PrimitiveReturnSyntax(range, PrimitiveReferenceSyntax(range, "this"))
+        ])
+        let binder = PrimitiveControlStatementBinder()
+        let bound = binder.bind(syntax, snapshot, receiver: receiver).statements().first
+        let returned = (BoundReturnStatement)bound
+        expect(((BoundReferenceExpression)returned.value).symbolIdentity).toBe(receiver.symbolIdentity)
+        var Int rejected
+        try { binder.bind(syntax, snapshot) } catch (Exception error) {
+            if (error.message.contains("Static method cannot reference")) rejected++
+        }
+        try { binder.bind(syntax, snapshot, receiver: null) } catch (Exception error) {
+            if (error.message.contains("Static method cannot reference")) rejected++
+        }
+        expect(rejected).toBe(2)
+    }
+
+    test `binding results require exactly one value or diagnostic`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:control-result"), "one")
+        let range = SourceRange(snapshot, 0, 1, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 2))
+        let expression = BoundLiteralExpression(range, SemanticTypes.intType(), "1")
+        let diagnostic = PrimitiveExpressionDiagnostic.unresolvedReference("missing", range)
+        expect(PrimitiveExpressionBindingResult(expression, null).requireExpression()).toBe(expression)
+        var Int rejected
+        try { PrimitiveExpressionBindingResult() } catch (Exception error) { rejected++ }
+        try { PrimitiveExpressionBindingResult(expression, diagnostic) } catch (Exception error) { rejected++ }
+        try { PrimitiveExpressionBindingResult(null, diagnostic).requireExpression() } catch (Exception error) {
+            if (error.message == diagnostic.message) rejected++
+        }
+        expect(rejected).toBe(3)
+    }
     async test `async callback storage recovers erased Object without changing implicit conversions`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-storage"), "one")
         let stream = Lexer().lex("let async func() = data")

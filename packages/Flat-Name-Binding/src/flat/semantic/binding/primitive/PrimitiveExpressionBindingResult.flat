@@ -4,12 +4,20 @@ import flat/bound
 
 data class {
     public construct(
-        visible BoundExpression expression = null,
-        visible PrimitiveExpressionDiagnostic diagnostic = null
+        visible BoundExpression? expression = null,
+        visible PrimitiveExpressionDiagnostic? diagnostic = null
     ) {
         if ((!expression && !diagnostic) || (expression && diagnostic)) {
             throw Exception("Primitive expression binding requires exactly one expression or diagnostic")
         }
     }
+    public requireExpression() -> BoundExpression {
+        let value = expression
+        if (value) return value
+        let failure = diagnostic
+        if (failure) throw Exception(failure.message)
+        throw Exception("Missing binding result")
+    }
+
     visible Bool succeeded => expression != null
 }

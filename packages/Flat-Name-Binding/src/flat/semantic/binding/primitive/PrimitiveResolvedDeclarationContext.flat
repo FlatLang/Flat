@@ -13,7 +13,7 @@ class {
 
     public construct(PrimitiveSourceBindingContext owner, PrimitiveSourceBindingContext[] contexts,
         PrimitiveSourceBindingContext[] lexicalSources = PrimitiveSourceBindingContext[],
-        visible PrimitiveClassSyntax lexicalType = null) {
+        visible PrimitiveClassSyntax? lexicalType = null) {
         if (!owner || !contexts || contexts.any({ !_ })) throw Exception("Resolved declaration scope requires sources")
         this.owner = owner
         sources = PrimitiveSourceBindingContext[]:addAll(contexts)
@@ -49,7 +49,7 @@ class {
     }
 
     /** Match a class first, otherwise expand exactly the admitted namespace, as Flat imports do. */
-    importCandidates(String importedName, SourceRange importRange = null) -> DeclarationIdentity[] {
+    importCandidates(String importedName, SourceRange? importRange = null) -> DeclarationIdentity[] {
         if (importedName.contains(".")) return nestedImportCandidates(importedName, importRange)
         let exact = candidates(importedName)
         if (exact.isNotEmpty) return exact
@@ -64,7 +64,7 @@ class {
 
     // Slashes select a namespace; dots walk only children of the selected root.
     // Flattening both into a canonical path could admit a top-level namesake.
-    nestedImportCandidates(String importedName, SourceRange importRange) -> DeclarationIdentity[] {
+    nestedImportCandidates(String importedName, SourceRange? importRange) -> DeclarationIdentity[] {
         let slash = importedName.lastIndexOf("/", defaultReturnValue: -1)
         let namespaceName = slash < 0 ? "" : importedName.substring(0, slash)
         let path = importedName.substring(slash + 1).split(".")
@@ -143,7 +143,7 @@ class {
     }
 
     /** Range-free configuration is diagnosed only at the actual consumer. */
-    public configuredTypeCandidates(String name, SourceRange consumerRange) -> DeclarationIdentity[] {
+    public configuredTypeCandidates(String name, SourceRange? consumerRange) -> DeclarationIdentity[] {
         let found = DeclarationIdentity[]
         for (lexical in lexicalSources) {
             for (value in lexical.defaultImportValues()) {
@@ -210,9 +210,9 @@ class {
         return found.sort({ _a.value.compareTo(_b.value) })
     }
 
-    public visibleCandidates(String name, SourceRange consumerRange = null) -> DeclarationIdentity[] {
+    public visibleCandidates(String name, SourceRange? consumerRange = null) -> DeclarationIdentity[] {
         if (name.contains("/")) return candidates(name)
-        var PrimitiveClassSyntax container = lexicalType
+        var PrimitiveClassSyntax? container = lexicalType
         while (container) {
             // Foreign types have lexical identity, but no Flat class or runtime constructor.
             let localTypes = DeclarationIdentity[]

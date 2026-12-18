@@ -149,14 +149,15 @@ class {
         throw Exception("Unsupported compound assignment operator '#assignmentOperator'")
     }
 
-    expression(PrimitiveExpressionSyntax syntax, SemanticType requiredType = null) -> BoundExpression {
+    expression(PrimitiveExpressionSyntax syntax, SemanticType? requiredType = null) -> BoundExpression {
         let result = PrimitiveExpressionBinder().bind(
             syntax, requiredType, locals: locals, callables: callables
         )
-        if (!result.succeeded) throw PrimitiveContextBindingException(BindingDiagnostic(
-            result.diagnostic.code, result.diagnostic.message,
-            SyntaxIslandIdentity(result.diagnostic.range.snapshot, "statement-expression",
-                result.diagnostic.range.startTokenIndex), result.diagnostic.range))
-        return result.expression
+        let diagnostic = result.diagnostic
+        if (diagnostic) throw PrimitiveContextBindingException(BindingDiagnostic(
+            diagnostic.code, diagnostic.message,
+            SyntaxIslandIdentity(diagnostic.range.snapshot, "statement-expression",
+                diagnostic.range.startTokenIndex), diagnostic.range))
+        return result.requireExpression()
     }
 }

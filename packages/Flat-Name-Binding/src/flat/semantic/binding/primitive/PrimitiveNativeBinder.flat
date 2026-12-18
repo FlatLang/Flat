@@ -10,7 +10,7 @@ class {
         PrimitiveNativeSyntax syntax,
         String selectedTarget,
         LocalBinding[] locals = LocalBinding[],
-        SemanticType resultType = null
+        SemanticType? resultType = null
     ) -> BoundExternalExpression {
         if (!syntax || !selectedTarget || syntax.target != selectedTarget) {
             throw Exception("Native form is unavailable for selected target")
@@ -19,8 +19,7 @@ class {
         let arguments = BoundExpression[]
         for (argument in syntax.argumentValues()) {
             let result = PrimitiveExpressionBinder().bind(argument, locals: locals)
-            if (!result.succeeded) throw Exception(result.diagnostic.message)
-            arguments.add(result.expression)
+            arguments.add(result.requireExpression())
         }
         let semanticType = resultType ?: SemanticTypes.intType()
         let call = BoundNativeCallExpression(
