@@ -23,6 +23,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Explicit static imports
 - Java: Import.decodeStatement
 - parse: ImportParser: can parse import declaration
+- parse: ImportParser: only a complete import path publishes an AST node
+- parse: PackageParser: only a complete package path publishes an AST node
 - parse: PrimitiveClassParser: static import visibility distinguishes exported and private members
 - bind: primitive/PrimitiveClassPartitionBinder: explicit static collisions preserve use range and canonical order
 - bind: primitive/PrimitiveClassPartitionBinder: missing static owner and alias imports reject actual metadata ranges
