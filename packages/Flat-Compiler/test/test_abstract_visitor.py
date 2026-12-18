@@ -45,6 +45,20 @@ class AbstractVisitorTests(unittest.TestCase):
     def test_dispatch_through_abstract_visitor(self):
         self.compile_visitor(PROGRAM)
 
+    def test_abstract_first_after_forwarder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / 'VisitorBase.flat'
+            source = BASE.read_text().replace('public abstract visit(Node node)',
+                'public forward(Node node) => visit(node)\n    abstract public visit(Node node)')
+            program = PROGRAM.replace('visitor.visit(node)', 'visitor.forward(node)')
+            base.write_text(source)
+            self.compile_visitor(program, base=base)
+            self.compile_visitor(program.replace('visit(Node node) {', 'other(Node node) {'),
+                                 "must implement abstract method 'visit'", base)
+            base.write_text(source.replace('abstract public visit(Node node)',
+                                           'abstract public visit(Node node) {}'))
+            self.compile_visitor(program, 'Abstract method cannot have a body', base)
+
     def test_missing_override(self):
         self.compile_visitor(PROGRAM.replace('visit(Node node) {', 'other(Node node) {'),
                              "must implement abstract method 'visit'")

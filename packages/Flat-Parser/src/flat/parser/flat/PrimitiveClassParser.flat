@@ -1080,8 +1080,14 @@ class {
         ((tokens[cursor].value == "test" && tokens[cursor + 1].type == Token.Type.IDENTIFIER) ||
             (tokens[cursor].value == "async" && tokens[cursor + 1].value == "test"))
 
+    abstractHeaderAt(Int cursor) -> Bool {
+        return cursor > 0 && cursor + 1 < tokens.count && tokens[cursor].value == "abstract" &&
+            tokens[cursor + 1].type == Token.Type.IDENTIFIER &&
+            tokens[cursor - 1].value != "." && tokens[cursor - 1].value != "?."
+    }
+
     bareMemberHeaderAt(Int cursor, Int expressionStart) -> Bool =>
-        (cursor > expressionStart && testHeaderAt(cursor) &&
+        (cursor > expressionStart && (testHeaderAt(cursor) || abstractHeaderAt(cursor)) &&
             tokens[cursor].location.lineNumber > tokens[cursor - 1].endLineNumber) ||
         methodHeaderAt(cursor, expressionStart) || fieldHeaderAt(cursor, expressionStart)
 

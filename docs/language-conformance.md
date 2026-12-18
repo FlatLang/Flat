@@ -54,6 +54,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Java: Trait.decodeStatement
 - Java: InterfaceDeclaration.decodeStatement
 - Java: DataClassDeclaration.checkAddDataClassFunctionality
+- parse: PrimitiveClassParser: abstract modifier starts a new contract after an arrow call
 - parse: PrimitiveClassParser: abstract visitor stops at its parameter list
 - parse: PrimitiveClassParser: visitor contracts reject incomplete signatures and bodies
 - bind: primitive/PrimitiveInheritanceBinder: abstract visitor requires a concrete implementation of the same slot

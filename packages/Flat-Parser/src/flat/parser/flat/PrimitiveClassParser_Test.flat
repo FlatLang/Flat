@@ -698,6 +698,22 @@ testable class {
         expect(getter.parameterValues().isEmpty).toBe(true)
     }
 
+    async test `abstract modifier starts a new contract after an arrow call`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forwarder"), "one")
+        let stream = Lexer().lex("abstract class Writer { public exhaust() => exhaust(output)\n abstract public write(Output output, Node node)\n public done() {} }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        let methods = parsed.methodValues()
+        expect(methods.map({ _.name })).toBe(["exhaust", "write", "done"])
+        let contract = methods[1]
+        expect(methods.first.range.endTokenIndex).toBe(contract.range.startTokenIndex)
+        expect(contract.range.start.lineNumber).toBe(2)
+        expect(contract.range.start.column).toBe(2)
+        expect(contract.abstractMethod).toBe(true)
+        expect(contract.returnTypeName).toBe("Unit")
+        expect(contract.range.endTokenIndex).toBe(methods.last.range.startTokenIndex)
+    }
+
     async test `abstract visitor stops at its parameter list`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:VisitorBase.flat"), "one")
         let stream = Lexer().lex("abstract class { public abstract visit(Node node)\n public abstract done(async action())\n public abstract count() -> Int }")
