@@ -4,6 +4,55 @@ import static flat/test/Test
 import flat/time/Timer
 
 testable class {
+    test `assertion messages preserve absence empty overrides and strict comparisons`() {
+        expect(InvalidAssertionException().message == null).toBe(true)
+        expect(InvalidAssertionException("").message).toBe("")
+        var Int failures
+        try { expect(1).toBe(2, "") }
+        catch (InvalidAssertionException error) {
+            expect(error.message).toBe("")
+            failures++
+        }
+        try { expect(1).toNotBe(1, null) }
+        catch (InvalidAssertionException error) {
+            expect((error.message ?: "").count > 0).toBe(true)
+            failures++
+        }
+        try { expect({ throw TestException() }).toThrowWithMessage(TestException.class, "", "mismatch") }
+        catch (InvalidAssertionException error) {
+            expect(error.message).toBe("mismatch")
+            failures++
+        }
+        expect(failures).toBe(3)
+    }
+
+    async test `async assertions preserve caught messages and propagate unexpected failures`() {
+        let empty = expectAsync(async { throw TestException("") }).toThrowWithMessage(TestException.class)
+        empty.toBe("")
+        let absent = expectAsync(async { throw TestException() }).toThrowWithMessage(TestException.class)
+        absent.toBe(null)
+        var Int failures
+        try { expectAsync(async {}).toThrow(TestException.class, "") }
+        catch (InvalidAssertionException error) {
+            expect(error.message).toBe("")
+            failures++
+        }
+        let unexpected = Exception("original")
+        try { expectAsync(async { throw unexpected }).toThrow(TestException.class) }
+        catch (Exception error) {
+            expect(Object.referenceEquals(error, unexpected)).toBe(true)
+            failures++
+        }
+        expect(failures).toBe(2)
+    }
+
+    test `runner description distinguishes omitted and empty`() {
+        let unnamed = TestRunnerModel(TestCase[])
+        expect(unnamed.description == null).toBe(true)
+        expect(unnamed.toString()).toBe("TestRunnerModel")
+        expect(TestRunnerModel(TestCase[], "").toString()).toBe("TestRunnerModel \"\"")
+    }
+
     test `result keeps message and exception with absent empty and multiline stacks`() {
         let sample = TestCase("Group", "method", "case")
         let error = TestException("original")
