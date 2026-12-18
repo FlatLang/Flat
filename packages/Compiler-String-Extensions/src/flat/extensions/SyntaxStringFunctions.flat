@@ -29,7 +29,7 @@ extension class {
     public Bool String.isUnsignedFloat => count > 0 && matches(/[0-9]+\.[0-9]+/)
     public Bool String.isUnsignedInteger => count > 0 && matches(/[0-9]+/)
     public Bool String.isBool => this == "true" || this == "false"
-    public String String.firstWord => nextWord()
+    public String String.firstWord => nextWord() ?: ""
 
     public isUnsignedNumber(String this) => matches(/[0-9]+(\.[0-9]+)?/)
 
@@ -125,7 +125,7 @@ extension class {
         return defaultReturnValue
     }
 
-    public nextWord(String this, Int start = 0, Int direction = 1, String defaultReturnValue = null) -> String {
+    public nextWord(String this, Int start = 0, Int direction = 1, String? defaultReturnValue = null) -> String? => null {
         var wordStartIndex = nextNonWhitespaceIndex(start, direction: direction)
 
         if (wordStartIndex >= 0) {
