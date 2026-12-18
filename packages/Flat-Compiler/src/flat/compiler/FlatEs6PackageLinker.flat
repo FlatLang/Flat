@@ -12,6 +12,31 @@ import flat/writer/es6/bound
 
 /** Bounded package-scoped reduced class linker preserving source identities. */
 class {
+    // Keep the overlay context for its own imports, but publish one contract.
+    mergeInterface(PrimitiveSourceBindingContext[] contexts, String namespaceName,
+        PrimitiveInterfaceSyntax contract) -> Bool {
+        let base = Es6SourceSelection.baseLocation(contract.range.snapshot.source.value)
+        var Int index
+        while (index < contexts.count) {
+            let owner = contexts[index]
+            if (owner.namespaceName == namespaceName && owner.snapshot.source.value == base) {
+                let owned = owner.interfaceValues()
+                var Int slot
+                while (slot < owned.count) {
+                    if (owned[slot].name == contract.name) {
+                        owned[slot] = owned[slot].mergedWith(contract)
+                        contexts[index] = PrimitiveSourceBindingContext(owner.namespaceName, owner.snapshot,
+                            owner.classValues(), owned, owner.importValues(), owner.defaultImportValues())
+                        return true
+                    }
+                    slot++
+                }
+            }
+            index++
+        }
+        return false
+    }
+
     public construct(
         visible Int maxSources = 4096,
         visible Int maxSourceCharacters = 1048576,
@@ -159,10 +184,12 @@ class {
                 typeCount++
                 if (partition.declarationKind != "class") {
                     try {
-                        interfaces.add(PrimitiveInterfaceParser().parseImplicit(
+                        let contract = PrimitiveInterfaceParser().parseImplicit(
                             partition.tokenValues(), snapshot, partition.startTokenIndex,
                             implicitName(source.identity, partition.name)
-                        ))
+                        )
+                        if (overlay && mergeInterface(contexts, namespaceName, contract)) typeCount--
+                        else interfaces.add(contract)
                     } catch (Exception error) {
                         if (error.class.isOfType(ParseFailure.class)) throw error
                         throw Exception(

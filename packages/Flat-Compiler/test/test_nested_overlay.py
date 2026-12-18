@@ -14,7 +14,7 @@ class NestedOverlay(unittest.TestCase):
             sources = []
             for name, body in files.items():
                 source = root / name
-                source.write_text('package probe\n' + body)
+                source.write_text(body if body.startswith('package ') else 'package probe\n' + body)
                 sources.append(source)
             output = root / 'main.js'
             for order in (sources, sources[::-1]):
@@ -34,6 +34,26 @@ class NestedOverlay(unittest.TestCase):
                 else:
                     self.assertEqual(output.read_bytes(), expected)
                     return subprocess.check_output(['node', output], cwd=root, text=True, timeout=10)
+
+    def test_namespace_import_of_trait_overlay(self):
+        files = {
+            'Main.flat': '''import streams
+class Sink implements OutputStream {}
+class Main { public static main() {
+    let sink = Sink()
+    let n = sink.write() + sink.capture()
+    external js { console.log(#{n}); }
+} }''',
+            'OutputStream.flat': 'package streams\ntrait OutputStream { public write() -> Int { return 2 } }',
+            'OutputStream.js.flat': 'package streams\ntrait OutputStream { public capture() -> Int { return 3 } }',
+        }
+        self.assertEqual(self.compile_sources(files), '5\n')
+        overlay = files.pop('OutputStream.js.flat')
+        self.compile_sources(dict(files, **{'Other.js.flat': overlay}), 'binding.import-ambiguous')
+        self.compile_sources(dict(files, **{'OutputStream.js.flat': overlay.replace('capture', 'write')}),
+                             'Duplicate interface overlay method')
+        self.compile_sources(dict(files, **{'OutputStream.js.flat': overlay.replace('OutputStream', 'OutputStream<T>')}),
+                             'Incompatible interface overlay')
 
     def test_js_only_children_are_scoped_to_their_owners(self):
         files = {'Main.flat': '''class Main { public static main() {

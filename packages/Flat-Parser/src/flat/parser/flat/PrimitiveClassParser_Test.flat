@@ -1209,6 +1209,26 @@ testable class {
         expect(failure.diagnostic.range.start.column).toBe(1)
     }
 
+    async test `trait overlay keeps canonical identity and method source ranges`() {
+        let base = SourceSnapshotIdentity(SourceIdentity("memory:Stream.flat"), "one")
+        let target = SourceSnapshotIdentity(SourceIdentity("memory:Stream.js.flat"), "two")
+        let left = Lexer().lex("trait Stream { public write() -> Int { return 1 } }")
+        let right = Lexer().lex("trait Stream { public capture() -> Int { return 2 } }")
+        left.emit("start")
+        right.emit("start")
+        let original = PrimitiveInterfaceParser().parse(left.consumeAll<Token>("data"), base)
+        let addition = PrimitiveInterfaceParser().parse(right.consumeAll<Token>("data"), target)
+        let combined = original.mergedWith(addition)
+        expect(original.methodValues().count).toBe(1)
+        expect(combined.range.snapshot).toBe(base)
+        expect(combined.methodValues().map({ _.name })).toBe(["write", "capture"])
+        expect(combined.methodValues().last.range.snapshot).toBe(target)
+        var Bool rejected
+        try { combined.mergedWith(addition) }
+        catch (Exception error) { rejected = error.message.contains("Duplicate interface overlay method") }
+        expect(rejected).toBe(true)
+    }
+
     async test `static lazy array property does not require visible modifier`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lazy-array"), "one")
         let stream = Lexer().lex("class Codes { static lazy String[] CODES => [\"one\", \"two\"] }")

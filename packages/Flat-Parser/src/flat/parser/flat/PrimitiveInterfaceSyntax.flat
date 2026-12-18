@@ -50,6 +50,26 @@ data class {
         methods.addAll(methodValues)
     }
 
+    /** Add methods without changing the canonical header or rebasing member ranges. */
+    public mergedWith(PrimitiveInterfaceSyntax overlay) -> PrimitiveInterfaceSyntax {
+        if (!overlay || overlay.name != name ||
+            overlay.genericParameterNames().join(",") != parameterNames.join(",") ||
+            (overlay.parentTypeNames().isNotEmpty && overlay.parentTypeNames().join(";") != parents.join(";")) ||
+            overlay.staticFields().isNotEmpty || overlay.staticPropertyDefaults().isNotEmpty) {
+            throw Exception("Incompatible interface overlay '#name'")
+        }
+        let combined = methodValues()
+        for (method in overlay.methodValues()) {
+            if (combined.any((existing) => existing.name == method.name &&
+                existing.parameterTypeNames().join(";") == method.parameterTypeNames().join(";"))) {
+                throw Exception("Duplicate interface overlay method '#{method.name}'")
+            }
+            combined.add(method)
+        }
+        return PrimitiveInterfaceSyntax(range, name, genericParameterName, combined,
+            parameterNames, parents, staticDefaults, storage)
+    }
+
     public staticFields() -> PrimitiveFieldSyntax[] => PrimitiveFieldSyntax[]:addAll(storage)
 
     public staticPropertyDefaults() -> PrimitiveFunctionSyntax[] => PrimitiveFunctionSyntax[]:addAll(staticDefaults)

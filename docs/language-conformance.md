@@ -61,6 +61,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: arrow methods stop at nested classes without splitting class access
 - parse: PrimitiveClassParser: missing nested name after arrow reports the child header
 - driver: CompilerPackage: arrow method and nested calculator execute under the same owner
+- README: Trait method overlays
+- parse: PrimitiveClassParser: trait overlay keeps canonical identity and method source ranges
 - README: Same-owner nested class overlays
 - README: Unnamed callback inputs in interface declarations
 - README: Inherited applied receiver
