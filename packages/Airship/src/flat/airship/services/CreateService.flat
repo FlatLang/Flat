@@ -156,9 +156,9 @@ class {
     fixupTestingSuiteFileNameSuffix(String name) =>
         fixupFileNameSuffix(name, "_TestSuite")
 
-    fixupFileNameSuffix(var String name, String suffix = null) -> String {
+    fixupFileNameSuffix(var String name, String? suffix = null) -> String {
         name = name.trim()
-        var String previous = null
+        var String? previous = null
 
         while (previous != name) {
             previous = name
