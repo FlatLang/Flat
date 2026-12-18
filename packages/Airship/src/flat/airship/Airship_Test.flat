@@ -7,6 +7,7 @@ import flat/fucli/FuCli.RequiredCliArgumentException
 import flat/io
 import flat/datastruct
 import flat/regex
+import flat/test/InvalidAssertionException
 import flat/time/Time
 
 import flat/extensions/SyntaxStringFunctions
@@ -371,13 +372,28 @@ testable class {
 
     // TestAsync.toThrowWithMessage's second argument is a custom failure label,
     // not an expected message. Keep the exact-message assertion explicit here.
-    async assertAsyncThrows(async action(), Class exceptionType, String expectedMessage = null) {
+    async assertAsyncThrows(async action(), Class exceptionType, String? expectedMessage = null) {
         let Exception error = Exception.catchTypeAsync(action, exceptionType)
         expect(error).toNotBe(null, "Expected exception type #exceptionType")
-        if (expectedMessage) {
+        if (expectedMessage != null) {
             expect(error.message).toBe(expectedMessage)
         }
     }
+
+    test async `async exception assertions distinguish absent empty and mismatched messages`() {
+        assertAsyncThrows(async { throw InvalidCommandException("actual") }, InvalidCommandException.class)
+        assertAsyncThrows(async { throw InvalidCommandException("actual") }, InvalidCommandException.class, null)
+        assertAsyncThrows(async { throw InvalidCommandException("") }, InvalidCommandException.class, "")
+        let messages = ["", "act", "actual "]
+        for (message in messages) {
+            var Bool rejected = false
+            try {
+                assertAsyncThrows(async { throw InvalidCommandException("actual") }, InvalidCommandException.class, message)
+            } catch (InvalidAssertionException error) { rejected = true }
+            expect(rejected).toBe(true)
+        }
+    }
+
     test async `compiler pass through retains ordered budgets and evidence tokens in child installs`() {
         let options = ["--threads", "3", "--max-sources", "128", "--max-types", "256",
             "--max-artifact-bytes", "65536", "--quiet"]
