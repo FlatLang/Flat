@@ -544,6 +544,28 @@ testable class {
         expect(parsed.statements().map({ _.statementKind() })).toBe(["local-declaration"])
     }
 
+    async test `else if owns the named store and nested callback range`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:if-store"), "one")
+        let stream = Lexer().lex("if (empty) {} else if (writer = writers.findOne({ _.validNodes(buffer, true) })) {}")
+        stream.emit("start")
+        let statement = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 10).statements().first
+        let outer = (PrimitiveIfSyntax)statement
+        let nested = outer.elseValues().first
+        let branch = (PrimitiveIfSyntax)nested
+        let store = (PrimitiveAssignmentConditionSyntax)branch.condition
+        expect(store.assignment.name).toBe("writer")
+        expect(store.range.startTokenIndex).toBe(19)
+        expect(store.assignment.value.range.startTokenIndex).toBe(21)
+        expect(store.assignment.value.expressionKind()).toBe("member-call")
+        expect(store.range.endTokenIndex).toBe(store.assignment.value.range.endTokenIndex)
+        let bad = Lexer().lex("if (writer = ) {}")
+        bad.emit("start")
+        var ParseFailure failure
+        try { PrimitiveControlStatementParser().parse(bad.consumeAll<Token>("data"), snapshot, 10) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.range.startTokenIndex).toBe(14)
+    }
+
     async test `while owns its named store and keeps indexed values distinct`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:while-store"), "one")
         let stream = Lexer().lex("while (ready = poll()) { break }\nwhile (flags[i] = poll()) { break }")

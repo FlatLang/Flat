@@ -2052,9 +2052,22 @@ class {
         if (syntax.class.isOfType(PrimitiveAssignmentConditionSyntax.class)) {
             let assignment = ((PrimitiveAssignmentConditionSyntax)syntax).assignment
             let local = locals.reverse().firstOrNull({ _.name == assignment.name })
-            if (!local || local.identity.symbolKind != "local" || !local.mutableStorage) throw Exception("Loop assignment requires a mutable local")
+            if (local && local.identity.symbolKind != "field") {
+                if (local.identity.symbolKind != "local" || !local.mutableStorage)
+                    throw Exception("Condition assignment requires a mutable local")
+            } else {
+                if (!conditionSetup) throw Exception("Loop assignment requires a mutable local")
+                let field = fields.firstOrNull({ _.name == assignment.name })
+                if (!field || !field.mutableField || field.staticField || !receiver)
+                    throw Exception("Condition assignment requires a mutable instance field '#{assignment.name}'")
+            }
+            // Test the exact target after conversion, never the RHS.
             let setup = bindStatements([assignment], syntax.range.snapshot, locals, callables, receiver, fields)
-            let stored = BoundReferenceExpression(syntax.range, local.semanticType, local.name, local.identity)
+            let store = setup.first
+            var BoundExpression stored
+            if (store.class.isOfType(BoundMemberAssignmentStatement.class))
+                stored = ((BoundMemberAssignmentStatement)store).target
+            else stored = ((BoundAssignmentStatement)store).target
             let tested = conditionValue(stored, presenceOnly: true)
             return BoundEvaluationExpression(syntax.range, SemanticTypes.boolType(), setup, tested)
         }

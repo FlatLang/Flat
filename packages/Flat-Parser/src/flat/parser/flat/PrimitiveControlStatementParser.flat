@@ -371,7 +371,7 @@ class {
 
     parseWhile() -> PrimitiveStatementSyntax {
         let start = index++
-        let condition = parseCondition(allowNamedStore: true)
+        let condition = parseCondition(whileCondition: true)
         let body = parseBody()
         return PrimitiveWhileSyntax(range(start, index), condition, body)
     }
@@ -433,7 +433,7 @@ class {
         )
     }
 
-    parseCondition(Bool allowNamedStore = false) -> PrimitiveExpressionSyntax {
+    parseCondition(Bool whileCondition = false) -> PrimitiveExpressionSyntax {
         if (index >= tokens.count || tokens[index].value != "(") {
             syntax("Expected opening parenthesis", index)
         }
@@ -449,7 +449,8 @@ class {
             syntax("Expected complete non-empty condition", open)
         }
         let end = index++
-        if (allowNamedStore && start + 2 < end && tokens[start].type == Token.Type.IDENTIFIER && tokens[start + 1].value == "=") {
+        if (start + 1 < end && tokens[start].type == Token.Type.IDENTIFIER && tokens[start + 1].value == "=") {
+            if (start + 2 == end) syntax("Expected assignment value", end)
             let rhs = PrimitiveExpressionParser().parse(tokens.skip(start + 2).take(end - start - 2), snapshot,
                 start + 2 + tokenIndexOffset)
             return PrimitiveAssignmentConditionSyntax(PrimitiveAssignmentSyntax(range(start, end), tokens[start].value, rhs))
@@ -460,7 +461,7 @@ class {
                 tokens.skip(open).take(index - open), snapshot, open + tokenIndexOffset)
         }
         // A simple typed guard owns the same parentheses as an inferred declaration.
-        if (!allowNamedStore && start + 2 < end && tokens[start].type == Token.Type.IDENTIFIER &&
+        if (!whileCondition && start + 2 < end && tokens[start].type == Token.Type.IDENTIFIER &&
             tokens[start + 1].type == Token.Type.IDENTIFIER && tokens[start + 2].value == "=") {
             if (start + 3 == end) syntax("Expected guard initializer", end)
             let initializer = PrimitiveExpressionParser().parse(tokens.skip(start + 3).take(end - start - 3),

@@ -418,6 +418,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveControlStatementParser: bare typed locals retain separate ranges and absent initializers
 - parse: PrimitiveControlStatementParser: bare local requires a name on the type line
 - README: Adjacent typed locals
+- README: Named assignment in an if condition
+- parse: PrimitiveControlStatementParser: else if owns the named store and nested callback range
+- bind: primitive/PrimitiveClassBinder: if store tests the same receiver field that it writes
 - README: Named assignment in a while condition
 - Java: WhileLoop.decodeStatement
 - Java: Assignment.decodeStatement

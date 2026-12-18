@@ -7,6 +7,22 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `if store tests the same receiver field that it writes`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:if-store"), "one")
+        let stream = Lexer().lex("class Picker { var Bool ready; run() { if (ready = false) return } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let statement = unit.functionUnits().firstOrNull({ _.name == "run" }).statements().first
+        let branch = (BoundIfStatement)statement
+        let evaluation = (BoundEvaluationExpression)branch.condition
+        expect(evaluation.setup().count).toBe(1)
+        let setup = evaluation.setup().first
+        let store = (BoundMemberAssignmentStatement)setup
+        expect(store.target.memberIdentity.value).toBe(unit.fieldUnits().first.identity.value)
+        expect(evaluation.value).toBe(store.target)
+    }
+
     async test `nested bare return needs no conversion in a unit method`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bare-return"), "one")
         let stream = Lexer().lex("class Box { run(Bool ready) { if (ready) { return } } }")
