@@ -3129,6 +3129,22 @@ testable class {
         expect(parameter.constraint.value()).toBe(unit.semanticType.value())
     }
 
+    async test `index key and value retain distinct declaring class parameters`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-index"), "one")
+        let stream = Lexer().lex("class Table<K, V> { var V slot; this[K key] -> V { get { return slot; } set { slot = value; } } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, [syntax])]).typeUnits().first
+        let getter = unit.functionUnits().firstOrNull({ _.name == "getAt" })
+        let setter = unit.functionUnits().firstOrNull({ _.name == "setAt" })
+        let key = GenericParameterSemanticType(unit.identity, "K", 0)
+        let element = GenericParameterSemanticType(unit.identity, "V", 1)
+        expect(getter.parameterValues().first.semanticType.value()).toBe(key.value())
+        expect(getter.returnType.value()).toBe(element.value())
+        expect(setter.parameterValues().first.semanticType.value()).toBe(key.value())
+        expect(setter.parameterValues().last.semanticType.value()).toBe(element.value())
+    }
+
     async test `same named method generics retain distinct owners across nested arrays`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:sibling-generic-array"), "one")
         let stream = Lexer().lex("class List<E> { public relay<Out>(Out value) => collect(value) public collect<Out>(Out value) -> Out[] { let values = Out[]; values.add(value); return values; } }")

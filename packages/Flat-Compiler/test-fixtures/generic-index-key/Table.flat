@@ -1,0 +1,10 @@
+package probe
+class Table<K, V> {
+    var V slot
+    var K lastKey
+    this[K key] -> V {
+        get { lastKey = key; return slot; }
+        set { lastKey = key; slot = value; }
+    }
+    public last() -> K => lastKey
+}

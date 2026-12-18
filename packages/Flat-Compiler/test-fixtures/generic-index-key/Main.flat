@@ -1,0 +1,16 @@
+package probe
+class Key {}
+class Value {}
+class Main {
+    public static main() {
+        let table = Table<Key, Value>()
+        let key = Key()
+        let other = Key()
+        let item = Value()
+        table[key] = item
+        let Key written = table.last()
+        let Value read = table[other]
+        let Key selected = table.last()
+        external js { console.log(#{written} === #{key}, #{read} === #{item}, #{selected} === #{other}); }
+    }
+}
