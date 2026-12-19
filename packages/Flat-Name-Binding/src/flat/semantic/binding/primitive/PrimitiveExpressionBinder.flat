@@ -571,8 +571,12 @@ class {
         let resolution = OverloadResolver.resolveChecked(syntax.name, candidates, checks, syntax.range)
         if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
         let call = calls.firstOrNull((value) => value.target.identity.value == resolution.selected.identity.value)
-        if (call.target.callableKind.value == "constructor") PrimitiveClassParameters.requireTokens(
-            call.target.ownerGenericDeclaration, SemanticType[], syntax.range, null)
+        if (call.target.callableKind.value == "constructor") {
+            PrimitiveClassParameters.requireTokens(call.target.ownerGenericDeclaration, SemanticType[], syntax.range, null)
+            // Constructor defaults belong to the selected initialization plan,
+            // not the caller's function declaration expansion scope.
+            return call
+        }
         if (call.argumentValues().count == call.target.parameterTypes().count) return call
         let declaration = functionDeclaration(call.target)
         if (!declaration) throw Exception("Omitted arguments require selected declaration default evidence")
@@ -945,6 +949,23 @@ class {
                 }
             }
             return BoundInterpolatedStringExpression(value.range, segments)
+        }
+        if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
+            let access = (PrimitiveMemberAccessSyntax)syntax
+            let context = currentDeclarationContext
+            if (context && !access.safeAccess && access.memberName == "class" &&
+                access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                let reference = (PrimitiveReferenceSyntax)access.receiver
+                // A value shadowing a type must not become a static class literal.
+                if (!locals.any({ _.name == reference.name })) {
+                    let owner = context.resolve(reference.name, reference.range)
+                    let metadata = context.resolve("Class", access.range)
+                    if (context.classFor(owner) && context.classFor(metadata)) {
+                        return PrimitiveRootMetadata.bind(access.range, UserClassSemanticType(owner),
+                            UserClassSemanticType(metadata), context, callables, currentHierarchy)
+                    }
+                }
+            }
         }
         if (syntax.class.isOfType(PrimitiveClassNameSyntax.class)) {
             let value = (PrimitiveClassNameSyntax)syntax

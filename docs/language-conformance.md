@@ -60,6 +60,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 - README: Abstract methods with implicit Unit
 - README: Root class metadata
+- README: Class literals in field initializers
+- bind: primitive/PrimitiveExpressionBinder: initializer type literals retain owner and metadata identities
 - ir: BoundIR: root metadata rejects an initializer owned by another declaration
 - node: Es6RepresentationExecution via execute: declared metadata constructs once per owner without replacing type tokens
 - driver: CompilerPackage: Airship Flat runtime builds a real package executable and Node runs its production dependency

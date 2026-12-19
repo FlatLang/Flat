@@ -7,6 +7,27 @@ import flat/bound
 import flat/lexer/Lexer
 
 testable class {
+    async test `initializer type literals retain owner and metadata identities`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:initializer-metadata"), "one")
+        let classes = PrimitiveClassSyntax[]
+        let declarations = ["class Class {}", "class Tool {}"]
+        for (declaration in declarations) {
+            let stream = Lexer().lex(declaration)
+            stream.emit("start")
+            classes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+        }
+        let source = PrimitiveSourceBindingContext("probe", snapshot, classes)
+        let context = PrimitiveResolvedDeclarationContext(source, [source])
+        let input = Lexer().lex("Tool.class")
+        input.emit("start")
+        let syntax = PrimitiveExpressionParser().parse(input.consumeAll<Token>("data"), snapshot)
+        let result = PrimitiveExpressionBinder().bind(syntax, declarationContext: context)
+        let value = (BoundTypeMetadataExpression)result.requireExpression()
+        expect(value.range).toBe(syntax.range)
+        expect(value.referencedType.declarationIdentity.value).toBe(context.resolve("Tool", syntax.range).value)
+        expect(value.semanticType.value()).toBe(UserClassSemanticType(context.resolve("Class", syntax.range)).value())
+    }
+
     async test `callback try checks returns and fallthrough across handlers`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-try"), "one")
         let contract = FunctionSemanticType(SemanticType[], SemanticTypes.intType(), true)
