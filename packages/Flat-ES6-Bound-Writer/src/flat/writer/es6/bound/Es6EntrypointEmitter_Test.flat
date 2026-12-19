@@ -14,7 +14,7 @@ testable class {
         SemanticType returnType = SemanticTypes.unitType(),
         String body = "return;",
         Bool asyncFunction = false,
-        String externalName = null,
+        String? externalName = null,
         String name = "main"
     ) -> BoundFunctionUnit {
         let fixture = Es6BoundWriter_TestFixture()
