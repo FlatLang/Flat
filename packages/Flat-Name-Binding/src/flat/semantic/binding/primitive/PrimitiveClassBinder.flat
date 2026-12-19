@@ -1645,6 +1645,13 @@ class {
         return result
     }
 
+    // Receiver lookup must not advance the positional cursor. Binding the
+    // reference consumes the next positional argument exactly once.
+    implicitCallbackReceiver(String name) -> Bool {
+        return callbackParameters.isNotEmpty &&
+            (name == "_" || name == "_x" || (name == "_i" && callbackParameters.count > 1))
+    }
+
     bindCallback(PrimitiveLambdaSyntax syntax, FunctionSemanticType context,
         LocalBinding[] locals, CallableSignature[] callables,
         TypeHierarchyComponent? hierarchy = null,
@@ -2161,7 +2168,7 @@ class {
             }
             if (value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let ownerName = ((PrimitiveReferenceSyntax)value.receiver).name
-                if (!locals.any({ _.name == ownerName }) &&
+                if (!implicitCallbackReceiver(ownerName) && !locals.any({ _.name == ownerName }) &&
                     !fields.any({ _.name == ownerName }) &&
                     lexicalStaticProperties(ownerName).isEmpty) {
                     let ownerIdentity = declarationContext ? declarationContext.resolve(ownerName, value.range) : null
@@ -2271,7 +2278,7 @@ class {
             }
             if (!receiver && value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let ownerName = ((PrimitiveReferenceSyntax)value.receiver).name
-                if (!locals.any({ _.name == ownerName })) {
+                if (!implicitCallbackReceiver(ownerName) && !locals.any({ _.name == ownerName })) {
                     let arguments = BoundExpression[]
                     for (argument in value.argumentValues()) {
                         arguments.add(expression(argument, receiver, fields, locals))
@@ -3523,7 +3530,7 @@ class {
             let access = (PrimitiveMemberAccessSyntax)syntax
             if (access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let ownerName = ((PrimitiveReferenceSyntax)access.receiver).name
-                if (!locals.any({ _.name == ownerName })) {
+                if (!implicitCallbackReceiver(ownerName) && !locals.any({ _.name == ownerName })) {
                     let ownerIdentity = declarationContext && declarationContext.visibleCandidates(ownerName).isNotEmpty
                         ? declarationContext.resolve(ownerName, access.range) : null
                     if (access.memberName == "class") {

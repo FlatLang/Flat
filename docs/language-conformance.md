@@ -351,6 +351,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: single name arrow keeps a braced return body
 - parse: PrimitiveExpressionParser: single name arrow rejects missing bodies and nonparameter heads
 - parse: PrimitiveExpressionParser: implicit callback can start with throw
+- bind: primitive/PrimitiveClassPartitionBinder: implicit callback method receiver keeps its parameter identity
 - bind: primitive/PrimitiveExpressionBinder: single name arrow requires a matching callback contract
 - bind: primitive/PrimitiveFunctionBinder: standalone contextual callback repeated default sites retain distinct captured identities
 - ir: BoundIR: fallback lowers to an expression local conditional inside its original lambda

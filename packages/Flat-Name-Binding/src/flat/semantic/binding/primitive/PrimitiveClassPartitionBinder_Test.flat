@@ -10,6 +10,32 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `implicit callback method receiver keeps its parameter identity`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-receiver"), "one")
+        let stream = Lexer().lex("class Item { public construct(visible Int number) {} public kind() -> Int => number } class Bag<T> { public construct(visible T item) {} public any(test(T x, Int i, Bag<T> list) -> Bool) -> Bool { return test(item, 0, this); } } class Main { public static check(Bag<Item> items) -> Bool { return items.any({ _.kind() == _x.number }); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes)]).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Main" }).functionUnits().firstOrNull({ _.name == "check" })
+        Object statement = method.statements().first
+        BoundReturnStatement returned = (BoundReturnStatement)statement
+        Object result = returned.value
+        BoundCallExpression call = (BoundCallExpression)result
+        Object argument = call.argumentValues().first
+        BoundLambdaExpression callback = (BoundLambdaExpression)argument
+        Object body = callback.body
+        BoundBinaryExpression comparison = (BoundBinaryExpression)body
+        Object left = comparison.left
+        BoundCallExpression kind = (BoundCallExpression)left
+        Object reference = kind.receiver
+        BoundReferenceExpression owner = (BoundReferenceExpression)reference
+        expect(kind.target.name).toBe("kind")
+        expect(owner.symbolIdentity.value).toBe(callback.parameterValues().first.identity.value)
+    }
+
     async test `empty derived types retain concrete and forwarded parent tokens`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-tokens"), "one")
         let stream = Lexer().lex("class Class {} class Node {} class Leaf extends Node {} class Pattern<reified T extends Node> { public getNodeType() => T.class } class Child extends Pattern<Leaf> {} class Forward<reified U extends Node> extends Pattern<U> { public make() -> Pattern<U> { return Pattern<U>(); } } class Main { public static main() { let first = Child(); let second = Forward<Node>(); let a = first.getNodeType(); let b = second.getNodeType(); } }")
