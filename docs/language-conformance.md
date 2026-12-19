@@ -127,6 +127,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: parent call preserves labels ranges and nested commas
 - parse: PrimitiveClassParser: duplicate parent label reports the second name
 - bind: primitive/PrimitiveInheritanceBinder: named parent call selects overload and keeps source ordered slots
+- ir: BoundParentEvidence: construction slots survive lowering and require every mandatory argument
 - ir: BoundParentEvidence: parent argument slots survive lowering and reject missing required parameters
 - emit: Es6ConstructorPlanExecution: parent operands are captured in source order before filling default holes
 - README: Same-receiver constructor delegation

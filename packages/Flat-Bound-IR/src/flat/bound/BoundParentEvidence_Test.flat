@@ -5,6 +5,30 @@ import flat/semantic/types
 
 /** Missing semantic parent evidence is attributable without guessing an initializer. */
 testable class {
+    test `construction slots survive lowering and require every mandatory argument`() {
+        let fixture = BoundIR_TestFixture()
+        let owner = UserClassSemanticType(fixture.declaration("class", "Record", 970))
+        let type = SemanticTypes.intType()
+        let target = CallableSignature(fixture.symbol("constructor", "Record", 971), "Record",
+            CallableKind("constructor"), [type, type, type], owner, owner, 2)
+        let argument = BoundLiteralExpression(fixture.range(), type, "1")
+        let conversion = TypeConversions.classify(type, type)
+        let call = BoundCallExpression(fixture.range(), owner, target, null, [argument, argument],
+            [conversion, conversion], constructorSlots: [0, 2])
+        let copied = call.constructorSlots() ?: Int[]
+        copied.removeLast()
+        Object loweredSource = CoreLanguageLoweringPass().lowerExpression(call)
+        BoundCallExpression lowered = (BoundCallExpression)loweredSource
+        let retained = lowered.constructorSlots() ?: Int[]
+        expect(retained).toBe([0, 2])
+        var Int rejected
+        try { BoundCallExpression(fixture.range(), owner, target, null, [argument], [conversion], constructorSlots: [2]) }
+        catch (Exception error) { rejected++ }
+        try { BoundCallExpression(fixture.range(), owner, target, null, [argument, argument], [conversion, conversion], constructorSlots: [0, 0]) }
+        catch (Exception error) { rejected++ }
+        expect(rejected).toBe(2)
+    }
+
     test `parent argument slots survive lowering and reject missing required parameters`() {
         let fixture = BoundIR_TestFixture()
         let owner = UserClassSemanticType(fixture.declaration("class", "Parent", 980))

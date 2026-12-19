@@ -1,0 +1,4 @@
+package probe
+class Record {
+    public construct(visible Int first, visible Int skipped = first, visible Int middle = 0, visible Int last = 0) {}
+}

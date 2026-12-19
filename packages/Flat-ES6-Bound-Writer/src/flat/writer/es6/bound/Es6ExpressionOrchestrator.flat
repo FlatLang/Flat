@@ -422,7 +422,7 @@ class {
                 conversion.toType, values[index], conversion))
             index++
         }
-        let arguments = emitArguments(converted, target: expression.target)
+        let arguments = emitArguments(converted, expression.constructorSlots(), expression.target)
         if (!arguments.emitted) return arguments
         let kind = expression.target.callableKind.value
         let identity = expression.target.identity.declaration.value
@@ -485,7 +485,7 @@ class {
     public emitArguments(BoundExpression[] values, Int[]? parameterSlots = null, CallableSignature? target = null) -> Es6CodeResult {
         // Capture converted operands before permuting them. Omitted trailing defaults
         // need no padding; interior holes trigger the parent's normal default path.
-        if (parameterSlots) {
+        if (parameterSlots && !target) {
             var Int prefix
             while (prefix < parameterSlots.count && parameterSlots[prefix] == prefix) prefix++
             if (prefix < parameterSlots.count) {
@@ -508,7 +508,13 @@ class {
         for (value in values) scan.lowerExpression(value)
         let plan = Es6EvaluationPlan(this)
         let arguments = String[]
+        var Int supplied
         for (value in values) {
+            // Ordinary constructor operands are already captured and ordered.
+            if (parameterSlots && target) {
+                while (arguments.count < parameterSlots[supplied]) arguments.add("void 0")
+                supplied++
+            }
             if (target && target.lazyAt(arguments.count)) {
                 let deferred = emitDeferred(value)
                 if (!deferred.emitted) return deferred

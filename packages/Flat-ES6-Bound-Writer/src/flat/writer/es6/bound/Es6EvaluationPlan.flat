@@ -144,7 +144,7 @@ class extends BoundTreeLoweringPass {
             }
             if (diagnostic) return expression
             if (method) {
-                let text = expressions.emitArguments(arguments, target: value.target)
+                let text = expressions.emitArguments(arguments, value.constructorSlots(), value.target)
                 if (!text.emitted) { diagnostic = text.diagnostic; return expression }
                 let call = directConstructor ? "new " + method + "(" + text.code + ")" :
                     kind == "function" ? method + "(" + text.code + ")" :
@@ -164,7 +164,7 @@ class extends BoundTreeLoweringPass {
                 return capture(BoundLiteralExpression(value.range, value.semanticType, invocation))
             }
             return capture(BoundCallExpression(value.range, value.semanticType, value.target, null,
-                arguments, conversions, false, value.receiverConversion, value.suppressAwait))
+                arguments, conversions, false, value.receiverConversion, value.suppressAwait, value.constructorSlots()))
         }
         if (expression.class.isOfType(BoundConditionalExpression.class)) {
             BoundConditionalExpression value = (BoundConditionalExpression)expression

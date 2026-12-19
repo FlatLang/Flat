@@ -1,0 +1,11 @@
+package probe
+class Main {
+    public static mark(Int n) -> Int {
+        external js { console.log(#{n}); }
+        return n
+    }
+    public static main() {
+        let value = Record(mark(1), last: mark(3), middle: mark(2))
+        external js { console.log(#{value.first}, #{value.skipped}, #{value.middle}, #{value.last}); }
+    }
+}

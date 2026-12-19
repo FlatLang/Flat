@@ -291,7 +291,7 @@ class extends BoundTreeLoweringPass {
                 call.target,
                 lowerExpression(call.receiver),
                 call.argumentValues().map({ lowerExpression(_) }),
-                call.argumentConversions(), call.safeAccess, call.receiverConversion, call.suppressAwait
+                call.argumentConversions(), call.safeAccess, call.receiverConversion, call.suppressAwait, call.constructorSlots()
             )
         }
         if (expression.class.isOfType(BoundNumericUnboxExpression.class)) {

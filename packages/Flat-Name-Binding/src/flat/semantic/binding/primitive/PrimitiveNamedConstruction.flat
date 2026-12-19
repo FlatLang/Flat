@@ -20,10 +20,7 @@ class {
     }
 
     static slotsFor(String[] names, PrimitiveExpressionSyntax[] prefix, PrimitiveMixedNamedArgumentSyntax[] labels,
-        Int positional) -> Int[] {
-        // Bound calls may omit only a trailing optional suffix. Match a
-        // permutation of the supplied prefix, rejecting repeated slots.
-        let count = prefix.count + labels.count
+        Int positional) -> Int[]? => null {
         let slots = Int[]
         for (index in 0..positional) slots.add(index)
         for (index in positional..prefix.count) {
@@ -32,13 +29,13 @@ class {
             let reference = (PrimitiveReferenceSyntax)syntax
             if (reference.suppressImplicitAwait || !names.contains(reference.name)) return null
             let slot = names.indexOf(reference.name)
-            if (slot >= count || slots.contains(slot)) return null
+            if (slots.contains(slot)) return null
             slots.add(slot)
         }
         for (label in labels) {
             if (!names.contains(label.name)) return null
             let slot = names.indexOf(label.name)
-            if (slot >= count || slots.contains(slot)) return null
+            if (slots.contains(slot)) return null
             slots.add(slot)
         }
         return slots
@@ -57,7 +54,30 @@ class {
             let positional = candidate.positionalLimit < 0 ? prefix.count :
                 Math.min(prefix.count, candidate.positionalLimit)
             let slots = slotsFor(names, prefix, labels, positional)
-            if (!slots) continue
+            if (slots == null) continue
+            if (slots.any({ _ >= inputs.count })) {
+                // Do not invent arguments for inference. Only check concrete
+                // slots; the constructor owns evaluation of its defaults.
+                if (candidate.genericParameters().isNotEmpty ||
+                    (candidate.ownerGenericDeclaration && !candidate.ownerInstance)) continue
+                let types = candidate.parameterTypes()
+                var Bool missing
+                for (required in 0..(types.count - candidate.optionalParameterCount)) {
+                    if (!slots.contains(required)) missing = true
+                }
+                if (missing) continue
+                let evidence = TypeConversion[]
+                var Int i
+                for (input in inputs) {
+                    let Int position = slots[i]
+                    let conversion = TypeConversions.classify(input.semanticType, types[position], hierarchy: hierarchy)
+                    if (!conversion.applicable) break
+                    evidence.add(conversion)
+                    i++
+                }
+                if (evidence.count == inputs.count) checks.add(CallCheckResult(candidate, evidence, candidate.returnType))
+                continue
+            }
             let sourceTypes = SemanticType[]
             for (slot in 0..inputs.count) sourceTypes.add(inputs[slots.indexOf(slot)].semanticType)
             let checked = CallTypeChecker.check(candidate, null, sourceTypes, site.range, hierarchy, positional)
@@ -73,6 +93,7 @@ class {
         let limit = selected.target.positionalLimit
         let slots = slotsFor(selected.target.parameterNames(), prefix, labels,
             limit < 0 ? prefix.count : Math.min(prefix.count, limit))
+        if (slots == null) throw Exception("Missing selected constructor argument slots")
         let conversions = selected.argumentConversions()
         let declaration = DeclarationIdentity(SyntaxIslandIdentity(site.range.snapshot,
             "constructor-argument", site.range.startTokenIndex), "constructor-argument", site.typeName)
@@ -87,9 +108,17 @@ class {
             i++
         }
         let ordered = BoundExpression[]
-        for (slot in 0..inputs.count) ordered.add(references[slots.indexOf(slot)])
-        let call = BoundCallExpression(site.range, selected.semanticType, selected.target, ordered,
-            ordered.map((argument) => TypeConversions.classify(argument.semanticType, argument.semanticType)))
+        let positions = Int[]
+        let parameterCount = selected.target.parameterTypes().count
+        for (slot in 0..parameterCount) {
+            if (!slots.contains(slot)) continue
+            let inputIndex = slots.indexOf(slot)
+            ordered.add(references[inputIndex])
+            positions.add(slot)
+        }
+        let call = BoundCallExpression(site.range, selected.semanticType, selected.target, null, ordered,
+            ordered.map((argument) => TypeConversions.classify(argument.semanticType, argument.semanticType)),
+            constructorSlots: positions)
         return BoundEvaluationExpression(site.range, call.semanticType, setup, call)
     }
 }

@@ -220,7 +220,7 @@ abstract class extends BoundFunctionLoweringPass {
             BoundCallExpression value = (BoundCallExpression)castSource23
             return BoundCallExpression(value.range, value.semanticType, value.target,
                 lowerExpression(value.receiver), lowerExpressions(value.argumentValues()), value.argumentConversions(),
-                value.safeAccess, value.receiverConversion, value.suppressAwait)
+                value.safeAccess, value.receiverConversion, value.suppressAwait, value.constructorSlots())
         }
         if (expression.class.isOfType(BoundNativeCallExpression.class)) {
             Object castSource24 = expression

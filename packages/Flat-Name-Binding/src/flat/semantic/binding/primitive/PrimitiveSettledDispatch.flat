@@ -31,7 +31,7 @@ class extends BoundTreeLoweringPass {
             let call = (BoundCallExpression)expression
             return BoundCallExpression(call.range, call.semanticType, target(call.target),
                 lowerExpression(call.receiver), call.argumentValues().map({ lowerExpression(_) }),
-                call.argumentConversions(), call.safeAccess, call.receiverConversion, call.suppressAwait)
+                call.argumentConversions(), call.safeAccess, call.receiverConversion, call.suppressAwait, call.constructorSlots())
         }
         return super.lowerExpression(expression)
     }
