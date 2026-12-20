@@ -1,0 +1,19 @@
+package probe
+class Main {
+    visible String[] values = Array<String>()
+
+    public replace(String item) {
+        if (values.count == 0) {
+            values = [item]
+        }
+    }
+
+    public static main() {
+        let owner = Main()
+        let before = owner.values
+        owner.replace("ok")
+        let after = owner.values
+        let count = after.count
+        external js { console.log(#{before} !== #{after}, #{count}); }
+    }
+}

@@ -1,0 +1,6 @@
+package flat/datastruct/list
+class Array<E> {
+    visible Int count
+    public construct() { count = 0 }
+    public construct(native_array E[] data, Int size) { count = size }
+}
