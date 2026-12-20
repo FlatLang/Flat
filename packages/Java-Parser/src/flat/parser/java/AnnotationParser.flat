@@ -3,8 +3,7 @@ package flat/parser/java
 import flat/parser
 import flat/parser/matchers
 import flat/ast
-import flat/annotations
-import flat/annotations/java
+import flat/annotations/java/OverrideAnnotation
 import flat/compiler/models/Token
 
 import flat/extensions/SyntaxStringFunctions
