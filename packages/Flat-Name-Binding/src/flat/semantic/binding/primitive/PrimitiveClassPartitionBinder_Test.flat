@@ -10,6 +10,70 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `statement callback keeps captured fields separate from this`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:chunk-fields"), "one")
+        let stream = Lexer().lex("class Chunk { public construct(visible Int contents) {} } class Future { public static async from<T>(async callback() -> T) -> T { return callback(); } } " +
+            "class Pipeline { public construct(visible Int contents) {} public async read(Chunk chunk) -> Chunk { return Future.from<Chunk>(async {\n let n = chunk.contents\n return Chunk(n + this.contents)\n }); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, classes)]).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Pipeline" }).functionUnits().firstOrNull({ _.name == "read" })
+        Object statement = method.statements().first
+        BoundReturnStatement returned = (BoundReturnStatement)statement
+        Object result = returned.value
+        BoundCallExpression call = (BoundCallExpression)result
+        Object argument = call.argumentValues().first
+        BoundLambdaExpression callback = (BoundLambdaExpression)argument
+        Object first = callback.statementValues().first
+        BoundLocalDeclarationStatement local = (BoundLocalDeclarationStatement)first
+        Object access = local.initializer
+        BoundMemberAccessExpression member = (BoundMemberAccessExpression)access
+        Object owner = member.receiver
+        BoundReferenceExpression chunk = (BoundReferenceExpression)owner
+        expect(member.memberIdentity.value).toBe(units.firstOrNull({ _.identity.name == "Chunk" }).fieldUnits().first.identity.value)
+        expect(chunk.symbolIdentity.value).toBe(method.parameterValues().first.identity.value)
+        expect(callback.captureValues().count).toBe(2)
+        expect(callback.captureValues().any({ _.symbolIdentity.value == chunk.symbolIdentity.value })).toBe(true)
+        expect(callback.captureValues().any({ _.name == "this" })).toBe(true)
+    }
+
+    async test `invalid callback fields retain the precise access range`() {
+        let names = ["missing", "hidden"]
+        for (name in names) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-field-#name"), "one")
+            let stream = Lexer().lex("class Chunk { Int hidden\n } class Future { public static async from<T>(async callback() -> T) -> T { return callback(); } } " +
+                "class Pipeline { visible Int missing; public static async read(Chunk chunk) -> Chunk { return Future.from<Chunk>(async {\n let n = chunk.#name\n return chunk\n }); } }")
+            stream.emit("start")
+            let classes = PrimitiveClassSyntax[]
+            for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+                classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+            }
+            Object statement = classes.last.methodValues().first.statements().first
+            PrimitiveReturnSyntax returned = (PrimitiveReturnSyntax)statement
+            Object result = returned.value
+            PrimitiveMemberCallSyntax call = (PrimitiveMemberCallSyntax)result
+            Object argument = call.argumentValues().first
+            PrimitiveLambdaSyntax callback = (PrimitiveLambdaSyntax)argument
+            Object first = callback.statementValues().first
+            PrimitiveLocalDeclarationSyntax local = (PrimitiveLocalDeclarationSyntax)first
+            let expected = local.initializer.range
+            var PrimitiveContextBindingException failure
+            try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, classes)]) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            if (!failure) throw Exception("Invalid callback field accepted")
+            let diagnostic = failure.diagnostic
+            expect(diagnostic.code).toBe(name == "missing" ? "binding.unresolved-member" : "binding.inaccessible-field")
+            expect(diagnostic.range.snapshot).toBe(snapshot)
+            expect(diagnostic.range.startTokenIndex).toBe(expected.startTokenIndex)
+            expect(diagnostic.range.endTokenIndex).toBe(expected.endTokenIndex)
+            expect(diagnostic.range.start.column).toBe(expected.start.column)
+            expect(diagnostic.range.end.column).toBe(expected.end.column)
+        }
+    }
+
     async test `ordered mapper captures the constructor receiver`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:ordered-mapper"), "one")
         let stream = Lexer().lex("class Chunk { public construct(visible Int value) {} } class Mapper { public static ordered<In, Out>(In item, func(In x) -> Out, Int limit, Int pending = limit) -> Out { return func(item); } } " +
