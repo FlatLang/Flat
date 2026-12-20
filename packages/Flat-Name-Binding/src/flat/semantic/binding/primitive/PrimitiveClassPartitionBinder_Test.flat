@@ -6879,6 +6879,23 @@ testable class {
         expect(types.last.parentType.value()).toBe(types.first.semanticType.value())
     }
 
+    async test `field calls bind metadata and defaults`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-metadata"), "one")
+        let stream = Lexer().lex("class Class {} class Sink { public construct(Class? owner = null, Bool? flag = null) {} } class Host { static Sink sink = Sink(Host.class) }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let types = PrimitiveClassPartitionBinder().bind(classes, snapshot).typeUnits()
+        let host = types.firstOrNull({ _.identity.name == "Host" })
+        let initializer = host.fieldUnits().first.initializer
+        let initial = (Object)initializer
+        let call = (BoundCallExpression)initial
+        expect(call.argumentValues().first.class.isOfType(BoundTypeMetadataExpression.class)).toBe(true)
+        expect(call.target.optionalParameterCount).toBe(2)
+    }
+
     test `binds package local construction in ordinary field initializer`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:partition-construction"), "one"

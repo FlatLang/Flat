@@ -538,6 +538,7 @@ class {
              candidate.callableKind.value == "constructor"))
         let checks = CallCheckResult[]
         let calls = BoundCallExpression[]
+        var PrimitiveExpressionDiagnostic? unresolvedType
         for (candidate in candidates) {
             if (syntax.argumentValues().count > candidate.parameterTypes().count ||
                 syntax.argumentValues().count < candidate.parameterTypes().count - candidate.optionalParameterCount) continue
@@ -553,6 +554,10 @@ class {
                             candidateLocals, callables, currentHierarchy, (FunctionSemanticType)required, currentDeclarationContext)
                         : binder.bind(argument, locals: candidateLocals, callables: callables,
                             hierarchy: currentHierarchy, declarationContext: currentDeclarationContext)
+                    // Ordinary arguments bind independently of the candidate. Never
+                    // promote a contextual callback failure to a lookup failure.
+                    if (!result.succeeded && !argument.class.isOfType(PrimitiveLambdaSyntax.class) &&
+                        result.diagnostic.code == "binding.type-unresolved") unresolvedType = result.diagnostic
                     let boundArgument = result.requireExpression()
                     arguments.add(required.kind() == "function" ? adaptCallbackReference(boundArgument,
                         (FunctionSemanticType)required, currentDeclarationContext, callables) : boundArgument)
@@ -569,7 +574,16 @@ class {
             }
         }
         let resolution = OverloadResolver.resolveChecked(syntax.name, candidates, checks, syntax.range)
-        if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
+        if (!resolution.resolved) {
+            let diagnostic = resolution.diagnostic
+            let work = SyntaxIslandIdentity(syntax.range.snapshot, "call", syntax.range.startTokenIndex)
+            if (unresolvedType && checks.isEmpty) {
+                throw PrimitiveContextBindingException(BindingDiagnostic(unresolvedType.code,
+                    diagnostic.message + ": " + unresolvedType.message, work, unresolvedType.range))
+            }
+            throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
+                work, diagnostic.range))
+        }
         let call = calls.firstOrNull((value) => value.target.identity.value == resolution.selected.identity.value)
         if (call.target.callableKind.value == "constructor") {
             PrimitiveClassParameters.requireTokens(call.target.ownerGenericDeclaration, SemanticType[], syntax.range, null)
@@ -624,6 +638,14 @@ class {
             arguments, checked.argumentConversions())
     }
 
+    // Partitions without a namespace context publish owners through signatures.
+    uniqueOwner(String name, CallableSignature[] callables) -> UserClassSemanticType {
+        let owners = callables.filter((candidate) => candidate.ownerType &&
+            candidate.ownerType.declarationIdentity.name == name)
+        if (owners.isEmpty || owners.any((candidate) => candidate.ownerType.value() != owners.first.ownerType.value())) return null
+        return owners.first.ownerType
+    }
+
     bindSyntax(
         PrimitiveExpressionSyntax syntax,
         LocalBinding[] locals,
@@ -644,12 +666,11 @@ class {
                 let metadata = (PrimitiveMemberAccessSyntax)metadataObject
                 if (metadata.memberName == "class" && metadata.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                     let name = ((PrimitiveReferenceSyntax)metadata.receiver).name
-                    let owners = callables.filter((candidate) => candidate.ownerType &&
-                        candidate.ownerType.declarationIdentity.name == name)
-                    if (owners.isNotEmpty && owners.all((candidate) => candidate.ownerType.value() == owners.first.ownerType.value())) {
+                    let owner = uniqueOwner(name, callables)
+                    if (owner) {
                         return BoundTypeTestExpression(call.range,
                             bindSyntax(((PrimitiveMemberAccessSyntax)call.receiver).receiver, locals, callables),
-                            BoundTypeMetadataExpression(metadata.range, owners.first.ownerType))
+                            BoundTypeMetadataExpression(metadata.range, owner))
                     }
                 }
             }
@@ -953,16 +974,22 @@ class {
         if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
             let access = (PrimitiveMemberAccessSyntax)syntax
             let context = currentDeclarationContext
-            if (context && !access.safeAccess && access.memberName == "class" &&
+            if (!access.safeAccess && access.memberName == "class" &&
                 access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let reference = (PrimitiveReferenceSyntax)access.receiver
                 // A value shadowing a type must not become a static class literal.
                 if (!locals.any({ _.name == reference.name })) {
-                    let owner = context.resolve(reference.name, reference.range)
-                    let metadata = context.resolve("Class", access.range)
-                    if (context.classFor(owner) && context.classFor(metadata)) {
-                        return PrimitiveRootMetadata.bind(access.range, UserClassSemanticType(owner),
-                            UserClassSemanticType(metadata), context, callables, currentHierarchy)
+                    if (context) {
+                        let owner = context.resolve(reference.name, reference.range)
+                        let metadata = context.resolve("Class", access.range)
+                        if (context.classFor(owner) && context.classFor(metadata)) {
+                            return PrimitiveRootMetadata.bind(access.range, UserClassSemanticType(owner),
+                                UserClassSemanticType(metadata), context, callables, currentHierarchy)
+                        }
+                    } else {
+                        let owner = uniqueOwner(reference.name, callables)
+                        let metadata = uniqueOwner("Class", callables)
+                        if (owner && metadata) return BoundTypeMetadataExpression(access.range, owner, metadata)
                     }
                 }
             }

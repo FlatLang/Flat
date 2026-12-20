@@ -324,7 +324,7 @@ class {
                 let untyped = PrimitiveExpressionBinder().bind(
                     fieldSource, callables: constructors, declarationContext: declarationContext
                 )
-                let untypedValue = untyped.requireExpression()
+                let untypedValue = fieldInitializer(untyped)
                 if (untypedValue.semanticType.kind() == "null") {
                     if (fieldType.kind() != "nullable" && !referenceType(fieldType)) {
                         throw Exception("Primitive field '#{field.name}' cannot be null")
@@ -339,7 +339,7 @@ class {
                         fieldSource, requiredType: fieldType,
                         callables: constructors, declarationContext: declarationContext
                     )
-                    initializer = bound.requireExpression()
+                    initializer = fieldInitializer(bound)
                 }
             } else if (fieldType.kind() == "primitive") {
                 // Field storage has a Flat default even when the declaration has no initializer.
@@ -3806,6 +3806,16 @@ class {
             requiredType: syntax.class.isOfType(PrimitiveArraySyntax.class) ? requiredType : null,
             hierarchy: typeHierarchy, declarationContext: declarationContext
         )
+        return result.requireExpression()
+    }
+
+    fieldInitializer(PrimitiveExpressionBindingResult result) -> BoundExpression {
+        let diagnostic = result.diagnostic
+        if (diagnostic) {
+            let range = diagnostic.range
+            throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
+                SyntaxIslandIdentity(range.snapshot, "field-initializer", range.startTokenIndex), range))
+        }
         return result.requireExpression()
     }
 

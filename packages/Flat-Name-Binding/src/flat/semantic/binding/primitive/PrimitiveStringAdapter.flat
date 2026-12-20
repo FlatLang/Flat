@@ -240,7 +240,12 @@ class {
             }
         }
         let selected = OverloadResolver.resolveChecked(name, candidates, checks, range)
-        if (!selected.resolved) throw Exception(selected.diagnostic.message)
+        if (!selected.resolved) {
+            let diagnostic = selected.diagnostic
+            throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
+                SyntaxIslandIdentity(range.snapshot, "call", range.startTokenIndex), diagnostic.range,
+                candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
+        }
         return calls.firstOrNull({ _.target.identity.value == selected.selected.identity.value })
     }
 
