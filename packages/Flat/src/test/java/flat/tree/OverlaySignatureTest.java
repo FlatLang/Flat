@@ -54,7 +54,10 @@ public final class OverlaySignatureTest {
             && !group.equals("representation") && !group.equals("duplicates") && !group.equals("slots") && !group.equals("extensions")) {
             throw new IllegalArgumentException("Unknown test group: " + group);
         }
-        if (group.equals("all") || group.equals("lookup")) nullableClassLookup(object);
+        if (group.equals("all") || group.equals("lookup")) {
+            nullableClassLookup(object);
+            importNames(object);
+        }
         if (group.equals("all") || group.equals("overlay") || group.equals("duplicates")) {
             for (String target : new String[] {"js", "java"}) {
                 controller.target = target;
@@ -71,6 +74,34 @@ public final class OverlaySignatureTest {
         if (group.equals("all") || group.equals("slots")) overrideSlots();
         if (group.equals("all") || group.equals("representation")) representation();
         System.out.println("OverlaySignatureTest passed");
+    }
+
+    private static void importNames(ClassDeclaration owner) {
+        ImportList imports = new ImportList(owner.getFileDeclaration(), LOCATION);
+        Import first = new Import(imports, LOCATION);
+        first.location = "pkg/Outer.Inner";
+        Import second = new Import(imports, LOCATION);
+        second.location = "other/Inner";
+        imports.addChild(first);
+        imports.addChild(second);
+        if (imports.getImport("Inner", false, true) != first || !first.isUsed() || second.isUsed()
+            || imports.getImport("Outer.Inner", false, true) != null
+            || imports.getImport("ner", false, true) != null) throw new AssertionError("short name");
+        first.alias = "Alias";
+        if (imports.getImport("Inner", false, true) != second
+            || imports.getImport("Alias", false, true) != first
+            || imports.getImport("Inner", false, false) != first) throw new AssertionError("alias");
+        first.location = "new/Changed";
+        if (imports.getImport("Changed", false, false) != first
+            || imports.getImport("new/Changed", true, false) != first) throw new AssertionError("location");
+        for (String location : new String[] {null, "", "pkg/", "A.B", "a.b/c", "a/b.C", "plain"}) {
+            for (String name : new String[] {"", "B", "C", "c", "a.b/c", "b.C", "plain", "lain"}) {
+                boolean expected = name.equals(flat.util.SyntaxUtils.getClassName(location, false));
+                if (ImportList.matchesSimpleName(location, name) != expected) {
+                    throw new AssertionError(location + " vs " + name);
+                }
+            }
+        }
     }
 
     private static ClassDeclaration clazz(String filename, String name) {

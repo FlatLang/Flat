@@ -71,11 +71,8 @@ public class ImportList extends TypeList<Import> {
 
             String location = child.getClassLocation(aliased);
 
-            if (!absoluteLocation) {
-                location = SyntaxUtils.getClassName(location, false);
-            }
-
-            if (importLocation.equals(location)) {
+            if (absoluteLocation ? importLocation.equals(location)
+                : matchesSimpleName(location, importLocation)) {
                 child.markUsed();
 
                 return child;
@@ -83,6 +80,17 @@ public class ImportList extends TypeList<Import> {
         }
 
         return null;
+    }
+
+    // Equivalent to name.equals(SyntaxUtils.getClassName(location, false)),
+    // but reject unrelated imports without scanning or copying their prefixes.
+    static boolean matchesSimpleName(String location, String name) {
+        if (location == null || !location.endsWith(name)) return false;
+        int start = location.length() - name.length();
+        if (start > 0 && location.charAt(start - 1) != '/' && location.charAt(start - 1) != '.') {
+            return false;
+        }
+        return name.indexOf('/') < 0 && name.indexOf('.') < 0;
     }
 
     public String getAbsoluteClassLocation(String className) {
