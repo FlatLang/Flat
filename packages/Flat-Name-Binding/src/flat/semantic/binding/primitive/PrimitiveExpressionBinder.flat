@@ -322,6 +322,21 @@ class {
             resultBoxingConstructor: callbackBoxingConstructor(type.returnType, declaration, context, callables))
     }
 
+    // A callback may name a prefix. Retain every input for checking and
+    // emission, but never introduce omitted inputs into lexical lookup.
+    public static completeCallbackInputs(SourceRange range, BoundFunctionParameter[] parameters,
+        FunctionSemanticType context) {
+        let types = context.parameterTypes()
+        while (parameters.count < types.count) {
+            let index = parameters.count
+            let name = "unused#{index}"
+            let identity = SymbolIdentity(DeclarationIdentity(
+                SyntaxIslandIdentity(range.snapshot, "lambda", range.startTokenIndex),
+                "omitted-lambda-parameter", name), "lambda-parameter", index)
+            parameters.add(BoundFunctionParameter(name, identity, types[index]))
+        }
+    }
+
     public bindCallback(PrimitiveLambdaSyntax syntax, FunctionSemanticType context,
         LocalBinding[] locals, CallableSignature[] callables,
         TypeHierarchyComponent? hierarchy = null,
@@ -1171,7 +1186,7 @@ class {
                     throw Exception("Async block requires an async callback parameter")
                 }
                 if (value.parameterValues().isNotEmpty &&
-                    value.parameterValues().count != expected.parameterTypes().count) {
+                    value.parameterValues().count > expected.parameterTypes().count) {
                     throw Exception("Lambda parameter count does not match expected function")
                 }
             }
@@ -1206,6 +1221,7 @@ class {
                 lambdaLocals.add(LocalBinding(parameter.name, identity, type))
                 parameterIndex++
             }
+            if (expected && parameters.isNotEmpty) completeCallbackInputs(value.range, parameters, expected)
             let previousImplicitParameters = implicitParameters
             let previousImplicitIndex = implicitParameterIndex
             implicitParameters = LocalBinding[]

@@ -1663,11 +1663,12 @@ class {
         if (fallbackResult.succeeded || (syntax.explicitAsync && !context.asyncFunction) ||
             syntax.statementValues().isNotEmpty || syntax.emptyBody) return fallbackResult
         if (syntax.parameterValues().isNotEmpty &&
-            syntax.parameterValues().count != context.parameterTypes().count) return fallbackResult
+            syntax.parameterValues().count > context.parameterTypes().count) return fallbackResult
         let parameters = BoundFunctionParameter[]
         let declared = syntax.parameterValues()
         var Int parameterIndex
         for (type in context.parameterTypes()) {
+            if (declared.isNotEmpty && parameterIndex == declared.count) break
             let names = context.parameterNames()
             var String name = "_#{parameterIndex + 1}"
             if (declared.isNotEmpty) {
@@ -1699,6 +1700,7 @@ class {
             }
         }
         try {
+            PrimitiveExpressionBinder.completeCallbackInputs(syntax.range, parameters, context)
             callbackScope = context
             let capturedReceiver = locals.reverse().firstOrNull({ _.name == "this" })
             let receiver = capturedReceiver ? BoundReferenceExpression(syntax.range,
@@ -2383,7 +2385,7 @@ class {
                             if (arguments[index] == null) {
                                 let context = substitution.apply(candidate.parameterTypes()[index])
                                 if (context.kind() != "function") throw Exception("Lambda argument requires function parameter")
-                                let callbackLocals = LocalBinding[]:addAll(locals)
+                                let callbackLocals = PrimitiveNullableLocalFlow.clear(locals)
                                 if (receiver) callbackLocals.add(LocalBinding("this", receiver.symbolIdentity,
                                     classParameters.isNotEmpty ? GenericInstanceSemanticType(boundType, classParameters) : receiver.semanticType))
                                 let bound = bindCallback(
@@ -2410,7 +2412,12 @@ class {
                     }
                 }
                 let resolution = OverloadResolver.resolveChecked(value.memberName, candidates, checks, value.range)
-                if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
+                if (!resolution.resolved) {
+                    let diagnostic = resolution.diagnostic
+                    throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
+                        SyntaxIslandIdentity(value.range.snapshot, "callback-call", value.range.startTokenIndex),
+                        diagnostic.range, candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
+                }
                 return boundCalls.firstOrNull({ _.target.identity.value == resolution.selected.identity.value })
             }
             let arguments = BoundExpression[]

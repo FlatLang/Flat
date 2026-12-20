@@ -76,7 +76,10 @@ class {
         }
         if (syntax.class.isOfType(PrimitiveMemberCallSyntax.class)) {
             let value = (PrimitiveMemberCallSyntax)syntax
-            return stable(value.receiver) && value.argumentValues().all((argument) => stable(argument)) &&
+            // Creating a callback does not execute its body. Keep the receiver
+            // proof until selection; callback captures are checked without it.
+            return stable(value.receiver) && value.argumentValues().all((argument) =>
+                stable(argument) || argument.class.isOfType(PrimitiveLambdaSyntax.class)) &&
                 value.namedArgumentValues().isEmpty ? locals : clear(locals)
         }
         if (syntax.class.isOfType(PrimitiveAssignmentValueSyntax.class))

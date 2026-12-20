@@ -2220,6 +2220,32 @@ testable class {
         }
     }
 
+    async test `guarded generic receiver supplies callback context before argument evaluation`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:guarded-callback"), "one")
+        let classes = PrimitiveClassSyntax[]
+        let sources = [
+            "class Entry { visible Int code; }",
+            "class Bag<E> { public any(test(E x, Int i, Bag<E> list) -> Bool) -> Bool { return false; } }",
+            "class Catalog { find(Bag<Entry>? input, Int key) -> Bool { let items = input; if (!items) return false; return items.any((arg) => arg.code == key); } }"
+        ]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            classes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+        }
+        let units = PrimitiveClassPartitionBinder().bind(classes, snapshot).typeUnits()
+        let find = units.firstOrNull({ _.identity.name == "Catalog" }).functionUnits().firstOrNull({ _.name == "find" })
+        let statement = find.statements().last
+        let returned = (BoundReturnStatement)statement
+        let call = (BoundCallExpression)returned.value
+        let argument = call.argumentValues().first
+        let callback = (BoundLambdaExpression)argument
+        expect(call.receiver.semanticType.kind()).toBe("generic-instance")
+        expect(callback.parameterValues().first.name).toBe("arg")
+        expect(callback.parameterValues().count).toBe(3)
+        expect(callback.captureValues().first.name).toBe("key")
+    }
+
     async test `published generic array callbacks retain element members captures and overload checks`() {
         for (index in 0..4) {
             let contexts = PrimitiveSourceBindingContext[]
