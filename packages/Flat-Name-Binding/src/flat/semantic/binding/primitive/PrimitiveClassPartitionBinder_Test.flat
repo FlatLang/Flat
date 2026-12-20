@@ -3391,6 +3391,35 @@ testable class {
         expect(call.target.identity.declaration.name).toBe("hashCodeLong")
     }
 
+    async test `field stores materialize declared array literals and preserve native storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-array-literal"), "one")
+        let arrayStream = Lexer().lex("class Array<E> { construct(native_array E[] data, Int size) {} }")
+        arrayStream.emit("start")
+        let array = PrimitiveClassParser().parse(arrayStream.consumeAll<Token>("data"), snapshot)
+        let ownerStream = Lexer().lex("class Owner { var Char[]? values; native_array var Char[] raw; replace(Char item) { if (true) { values = [item]; this.raw = [item]; } } }")
+        ownerStream.emit("start")
+        let owner = PrimitiveClassParser().parse(ownerStream.consumeAll<Token>("data"), snapshot, 100)
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [array, owner])
+        ]).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Owner" }).functionUnits().firstOrNull({ _.name == "replace" })
+        let statement = method.statements().first
+        let branch = (BoundIfStatement)statement
+        let stores = branch.thenValues()
+        Object first = stores.first
+        Object last = stores.last
+        BoundMemberAssignmentStatement declared = (BoundMemberAssignmentStatement)first
+        BoundMemberAssignmentStatement raw = (BoundMemberAssignmentStatement)last
+        expect(declared.conversion.conversionKind).toBe("identity")
+        let lifted = (BoundConversionExpression)declared.value
+        expect(lifted.conversion.conversionKind).toBe("nullable-lift")
+        let collection = (BoundCallExpression)lifted.value
+        expect(collection.target.name).toBe("Array")
+        expect(collection.argumentValues().first.semanticType.kind()).toBe("array")
+        expect(raw.value.semanticType.kind()).toBe("array")
+        expect(raw.conversion.conversionKind).toBe("identity")
+    }
+
     async test `constructor materializes array literals before nullable lift alongside native storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-array-literal"), "one")
         let arrayStream = Lexer().lex("class Array<E> { visible native_array var E[] data; construct(native_array E[] values, Int count) { data = values; } }")

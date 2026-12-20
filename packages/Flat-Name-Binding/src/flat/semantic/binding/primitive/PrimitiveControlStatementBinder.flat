@@ -631,7 +631,8 @@ class {
                 PrimitiveClassBinder.requireWritableMember(target, fields, currentAvailableFields,
                     ownReceiver ? currentInitializingOwner : null)
                 let operand = classExpression(
-                    value.value, receiver, fields, scopeLocals, callables
+                    value.value, receiver, fields, scopeLocals, callables,
+                    fieldDestination: value.assignmentOperator == "=" ? target.semanticType : null
                 )
                 if (value.assignmentOperator != "=") {
                     result.add(BoundExpressionStatement(value.range, PrimitiveClassBinder.bindMemberCompound(
@@ -684,7 +685,8 @@ class {
                             value.range, field.semanticType, receiver, field.name, field.identity
                         )
                         var BoundExpression expression = classExpression(
-                            value.value, receiver, fields, scopeLocals, callables
+                            value.value, receiver, fields, scopeLocals, callables,
+                            fieldDestination: value.assignmentOperator == "=" ? target.semanticType : null
                         )
                         if (value.assignmentOperator != "=") {
                             result.add(BoundExpressionStatement(value.range, PrimitiveClassBinder.bindMemberCompound(
@@ -710,7 +712,8 @@ class {
                         value.range, local.semanticType, local.name, local.identity
                     )
                     var BoundExpression expression = classExpression(
-                        value.value, receiver, fields, scopeLocals, callables
+                        value.value, receiver, fields, scopeLocals, callables,
+                        fieldDestination: staticTarget ? target.semanticType : null
                     )
                     if (target.semanticType.kind() == "nullable") expression = PrimitiveStringAdapter.storageText(
                         value.value, expression, target.semanticType, currentTypeResolver.declarationContext, callables, currentHierarchy)
@@ -1065,7 +1068,8 @@ class {
         BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields,
         LocalBinding[] incomingLocals,
-        CallableSignature[] callables
+        CallableSignature[] callables,
+        SemanticType? fieldDestination = null
     ) -> BoundExpression {
         let locals = PrimitiveNullableLocalFlow.expressionLocals(syntax, incomingLocals)
         if (syntax.class.isOfType(PrimitiveArmValueSyntax.class) ||
@@ -1962,7 +1966,12 @@ class {
                 )
             }
         }
-        let result = currentExpressions.bindNested(syntax, locals, callables)
+        // Only a simple store to a resolved field supplies literal storage.
+        // Keep the element diagnostic rather than retrying without context.
+        let result = fieldDestination && syntax.class.isOfType(PrimitiveArraySyntax.class) ?
+            PrimitiveExpressionBinder().bind(syntax, fieldDestination, locals, callables,
+                hierarchy: currentHierarchy, declarationContext: currentTypeResolver?.declarationContext) :
+            currentExpressions.bindNested(syntax, locals, callables)
         let diagnostic = result.diagnostic
         if (diagnostic) {
             throw PrimitiveContextBindingException(BindingDiagnostic(
