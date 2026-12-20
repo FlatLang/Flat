@@ -1448,18 +1448,17 @@ class {
                         }
                     }
                     if (inferredMethodReturn.kind() == "unknown" && inferredSyntax.value) {
+                        // Resolving even a literal result can traverse the owner's generic trait edges.
+                        let scope = signatureContext ? signatureContext.scopeForSnapshot(method.range.snapshot) : null
                         let inferredResolver = PrimitiveStructuralTypeResolver(
-                            declarationContext: signatureContext ? signatureContext.scopeForSnapshot(method.range.snapshot) : null,
-                            implementationOwner: syntax, implementationRange: method.range)
+                            classGenericParameters: classGeneric, methodGenericParameters: methodGenerics,
+                            declarationContext: scope, implementationOwner: syntax, implementationRange: method.range)
                         inferredMethodReturn = inferredResolver.inferredSyntaxResult(inferredSyntax.value)
-                    }
-                    if (inferredMethodReturn.kind() == "unknown" && inferredSyntax.value) {
-                        let inferred = PrimitiveExpressionBinder().bind(inferredSyntax.value,
-                            declarationContext: signatureContext ? signatureContext.scopeForSnapshot(method.range.snapshot) : null)
-                        if (inferred.succeeded) inferredMethodReturn = PrimitiveStructuralTypeResolver(
-                            declarationContext: signatureContext ? signatureContext.scopeForSnapshot(method.range.snapshot) : null,
-                            implementationOwner: syntax, implementationRange: method.range
-                        ).inferredExpressionResult(inferred.requireExpression().semanticType)
+                        if (inferredMethodReturn.kind() == "unknown") {
+                            let inferred = PrimitiveExpressionBinder().bind(inferredSyntax.value, declarationContext: scope)
+                            if (inferred.succeeded) inferredMethodReturn = inferredResolver.inferredExpressionResult(
+                                inferred.requireExpression().semanticType)
+                        }
                     }
                 }
                 let declaredReturnType = method.inferredReturnType

@@ -3798,6 +3798,37 @@ testable class {
         expect(nested.returnType.value().contains("generic-parameter")).toBe(false)
     }
 
+    async test `inferred text preserves distinct owner and method parameters`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:sequence"), "one")
+        let stream = Lexer().lex("trait Sequence<E> {}")
+        stream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let contexts = [PrimitiveSourceBindingContext("probe", snapshot, PrimitiveClassSyntax[], [contract])]
+        let sources = [
+            "class Pair<A, B> {}",
+            "class Table<K, V> implements Sequence<Pair<K, V>> { public construct(visible Int number) {} public label() => \"entry:" + '#' + "number\"\n public echo<K>(K x) -> K => x\n public pair(Pair<K, V> input) -> Pair<K, V> => input\n }"
+        ]
+        for (source in sources) {
+            let file = SourceSnapshotIdentity(SourceIdentity("memory:scoped:#{contexts.count}"), "one")
+            let tokens = Lexer().lex(source)
+            tokens.emit("start")
+            let syntax = PrimitiveClassParser().parse(tokens.consumeAll<Token>("data"), file)
+            contexts.add(PrimitiveSourceBindingContext("probe", file, [syntax]))
+        }
+        for (order in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(order == 0 ? contexts : contexts.reverse()).typeUnits()
+            let table = units.firstOrNull({ _.identity.name == "Table" })
+            let echo = table.functionUnits().firstOrNull({ _.name == "echo" })
+            let pair = table.functionUnits().firstOrNull({ _.name == "pair" })
+            let result = (GenericInstanceSemanticType)pair.returnType
+            expect(result.declarationType.value()).toBe(units.firstOrNull({ _.identity.name == "Pair" }).semanticType.value())
+            expect(result.typeArguments().first.value()).toBe(GenericParameterSemanticType(table.identity, "K", 0).value())
+            expect(result.typeArguments().last.value()).toBe(GenericParameterSemanticType(table.identity, "V", 1).value())
+            expect(echo.returnType.value()).toBe(GenericParameterSemanticType(echo.identity, "K", 0).value())
+            expect(table.functionUnits().firstOrNull({ _.name == "label" }).returnType.value()).toBe(SemanticTypes.stringType().value())
+        }
+    }
+
     async test `guarded field calls see the declared String result of inferred interpolation`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [
