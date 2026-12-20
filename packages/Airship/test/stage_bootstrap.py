@@ -923,9 +923,10 @@ def verify_resolution(log, expected, runtime='flat'):
 LIFECYCLE_SOURCE = 'packages/Airship/src/flat/airship/Airship_Test.flat'
 # Frozen consumer source reviewed for these three literal compiler probes. A
 # source change requires an explicit inventory review, never automatic discovery.
-# finish-1105 review: added in-process symlink-alias validation only; all
-# three literal lifecycle probes, argv, cardinality and outcomes are unchanged.
-LIFECYCLE_SOURCE_SHA256 = 'a82b96e7b965280c2f8a45026db6effc53dff8397d94065b2e8bdf934600437a'
+# Reviewed b5e4f299a..4b371590c: source lookups, exception assertions and
+# binary-path validation leave the three probes and their finally cleanup
+# byte-identical. Missing paths/sources fail before launcher creation or updates.
+LIFECYCLE_SOURCE_SHA256 = '38de8df0fbbb33475d09fad9ad94766102bbd622a2c0f90a543502fd5ed8129c'
 LIFECYCLE_SCRIPTS = (
     'process.exit(0);',
     "const fs=require('fs'); if(fs.readFileSync(process.argv[2],'utf8')!=='committed') process.exit(9); process.exit(7);",

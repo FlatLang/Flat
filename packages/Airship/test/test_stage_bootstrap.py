@@ -21,7 +21,7 @@ SPEC.loader.exec_module(bootstrap)
 
 class ProcessScopeTests(unittest.TestCase):
     def test_reviewed_lifecycle_inventory_real_children(self):
-        for variant in ('exact', 'changed', 'wrong-path', 'missing-step'):
+        for variant in ('exact', 'changed', 'wrong-path', 'missing-step', 'source-drift'):
             with self.subTest(variant=variant), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory).resolve()
                 owner = root / 'packages/Airship'
@@ -54,6 +54,18 @@ class ProcessScopeTests(unittest.TestCase):
                                                        root / 'log', journal, timeout=10)
                 if variant == 'exact':
                     self.assertEqual(invoke(), 0)
+                    scope = json.loads((root / 'log.scope.json').read_text())
+                    ends = [event for event in scope['events'] if event['kind'] == 'fixture-end']
+                    self.assertEqual([event['outcome']['exit'] for event in ends], [0, 7, 0])
+                    self.assertFalse(scope['scope_cancelled'])
+                    self.assertTrue(scope['cleanup']['child_reaped'])
+                    self.assertTrue(scope['cleanup']['process_group_absent'])
+                elif variant == 'source-drift':
+                    source.write_bytes(source.read_bytes() + b'\n')
+                    with self.assertRaisesRegex(ValueError, 'reviewed lifecycle'):
+                        bootstrap.lifecycle_inventory(root, runner)
+                    with self.assertRaises(ValueError):
+                        invoke()
                 else:
                     with self.assertRaises(ValueError):
                         invoke()
@@ -781,7 +793,7 @@ class BootstrapTests(unittest.TestCase):
         root = HERE.parents[2]
         source = root / bootstrap.LIFECYCLE_SOURCE
         self.assertEqual(bootstrap.digest(source),
-                         'a82b96e7b965280c2f8a45026db6effc53dff8397d94065b2e8bdf934600437a')
+                         '38de8df0fbbb33475d09fad9ad94766102bbd622a2c0f90a543502fd5ed8129c')
         scripts = (
             'process.exit(0);',
             "const fs=require('fs'); if(fs.readFileSync(process.argv[2],'utf8')!=='committed') process.exit(9); process.exit(7);",
