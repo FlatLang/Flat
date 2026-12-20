@@ -10,6 +10,22 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `explicit generic construction keeps a hole before the last label`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:sparse-record"), "one")
+        let stream = Lexer().lex("class Owner { class Record<T> { construct(T first, Int middle = 2, Int last = 0) {} } " +
+            "make() { let record = Record<Int>(1, last: 3); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [syntax])]).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Owner" })
+        let statement = owner.functionUnits().firstOrNull({ _.name == "make" }).statements().first
+        let local = (BoundLocalDeclarationStatement)statement
+        let evaluation = (BoundEvaluationExpression)local.initializer
+        let call = (BoundCallExpression)evaluation.value
+        expect(call.constructorSlots().join(",")).toBe("0,2")
+        expect(call.semanticType.kind()).toBe("generic-instance")
+    }
+
     async test `implicit callback method receiver keeps its parameter identity`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-receiver"), "one")
         let stream = Lexer().lex("class Item { public construct(visible Int number) {} public kind() -> Int => number } class Bag<T> { public construct(visible T item) {} public any(test(T x, Int i, Bag<T> list) -> Bool) -> Bool { return test(item, 0, this); } } class Main { public static check(Bag<Item> items) -> Bool { return items.any({ _.kind() == _x.number }); } }")

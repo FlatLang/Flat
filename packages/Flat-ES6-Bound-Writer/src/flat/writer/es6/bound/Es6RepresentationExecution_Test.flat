@@ -9,6 +9,25 @@ import flat/time/Time
 
 /** Backend representation and evaluation-order regressions. Execution is deferred to the suite. */
 testable class {
+    async test `sparse constructor plan defers slot two until each read`() {
+        let f = Es6BoundWriter_TestFixture()
+        let owner = UserClassSemanticType(f.declaration("class", "Record", 1))
+        let type = SemanticTypes.intType()
+        let conversion = TypeConversions.classify(type, type)
+        let target = CallableSignature(f.symbol("constructor", "Record", 2), "Record", CallableKind("constructor"),
+            [type, type, type], owner, owner, 2, lazySlots: [false, false, true])
+        let call = BoundCallExpression(f.range(), owner, target, null,
+            [BoundLiteralExpression(f.range(), type, "1"), BoundNativeCallExpression(f.range(), type, "next", BoundExpression[])],
+            [conversion, conversion], constructorSlots: [0, 2])
+        let writer = Es6ExpressionOrchestrator()
+        let plan = Es6EvaluationPlan(writer)
+        let result = plan.lowerExpression(call)
+        expect(plan.diagnostic).toBe(null)
+        execute("let reads = 0; function next() { return ++reads; } class " + Es6NameMangler.mangle(owner.declarationIdentity.value) +
+            " { constructor(first, middle = 2, last) { if (reads || first !== 1 || middle !== 2) throw Error('early'); this.read = last; } }\n" +
+            plan.code + "const record = " + writer.emit(result).code + "; if (record.read() !== 1 || record.read() !== 2) throw Error('replay'); console.log('ok');\n")
+    }
+
     async test `computed String backing renders native text once for both storage forms`() {
         let fixture = Es6BoundWriter_TestFixture()
         let data = BoundNativeCallExpression(fixture.range(), ArraySemanticType(SemanticTypes.charType()),

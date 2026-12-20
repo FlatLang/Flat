@@ -7,6 +7,24 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    test `sparse named construction leaves lazy inputs out of setup`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:sparse-lazy"), "one")
+        let range = SourceRange(snapshot, 0, 1, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 2))
+        let owner = UserClassSemanticType(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Record"))
+        let identity = SymbolIdentity(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "constructor", 1), "constructor", "Record"), "constructor")
+        let type = SemanticTypes.intType()
+        let target = CallableSignature(identity, "Record", CallableKind("constructor"), [type, type, type],
+            owner, owner, 2, ["first", "middle", "last"], lazySlots: [false, false, true])
+        let site = PrimitiveConstructionSyntax(range, "Record", [PrimitiveReferenceSyntax(range, "a")],
+            named: [PrimitiveMixedNamedArgumentSyntax(range, "last", PrimitiveReferenceSyntax(range, "b"))])
+        let last = BoundLiteralExpression(range, type, "3")
+        let result = PrimitiveNamedConstruction.bind(site, [target], [BoundLiteralExpression(range, type, "1"), last])
+        let evaluation = (BoundEvaluationExpression)result
+        let call = (BoundCallExpression)evaluation.value
+        expect(evaluation.setup().count).toBe(1)
+        expect(call.argumentValues().last).toBe(last)
+    }
+
     async test `foreign type names resolve only in their lexical scope`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:handles"), "one")
         let stream = Lexer().lex("class Host { external type Handle\nexternal int other\n}")
