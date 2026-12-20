@@ -2042,6 +2042,7 @@ def production_read_records(log, arguments, scenario, capacity, tool_sha, destin
         require(cancellation_readiness == [transition], 'Missing actual production cancellation readiness')
     else:
         require(not cancellation_readiness, 'Unexpected production cancellation readiness')
+    if scenario in DRIVER_SCENARIOS:
         require(report['peakActive'] == capacity and admitted_count >= capacity,
                 'Production schedule did not exercise selected capacity')
     summary = report.get('session', {})
@@ -2206,7 +2207,7 @@ def manifest_lifecycle(log, report):
 
 def temporary_lifecycle(records, revision, destination, require_temporary):
     """Validate owner events without substituting terminal absence for ownership."""
-    created, removed, finalized = set(), set(), set()
+    created, removed, finalized = {}, set(), set()
     for sequence, record in enumerate(records, 1):
         require(record.get('sequence') == sequence and record.get('revision') == revision
                 and record.get('destination') == destination
@@ -2222,18 +2223,21 @@ def temporary_lifecycle(records, revision, destination, require_temporary):
         require(Path(destination).parent in Path(path).parents, 'Temporary outside invocation destination')
         if transition == 'temporary-created':
             require(path not in created, 'Duplicate temporary creation')
-            created.add(path)
+            created[path] = record['identity']
         elif transition == 'temporary-removed':
-            require(path in created and path not in removed and record['removed'], 'Removal without owned creation')
+            require(created.get(path) == record['identity'] and path not in removed and record['removed'],
+                    'Removal without owned creation')
             removed.add(path)
         elif transition == 'finalized':
-            require(path in created and record['removed'], 'Unsettled artifact finalization')
+            require(path in removed and created[path] == record['identity'] and record['removed'],
+                    'Unsettled artifact finalization')
             finalized.add(path)
         else:
             raise ValueError('Unknown artifact lifecycle transition')
     require(not require_temporary or created, 'No actual temporary lifecycle observed')
-    require(created == removed and all(any(path == owner or Path(owner) in Path(path).parents
-            for owner in finalized) for path in created), 'Incomplete artifact temporary cleanup')
+    require(created.keys() == removed and all(any(created[owner] == identity
+            and (path == owner or Path(owner) in Path(path).parents)
+            for owner in finalized) for path, identity in created.items()), 'Incomplete artifact temporary cleanup')
     return True
 
 

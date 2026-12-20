@@ -501,6 +501,12 @@ class AcceptanceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     gate.production_read_records(log, argv, scenario, 1, 'a' * 64, destination)
 
+    def test_parallel_cancellation_requires_observed_overlap(self):
+        for scenario in ('cancel-after-read-forward', 'cancel-after-stage-reverse'):
+            log, argv, destination, *_ = self.driver_log(scenario, 3)
+            with self.subTest(scenario=scenario), self.assertRaisesRegex(ValueError, 'selected capacity'):
+                gate.production_read_records(log, argv, scenario, 3, 'a' * 64, destination)
+
     def test_rehashed_driver_trace_requires_real_read_ownership(self):
         for scenario in ('forward', 'cancel-after-read-forward', 'cancel-after-stage-reverse'):
             log, argv, destination, events, report, batch, write = self.driver_log(scenario)
@@ -1189,6 +1195,17 @@ class AcceptanceTests(unittest.TestCase):
             path.write_text(''.join(json.dumps(record) + '\n' for record in records))
         write()
         self.assertTrue(gate.artifact_lifecycle(path, report, True))
+        for index in (1, 2):
+            changed = copy.deepcopy(records)
+            changed[index]['identity'] = 'unrelated.js'
+            path.write_text(''.join(json.dumps(event) + '\n' for event in changed))
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                gate.artifact_lifecycle(path, report, True)
+        premature = [records[0], records[2], records[1]]
+        path.write_text(''.join(json.dumps(dict(event, sequence=i)) + '\n'
+                                for i, event in enumerate(premature, 1)))
+        with self.assertRaises(ValueError):
+            gate.artifact_lifecycle(path, report, True)
         published = dict(records[0], transition='published', path=None)
         for scenario, count in (('cancel-after-stage-reverse', 1), ('forward', 0), ('reverse', 2)):
             trace = records[:2] + [published] * count + records[2:]
