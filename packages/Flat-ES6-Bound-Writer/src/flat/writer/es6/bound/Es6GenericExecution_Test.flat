@@ -162,7 +162,7 @@ testable class {
 
     async test `named generic construction evaluates supplied arguments in source order`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:named-generic"), "one")
-        let stream = Lexer().lex("class Map<K,V> { mark(Int n) -> Int { external { trace.push(n); } return n; } make(K key,V item) -> Iter<Int,Int> { return Iter<Int,Int>(second: mark(7), first: mark(8)); } class Iter<K,V> { construct(visible K first,visible V second) {} } }")
+        let stream = Lexer().lex("class Map<K,V> { mark(Int n) -> Int { external { trace.push(n); } return n; } make(K key,V item) -> Iter<Int,Int> { return Iter<Int,Int>(second: mark(7), first: mark(8)); } class Iter<K,V> { construct(visible K first,visible Int middle = 2,visible Int second = 0) {} } }")
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let context = PrimitiveSourceBindingContext("app", snapshot, [syntax])
@@ -179,10 +179,10 @@ testable class {
         let destination = File(root, "nested.js")
         let names = nested.fieldUnits().map({ Es6NameMangler.mangle(_.identity.value) })
         Es6ArtifactCommitter().commit(destination, code + "const trace=[]; const it = new " + Es6NameMangler.mangle(outer.identity.value) +
-            "()." + Es6NameMangler.mangle(method.identity.value) + "(7,'value'); console.log(it." + names[0] + ",it." + names[1] + ", trace.join(''));\n")
+            "()." + Es6NameMangler.mangle(method.identity.value) + "(7,'value'); console.log(it." + names[0] + ",it." + names[1] + ",it." + names[2] + ", trace.join(''));\n")
         let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
         if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("8 7 78\n")
+        expect(response.stdout.join("")).toBe("8 2 7 78\n")
         Es6ArtifactFiles.remove(root)
     }
 

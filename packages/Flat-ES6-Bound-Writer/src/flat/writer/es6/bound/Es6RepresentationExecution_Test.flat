@@ -23,7 +23,7 @@ testable class {
         let plan = Es6EvaluationPlan(writer)
         let result = plan.lowerExpression(call)
         expect(plan.diagnostic).toBe(null)
-        execute("let reads = 0; function next() { return ++reads; } class " + Es6NameMangler.mangle(owner.declarationIdentity.value) +
+        execute("let reads = 0; globalThis.next = () => ++reads; class " + Es6NameMangler.mangle(owner.declarationIdentity.value) +
             " { constructor(first, middle = 2, last) { if (reads || first !== 1 || middle !== 2) throw Error('early'); this.read = last; } }\n" +
             plan.code + "const record = " + writer.emit(result).code + "; if (record.read() !== 1 || record.read() !== 2) throw Error('replay'); console.log('ok');\n")
     }

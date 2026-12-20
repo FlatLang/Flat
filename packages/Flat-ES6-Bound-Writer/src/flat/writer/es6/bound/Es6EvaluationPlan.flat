@@ -133,18 +133,20 @@ class extends BoundTreeLoweringPass {
             let conversions = TypeConversion[]
             let inputs = value.argumentValues()
             let evidence = value.argumentConversions()
+            let slots = value.constructorSlots()
             var Int index
             while (index < inputs.count) {
                 let converted = BoundConversionExpression(inputs[index].range,
                     evidence[index].toType, inputs[index], evidence[index])
-                let operand = value.target.lazyAt(index) ? converted : lowerExpression(converted)
+                let slot = slots != null ? slots[index] : index
+                let operand = value.target.lazyAt(slot) ? converted : lowerExpression(converted)
                 arguments.add(operand)
                 conversions.add(TypeConversions.classify(operand.semanticType, operand.semanticType))
                 index++
             }
             if (diagnostic) return expression
             if (method) {
-                let text = expressions.emitArguments(arguments, value.constructorSlots(), value.target)
+                let text = expressions.emitArguments(arguments, slots, value.target)
                 if (!text.emitted) { diagnostic = text.diagnostic; return expression }
                 let call = directConstructor ? "new " + method + "(" + text.code + ")" :
                     kind == "function" ? method + "(" + text.code + ")" :
@@ -164,7 +166,7 @@ class extends BoundTreeLoweringPass {
                 return capture(BoundLiteralExpression(value.range, value.semanticType, invocation))
             }
             return capture(BoundCallExpression(value.range, value.semanticType, value.target, null,
-                arguments, conversions, false, value.receiverConversion, value.suppressAwait, value.constructorSlots()))
+                arguments, conversions, false, value.receiverConversion, value.suppressAwait, slots))
         }
         if (expression.class.isOfType(BoundConditionalExpression.class)) {
             BoundConditionalExpression value = (BoundConditionalExpression)expression
