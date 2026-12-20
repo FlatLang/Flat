@@ -370,6 +370,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: ordered mapper captures the constructor receiver
 - bind: primitive/PrimitiveClassPartitionBinder: bare mapper rejects incompatible or shadowed methods
 - node: Es6ReceiverOverloadExecution: bare mapper invokes the captured receiver under Node
+- bind: primitive/PrimitiveClassPartitionBinder: statement callback keeps captured fields separate from this
+- bind: primitive/PrimitiveClassPartitionBinder: invalid callback fields retain the precise access range
+- node: Es6ReceiverOverloadExecution: async callback distinguishes captured and receiver fields under Node
 - node: Es6ReceiverOverloadExecution: single name arrow receives contextual input under Node
 - node: Es6LambdaExecution: capturing lambda and function reference execute under Node
 - Open: Does an escaping callback with an applied parameter capture a distinct mutable local on each loop iteration?

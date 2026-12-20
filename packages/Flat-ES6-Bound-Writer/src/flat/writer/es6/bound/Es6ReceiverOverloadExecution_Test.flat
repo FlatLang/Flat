@@ -12,6 +12,34 @@ import flat/semantic/types
 
 /** Executes receiver-owned overload selection through generated ES6. */
 testable class {
+    async test `async callback distinguishes captured and receiver fields under Node`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:captured-chunk"), "one")
+        let stream = Lexer().lex("class Chunk { public construct(visible Int contents) {} } class Future { public static async from<T>(async callback() -> T) -> T { return callback(); } } " +
+            "class Pipeline { public construct(visible Int contents) {} public async read(Chunk chunk) -> Int { let result = Future.from<Chunk>(async {\n let n = chunk.contents\n return Chunk(n + this.contents)\n }); return result.contents; } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, classes)]).typeUnits()
+        let pipeline = units.firstOrNull({ _.identity.name == "Pipeline" })
+        let owner = Es6NameMangler.mangle(pipeline.identity.value)
+        let chunk = Es6NameMangler.mangle(units.firstOrNull({ _.identity.name == "Chunk" }).identity.value)
+        let read = Es6NameMangler.mangle(pipeline.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
+        var String code = ""
+        var Int ordinal
+        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, ordinal++).fragment.code
+        let root = File(".flat-es6-captured-chunk-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let destination = File(root, "chunk.js")
+            Es6ArtifactCommitter().commit(destination, code + "(async()=>{for(const [n,m] of [[3,4],[8,5]]) console.log(await new " + owner + "(n)." + read + "(new " + chunk + "(m)));})();\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("7\n13\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `List shaped multiline margin executes exact payload and once ordered interpolation`() {
         var String source = "class Margin { run(String value) -> String { return \"|\n                [\n                "
         source += '#'
