@@ -2,8 +2,7 @@ package flat/parser/java
 
 import flat/parser
 import flat/parser/matchers
-import flat/ast
-import flat/ast/java
+import flat/ast/java/ArrayReferenceNode
 import flat/compiler/models/Token
 import flat/log/Logger
 
