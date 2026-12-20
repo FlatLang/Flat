@@ -138,7 +138,8 @@ class extends BoundTreeLoweringPass {
             while (index < inputs.count) {
                 let converted = BoundConversionExpression(inputs[index].range,
                     evidence[index].toType, inputs[index], evidence[index])
-                let slot = slots != null ? slots[index] : index
+                var Int slot = index
+                if (slots != null) slot = slots[index]
                 let operand = value.target.lazyAt(slot) ? converted : lowerExpression(converted)
                 arguments.add(operand)
                 conversions.add(TypeConversions.classify(operand.semanticType, operand.semanticType))

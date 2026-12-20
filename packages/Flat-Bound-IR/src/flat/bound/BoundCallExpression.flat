@@ -8,7 +8,7 @@ import flat/semantic/types
  * promise-preserving context with suppressAwait. This is contextual evidence,
  * not a backend scheduling choice; copies and lowering must preserve it.
  * Arguments are already in selected parameter order. Their count must cover
- * required parameters. Only constructors with explicit increasing slots can
+ * required parameters. Constructors and static methods with increasing slots may
  * omit interior optional parameters; other calls omit only a suffix. Each published
  * conversion must be applicable and connect the operand type to its selected
  * parameter type. Preserve that evidence rather than resolving it in a writer.
@@ -61,8 +61,9 @@ data class extends BoundExpression {
             throw Exception("Bound call receiver is incompatible with selected target")
         }
         if (constructorSlots != null) {
-            if (target.callableKind.value != "constructor" || constructorSlots.count != argumentValues.count) {
-                throw Exception("Constructor slots require aligned constructor operands")
+            if ((target.callableKind.value != "constructor" && target.callableKind.value != "static-method") ||
+                constructorSlots.count != argumentValues.count) {
+                throw Exception("Argument slots require aligned constructor or static operands")
             }
             slots = Int[]:addAll(constructorSlots)
         }
@@ -73,7 +74,7 @@ data class extends BoundExpression {
             if (constructorSlots != null) slot = constructorSlots[index]
             if (slot <= previous || slot >= parameterTypes.count ||
                 (index < parameterTypes.count - target.optionalParameterCount && slot != index)) {
-                throw Exception("Invalid constructor slot or missing required operand")
+                throw Exception("Invalid parameter slot or missing required operand")
             }
             previous = slot
             if (!argumentValues[index] || !argumentConversions[index] ||
@@ -101,6 +102,7 @@ data class extends BoundExpression {
     ) => this(range, semanticType, target, null, argumentValues, argumentConversions,
         suppressAwait: suppressAwait)
 
+    /** Historical name: the same sparse parameter mapping applies to static calls. */
     public constructorSlots() -> Int[]? => null {
         let supplied = slots
         if (supplied != null) return supplied.copy()

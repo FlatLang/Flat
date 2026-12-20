@@ -312,6 +312,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: named is an ordinary receiver or callee without a separate target
 - parse: PrimitiveExpressionParser: parses named calls and rejects duplicate or malformed names
 - parse: PrimitiveControlStatementParser: bare generic callback call starts after local initializer
+- bind: primitive/PrimitiveClassPartitionBinder: qualified static named calls retain optional slots in both source orders
+- ir: BoundParentEvidence: static method slots survive lowering and cannot skip required inputs
 - type: OverloadResolver: exact arity outranks otherwise identical defaulted overload
 - ir: BoundIR: selected call snapshots checked arguments and preserves widening through lowering
 - emit: Es6CallEmitter: emits function and native calls in supplied argument order

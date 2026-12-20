@@ -5,6 +5,25 @@ import flat/semantic/types
 
 /** Missing semantic parent evidence is attributable without guessing an initializer. */
 testable class {
+    test `static method slots survive lowering and cannot skip required inputs`() {
+        let fixture = BoundIR_TestFixture()
+        let owner = UserClassSemanticType(fixture.declaration("class", "Tools", 980))
+        let type = SemanticTypes.intType()
+        let target = CallableSignature(fixture.symbol("static-method", "pick", 981), "pick",
+            CallableKind("static-method"), [type, type, type], type, owner, 2)
+        let argument = BoundLiteralExpression(fixture.range(), type, "1")
+        let conversion = TypeConversions.classify(type, type)
+        let call = BoundCallExpression(fixture.range(), type, target, null, [argument, argument],
+            [conversion, conversion], constructorSlots: [0, 2])
+        Object loweredSource = CoreLanguageLoweringPass().lowerExpression(call)
+        BoundCallExpression lowered = (BoundCallExpression)loweredSource
+        expect(lowered.constructorSlots() ?: Int[]).toBe([0, 2])
+        var Bool rejected
+        try { BoundCallExpression(fixture.range(), type, target, null, [argument], [conversion], constructorSlots: [2]) }
+        catch (Exception error) { rejected = true }
+        expect(rejected).toBe(true)
+    }
+
     test `construction slots survive lowering and require every mandatory argument`() {
         let fixture = BoundIR_TestFixture()
         let owner = UserClassSemanticType(fixture.declaration("class", "Record", 970))

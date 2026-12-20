@@ -1634,12 +1634,14 @@ class {
         return type.kind() == "function" ? (FunctionSemanticType)type : null
     }
 
-    callbackArguments(CallableSignature target, BoundExpression[] arguments) -> BoundExpression[] {
+    callbackArguments(CallableSignature target, BoundExpression[] arguments, Int[]? slots) -> BoundExpression[] {
         let result = BoundExpression[]
         var Int index
         for (argument in arguments) {
+            var Int slot = index
+            if (slots != null) slot = slots[index]
             result.add(PrimitiveExpressionBinder.adaptCallbackReference(argument,
-                callbackDeclaration(target, index), declarationContext, constructors))
+                callbackDeclaration(target, slot), declarationContext, constructors))
             index++
         }
         return result
@@ -1778,23 +1780,26 @@ class {
         PrimitiveNullableLocalFlow.retainDeclarations(incomingLocals, locals)
         if (value.class.isOfType(BoundCallExpression.class)) {
             let call = (BoundCallExpression)value
-            let arguments = callbackArguments(call.target, call.argumentValues())
+            let slots = call.constructorSlots()
+            let arguments = callbackArguments(call.target, call.argumentValues(), slots)
             let conversions = TypeConversion[]
             let originalConversions = call.argumentConversions()
             let parameters = call.target.parameterTypes()
             var Int index
             for (argument in arguments) {
                 let previous = originalConversions[index]
+                var Int slot = index
+                if (slots != null) slot = slots[index]
                 let conversion = previous.fromType.value() == argument.semanticType.value() &&
-                    previous.toType.value() == parameters[index].value() ? previous :
-                    TypeConversions.classify(argument.semanticType, parameters[index], hierarchy: typeHierarchy)
+                    previous.toType.value() == parameters[slot].value() ? previous :
+                    TypeConversions.classify(argument.semanticType, parameters[slot], hierarchy: typeHierarchy)
                 if (!conversion.applicable) throw Exception("Adapted callback does not satisfy selected parameter")
                 conversions.add(conversion)
                 index++
             }
             value = BoundCallExpression(call.range, call.semanticType, call.target, call.receiver,
                 arguments, conversions, safeAccess: call.safeAccess,
-                receiverConversion: call.receiverConversion, suppressAwait: call.suppressAwait)
+                receiverConversion: call.receiverConversion, suppressAwait: call.suppressAwait, constructorSlots: slots)
         } else if (requiredType && requiredType.kind() == "function") {
             value = PrimitiveExpressionBinder.adaptCallbackReference(value,
                 originalCallbackContract ?: (FunctionSemanticType)requiredType, declarationContext, constructors)
@@ -2013,6 +2018,20 @@ class {
                 throw Exception("Explicit member type arguments require a positional static call")
             }
             if (value.namedArgumentValues().isNotEmpty) {
+                if (!value.safeAccess && value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                    let ownerName = ((PrimitiveReferenceSyntax)value.receiver).name
+                    if (ownerName != "this" && staticOwnerAvailable(ownerName, fields, locals) &&
+                        !implicitInstanceCandidates(ownerName, receiver).any({ _.parameterTypes().isEmpty }) &&
+                        (!declarationContext || (!declarationContext.importedOwner(ownerName, value.receiver.range, false) &&
+                            declarationContext.visibleCandidates(ownerName, value.receiver.range).isNotEmpty))) {
+                        let statics = qualifiedStaticMethods(ownerName, value)
+                        if (declarationContext || statics.isNotEmpty) {
+                            return bindNamedStaticDefault(PrimitiveCallSyntax(value.range, value.memberName,
+                                value.argumentValues(), value.namedArgumentValues(), value.suppressImplicitAwait),
+                                statics, receiver, fields, locals)
+                        }
+                    }
+                }
                 let owner = scalarReceiver(expression(value.receiver, receiver, fields, locals))
                 let declaredString = owner.semanticType.value() ==
                     SemanticTypes.stringType().value() ? constructors.firstOrNull((candidate) =>
@@ -2170,16 +2189,8 @@ class {
             }
             if (value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let ownerName = ((PrimitiveReferenceSyntax)value.receiver).name
-                if (!implicitCallbackReceiver(ownerName) && !locals.any({ _.name == ownerName }) &&
-                    !fields.any({ _.name == ownerName }) &&
-                    lexicalStaticProperties(ownerName).isEmpty) {
-                    let ownerIdentity = declarationContext ? declarationContext.resolve(ownerName, value.range) : null
-                    var CallableSignature[] staticCandidates = constructors.filter((candidate) =>
-                        candidate.callableKind.value == "static-method" &&
-                        (ownerIdentity ? candidate.ownerType.declarationIdentity.value == ownerIdentity.value :
-                            candidate.ownerType.declarationIdentity.name == ownerName) &&
-                        candidate.name == value.memberName
-                    )
+                if (staticOwnerAvailable(ownerName, fields, locals)) {
+                    var CallableSignature[] staticCandidates = qualifiedStaticMethods(ownerName, value)
                     if (value.typeArgumentNames().isNotEmpty) {
                         let arguments = value.typeArgumentNames().map({ typeOf(_) })
                         staticCandidates = staticCandidates.filter({ _.genericParameters().count >= arguments.count }).map((candidate) => {
@@ -4176,7 +4187,8 @@ class {
     // The call consumes parameter order. Capture only eager inputs, in source
     // order, leaving lazy expressions and their conversions at the call site.
     namedLazyCall(SourceRange range, CallCheckResult checked, BoundExpression owner,
-        BoundExpression[] ordered, Int prefix, PrimitiveMixedNamedArgumentSyntax[] named) -> BoundExpression {
+        BoundExpression[] ordered, Int prefix, PrimitiveMixedNamedArgumentSyntax[] named,
+        Int[]? positions = null, Bool suppressAwait = false) -> BoundExpression {
         let declaration = DeclarationIdentity(SyntaxIslandIdentity(range.snapshot, "named-lazy", range.startTokenIndex),
             "named-lazy", checked.target.name)
         let setup = BoundStatement[]
@@ -4192,10 +4204,11 @@ class {
         let names = checked.target.parameterNames()
         var Int index
         while (index < prefix + named.count) {
-            let slot = index < prefix ? index : names.indexOf(named[index - prefix].name)
+            let parameter = index < prefix ? index : names.indexOf(named[index - prefix].name)
+            let slot = positions ? positions.indexOf(parameter) : parameter
             if (slot < 0 || slot >= ordered.count || (index >= prefix && slot < prefix))
                 throw Exception("Invalid named lazy argument")
-            if (!checked.target.lazyAt(slot)) {
+            if (!checked.target.lazyAt(parameter)) {
                 let input = ordered[slot]
                 let type = conversions[slot].toType
                 let local = BoundReferenceExpression(input.range, type, "argument#index", SymbolIdentity(declaration, "argument", index))
@@ -4205,60 +4218,126 @@ class {
             }
             index++
         }
-        let call = BoundCallExpression(range, checked.semanticType, checked.target, retained, values, conversions)
+        let call = BoundCallExpression(range, checked.semanticType, checked.target, retained, values, conversions,
+            suppressAwait: suppressAwait, constructorSlots: positions)
         if (setup.isEmpty) return call
         return BoundEvaluationExpression(range, checked.semanticType, setup, call)
     }
 
-    /** Bind supplied named static arguments in lexical order, then reorder references only. */
+    staticOwnerAvailable(String name, BoundFieldUnit[] fields, LocalBinding[] locals) -> Bool {
+        return !implicitCallbackReceiver(name) && !locals.any({ _.name == name }) &&
+            !fields.any({ _.name == name }) && lexicalStaticProperties(name).isEmpty
+    }
+
+    qualifiedStaticMethods(String name, PrimitiveMemberCallSyntax value) -> CallableSignature[] {
+        let owner = declarationContext ? declarationContext.resolve(name, value.range) : null
+        return constructors.filter((candidate) => candidate.callableKind.value == "static-method" &&
+            (owner ? candidate.ownerType.declarationIdentity.value == owner.value :
+                candidate.ownerType.declarationIdentity.name == name) && candidate.name == value.memberName)
+    }
+
+    /** Bind in source order, compare costs in that same order, and permute only
+     * captured references. Missing optional operands belong to the callee. */
     bindNamedStaticDefault(PrimitiveCallSyntax value, CallableSignature[] candidates,
         BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
         let checks = CallCheckResult[]
         let calls = BoundExpression[]
+        let positional = value.argumentValues()
+        let named = value.namedArgumentValues()
+        let syntaxes = PrimitiveExpressionSyntax[]:addAll(positional)
+        for (argument in named) syntaxes.add(argument.value)
+        let initialCursor = callbackParameterIndex
+        let cursors = Int[]
+        var SourceRange failureRange = value.range
         for (candidate in candidates) {
             let names = candidate.parameterNames()
-            let positional = value.argumentValues()
-            let named = value.namedArgumentValues()
-            if (names.count != candidate.parameterTypes().count ||
-                positional.count + named.count != names.count ||
-                named.any((argument) => !names.contains(argument.name) ||
-                    named.filter({ _.name == argument.name }).count != 1 ||
-                    names.take(positional.count).contains(argument.name))) continue
-            try {
-            let inputs = BoundExpression[]
-            let ordered = BoundExpression[]
-            let syntaxes = PrimitiveExpressionSyntax[]:addAll(positional)
-            for (argument in named) syntaxes.add(argument.value)
-            var Int inputIndex
-            for (argument in syntaxes) {
-                let slot = inputIndex < positional.count ? inputIndex : names.indexOf(named[inputIndex - positional.count].name)
-                inputs.add(expression(argument, receiver, fields, locals, candidate.parameterTypes()[slot]))
-                inputIndex++
+            let types = candidate.parameterTypes()
+            if (names.count != types.count || positional.count > names.count) continue
+            if (candidate.positionalLimit >= 0 && positional.count > candidate.positionalLimit) {
+                failureRange = positional[candidate.positionalLimit].range
+                continue
             }
-            for (input in inputs) ordered.add(input)
-            var Int index
+            let slots = Int[]
+            for (index in 0..positional.count) slots.add(index)
             for (argument in named) {
-                ordered[names.indexOf(argument.name)] = inputs[positional.count + index]
-                index++
+                if (!names.contains(argument.name) || slots.contains(names.indexOf(argument.name))) {
+                    failureRange = argument.range
+                    break
+                }
+                slots.add(names.indexOf(argument.name))
             }
-            let checked = CallTypeChecker.check(candidate, null, ordered.map({ _.semanticType }), value.range, typeHierarchy)
-            if (!checked.valid) continue
-            calls.add(namedLazyCall(value.range, checked, null, ordered, positional.count, named))
-            checks.add(checked)
+            if (slots.count != syntaxes.count) continue
+            let positions = Int[]
+            for (slot in 0..types.count) {
+                if (slots.contains(slot)) positions.add(slot)
+                else if (slot < types.count - candidate.optionalParameterCount) break
+            }
+            if (positions.count != slots.count || positions.count < types.count - candidate.optionalParameterCount) continue
+            let inputs = BoundExpression[]
+            callbackParameterIndex = initialCursor
+            try {
+                let scoped = LocalBinding[]:addAll(locals)
+                for (argument in syntaxes) {
+                    let slot = slots[inputs.count]
+                    inputs.add(expression(argument, receiver, fields, scoped, types[slot]))
+                }
             } catch (Exception error) {
-                // Contextual failure rejects this selected-owner overload only.
+                if (candidates.count == 1 && error.class.isOfType(PrimitiveContextBindingException.class)) throw error
+                continue
             }
+            let ordered = positions.map((slot) => inputs[slots.indexOf(slot)])
+            let sparse = positions.last >= inputs.count
+            var CallCheckResult checked
+            if (sparse) {
+                // A gap must not contribute invented evidence to generic inference.
+                if (candidate.genericParameters().isNotEmpty) continue
+                let evidence = TypeConversion[]
+                for (slot in positions) {
+                    let input = inputs[slots.indexOf(slot)]
+                    let conversion = TypeConversions.classify(input.semanticType, types[slot], hierarchy: typeHierarchy)
+                    if (!conversion.applicable) {
+                        failureRange = input.range
+                        break
+                    }
+                    evidence.add(conversion)
+                }
+                if (evidence.count != inputs.count) continue
+                checked = CallCheckResult(candidate, evidence, candidate.returnType)
+            } else {
+                checked = CallTypeChecker.check(candidate, null, ordered.map({ _.semanticType }),
+                    value.range, typeHierarchy, positional.count)
+                if (!checked.valid) {
+                    for (slot in positions) {
+                        if (!TypeConversions.classify(ordered[slot].semanticType, types[slot], hierarchy: typeHierarchy).applicable) {
+                            failureRange = ordered[slot].range
+                            break
+                        }
+                    }
+                    continue
+                }
+            }
+            let conversions = checked.argumentConversions()
+            let costs = slots.map((slot) => conversions[positions.indexOf(slot)])
+            checks.add(CallCheckResult(checked.target, costs, checked.semanticType))
+            cursors.add(callbackParameterIndex)
+            calls.add(namedLazyCall(value.range, checked, null, ordered, positional.count, named,
+                sparse ? positions : null, value.suppressImplicitAwait))
         }
+        callbackParameterIndex = initialCursor
         let resolution = OverloadResolver.resolveChecked(value.name, candidates, checks, value.range)
         if (resolution.diagnostic) {
             let diagnostic = resolution.diagnostic
             throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
-                SyntaxIslandIdentity(value.range.snapshot, "static-default-call", value.range.startTokenIndex), diagnostic.range,
+                SyntaxIslandIdentity(value.range.snapshot, "static-default-call", value.range.startTokenIndex),
+                candidates.count == 1 ? failureRange : diagnostic.range,
                 candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
         }
         var Int index
         while (index < checks.count) {
-            if (checks[index].target.identity.value == resolution.selected.identity.value) return calls[index]
+            if (checks[index].target.identity.value == resolution.selected.identity.value) {
+                callbackParameterIndex = cursors[index]
+                return calls[index]
+            }
             index++
         }
         throw Exception("Resolved named static call has no bound invocation")
