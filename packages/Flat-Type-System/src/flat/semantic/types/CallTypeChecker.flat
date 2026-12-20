@@ -119,14 +119,19 @@ class {
     }
 
     static inferredSubstitution(GenericInferenceResult inference) -> GenericSubstitution {
-        let substitution = inference.substitution
-        if (!substitution) throw Exception("Successful generic inference requires a substitution")
-        return substitution
+        if (let substitution = inference.substitution) {
+            return substitution
+        } else {
+            throw Exception("Successful generic inference requires a substitution")
+        }
     }
 
     static requiredReceiver(SemanticType? type) -> SemanticType {
-        if (!type) throw Exception("Instance call requires receiver and owner types")
-        return type
+        if (type) {
+            return type
+        } else {
+            throw Exception("Instance call requires receiver and owner types")
+        }
     }
 
     static matchesOwner(CallableSignature target, GenericInstanceSemanticType instance) -> Bool {
