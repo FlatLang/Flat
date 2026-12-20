@@ -22,7 +22,7 @@ testable class {
         let local = (BoundLocalDeclarationStatement)statement
         let evaluation = (BoundEvaluationExpression)local.initializer
         let call = (BoundCallExpression)evaluation.value
-        expect(call.constructorSlots().join(",")).toBe("0,2")
+        expect(call.constructorSlots() ?: Int[]).toBe([0, 2])
         expect(call.semanticType.kind()).toBe("generic-instance")
     }
 

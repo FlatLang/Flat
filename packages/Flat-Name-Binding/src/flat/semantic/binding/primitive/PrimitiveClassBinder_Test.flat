@@ -22,7 +22,8 @@ testable class {
         let evaluation = (BoundEvaluationExpression)result
         let call = (BoundCallExpression)evaluation.value
         expect(evaluation.setup().count).toBe(1)
-        expect(call.argumentValues().last).toBe(last)
+        let deferred = call.argumentValues().last
+        expect(((BoundConversionExpression)deferred).value).toBe(last)
     }
 
     async test `foreign type names resolve only in their lexical scope`() {

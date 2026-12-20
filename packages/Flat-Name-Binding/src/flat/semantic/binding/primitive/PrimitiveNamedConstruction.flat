@@ -57,9 +57,10 @@ class {
             if (slots == null) continue
             if (slots.any({ _ >= inputs.count })) {
                 // Do not invent arguments for inference. Only check concrete
-                // slots; the constructor owns evaluation of its defaults.
+                // slots; applied constructors carry the owner in their result,
+                // not in the receiver. The constructor evaluates its defaults.
                 if (candidate.genericParameters().isNotEmpty ||
-                    (candidate.ownerGenericDeclaration && !candidate.ownerInstance)) continue
+                    (candidate.ownerGenericDeclaration && candidate.returnType.kind() != "generic-instance")) continue
                 let types = candidate.parameterTypes()
                 var Bool missing
                 for (required in 0..(types.count - candidate.optionalParameterCount)) {
@@ -98,13 +99,19 @@ class {
         let declaration = DeclarationIdentity(SyntaxIslandIdentity(site.range.snapshot,
             "constructor-argument", site.range.startTokenIndex), "constructor-argument", site.typeName)
         let setup = BoundStatement[]
-        let references = BoundExpression[]
+        let operands = BoundExpression[]
         var Int i
         for (input in inputs) {
+            if (selected.target.lazyAt(slots[i])) {
+                // The conversion belongs inside the deferred operand, not in setup.
+                operands.add(BoundConversionExpression(input.range, conversions[i].toType, input, conversions[i]))
+                i++
+                continue
+            }
             let identity = SymbolIdentity(declaration, "argument", i)
             let local = BoundReferenceExpression(input.range, conversions[i].toType, "argument#i", identity)
             setup.add(BoundLocalDeclarationStatement(input.range, local, input, conversions[i], evaluationLocal: true))
-            references.add(local)
+            operands.add(local)
             i++
         }
         let ordered = BoundExpression[]
@@ -113,12 +120,13 @@ class {
         for (slot in 0..parameterCount) {
             if (!slots.contains(slot)) continue
             let inputIndex = slots.indexOf(slot)
-            ordered.add(references[inputIndex])
+            ordered.add(operands[inputIndex])
             positions.add(slot)
         }
         let call = BoundCallExpression(site.range, selected.semanticType, selected.target, null, ordered,
             ordered.map((argument) => TypeConversions.classify(argument.semanticType, argument.semanticType)),
             constructorSlots: positions)
+        if (setup.isEmpty) return call
         return BoundEvaluationExpression(site.range, call.semanticType, setup, call)
     }
 }
