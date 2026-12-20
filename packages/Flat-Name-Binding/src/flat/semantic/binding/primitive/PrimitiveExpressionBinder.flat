@@ -341,14 +341,18 @@ class {
         LocalBinding[] locals, CallableSignature[] callables,
         TypeHierarchyComponent? hierarchy = null,
         FunctionSemanticType? originalContract = null,
-        PrimitiveResolvedDeclarationContext? declarationContext = null) -> PrimitiveExpressionBindingResult {
+        PrimitiveResolvedDeclarationContext? declarationContext = null,
+        BoundFieldUnit[] fields = BoundFieldUnit[],
+        BoundFieldUnit[] availableFields = BoundFieldUnit[],
+        PrimitiveStructuralTypeResolver? typeResolver = null) -> PrimitiveExpressionBindingResult {
         originalCallbackContract = originalContract
         originalCallbackRange = syntax.range
         specializedGenericParameters = SymbolIdentity[]
         currentHierarchy = hierarchy
         currentDeclarationContext = declarationContext
         try {
-            return PrimitiveExpressionBindingResult(expression: bindSyntax(syntax, locals, callables, context))
+            return PrimitiveExpressionBindingResult(expression: bindSyntax(syntax, locals, callables, context,
+                fields, availableFields, typeResolver))
         } catch (Exception error) {
             if (error.class.isOfType(PrimitiveContextBindingException.class)) {
                 let diagnostic = ((PrimitiveContextBindingException)error).diagnostic
@@ -671,7 +675,10 @@ class {
         PrimitiveExpressionSyntax syntax,
         LocalBinding[] locals,
         CallableSignature[] callables,
-        SemanticType? requiredType = null
+        SemanticType? requiredType = null,
+        BoundFieldUnit[] fields = BoundFieldUnit[],
+        BoundFieldUnit[] availableFields = BoundFieldUnit[],
+        PrimitiveStructuralTypeResolver? typeResolver = null
     ) -> BoundExpression {
         let floatingLiteral = PrimitiveFloatingLiteralBinder.bind(syntax, requiredType)
         if (floatingLiteral) return floatingLiteral
@@ -1249,9 +1256,14 @@ class {
             try {
                 if (value.statementValues().isNotEmpty) {
                     if (!expected) throw Exception("Statement callback requires contextual function type");
+                    // The lexical receiver is a captured value, not the owner of every visible field.
+                    let captured = locals.reverse().firstOrNull({ _.name == "this" })
+                    let receiver = captured ? BoundReferenceExpression(value.range, captured.semanticType,
+                        captured.name, captured.identity) : null
                     let boundStatements = PrimitiveControlStatementBinder().bind(
                         PrimitiveStatementSyntaxResult(value.statementValues()), value.range.snapshot,
-                        lambdaLocals, callables, expressionBinder: this, hierarchy: currentHierarchy).statements()
+                        lambdaLocals, callables, receiver, fields, availableFields: availableFields,
+                        typeResolver: typeResolver, expressionBinder: this, hierarchy: currentHierarchy).statements()
                     let returns = statementReturns(boundStatements)
                     var SemanticType resultType = expected.returnType
                     if (resultType.kind() == "unknown" || resultType.kind() == "generic-parameter") {
@@ -1295,10 +1307,13 @@ class {
             let captures = BoundReferenceExpression[]
             for (local in locals) {
                 let selected = locals.reverse().firstOrNull({ _.name == local.name })
-                if (selected.identity.value == local.identity.value &&
-                    (referencesName(value.body, local.name) || statementReferences(statements, local.identity.value)) && !parameterNames.contains(local.name)) {
+                // Lexical and callback scopes can both publish the same receiver.
+                // Capture the selected symbol once, using its innermost type.
+                if (selected.identity.value == local.identity.value && !parameterNames.contains(local.name) &&
+                    !captures.any({ _.symbolIdentity.value == local.identity.value }) &&
+                    (referencesName(value.body, local.name) || statementReferences(statements, local.identity.value))) {
                     captures.add(BoundReferenceExpression(
-                        value.range, local.semanticType, local.name, local.identity
+                        value.range, selected.semanticType, selected.name, selected.identity
                     ))
                 }
             }
