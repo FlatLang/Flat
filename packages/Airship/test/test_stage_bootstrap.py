@@ -862,6 +862,10 @@ class BootstrapTests(unittest.TestCase):
                     else:
                         self.assertEqual(command[command.index('--flatc-jar') + 1], policy['javaJar'])
                         log.write_text('java -jar ' + policy['javaJar'] + ' -target es6\n')
+                    if injection == 'debug-test' and 'test' in command:
+                        stale = cwd / 'dist/es6/test.js'
+                        stale.parent.mkdir(parents=True, exist_ok=True)
+                        stale.write_text('test')
                     return
                 calls.append((policy['stage'], command))
                 log.write_text('fake runner; not compiler acceptance')
@@ -879,6 +883,14 @@ class BootstrapTests(unittest.TestCase):
                         names = (bootstrap.PRODUCTS[1],)
                     else:
                         names = ()
+                    target = workspace / names[0] if names else cwd / 'dist/es6/test.js'
+                    if injection == 'early-driver':
+                        if names == (bootstrap.PRODUCTS[0],):
+                            names += (bootstrap.PRODUCTS[2],)
+                        elif names == (bootstrap.PRODUCTS[2],):
+                            names = ()  # No-op, reusing the preceding install's output.
+                    if injection == 'rewrite' and names == (bootstrap.PRODUCTS[1],):
+                        (workspace / bootstrap.PRODUCTS[0]).write_text('replaced compiler')
                     for name in names:
                         product = workspace / name
                         product.parent.mkdir(parents=True, exist_ok=True)
@@ -888,10 +900,17 @@ class BootstrapTests(unittest.TestCase):
                     if command[command.index('install') + 1] == 'test':
                         test = cwd / 'dist/es6/test.js'
                         test.parent.mkdir(parents=True, exist_ok=True)
-                        test.write_text('test')
+                        if injection == 'linked-test':
+                            test.hardlink_to(seed_file)
+                        elif injection != 'debug-test':
+                            test.write_text('test')
                     record = {'command': policy['java'] if policy['stage'] == 0 else policy['node'],
                               'args': ['-jar', policy['javaJar']] if policy['stage'] == 0 else [policy['compiler']],
                               'decision': 'allow'}
+                    operand = str(target) if policy['stage'] == 0 else target.name
+                    record['args'] += ['-d', str(target.parent), '-o', operand]
+                    if injection == 'wrong-output':
+                        record['args'][-1] = 'unrelated.js'
                 else:
                     test = cwd / 'dist/es6/test.js'
                     self.assertTrue(test.is_file())
@@ -961,7 +980,11 @@ class BootstrapTests(unittest.TestCase):
                                                  ('Airship', '-t')])
                 self.assertTrue((output / f'stage{number}/workspace' / bootstrap.PRODUCTS[2]).is_file())
             self.assertFalse((repo / bootstrap.PRODUCTS[0]).exists())
-            for injection in ('java', 'jar', 'operand'):
+            failures = {'java': 'Java-free', 'jar': 'Java-free', 'operand': 'admitted compiler',
+                        'early-driver': 'already exists', 'debug-test': 'already exists',
+                        'rewrite': 'changed stage tool outputs', 'linked-test': 'Missing fresh stage product',
+                        'wrong-output': 'admitted compiler'}
+            for injection, reason in failures.items():
                 failed = output / ('failed-' + injection)
                 failed.mkdir()
                 with self.subTest(injection=injection), mock.patch.object(bootstrap, 'run_command', side_effect=fake_command), \
@@ -969,7 +992,7 @@ class BootstrapTests(unittest.TestCase):
                         mock.patch.object(bootstrap, 'lifecycle_inventory', return_value=[]), \
                         mock.patch.object(bootstrap, 'stage_public_workloads', return_value={}), \
                         mock.patch.object(bootstrap, 'process_companion_gates', return_value={}):
-                    with self.assertRaisesRegex(ValueError, 'Java-free|admitted compiler'):
+                    with self.assertRaisesRegex(ValueError, reason):
                         bootstrap.stage(1, repo, failed, sources, seeds, previous,
                                         origin='git@github.com:FlatLang/Flat.git')
             # A zero-exit no-op producer cannot green the stage, even if supplied

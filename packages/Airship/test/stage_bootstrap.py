@@ -583,15 +583,27 @@ def inventory(root, max_bytes=MAX_SNAPSHOT_BYTES, budget=None):
     return dict(sorted(result.items()))
 
 
+def product_digest(root, name):
+    path = root / name
+    if (not path.is_file() or path.is_symlink() or path.resolve() != root.resolve() / name
+            or path.stat().st_nlink != 1 or not path.stat().st_size):
+        raise ValueError(f"Missing fresh stage product: {path}")
+    return digest(path)
+
+
 def artifacts(root):
-    result = {}
-    for name in PRODUCTS:
-        path = root / name
-        if (not path.is_file() or path.is_symlink() or path.resolve() != root.resolve() / name
-                or path.stat().st_nlink != 1 or not path.stat().st_size):
-            raise ValueError(f"Missing fresh stage product: {path}")
-        result[name] = digest(path)
-    return result
+    return {name: product_digest(root, name) for name in PRODUCTS}
+
+
+def targets_output(args, path, java):
+    # InstallService passes an absolute -o to Java and a basename to Flat.
+    for flag, value in (('-d', str(path.parent)), ('-o', str(path) if java else path.name)):
+        if args.count(flag) != 1:
+            return False
+        index = args.index(flag) + 1
+        if index == len(args) or args[index] != value:
+            return False
+    return True
 
 
 def compare_products(first, second):
@@ -1170,6 +1182,7 @@ def _stage(number, repo, output, sources, seeds, previous=None, budget=None, com
     manifest_file = directory / "manifest.json"
     write_json(manifest_file, manifest)
 
+    products = {}
     fresh_tests = {}
     generated_runner_hash = None
 
@@ -1192,10 +1205,17 @@ def _stage(number, repo, output, sources, seeds, previous=None, budget=None, com
                                       "compiler_sha256": digest(jar if jar else compiler_seed)})
         write_json(manifest_file, manifest)
         dist = workspace / "packages" / package / "dist"
-        if operation == "install" and source == "test":
-            if dist.exists() and any(dist.rglob("test.js")):
-                raise ValueError("Test output already exists before its build gate")
         if operation == 'install':
+            product = {('Flat-Compiler', 'flatc'): PRODUCTS[0],
+                       ('Flat-Compiler', 'production-driver'): PRODUCTS[2],
+                       ('Airship', None): PRODUCTS[1]}.get((package, source))
+
+            def require_absent():
+                exists = os.path.lexists(workspace / product) if product else any(dist.rglob(f'{source}.js'))
+                if exists:
+                    raise ValueError(f'Output already exists before build: {package} {source}')
+
+            require_absent()
             resolution_log = logs / f"{len(manifest['commands']):02d}-resolution.log"
             debug_policy_file = directory / 'debug-policy.json'
             write_json(debug_policy_file, {**policy, 'debugOnly': True})
@@ -1207,6 +1227,8 @@ def _stage(number, repo, output, sources, seeds, previous=None, budget=None, com
                 runtime='java' if number == 0 else 'flat')
             manifest['commands'][-1]['resolution_log_sha256'] = digest(resolution_log)
             write_json(manifest_file, manifest)
+            # A debug probe must not supply the real install's output either.
+            require_absent()
         command_env = env
         if operation == 'run' and package == 'Airship':
             candidates = fresh_tests.get('Airship', {})
@@ -1218,23 +1240,32 @@ def _stage(number, repo, output, sources, seeds, previous=None, budget=None, com
             write_json(fixture_policy_file, fixture_policy)
             command_env = {**env, 'FLAT_BOOTSTRAP_POLICY': str(fixture_policy_file)}
             manifest['commands'][-1]['fixture_policy_sha256'] = digest(fixture_policy_file)
-        # A resolution probe is not execution evidence for the real install.
+        # Resolution admissions cannot establish that the install ran a compiler.
         offset = journal.stat().st_size if journal.exists() else 0
         exit_code = run_command(command, workspace / "packages" / package, command_env,
                                 logs / f"{len(manifest['commands']):02d}.log", journal, budget=budget,
                                 timeout=command_seconds)
         if operation == "install":
+            if product:
+                target = workspace / product
+            else:
+                candidates = dist.rglob(f'{source}.js')
+                target = next(candidates, None)
+                if target is None or next(candidates, None) is not None:
+                    raise ValueError(f'Expected exactly one fresh {source}.js for {package}')
+            name = target.relative_to(workspace).as_posix()
+            produced = product_digest(workspace, name)
             expected = str(seeds["java"][0]) if number == 0 else str(seeds["node"][0])
             prefix = ['-jar', str(jar)] if number == 0 else [str(mapped_compiler)]
             if not any(record['decision'] == 'allow' and record['command'] == expected
                        and record['args'][:len(prefix)] == prefix
+                       and targets_output(record['args'], target, number == 0)
                        for record in admission_records(journal, offset)):
-                raise ValueError("Install did not invoke the admitted compiler seed")
-            if source == "test":
-                generated = list(dist.rglob("test.js")) if dist.exists() else []
-                if not generated or any(path.is_symlink() or not path.stat().st_size for path in generated):
-                    raise ValueError("Test installation did not produce a fresh test.js")
-                fresh_tests[package] = {str(path): digest(path) for path in generated}
+                raise ValueError(f'Install did not invoke the admitted compiler seed for {name}')
+            if product:
+                products[product] = produced
+            elif source == 'test':
+                fresh_tests[package] = {str(target): produced}
         else:
             executed = [Path(record["args"][0]) for record in admission_records(journal, offset)
                         if record["command"] == str(seeds["node"][0]) and record["args"]
@@ -1256,7 +1287,8 @@ def _stage(number, repo, output, sources, seeds, previous=None, budget=None, com
         execute("Flat-Compiler", "install", "flatc")
         execute("Flat-Compiler", "install", "production-driver")
         execute("Airship", "install")
-        products = artifacts(workspace)
+        if artifacts(workspace) != products:
+            raise ValueError("Later installs changed stage tool outputs")
         generated_runner_hash = products[PRODUCTS[1]]
         # Generated Airship installs and runs every suite using the same selected
         # compiler; implicit production Core dependencies remain untrimmed.
