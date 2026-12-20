@@ -45,6 +45,24 @@ testable class {
         expect(callback.range.snapshot).toBe(snapshot)
     }
 
+    async test `bare mapper rejects incompatible or shadowed methods`() {
+        let cases = ["map(Bool x) -> Int => 1", "map(Int x) -> Bool => true",
+            "map(Int x) -> Int => x"]
+        for (method in cases) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-mapper"), "one")
+            let shadow = method == cases.last ? "let map = 3; " : ""
+            let stream = Lexer().lex("class Pipeline { public static apply(mapper(Int x) -> Int) -> Int { return mapper(1); } " +
+                "run() -> Int { #shadow return Pipeline.apply(map); } #method }")
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var String failure
+            try { PrimitiveClassPartitionBinder().bind([syntax], snapshot) }
+            catch (Exception error) { failure = error.message }
+            expect(failure).toNotBe(null)
+            expect(failure.contains("No overload of 'apply'")).toBe(true)
+        }
+    }
+
     async test `explicit generic construction keeps a hole before the last label`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:sparse-record"), "one")
         let stream = Lexer().lex("class Owner { class Record<T> { construct(T first, Int middle = 2, Int last = 0) {} } " +

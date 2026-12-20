@@ -519,6 +519,29 @@ testable class {
         expect(response.stdout.join("")).toBe("3 99\n")
     }
 
+    async test `bare mapper invokes the captured receiver under Node`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bare-mapper"), "one")
+        let stream = Lexer().lex("class Pipeline { visible Int result; public construct(visible Int offset) { " +
+            "result = Pipeline.ordered<Int>(4, transform, 2); } " +
+            "public static ordered<T>(T input, mapper(T item) -> Int, Int limit, Int pending = limit) -> Int { return mapper(input); } " +
+            "transform(Int item) -> Int { return offset + item; } public read() -> Int { return result; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let owner = Es6NameMangler.mangle(unit.identity.value)
+        let read = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
+        let root = File(".flat-es6-bare-mapper-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let destination = File(root, "mapper.js")
+            Es6ArtifactCommitter().commit(destination, code + "for (const n of [3,8]) console.log(new " + owner + "(n)." + read + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("7\n12\n")
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
     async test `single name arrow receives contextual input under Node`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:single-name-arrow"), "one")
         let stream = Lexer().lex("class Value { public static apply<T>(T input, callback(T item) -> Int, Int bias) -> Int { return callback(input) + bias; } " +

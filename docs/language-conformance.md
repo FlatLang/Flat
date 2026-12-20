@@ -367,6 +367,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveExpressionBinder: single name arrow requires a matching callback contract
 - bind: primitive/PrimitiveFunctionBinder: standalone contextual callback repeated default sites retain distinct captured identities
 - ir: BoundIR: fallback lowers to an expression local conditional inside its original lambda
+- bind: primitive/PrimitiveClassPartitionBinder: ordered mapper captures the constructor receiver
+- bind: primitive/PrimitiveClassPartitionBinder: bare mapper rejects incompatible or shadowed methods
+- node: Es6ReceiverOverloadExecution: bare mapper invokes the captured receiver under Node
 - node: Es6ReceiverOverloadExecution: single name arrow receives contextual input under Node
 - node: Es6LambdaExecution: capturing lambda and function reference execute under Node
 - Open: Does an escaping callback with an applied parameter capture a distinct mutable local on each loop iteration?
