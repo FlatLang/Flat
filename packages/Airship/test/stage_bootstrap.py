@@ -934,6 +934,35 @@ LIFECYCLE_SCRIPTS = (
 )
 
 
+# Reviewed registrations, not a count inferred from the candidate runner.
+COMPANION_CASES = (
+    'real private groups clean descendants after interrupt and leader close',
+    'real direct child negative control reproduces surviving descendant',
+    'private process lifecycle controlled schedules',
+    'real process argv signal and exit statuses',
+    'real argv and shell children inherit or select their working directory',
+    'real parent cancellation closes child and releases listeners',
+    'real deliberate shell and ignored large output',
+)
+
+
+def verify_companion_log(log):
+    # A tail could hide extra cases or an earlier conflicting summary. The
+    # complete seven-case report fits in the original 4 KiB evidence budget.
+    with log.open('rb') as stream:
+        report = stream.read(4097)
+    if len(report) > 4096:
+        raise ValueError('Ordinary companion report exceeds capacity')
+    lines = report.splitlines()
+    if (len(lines) != len(COMPANION_CASES) + 3
+            or not re.fullmatch(rb'=+ Testing AirshipOwnedProcess_Test =+', lines[0])
+            or lines[-2:] != [b'', b'Ordinary process companion: 7 cases, 0 failures']):
+        raise ValueError('Expected exactly seven successful ordinary companion cases')
+    for name, line in zip(COMPANION_CASES, lines[1:-2]):
+        if not re.fullmatch(b'Testing ' + re.escape(name.encode()) + rb' - Success [0-9]+ms', line):
+            raise ValueError(f'Missing or unexpected ordinary companion result: {name}')
+
+
 def companion_contract(workspace):
     group = json.loads((workspace / 'packages/Airship/flat.json').read_text()).get(
         'sources', {}).get('owned-process-test', {})
@@ -978,12 +1007,7 @@ def process_companion_gates(workspace, directory, env, policy, node, execute,
     log = directory / 'logs/ordinary-companion.log'
     run_command([str(node), str(companion)], workspace / 'packages/Airship', ordinary_env,
                 log, directory / 'ordinary-journal.jsonl', budget=budget, timeout=command_seconds)
-    # The output assertion prevents an empty/wrong entrypoint from greenwashing
-    # the private-group companion. Read a bounded summary, never a whole log.
-    with log.open('rb') as stream:
-        stream.seek(max(0, log.stat().st_size - 4096))
-        if b'Ordinary process companion: 6 cases, 0 failures' not in stream.read(4096):
-            raise ValueError('Ordinary companion did not report all six cases')
+    verify_companion_log(log)
     if digest(companion) != expected:
         raise ValueError('Ordinary companion output mutated')
     cancellations = []

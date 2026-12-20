@@ -728,8 +728,21 @@ class BootstrapTests(unittest.TestCase):
                 bootstrap.stage_command('/node', '/airship.js', workspace, number,
                                         'Airship', 'install', **options)
 
-    def test_companion_gate_requires_fresh_output_six_cases_and_two_scopes(self):
-        for variant in ('exact', 'missing-output', 'wrong-summary', 'cancel-failure'):
+    def test_companion_registrations_match_owned_suite(self):
+        src = HERE.parent / 'src/flat/airship'
+        suite = (src / 'AirshipOwnedProcess_TestSuite.flat').read_text()
+        self.assertEqual([line for line in suite.splitlines() if line.startswith('[TestSuite')],
+                         ['[TestSuite [AirshipOwnedProcess_Test]]'])
+        tests = (src / 'AirshipOwnedProcess_Test.flat').read_text()
+        names = [line.split('`')[1] for line in tests.splitlines() if line.strip().startswith('test ')]
+        self.assertEqual(len(names), 7)
+        self.assertEqual(len(set(names)), 7)
+        self.assertEqual(tuple(names), bootstrap.COMPANION_CASES)
+
+    def test_companion_gate_requires_fresh_output_seven_cases_and_two_scopes(self):
+        for variant in ('exact', 'missing-output', 'stale-six', 'wrong-summary', 'cancel-failure',
+                        'duplicate', 'renamed', 'summary-only', 'extra', 'failed', 'nonzero',
+                        'duplicate-summary', 'suffix', 'oversized'):
             with self.subTest(variant=variant), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory).resolve()
                 (root / 'logs').mkdir()
@@ -743,8 +756,35 @@ class BootstrapTests(unittest.TestCase):
                     self.assertNotIn('NODE_OPTIONS', env)
                     self.assertNotIn('FLAT_BOOTSTRAP_POLICY', env)
                     self.assertNotIn('FLAT_PROCESS_SCOPE', env)
-                    log.write_text('Ordinary process companion: ' +
-                                   ('5' if variant == 'wrong-summary' else '6') + ' cases, 0 failures')
+                    source = HERE.parent / 'src/flat/airship/AirshipOwnedProcess_Test.flat'
+                    cases = [f"Testing {line.split('`')[1]} - Success 1ms"
+                             for line in source.read_text().splitlines() if line.strip().startswith('test ')]
+                    summary = 'Ordinary process companion: 7 cases, 0 failures'
+                    if variant == 'stale-six':
+                        del cases[4]
+                        summary = summary.replace('7 cases', '6 cases')
+                    elif variant == 'wrong-summary':
+                        summary = summary.replace('7 cases', '5 cases')
+                    elif variant == 'duplicate':
+                        cases[4] = cases[0]
+                    elif variant == 'renamed':
+                        cases[4] = 'Testing replacement - Success 1ms'
+                    elif variant == 'summary-only':
+                        cases.clear()
+                    elif variant == 'extra':
+                        cases.append(cases[0])
+                    elif variant == 'failed':
+                        cases[-1] = cases[-1].replace('Success', 'Failure')
+                    elif variant == 'nonzero':
+                        summary = summary.replace('0 failures', '1 failures')
+                    elif variant == 'duplicate-summary':
+                        cases.insert(0, summary)
+                    elif variant == 'suffix':
+                        summary += ' ignored'
+                    elif variant == 'oversized':
+                        cases.insert(0, 'x' * 4096)
+                    log.write_text('=== Testing AirshipOwnedProcess_Test ===\n' +
+                                   '\n'.join(cases) + '\n\n' + summary + '\n')
                     return 0
                 with mock.patch.object(bootstrap, 'run_command', side_effect=ordinary), \
                         mock.patch.object(bootstrap, 'external_cancellation_gate',
@@ -759,6 +799,7 @@ class BootstrapTests(unittest.TestCase):
                     else:
                         with self.assertRaises(ValueError):
                             bootstrap.process_companion_gates(root, root, env, {}, Path('/node'), install)
+                        self.assertEqual(cancellation.call_count, 1 if variant == 'cancel-failure' else 0)
 
     def test_companion_manifest_contract_is_mandatory(self):
         with tempfile.TemporaryDirectory() as directory:
