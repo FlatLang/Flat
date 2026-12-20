@@ -104,6 +104,24 @@ testable class {
         expect(checked.target.identity.value).toBe(identity.value)
     }
 
+    test `constructor inference keeps owner evidence and reports conflicting arguments at the call`() {
+        let fixture = TypeSystem_TestFixture()
+        let owner = fixture.userType("Pair", 31)
+        let parameter = GenericParameterSemanticType(owner.declarationIdentity, "T", 0)
+        let signature = CallableSignature(fixture.symbolIdentity("Pair", "constructor", 32),
+            "Pair", CallableKind("constructor"), [parameter, parameter], owner, owner,
+            ownerGenericDeclaration: GenericDeclaration(owner.declarationIdentity, [parameter], owner))
+        let range = fixture.range()
+        let element = SemanticTypes.intType()
+        let selected = CallTypeChecker.check(signature, null, [element, element], range)
+        expect(selected.valid).toBe(true)
+        expect(selected.semanticType.value()).toBe(GenericInstanceSemanticType(owner, [element]).value())
+        let conflict = CallTypeChecker.check(signature, null, [element, SemanticTypes.boolType()], range)
+        expect(conflict.valid).toBe(false)
+        expect(conflict.diagnostic.code).toBe("type.generic-inference")
+        expect(conflict.diagnostic.range).toBe(range)
+    }
+
     test `owner evidence retention`() {
         let fixture = TypeSystem_TestFixture()
         let owner = fixture.userType("Buffer", 31)
