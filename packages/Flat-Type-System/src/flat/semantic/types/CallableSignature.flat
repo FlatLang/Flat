@@ -114,7 +114,7 @@ data class {
             GenericInstanceSemanticType(ownerType, typeArguments), ownerType,
             optionalParameterCount, parameterNames(), genericParameters(), ownerGenericDeclaration,
             asyncFunction: asyncFunction, externalName: externalName, dispatchIdentity: dispatchIdentity,
-            positionalLimit: positionalLimit)
+            positionalLimit: positionalLimit, lazySlots: lazyParameters())
     }
 
     public receiverType() -> SemanticType => ownerInstance ?: ownerType
