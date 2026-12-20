@@ -1271,16 +1271,32 @@ public class Flat {
     }
 
     public static void addIfNotExists(ArrayList<File> list, List<File> toAdd) {
-        list.addAll(
-            toAdd.stream()
-                .filter(file -> list.stream().noneMatch(f -> {
-                    try {
-                        return f.getCanonicalPath().equals(file.getCanonicalPath());
-                    } catch (IOException e) {
-                        throw new RuntimeException(e);
-                    }
-                }))
-                .collect(Collectors.toList()));
+        if (list.isEmpty() || toAdd.isEmpty()) {
+            list.addAll(toAdd);
+            return;
+        }
+
+        // Index only the prefix reached by the old short-circuit search: a later
+        // path may be unreadable even when every candidate matches earlier.
+        Iterator<File> existing = list.iterator();
+        Set<String> paths = new HashSet<>();
+        List<File> additions = new ArrayList<>();
+        try {
+            paths.add(existing.next().getCanonicalPath());
+            for (File file : toAdd) {
+                String path = file.getCanonicalPath();
+                while (!paths.contains(path) && existing.hasNext()) {
+                    paths.add(existing.next().getCanonicalPath());
+                }
+                if (!paths.contains(path)) {
+                    additions.add(file);
+                }
+            }
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+        // Compare against previous batches only and commit nothing on failure.
+        list.addAll(additions);
     }
 
     public static List<File> getFiles(final Path directory, final String glob) throws IOException {
