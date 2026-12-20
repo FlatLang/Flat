@@ -2955,6 +2955,39 @@ testable class {
         expect(call.semanticType.value()).toBe(SemanticTypes.charType().value())
     }
 
+    async test `compound index shares retained receiver and key between getter and setter`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:compound-index"), "one")
+        let stream = Lexer().lex("class Counter { var Int slot; this[Int key] -> Int { get { return slot; } set { slot = value; } } static run(func()->Counter owner, func()->Int key) { owner()[key()] += 1; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let type = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let statements = type.functionUnits().firstOrNull({ _.name == "run" }).statements()
+        expect(statements.count).toBe(3)
+        Object first = statements.first
+        Object second = statements[1]
+        Object last = statements.last
+        BoundLocalDeclarationStatement owner = (BoundLocalDeclarationStatement)first
+        BoundLocalDeclarationStatement key = (BoundLocalDeclarationStatement)second
+        expect(owner.initializer.expressionKind()).toBe("function-invocation")
+        expect(key.initializer.expressionKind()).toBe("function-invocation")
+        BoundExpressionStatement write = (BoundExpressionStatement)last
+        Object writeValue = write.expression
+        BoundCallExpression setter = (BoundCallExpression)writeValue
+        Object rhs = setter.argumentValues().last
+        BoundBinaryExpression sum = (BoundBinaryExpression)rhs
+        Object read = sum.left
+        BoundCallExpression getter = (BoundCallExpression)read
+        let calls = [getter, setter]
+        for (call in calls) {
+            Object ownerSource = call.receiver
+            Object keySource = call.argumentValues().first
+            BoundReferenceExpression receiver = (BoundReferenceExpression)ownerSource
+            BoundReferenceExpression index = (BoundReferenceExpression)keySource
+            expect(receiver.symbolIdentity.value).toBe(owner.local.symbolIdentity.value)
+            expect(index.symbolIdentity.value).toBe(key.local.symbolIdentity.value)
+        }
+    }
+
     async test `binds indexed generic Array setter with instantiated element`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-array-set"), "one")
         let sources = [

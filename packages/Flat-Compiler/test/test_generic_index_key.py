@@ -24,7 +24,7 @@ class GenericIndexKeyTests(unittest.TestCase):
             expected = 'true true true\n'
             if entry == 'TextMain':
                 files.append(FIXTURE / 'String.flat')
-                expected = 'write\nname\n7 name\n'
+                expected = 'write\nwrite\nname\n8 name\n'
             for i, inputs in enumerate((files, files[::-1])):
                 output = Path(tmp) / f'main{i}.js'
                 result = subprocess.run(['node', COMPILER, *inputs, '-target', 'es6',
@@ -44,6 +44,13 @@ class GenericIndexKeyTests(unittest.TestCase):
         self.check_program(entry='TextMain')
         for key in ['false', 'null', 'table.last().data']:
             self.check_program('table["name"]', f'table[{key}]', 'Argument 0 of', entry='TextMain')
+
+    def test_invalid_compound_operands(self):
+        for replacement, diagnostic in [('table[false] += 1', 'Argument 0 of'),
+                                        ('table["write"] += false', "Operator '+' is invalid"),
+                                        ('table["write"] += null', "Operator '+' is invalid")]:
+            with self.subTest(replacement=replacement):
+                self.check_program('table["write"] += 1', replacement, diagnostic, entry='TextMain')
 
     def test_owner_arguments_in_both_source_orders(self):
         self.check_program()

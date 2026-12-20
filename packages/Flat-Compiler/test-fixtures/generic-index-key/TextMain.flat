@@ -4,6 +4,7 @@ class TextMain {
     public static main() {
         let table = Table<String, Int>()
         table["write"] = 7
+        table["write"] += 1
         let value = table["name"]
         let key = table.last()
         external js { console.log(#{value}, #{key.data}); }
