@@ -1628,6 +1628,53 @@ class {
     /** Recover pre-substitution callback ABI evidence by stable declaration identity.
      * Explicit type arguments and receiver instantiation must not erase this contract.
      */
+    // Only a function slot can turn an unshadowed name into a delayed receiver call.
+    public static hasContextualArgument(PrimitiveExpressionSyntax[] arguments, CallableSignature[] candidates,
+        BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> Bool {
+        var Int index
+        for (argument in arguments) {
+            if (argument.class.isOfType(PrimitiveLambdaSyntax.class)) return true
+            if (receiver && argument.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                let name = ((PrimitiveReferenceSyntax)argument).name
+                if (!locals.any({ _.name == name }) && !fields.any({ _.name == name }) &&
+                    candidates.any((candidate) => candidate.parameterTypes().count > index &&
+                        candidate.parameterTypes()[index].kind() == "function")) return true
+            }
+            index++
+        }
+        return false
+    }
+
+    bindReceiverCallback(PrimitiveReferenceSyntax reference, BoundReferenceExpression receiver,
+        FunctionSemanticType contract, FunctionSemanticType declaration) -> BoundLambdaExpression {
+        let inputs = contract.parameterTypes()
+        let candidates = implicitInstanceCandidates(reference.name, receiver).filter((method) =>
+            method.asyncFunction == contract.asyncFunction && method.returnType.value() == contract.returnType.value() &&
+            method.parameterTypes().count == inputs.count && method.genericParameters().isEmpty)
+        let resolution = OverloadResolver.resolve(reference.name, candidates, receiver.semanticType,
+            inputs, reference.range, hierarchy: typeHierarchy)
+        if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
+        let checked = CallTypeChecker.check(resolution.selected, receiver.semanticType, inputs, reference.range, typeHierarchy)
+        if (!checked.valid) throw Exception(checked.diagnostic.message)
+        let parameters = BoundFunctionParameter[]
+        let arguments = BoundExpression[]
+        let site = SyntaxIslandIdentity(reference.range.snapshot, "callback-reference", reference.range.startTokenIndex)
+        var Int index
+        for (input in inputs) {
+            let name = "argument#index"
+            let identity = SymbolIdentity(DeclarationIdentity(site, "callback-reference", name), "parameter", index)
+            parameters.add(BoundFunctionParameter(name, identity, input))
+            arguments.add(BoundReferenceExpression(reference.range, input, name, identity))
+            index++
+        }
+        let body = BoundCallExpression(reference.range, checked.semanticType, checked.target, receiver,
+            arguments, checked.argumentConversions(), receiverConversion: TypeConversions.classifyReceiver(
+                receiver.semanticType, checked.target.receiverType(), typeHierarchy))
+        return BoundLambdaExpression(reference.range, contract, parameters, [receiver], body,
+            declarationContract: declaration, resultBoxingConstructor: PrimitiveExpressionBinder.callbackBoxingConstructor(
+                contract.returnType, declaration, declarationContext, constructors))
+    }
+
     callbackDeclaration(CallableSignature selected, Int index) -> FunctionSemanticType {
         let original = constructors.firstOrNull({ _.identity.value == selected.identity.value }) ?: selected
         let type = original.parameterTypes()[index]
@@ -2212,8 +2259,8 @@ class {
                         if (staticCandidates.isEmpty) throw Exception("Explicit static type argument arity mismatch")
                     }
                     if (staticCandidates.isNotEmpty) {
-                        if (value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) })) {
-                            let candidates = staticCandidates.filter({ _.parameterTypes().count == value.argumentValues().count })
+                        if (hasContextualArgument(value.argumentValues(), staticCandidates, receiver, fields, locals)) {
+                            let candidates = staticCandidates.filter({ callbackArgumentShape(_, value.argumentValues()) })
                             let checks = CallCheckResult[]
                             let boundCalls = BoundCallExpression[]
                             var String contextualFailure
@@ -2224,7 +2271,12 @@ class {
                             let arguments = BoundExpression[]
                             var Int index
                             for (argument in value.argumentValues()) {
-                                if (argument.class.isOfType(PrimitiveLambdaSyntax.class)) arguments.add(null)
+                                if (argument.class.isOfType(PrimitiveLambdaSyntax.class) ||
+                                    (receiver && argument.class.isOfType(PrimitiveReferenceSyntax.class) &&
+                                     candidate.parameterTypes()[index].kind() == "function" &&
+                                     !locals.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
+                                     !fields.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
+                                     implicitInstanceCandidates(((PrimitiveReferenceSyntax)argument).name, receiver).isNotEmpty)) arguments.add(null)
                                 else {
                                     let bound = expression(argument, receiver, fields, locals)
                                     arguments.add(bound)
@@ -2246,6 +2298,12 @@ class {
                                 if (arguments[index] == null) {
                                     let context = substitution.apply(candidate.parameterTypes()[index])
                                     if (context.kind() != "function") throw Exception("Lambda argument requires function parameter")
+                                    if (argument.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                                        arguments[index] = bindReceiverCallback((PrimitiveReferenceSyntax)argument,
+                                            receiver, (FunctionSemanticType)context, callbackDeclaration(candidate, index))
+                                        index++
+                                        continue
+                                    }
                                     let callbackLocals = LocalBinding[]:addAll(locals)
                                     if (receiver) callbackLocals.add(LocalBinding("this", receiver.symbolIdentity,
                                         classParameters.isNotEmpty ? GenericInstanceSemanticType(boundType, classParameters) : receiver.semanticType))
