@@ -213,7 +213,8 @@ testable class {
         ))
         var Int index
         for (token in functionTokens) {
-            functionScanner.accept(token, index)
+            expect(functionScanner.accept(token, index).count).toBe(0)
+            expect(functionScanner.retainedTokenCount).toBe(index + 1)
             index++
         }
         let classification = functionScanner.classifyPendingBraced(functionTokens)

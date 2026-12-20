@@ -68,11 +68,8 @@ class {
         // A dotted field type is not a dotted expression. Prove the complete
         // declaration before a following modifier, without widening expression grammar.
         if (qualifiedFieldBeforeModifier()) return publishFirst(retained.count - 1)
-        // A grammar-proven braced header remains pending until its opening
-        // brace arrives; it must not be published as a bodyless declaration.
-        if (FlatClassBodyMatcher().classifyPendingBraced(retained)) return SyntaxIsland[]
-
-        let match = FlatClassBodyMatcher().inspect(retained)
+        let matcher = FlatClassBodyMatcher()
+        let match = matcher.inspect(retained)
 
         if (match.memberTokenCounts.count > 1 ||
             (match.memberTokenCounts.count == 1 && match.consumedTokenCount < retained.count)) {
@@ -81,7 +78,11 @@ class {
             let arrow = findTopLevelArrow(candidate)
             if (continuesMember(count)) return SyntaxIsland[]
             if (hasLambdaArrowPrefix() && isSymbol(retained.last, "=>")) return SyntaxIsland[]
-            if (arrow < 0 || arrow + 1 < candidate.count) return publishFirst(count)
+            if (arrow >= 0 && arrow + 1 >= candidate.count) return SyntaxIsland[]
+            // Synthetic braced grammar probes can only veto publication. Avoid
+            // parsing both suffixes on every incomplete or continuing prefix.
+            if (matcher.classifyPendingBraced(retained)) return SyntaxIsland[]
+            return publishFirst(count)
         }
 
         return SyntaxIsland[]
