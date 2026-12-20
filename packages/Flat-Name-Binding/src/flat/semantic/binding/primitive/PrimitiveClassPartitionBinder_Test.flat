@@ -10,6 +10,41 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `ordered mapper captures the constructor receiver`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:ordered-mapper"), "one")
+        let stream = Lexer().lex("class Chunk { public construct(visible Int value) {} } class Mapper { public static ordered<In, Out>(In item, func(In x) -> Out, Int limit, Int pending = limit) -> Out { return func(item); } } " +
+            "class Pipeline { visible Chunk result; public construct(visible Int offset) { if (offset < 0) { result = Chunk(0); } result = Mapper.ordered<Chunk, Chunk>(Chunk(4), tokenizeChunk, 2); } tokenizeChunk(Chunk chunk) -> Chunk { return Chunk(offset + chunk.value); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, classes)]).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Pipeline" })
+        let constructor = owner.functionUnits().firstOrNull({ _.constructorFunction })
+        let identity = BoundConstructorPlan.bodyInitializerIdentity(constructor.identity)
+        let helper = owner.functionUnits().firstOrNull({ _.identity.value == identity.value })
+        Object statement = helper.statements().last
+        BoundMemberAssignmentStatement assignment = (BoundMemberAssignmentStatement)statement
+        Object result = assignment.value
+        BoundCallExpression call = (BoundCallExpression)result
+        Object argument = call.argumentValues()[1]
+        BoundLambdaExpression callback = (BoundLambdaExpression)argument
+        Object invocation = callback.body
+        BoundCallExpression body = (BoundCallExpression)invocation
+        Object captured = body.receiver
+        BoundReferenceExpression receiver = (BoundReferenceExpression)captured
+        Object operand = body.argumentValues().first
+        BoundReferenceExpression input = (BoundReferenceExpression)operand
+        expect(call.argumentValues().count).toBe(3)
+        expect(call.target.optionalParameterCount).toBe(1)
+        expect(body.target.name).toBe("tokenizeChunk")
+        expect(callback.captureValues().count).toBe(1)
+        expect(receiver.symbolIdentity.value).toBe(callback.captureValues().first.symbolIdentity.value)
+        expect(input.symbolIdentity.value).toBe(callback.parameterValues().first.identity.value)
+        expect(callback.range.snapshot).toBe(snapshot)
+    }
+
     async test `explicit generic construction keeps a hole before the last label`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:sparse-record"), "one")
         let stream = Lexer().lex("class Owner { class Record<T> { construct(T first, Int middle = 2, Int last = 0) {} } " +
