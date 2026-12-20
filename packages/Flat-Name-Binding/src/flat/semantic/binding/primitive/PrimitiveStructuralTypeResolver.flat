@@ -194,14 +194,20 @@ class {
         return method && method.returnTypeName == name && originalGenericReturn(method) && hasNullReturn(method.statements())
     }
 
-    /** Constructor expressions have their declaration result independent of argument checking.
-     * Bodies still validate the selected constructor; signature seeding must not use the
-     * context-free intrinsic String fallback for a source-declared construction.
-     */
     /** Source text literals infer the visible String contract; storage expressions stay native. */
     public inferredExpressionResult(SemanticType type) -> SemanticType {
         if (type.value() == SemanticTypes.stringType().value()) return resolve("String")
         return type
+    }
+
+    /** Publish only results known before binding operands. Interpolation holes may
+     * need the method's receiver or locals; the body still checks every segment.
+     * Resolve constructors in declaration scope, not via intrinsic fallback. */
+    public inferredSyntaxResult(PrimitiveExpressionSyntax expression) -> SemanticType {
+        if (!expression) return SemanticTypes.unknownType()
+        if (expression.class.isOfType(PrimitiveInterpolatedStringSyntax.class))
+            return inferredExpressionResult(SemanticTypes.stringType())
+        return constructorResult(expression)
     }
 
     public constructorResult(PrimitiveExpressionSyntax expression) -> SemanticType {

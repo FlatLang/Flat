@@ -3798,6 +3798,29 @@ testable class {
         expect(nested.returnType.value().contains("generic-parameter")).toBe(false)
     }
 
+    async test `guarded field calls see the declared String result of inferred interpolation`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Consumer { static matches(Instance item, String expected) -> Bool { if (let owner = item.declarationType) { return item.declarationType.value() == expected; } return false; } }",
+            "class Instance { public construct(visible Owner declarationType) {} }",
+            "class String { visible native String data; public construct(native String text) { data = text; } public equals(String other) -> Bool => data == other.data\n }",
+            "class Owner { public construct(visible Int number) {} public value() => \"class:" + '#' + "number\"\n }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inferred-text:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let text = units.firstOrNull({ _.identity.name == "String" }).semanticType
+            let owner = units.firstOrNull({ _.identity.name == "Owner" })
+            expect(owner.functionUnits().firstOrNull({ _.name == "value" }).returnType.value()).toBe(text.value())
+        }
+    }
+
     async test `interpolation property stays with receiver owner`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:property-owner"), "one")
         let sources = ["class Other { public first() -> Int => 1 }", "class Value { public first() -> Int => 2 public text() -> String => " + '"' + '#' + "first" + '"' + " }"]

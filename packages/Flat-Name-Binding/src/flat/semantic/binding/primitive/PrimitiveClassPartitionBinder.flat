@@ -1451,7 +1451,7 @@ class {
                         let inferredResolver = PrimitiveStructuralTypeResolver(
                             declarationContext: signatureContext ? signatureContext.scopeForSnapshot(method.range.snapshot) : null,
                             implementationOwner: syntax, implementationRange: method.range)
-                        inferredMethodReturn = inferredResolver.constructorResult(inferredSyntax.value)
+                        inferredMethodReturn = inferredResolver.inferredSyntaxResult(inferredSyntax.value)
                     }
                     if (inferredMethodReturn.kind() == "unknown" && inferredSyntax.value) {
                         let inferred = PrimitiveExpressionBinder().bind(inferredSyntax.value,

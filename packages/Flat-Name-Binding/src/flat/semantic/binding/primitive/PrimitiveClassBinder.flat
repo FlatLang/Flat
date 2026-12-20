@@ -249,7 +249,7 @@ class {
                     }
                 }
                 if (inferredMethodReturn.kind() == "unknown" && inferredValue)
-                    inferredMethodReturn = methodTypeResolver(method).constructorResult(inferredValue)
+                    inferredMethodReturn = methodTypeResolver(method).inferredSyntaxResult(inferredValue)
                 if (inferredMethodReturn.kind() == "unknown" && inferredValue) {
                     let inferred = PrimitiveExpressionBinder().bind(inferredValue,
                         declarationContext: declarationContext)
