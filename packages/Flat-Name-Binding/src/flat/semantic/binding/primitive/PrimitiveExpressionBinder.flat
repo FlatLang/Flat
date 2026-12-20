@@ -556,8 +556,9 @@ class {
                             hierarchy: currentHierarchy, declarationContext: currentDeclarationContext)
                     // Ordinary arguments bind independently of the candidate. Never
                     // promote a contextual callback failure to a lookup failure.
-                    if (!result.succeeded && !argument.class.isOfType(PrimitiveLambdaSyntax.class) &&
-                        result.diagnostic.code == "binding.type-unresolved") unresolvedType = result.diagnostic
+                    let failure = result.diagnostic
+                    if (failure && !argument.class.isOfType(PrimitiveLambdaSyntax.class) &&
+                        failure.code == "binding.type-unresolved") unresolvedType = failure
                     let boundArgument = result.requireExpression()
                     arguments.add(required.kind() == "function" ? adaptCallbackReference(boundArgument,
                         (FunctionSemanticType)required, currentDeclarationContext, callables) : boundArgument)
@@ -576,6 +577,7 @@ class {
         let resolution = OverloadResolver.resolveChecked(syntax.name, candidates, checks, syntax.range)
         if (!resolution.resolved) {
             let diagnostic = resolution.diagnostic
+            if (!diagnostic) throw Exception("Unresolved call '#{syntax.name}' lacks a diagnostic")
             let work = SyntaxIslandIdentity(syntax.range.snapshot, "call", syntax.range.startTokenIndex)
             if (unresolvedType && checks.isEmpty) {
                 throw PrimitiveContextBindingException(BindingDiagnostic(unresolvedType.code,
@@ -639,11 +641,15 @@ class {
     }
 
     // Partitions without a namespace context publish owners through signatures.
-    uniqueOwner(String name, CallableSignature[] callables) -> UserClassSemanticType {
-        let owners = callables.filter((candidate) => candidate.ownerType &&
-            candidate.ownerType.declarationIdentity.name == name)
-        if (owners.isEmpty || owners.any((candidate) => candidate.ownerType.value() != owners.first.ownerType.value())) return null
-        return owners.first.ownerType
+    uniqueOwner(String name, CallableSignature[] callables) -> UserClassSemanticType? => null {
+        var UserClassSemanticType? owner
+        for (candidate in callables) {
+            let current = candidate.ownerType
+            if (!current || current.declarationIdentity.name != name) continue
+            if (owner && owner.value() != current.value()) return null
+            owner = current
+        }
+        return owner
     }
 
     bindSyntax(
@@ -667,7 +673,7 @@ class {
                 if (metadata.memberName == "class" && metadata.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                     let name = ((PrimitiveReferenceSyntax)metadata.receiver).name
                     let owner = uniqueOwner(name, callables)
-                    if (owner) {
+                    if (owner != null) {
                         return BoundTypeTestExpression(call.range,
                             bindSyntax(((PrimitiveMemberAccessSyntax)call.receiver).receiver, locals, callables),
                             BoundTypeMetadataExpression(metadata.range, owner))
@@ -989,7 +995,7 @@ class {
                     } else {
                         let owner = uniqueOwner(reference.name, callables)
                         let metadata = uniqueOwner("Class", callables)
-                        if (owner && metadata) return BoundTypeMetadataExpression(access.range, owner, metadata)
+                        if (owner != null && metadata != null) return BoundTypeMetadataExpression(access.range, owner, metadata)
                     }
                 }
             }

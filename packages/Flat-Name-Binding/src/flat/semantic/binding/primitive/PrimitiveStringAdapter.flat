@@ -242,6 +242,7 @@ class {
         let selected = OverloadResolver.resolveChecked(name, candidates, checks, range)
         if (!selected.resolved) {
             let diagnostic = selected.diagnostic
+            if (!diagnostic) throw Exception("Unresolved call '#name' lacks a diagnostic")
             throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
                 SyntaxIslandIdentity(range.snapshot, "call", range.startTokenIndex), diagnostic.range,
                 candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
