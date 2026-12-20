@@ -2732,6 +2732,14 @@ def validate_ordinary_products(root, value, baseline, tools, node_seed):
     return True
 
 
+def validate_core_workload_output(log):
+    # The direct Node invocation emits one console.log line and no stderr.
+    marker = b'production-core-workload:ok'
+    with log.open('rb') as stream:
+        require(stream.read(len(marker) + 3) in (marker + b'\n', marker + b'\r\n'),
+                'Missing exact Core workload completion marker')
+
+
 def run_public_workload(context, name, seeds, budget, seconds):
     workspace, root = context['workspace'], context['directory'].parent
     package, group, filename = (('Airship', 'toolchain-test', 'toolchain-test.js') if name == 'airship-toolchain'
@@ -2790,8 +2798,7 @@ def run_public_workload(context, name, seeds, budget, seconds):
         result['fixture_scope'] = reference((root / execute['log']['path']).with_suffix('.log.scope.json'))
     else:
         result['original_manifest'] = reference(original_manifest)
-        text = (root / execute['log']['path']).read_text()
-        require('production-core-workload:ok' in text, 'Missing actual Core workload completion marker')
+        validate_core_workload_output(root / execute['log']['path'])
     return result
 
 
@@ -2914,8 +2921,7 @@ def validate_public_workloads(root, values, baseline, tools, node_seed):
                     'Core workload manifest selection mismatch')
             require(sources[next(key for key in changed if key.endswith('.flat'))]
                     == baseline['packages/Flat-Core/workloads/ProductionCoreWorkload.flat'], 'Core workload source differs')
-            require('production-core-workload:ok' in (root / execute['log']['path']).read_text(),
-                    'Missing actual Core workload completion marker')
+            validate_core_workload_output(root / execute['log']['path'])
 
 
 def produce_evidence(repo, output, stages, seeds_file, review_file, review_sha, changed, removed,

@@ -152,6 +152,21 @@ class PublicAcceptanceContracts(unittest.TestCase):
         # Both ordinary dict entries are validated; no iteration overrides and no
         # mocked validator. These are isolated parser fixtures, not production evidence.
         gate.validate_public_workloads(root, values, baseline, tools, seed)
+        core_log = root / values['core-lr']['execute']['log']['path']
+        marker = core_log.read_bytes()
+        for output in (b'not-' + marker, marker[:-1] + b'ay\n', marker * 2,
+                       b'failed\n' + marker, marker + b'failed\n', marker.rstrip()):
+            with self.subTest(output=output):
+                core_log.write_bytes(output)
+                changed = copy.deepcopy(values)
+                changed['core-lr']['execute']['log'] = reference(core_log)
+                with self.assertRaisesRegex(ValueError, 'Core workload completion marker'):
+                    gate.validate_public_workloads(root, changed, baseline, tools, seed)
+        core_log.write_bytes(b'production-core-workload:ok\r\n')
+        changed = copy.deepcopy(values)
+        changed['core-lr']['execute']['log'] = reference(core_log)
+        gate.validate_public_workloads(root, changed, baseline, tools, seed)
+        core_log.write_bytes(marker)
         changed = copy.deepcopy(values)
         scope_path = root / changed['airship-toolchain']['fixture_scope']['path']
         original_scope = scope_path.read_text()
