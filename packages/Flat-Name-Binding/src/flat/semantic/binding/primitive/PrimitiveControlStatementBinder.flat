@@ -520,21 +520,22 @@ class {
                     if (!setter || !getterCall.receiver) {
                         throw Exception("Indexed receiver does not declare a setter")
                     }
+                    var BoundExpression owner = getterCall.receiver
+                    var BoundExpression key = getterCall.argumentValues().first
                     var BoundExpression expression = expressionValue
                     if (value.assignmentOperator != "=") {
-                        let operation = TypeOperations.binary(
-                            binaryOperator(value.assignmentOperator),
-                            getterCall.semanticType, expression.semanticType, value.range
-                        )
+                        let operator = binaryOperator(value.assignmentOperator)
+                        let operation = TypeOperations.binary(operator, getterCall.semanticType, expression.semanticType, value.range)
                         if (!operation.valid) throw Exception(operation.diagnostic.message)
-                        expression = BoundBinaryExpression(
-                            value.range, operation.semanticType,
-                            binaryOperator(value.assignmentOperator), getterCall, expression
-                        )
+                        owner = retainIndexOperand(result, value.range, owner, "indexedOwner")
+                        key = retainIndexOperand(result, value.range, key, "indexedKey")
+                        let read = BoundCallExpression(getterCall.range, getterCall.semanticType,
+                            getterCall.target, owner, [key], getterCall.argumentConversions())
+                        expression = BoundBinaryExpression(value.range, operation.semanticType, operator, read, expression)
                     }
                     let checked = CallTypeChecker.check(
-                        setter, getterCall.receiver.semanticType,
-                        [getterCall.argumentValues().first.semanticType, expression.semanticType],
+                        setter, indexedType,
+                        [key.semanticType, expression.semanticType],
                         value.range
                     )
                     if (!checked.valid) throw Exception(checked.diagnostic.message)
@@ -545,14 +546,13 @@ class {
                     result.add(BoundExpressionStatement(
                         value.range, BoundCallExpression(
                             value.range, checked.semanticType, selected,
-                            getterCall.receiver,
-                            [getterCall.argumentValues().first, expression],
+                            owner, [key, expression],
                             checked.argumentConversions()
                         )
                     ))
                     continue
                 }
-                let targetExpression = (BoundArrayAccessExpression)target
+                var BoundArrayAccessExpression targetExpression = (BoundArrayAccessExpression)target
                 if (value.assignmentOperator == "=" && expressionValue.semanticType.kind() == "null") {
                     let storage = nativeStorageIdentity(targetExpression.receiver, scopeLocals, fields)
                     if (storage) {
@@ -565,10 +565,13 @@ class {
                 }
                 var BoundExpression expression = expressionValue
                 if (value.assignmentOperator != "=") {
-                    expression = BoundBinaryExpression(
-                        value.range, targetExpression.semanticType,
-                        binaryOperator(value.assignmentOperator), targetExpression, expression
-                    )
+                    let operator = binaryOperator(value.assignmentOperator)
+                    let operation = TypeOperations.binary(operator, targetExpression.semanticType, expression.semanticType, value.range)
+                    if (!operation.valid) throw Exception(operation.diagnostic.message)
+                    let array = retainIndexOperand(result, value.range, targetExpression.receiver, "indexedOwner")
+                    let index = retainIndexOperand(result, value.range, targetExpression.index, "indexedKey")
+                    targetExpression = BoundArrayAccessExpression(targetExpression.range, targetExpression.semanticType, array, index)
+                    expression = BoundBinaryExpression(value.range, operation.semanticType, operator, targetExpression, expression)
                 }
                 let conversion = TypeConversions.classify(
                     expression.semanticType, targetExpression.semanticType,
@@ -2025,6 +2028,17 @@ class {
         var ArraySemanticType arrayType
         arrayType = (ArraySemanticType)typeObject
         return arrayType.elementType
+    }
+
+    /** Capture the address before the read; the RHS stays after the getter in the binary operation. */
+    retainIndexOperand(BoundStatement[] statements, SourceRange range, BoundExpression operand,
+        String name) -> BoundReferenceExpression {
+        let declaration = DeclarationIdentity(SyntaxIslandIdentity(range.snapshot, "compound-index", range.startTokenIndex),
+            "compound-index", name)
+        let local = BoundReferenceExpression(operand.range, operand.semanticType, name, SymbolIdentity(declaration, "local"))
+        statements.add(BoundLocalDeclarationStatement(operand.range, local, operand,
+            TypeConversions.classify(operand.semanticType, operand.semanticType)))
+        return local
     }
 
     binaryOperator(String assignmentOperator) -> String {
