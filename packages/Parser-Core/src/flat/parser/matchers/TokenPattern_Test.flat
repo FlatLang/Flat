@@ -7,6 +7,24 @@ import flat/compiler/models/Token
 import flat/io/File
 
 testable class {
+    test `token patterns preserve concrete node types`() {
+        let single = SingleTokenPattern<FieldNode>(type: Token.Type.IDENTIFIER)
+        let capture = CaptureTokenPattern<FieldNode>(start: Token(value: "("), end: Token(value: ")"))
+        let group = GroupTokenPattern<FieldNode>([single])
+        let xor = XorTokenPattern<FieldNode>([single])
+        let node = NodeTokenPattern<FieldNode>([TestParser()])
+        let nodeGroup = NodeGroupTokenPattern<FieldNode>([TestParser()])
+        let precondition = PreconditionTokenPattern<FieldNode>(parentTypes: [FieldNode.class])
+
+        expect(single.getNodeType()).toBe(FieldNode.class)
+        expect(capture.getNodeType()).toBe(FieldNode.class)
+        expect(group.getNodeType()).toBe(FieldNode.class)
+        expect(xor.getNodeType()).toBe(FieldNode.class)
+        expect(node.getNodeType()).toBe(FieldNode.class)
+        expect(nodeGroup.getNodeType()).toBe(FieldNode.class)
+        expect(precondition.getNodeType()).toBe(FieldNode.class)
+    }
+
     test `can generate node from TokenPattern node type`() {
         let testParser = TestParser()
         testParser.match(Token(type: Token.Type.IDENTIFIER, value: "test"))
