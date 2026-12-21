@@ -1715,25 +1715,25 @@ class {
             }
             if (value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) }) ||
                 value.receiver.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, incomingLocals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
             if (value.typeArgumentNames().isNotEmpty) throw Exception("Explicit instance type arguments require call instantiation")
             if (value.namedArgumentValues().isNotEmpty) {
                 if (currentTypeResolver && currentTypeResolver.declarationContext)
-                    return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
+                    return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, incomingLocals,
                         callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
                         currentAvailableFields, currentHierarchy)
-                let owner = classExpression(value.receiver, receiver, fields, locals, callables)
+                let owner = classExpression(value.receiver, receiver, fields, incomingLocals, callables)
                 return bindStructuredNamedCall(value.range, value.memberName, owner,
                     value.argumentValues(), value.namedArgumentValues(), receiver, fields, locals, callables)
             }
             let owner = PrimitiveStringAdapter.sourceTextReceiver(value.receiver, classExpression(
-                value.receiver, receiver, fields, locals, callables
+                value.receiver, receiver, fields, incomingLocals, callables
             ), currentTypeResolver ? currentTypeResolver.declarationContext : null, callables, currentHierarchy)
             if (owner.semanticType.kind() == "generic-parameter" ||
                 (owner.semanticType.kind() == "generic-instance" && value.memberName == "set")) {
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
+                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, incomingLocals,
                     callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
                     currentAvailableFields, currentHierarchy)
             }

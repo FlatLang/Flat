@@ -1872,7 +1872,7 @@ class {
         FunctionSemanticType? originalCallbackContract = null
     ) -> BoundExpression {
         let locals = PrimitiveNullableLocalFlow.expressionLocals(syntax, incomingLocals)
-        var BoundExpression value = expressionValue(syntax, receiver, fields, locals, requiredType, originalCallbackContract)
+        var BoundExpression value = expressionValue(syntax, receiver, fields, locals, incomingLocals, requiredType, originalCallbackContract)
         PrimitiveNullableLocalFlow.retainDeclarations(incomingLocals, locals)
         if (value.class.isOfType(BoundCallExpression.class)) {
             let call = (BoundCallExpression)value
@@ -1924,6 +1924,7 @@ class {
         BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields,
         LocalBinding[] locals,
+        LocalBinding[] receiverLocals,
         SemanticType? requiredType = null,
         FunctionSemanticType? originalCallbackContract = null
     ) -> BoundExpression {
@@ -2449,8 +2450,9 @@ class {
                     }
                 }
             }
+            // The receiver runs before its effects can invalidate argument proofs.
             let rawOwner = PrimitiveStringAdapter.sourceTextReceiver(value.receiver,
-                expression(value.receiver, receiver, fields, locals), declarationContext, constructors, typeHierarchy)
+                expression(value.receiver, receiver, fields, receiverLocals), declarationContext, constructors, typeHierarchy)
             // Retain the established native Char case-conversion intrinsic contract.
             let nativeCharCase = rawOwner.semanticType.value() == "primitive:Char" &&
                 (value.memberName == "toLowerCase" || value.memberName == "toUpperCase")

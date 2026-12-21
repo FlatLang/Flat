@@ -1,0 +1,66 @@
+"""The receiver is evaluated before its effects invalidate condition captures."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+CLI = Path(__file__).resolve().parents[1] / 'dist/es6/index.js'
+TOOLS = '''package lib
+class Tools { public construct(visible Int n) {} public join(Int width) -> Int { return n + width } public static wrapLine(Tools value, Int width, Int indent = 0) -> Tools { return value } }
+'''
+MAIN = '''package lib
+import static lib/Tools
+class Main {
+    public static check(Tools? description, Int width) -> Int {
+        if (let summary = description) {
+            return wrapLine(summary, width).join(width)
+        }
+        return 0
+    }
+    public static main() {
+        let result = check(Tools(40), 2)
+        external js { console.log(#{result}); }
+    }
+}
+'''
+
+
+class ReceiverFlow(unittest.TestCase):
+    def check(self, main=MAIN, error=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'Tools.flat'
+            src.write_text(main)
+            ext.write_text(TOOLS)
+            for i, order in enumerate(((src, ext), (ext, src))):
+                with self.subTest(first=order[0].name):
+                    out = Path(tmp) / f'out{i}.js'
+                    result = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main',
+                                             'lib/Main', '-o', out], cwd=tmp, text=True,
+                                            capture_output=True, timeout=60)
+                    log = result.stdout + result.stderr
+                    if not error:
+                        self.assertEqual(result.returncode, 0, log[-900:])
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
+                                         '42\n')
+                        continue
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(out.exists())
+                    report = next(json.loads(row) for row in log.splitlines()
+                                  if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                    self.assertTrue(report['complete'], report)
+                    record, = report['records']
+                    self.assertEqual(record['code'], error)
+                    self.assertIn("'wrapLine'", record['message'])
+                    span = record['range']
+                    self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
+                                     (6, 20, 6, 44))
+
+    def test_chain(self):
+        self.check()
+
+    def test_invalid_capture(self):
+        self.check(MAIN.replace('if (let summary = description) {', 'let summary = description; if (true) {'),
+                   error='type.call-no-match')
+        self.check(MAIN.replace('description) {', 'description) { wrapLine(summary, width);'),
+                   error='type.call-no-match')

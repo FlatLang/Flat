@@ -5748,6 +5748,28 @@ testable class {
         if (!capacityFailure) throw Exception("Invalid context capacity accepted")
     }
 
+    async test `a nested receiver call reads condition capture before effects`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Tools { public construct(visible Int n) {} public join(Int width) -> Int { return n + width; } public static wrapLine(Tools value, Int width, Int indent = 0) -> Tools { return value; } }",
+            "class Main { public static check(Tools? description, Int width) -> Int { if (let summary = description) { return wrapLine(summary, width).join(width); } return 0; } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:receiver-flow:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let imports = PrimitiveBindingImport[]
+            if (contexts.isNotEmpty) imports.add(PrimitiveBindingImport("lib/Tools", syntax.range, true))
+            contexts.add(PrimitiveSourceBindingContext("lib", snapshot, [syntax], importValues: imports))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let client = units.firstOrNull({ _.identity.name == "Main" })
+            expect(client.functionUnits().firstOrNull({ _.name == "check" }).returnType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
     async test `explicit static collisions preserve use range and canonical order`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = ["class Left { public static pick() -> Int { return 1; } }",
