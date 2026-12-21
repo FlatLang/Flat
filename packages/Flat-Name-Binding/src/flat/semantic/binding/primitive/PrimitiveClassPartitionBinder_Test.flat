@@ -10,6 +10,37 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `statement callback waits for the inferred stream owner`() {
+        let sources = ["class Consumer { static async read() -> Int { return Future.from(async {\n let stream = Lexer().lex(7)\n return stream.value\n }); } }",
+            "class Future { public static async from(async action() -> Int) -> Int { return action(); } }",
+            "class Lexer { public lex(Int n) => lexemesToTokens(n)\n public lexemesToTokens(Int n) => Stream(n).on(1) }",
+            "class Stream { public construct(visible Int value) {} public on<T>(T item) => this }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:stream:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let method = units.firstOrNull({ _.identity.name == "Consumer" }).functionUnits().firstOrNull({ _.name == "read" })
+            Object statement = method.statements().first
+            BoundReturnStatement returned = (BoundReturnStatement)statement
+            Object result = returned.value
+            BoundCallExpression call = (BoundCallExpression)result
+            Object argument = call.argumentValues().first
+            BoundLambdaExpression callback = (BoundLambdaExpression)argument
+            Object first = callback.statementValues().first
+            BoundLocalDeclarationStatement local = (BoundLocalDeclarationStatement)first
+            let producer = units.firstOrNull({ _.identity.name == "Lexer" }).functionUnits().firstOrNull({ _.name == "lex" })
+            expect(producer.returnType.value()).toBe(units.firstOrNull({ _.identity.name == "Stream" }).semanticType.value())
+            expect(local.local.semanticType.value()).toBe(producer.returnType.value())
+            expect(callback.captureValues().count).toBe(0)
+        }
+    }
+
     async test `imported extension receives the guarded generic local as a static argument`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:extension-call"), "one")
         let stream = Lexer().lex("class Bag<T> { construct(visible T item) {} } extension class Tools { public read<T>(Bag<T> this) -> T { return this.item; } } class Client { static run(Bag<Int>? input) -> Int { let box = input; if (!box) return 0; return box.read(); } }")
