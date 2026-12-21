@@ -1,0 +1,53 @@
+package flat/semantic/binding/primitive
+
+import flat/parser/flat
+
+/** Compose only synthesized data constructors, before signature publication.
+ * Retain each input range for lexical type resolution. The direct parent owns
+ * all inherited assignments, including those forwarded to its own parent. */
+class {
+    public static expand(PrimitiveClassSyntax child, PrimitiveClassSyntax[] admitted,
+        PrimitiveResolvedDeclarationContext? context = null) -> PrimitiveClassSyntax {
+        let entry = child.constructorValue
+        if (!entry.implicitData || !child.parentName || entry.parentArgumentValues().isNotEmpty) return child
+        var PrimitiveClassSyntax current = child
+        var PrimitiveResolvedDeclarationContext scope = context
+        let ancestors = PrimitiveClassSyntax[]
+        while (current.parentName) {
+            let name = current.parentName
+            let parent = scope ? scope.classFor(scope.resolve(name, current.range)) : admitted.firstOrNull({ _.name == name })
+            if (!parent || !parent.constructorValue.implicitData) break
+            // Applied parents need substituted input types, never the free names
+            // from the generic declaration. Preserve their existing parent edge.
+            if (parent.genericParameters().isNotEmpty) break
+            if (ancestors.contains(parent) || parent == child) throw Exception("Cyclic data constructor inheritance")
+            ancestors.add(parent)
+            if (parent.constructorValue.parentArgumentValues().isNotEmpty) break
+            if (scope) scope = scope.scopeFor(scope.classIdentity(parent))
+            current = parent
+        }
+        let inputs = PrimitiveFunctionParameterSyntax[]
+        let arguments = PrimitiveExpressionSyntax[]
+        for (owner in ancestors.reverse()) {
+            for (parameter in owner.constructorValue.parameterValues()) {
+                if (entry.parameterValues().any({ _.name == parameter.name }) || inputs.any({ _.name == parameter.name }))
+                    throw Exception("Duplicate inherited data input '#{parameter.name}'")
+                inputs.add(PrimitiveFunctionParameterSyntax(parameter.range, parameter.typeName, parameter.name,
+                    nativeArrayStorage: parameter.nativeArrayStorage, nativeScalarStorage: parameter.nativeScalarStorage))
+                arguments.add(PrimitiveReferenceSyntax(parameter.range, parameter.name))
+            }
+        }
+        if (inputs.isEmpty) return child
+        inputs.addAll(entry.parameterValues())
+        let expanded = PrimitiveConstructorSyntax(entry.range, inputs, entry.statements(), arguments,
+            implicitDefault: true, implicitData: true)
+        let constructors = child.constructorValues()
+        constructors[0] = expanded
+        return PrimitiveClassSyntax(child.range, child.name, child.genericParameterName, child.parentName,
+            child.fieldValues(), expanded, child.methodValues(), child.implementedTypeNames(), child.abstractClass,
+            child.arrayOverrideValues(), constructors, child.parentType, child.extensionModifierRange,
+            child.genericParameters(), child.enclosingPath, child.nestedClasses(), child.nestedPublicRange,
+            child.nestedStaticRange, child.testableRange, child.tests(), child.suiteMembers(),
+            child.externalDeclarations(), child.nestedPrivateRange)
+    }
+}

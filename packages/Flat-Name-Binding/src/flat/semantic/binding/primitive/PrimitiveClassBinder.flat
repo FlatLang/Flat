@@ -153,7 +153,7 @@ class {
                 constructorSyntax.parameterValues().map((parameter) => typeOf(parameter.typeName, parameter.nativeArrayStorage, parameter.nativeScalarStorage, parameter.range)),
                 type, type,
                 constructorSyntax.parameterValues().filter((input) => input.defaultValue != null ||
-                    (constructorSyntax.implicitDefault && input.initializesExistingField)).count,
+                    constructorSyntax.implicitData).count,
                 constructorSyntax.parameterValues().map({ _.name }),
                 positionalLimit: constructorSyntax.positionalLimit(),
                 ownerGenericDeclaration: classParameters.isNotEmpty ? GenericDeclaration(
@@ -527,7 +527,7 @@ class {
             ),
             "constructor", owner.name
         )
-        let parameters = parameters(syntax.parameterValues(), identity, dataDefaults: syntax.implicitDefault)
+        let parameters = parameters(syntax.parameterValues(), identity, dataDefaults: syntax.implicitData)
         var LocalBinding[] locals = localBindings(parameters)
         for (field in inheritedFieldBindings(inheritedFields)) {
             if (!locals.any({ _.name == field.name })) locals.add(field)
@@ -1453,7 +1453,7 @@ class {
             let defaultSource = value.defaultValue
             // Generated data inputs inherit uninitialized field storage, not a
             // source null default. Explicit inputs still require normal conversions.
-            if (dataDefaults && value.initializesExistingField && !defaultSource) {
+            if (dataDefaults && !defaultSource) {
                 defaultValue = storageDefault(value.range, type)
             } else if (defaultSource != null) {
                 var PrimitiveExpressionBindingResult bound

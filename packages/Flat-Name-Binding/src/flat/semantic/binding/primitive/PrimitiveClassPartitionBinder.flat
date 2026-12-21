@@ -33,7 +33,7 @@ class {
         if (syntaxValues.any({ _.nestedClasses().isNotEmpty })) throw Exception("Nested declarations require source binding contexts")
         interfaces = PrimitiveInterfaceSyntax[]:addAll(interfaceSyntaxValues)
         let effectiveSyntaxValues = syntaxValues.map({
-            withImplicitRootParent(withTraitImplementations(_), syntaxValues)
+            withImplicitRootParent(withTraitImplementations(PrimitiveDataConstructor.expand(_, syntaxValues)), syntaxValues)
         })
         if (effectiveSyntaxValues.count > maxTypes) {
             throw Exception("Primitive class partition exceeds configured type capacity")
@@ -247,7 +247,8 @@ class {
                 for (original in source.allClassValues()) {
                     signatureContext = PrimitiveResolvedDeclarationContext(source, ordered, lexicalType: original)
                     let expanded = PrimitiveExtensionCall.publish(PrimitiveTestRunnerBinder().expand(original, signatureContext))
-                    let syntax = withTraitImplementations(withImplicitRootParent(expanded, syntaxes))
+                    let dataOwner = PrimitiveDataConstructor.expand(expanded, syntaxes, signatureContext)
+                    let syntax = withTraitImplementations(withImplicitRootParent(dataOwner, syntaxes))
                     effectiveSyntaxes.add(syntax)
                     signatureLookupRange = syntax.range
                     signatures.addAll(constructorSignatures([syntax], null))
@@ -1556,7 +1557,7 @@ class {
                     )
                     PrimitiveClassBinder.requireNullableDefault(parameter, parameterType)
                     parameterTypes.add(parameterType)
-                    if (parameter.defaultValue || (constructor.implicitDefault && parameter.initializesExistingField)) {
+                    if (parameter.defaultValue || constructor.implicitData) {
                         optionalStarted = true
                         optionalCount++
                     } else if (optionalStarted) {

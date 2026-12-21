@@ -46,7 +46,8 @@ class {
             if (inheritedSignatures.none({ _.identity.value == signature.identity.value })) inheritedSignatures.add(signature)
         }
         let child = PrimitiveClassBinder().bind(
-            childSyntax, childSnapshot, parentConstructor, parent.fieldUnits(),
+            PrimitiveDataConstructor.expand(childSyntax, [parentSyntax], childContext),
+            childSnapshot, parentConstructor, parent.fieldUnits(),
             inheritedSignatures, availableFields, interfaceSyntaxValues, conversionHierarchy, childContext
         ).typeUnit
         let hierarchy = TypeHierarchyComponent()
