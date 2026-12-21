@@ -7380,6 +7380,28 @@ testable class {
         if (!failure) throw Exception("Incompatible static generic callback accepted")
     }
 
+    async test `if let retains immutable presence across a call in the true branch`() {
+        let sources = ["class Reader { public read(Item? input, Sink sink) -> Int { if (let found = input) { sink.emit(found); let n = found.value; return n; } return 0; } }",
+            "class Sink { public emit(Item item) {} }", "data class Item { visible Int value }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:if-let-call:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            let body = reader.functionUnits().firstOrNull({ _.name == "read" }).statements()
+            var BoundLocalDeclarationStatement storage
+            storage = (BoundLocalDeclarationStatement)body.first
+            expect(storage.local.semanticType.kind()).toBe("nullable")
+            expect(storage.local.symbolIdentity.declaration.declarationKind).toBe("declaration-value")
+        }
+    }
+
     async test `generic declaration condition preserves type and initializes once`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-condition"), "one")
         let stream = Lexer().lex("class Buffer<E> { run(func() -> E map) -> E => null { " +
