@@ -128,7 +128,7 @@ testable class {
     }
 
     [Target js]
-    test `bounded operations read real files and enumerate a real directory`() {
+    async test `bounded operations read real files and enumerate a real directory`() {
         native_array native var Char[] temporaryPath
         external {
             var fs = #{File.FileGlobal.fs};
@@ -155,6 +155,10 @@ testable class {
             expect(entries.filter({ _.name == "directory" }).count).toBe(1)
             expect({ directory.getChildFilesBounded(1) })
                 .toThrowWithMessage(Exception.class, "Directory entry limit exceeded")
+            let nested = directory.getChild("sub/leaf")
+            nested.mkdirs()
+            expect(nested.isDirectory).toBe(true)
+            nested.mkdir()
         } finally {
             external {
                 fs.rmSync(#{temporaryPath}, {recursive: true, force: true});
