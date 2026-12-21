@@ -57,7 +57,10 @@ class {
             }
             let emitted = expressions.emitArguments(converted, parent.parameterSlots())
             if (!emitted.emitted) return emitted
-            let parentOwner = Es6NameMangler.mangle(parent.target.ownerType.declarationIdentity.value)
+            let parentType = parent.target.ownerType
+            if (!parentType) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
+                "es6.missing-parent-owner", "Parent constructor requires its declared owner"))
+            let parentOwner = Es6NameMangler.mangle(parentType.declarationIdentity.value)
             let helper = allocationName(parent.target.identity.declaration)
             // Test the exact published protocol, never fall back to a primary constructor.
             parentSetup = "if (!Object.prototype.hasOwnProperty.call(" + parentOwner + ", '" + helper +

@@ -66,7 +66,7 @@ class PlanForwarding(unittest.TestCase):
 
     def test_parent_owner(self):
         writer = WRITER.read_text()
-        start = writer.index('            let parentOwner =')
+        start = writer.index('            let parentType =')
         access = writer[start:writer.index('            let helper =', start)]
         model = MODEL + '''
 class Owner { public construct(visible DeclarationIdentity declarationIdentity) {} }
