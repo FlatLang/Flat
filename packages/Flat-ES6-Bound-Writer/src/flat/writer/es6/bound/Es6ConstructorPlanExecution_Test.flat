@@ -81,6 +81,9 @@ testable class {
             BoundFunctionUnit(body, "body", SemanticTypes.unitType(), [host(f, "this.ready = true;")], f.range())]
         let unit = BoundTypeUnit(owner.declarationIdentity, owner, functions, f.range())
         let emitter = Es6ConstructorPlanEmitter()
+        let missing = emitter.emit(functions.last, unit)
+        expect(missing.emitted).toBe(false)
+        expect(missing.diagnostic.code).toBe("es6.missing-constructor-plan")
         let retained = emitter.emit(functions.first, unit)
         expect(retained.emitted).toBe(true)
         expect(retained.code.contains(Es6NameMangler.mangle(field.value))).toBe(true)

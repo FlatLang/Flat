@@ -9,26 +9,30 @@ CLI = ROOT / 'Flat-Compiler/dist/es6/index.js'
 WRITER = ROOT / 'Flat-ES6-Bound-Writer/src/flat/writer/es6/bound/Es6ConstructorPlanEmitter.flat'
 MODEL = '''package probe
 class DeclarationIdentity { public construct(visible Int value) {} }
-class BoundFunctionUnit { visible Int value = 7 }
+class Plan { public preBaseStatements() -> Int { return 7 } }
+class BoundFunctionUnit { public construct(visible Plan? constructorPlan = null) {} }
+class Es6BackendDiagnostic { public construct(String code, String message) {} }
 class BoundTypeUnit {}
 class Es6ExpressionOrchestrator {
     public resetOwner() { external { console.log('reset'); } }
 }
-class Es6CodeResult { public construct(visible Int value) {} }
+class Es6CodeResult { public construct(visible Int value = -1, visible Es6BackendDiagnostic? diagnostic = null) {} }
 '''
 MAIN = '''package probe
 class Main {
 METHOD
-        if (emptyFields && functionUnit.value == emptyFields.value) return Es6CodeResult(7)
+        let id = plan.preBaseStatements()
+        if (emptyFields && id == emptyFields.value) return Es6CodeResult(7)
         return Es6CodeResult(0)
     }
     public static main() {
         let emitter = Main()
-        let unit = BoundFunctionUnit()
+        let unit = BoundFunctionUnit(Plan())
         let owner = BoundTypeUnit()
         let kept = emitter.emit(unit, owner)
         let skipped = emitter.emit(unit, owner, DeclarationIdentity(7))
-        external { console.log(#{kept.value}, #{skipped.value}); }
+        let missing = emitter.emit(BoundFunctionUnit(), owner)
+        external { console.log(#{kept.value}, #{skipped.value}, #{missing.value}); }
     }
 }
 '''
@@ -37,7 +41,7 @@ METHOD
 class PlanForwarding(unittest.TestCase):
     def check(self, bad=None):
         writer = WRITER.read_text()
-        method = writer[writer.index('    public emit('):writer.index('        let plan =')]
+        method = writer[writer.index('    public emit('):writer.index('        let naming =')]
         if bad:
             method = method.replace('expressions, emptyFields)', 'expressions, ' + bad + ')')
         with tempfile.TemporaryDirectory() as tmp:
@@ -58,7 +62,7 @@ class PlanForwarding(unittest.TestCase):
                     else:
                         self.assertEqual(result.returncode, 0, log)
                         self.assertEqual(subprocess.check_output(['node', out], cwd=tmp, text=True,
-                                                                 timeout=10), 'reset\nreset\n0 7\n')
+                                                                 timeout=10), 'reset\nreset\nreset\n0 7 -1\n')
 
     def test_forwarding(self):
         self.check()
