@@ -103,3 +103,5 @@ fabric.properties
 .flat-*/
 
 __pycache__/
+
+.bcode/worktrees/
