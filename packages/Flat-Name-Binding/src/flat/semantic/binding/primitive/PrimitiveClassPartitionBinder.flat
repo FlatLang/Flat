@@ -650,7 +650,8 @@ class {
     awaitInStatement(
         PrimitiveStatementSyntax statement, PrimitiveClassSyntax syntax,
         PrimitiveFunctionSyntax method, PrimitiveClassSyntax[] syntaxes,
-        CallableSignature[] signatures, BoundFieldUnit[] fields, String[] boundNames
+        CallableSignature[] signatures, BoundFieldUnit[] fields, String[] boundNames,
+        PrimitiveLocalDeclarationSyntax[] captures = PrimitiveLocalDeclarationSyntax[]
     ) -> Bool {
         if (statement.class.isOfType(PrimitiveExternalStatementSyntax.class)) {
             // A computed hole needs the result representation of the selected producer
@@ -659,45 +660,45 @@ class {
             for (piece in externalStatement.segmentValues()) {
                 if (piece.expression && !piece.suppressAwait &&
                     awaitInExpression(piece.expression, syntax, method, syntaxes,
-                        signatures, fields, boundNames)) return true
+                        signatures, fields, boundNames, captures: captures)) return true
             }
         }
         if (statement.class.isOfType(PrimitiveWhileSyntax.class)) {
             let value = (PrimitiveWhileSyntax)statement
             if (awaitInExpression(value.condition, syntax, method, syntaxes,
-                signatures, fields, boundNames)) return true
+                signatures, fields, boundNames, captures: captures)) return true
             for (nested in value.bodyValues()) {
                 if (awaitInStatement(nested, syntax, method, syntaxes,
-                    signatures, fields, boundNames)) return true
+                    signatures, fields, boundNames, captures: captures)) return true
             }
         }
         if (statement.class.isOfType(PrimitiveIfSyntax.class)) {
             let value = (PrimitiveIfSyntax)statement
             if (awaitInExpression(value.condition, syntax, method, syntaxes,
-                signatures, fields, boundNames)) return true
+                signatures, fields, boundNames, captures: captures)) return true
             for (nested in value.thenValues()) {
                 if (awaitInStatement(nested, syntax, method, syntaxes,
-                    signatures, fields, boundNames)) return true
+                    signatures, fields, boundNames, captures: captures)) return true
             }
             for (nested in value.elseValues()) {
                 if (awaitInStatement(nested, syntax, method, syntaxes,
-                    signatures, fields, boundNames)) return true
+                    signatures, fields, boundNames, captures: captures)) return true
             }
         }
         if (statement.class.isOfType(PrimitiveReturnSyntax.class)) {
             let value = (PrimitiveReturnSyntax)statement
             if (value.value && awaitInExpression(value.value, syntax, method,
-                syntaxes, signatures, fields, boundNames)) return true
+                syntaxes, signatures, fields, boundNames, captures: captures)) return true
         }
         if (statement.class.isOfType(PrimitiveExpressionStatementSyntax.class)) {
             let value = (PrimitiveExpressionStatementSyntax)statement
             return awaitInExpression(value.expression, syntax, method,
-                syntaxes, signatures, fields, boundNames)
+                syntaxes, signatures, fields, boundNames, captures: captures)
         }
         if (statement.class.isOfType(PrimitiveLocalDeclarationSyntax.class)) {
             let value = (PrimitiveLocalDeclarationSyntax)statement
             return value.initializer && awaitInExpression(value.initializer, syntax,
-                method, syntaxes, signatures, fields, boundNames)
+                method, syntaxes, signatures, fields, boundNames, captures: captures)
         }
         return false
     }
@@ -706,63 +707,76 @@ class {
         PrimitiveExpressionSyntax expression, PrimitiveClassSyntax syntax,
         PrimitiveFunctionSyntax method, PrimitiveClassSyntax[] syntaxes,
         CallableSignature[] signatures, BoundFieldUnit[] fields, String[] boundNames,
-        FunctionSemanticType? callbackContext = null
+        FunctionSemanticType? callbackContext = null,
+        PrimitiveLocalDeclarationSyntax[] captures = PrimitiveLocalDeclarationSyntax[]
     ) -> Bool {
         if (expression.class.isOfType(PrimitiveUnarySyntax.class)) {
             return awaitInExpression(((PrimitiveUnarySyntax)expression).operand, syntax, method,
-                syntaxes, signatures, fields, boundNames, callbackContext)
+                syntaxes, signatures, fields, boundNames, callbackContext, captures)
         }
         if (expression.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class)) {
             let write = (PrimitiveIndexedAssignmentValueSyntax)expression
-            return awaitInExpression(write.target, syntax, method, syntaxes, signatures, fields, boundNames) ||
-                awaitInExpression(write.value, syntax, method, syntaxes, signatures, fields, boundNames)
+            return awaitInExpression(write.target, syntax, method, syntaxes, signatures, fields, boundNames, captures: captures) ||
+                awaitInExpression(write.value, syntax, method, syntaxes, signatures, fields, boundNames, captures: captures)
         }
         if (expression.class.isOfType(PrimitiveArrayAccessSyntax.class)) {
             let access = (PrimitiveArrayAccessSyntax)expression
-            return awaitInExpression(access.receiver, syntax, method, syntaxes, signatures, fields, boundNames) ||
-                awaitInExpression(access.index, syntax, method, syntaxes, signatures, fields, boundNames)
+            return awaitInExpression(access.receiver, syntax, method, syntaxes, signatures, fields, boundNames, captures: captures) ||
+                awaitInExpression(access.index, syntax, method, syntaxes, signatures, fields, boundNames, captures: captures)
         }
         if (expression.class.isOfType(PrimitiveConstructionSyntax.class)) {
             let construction = (PrimitiveConstructionSyntax)expression
             for (argument in construction.argumentValues()) {
-                if (awaitInExpression(argument, syntax, method, syntaxes, signatures, fields, boundNames)) return true
+                if (awaitInExpression(argument, syntax, method, syntaxes, signatures, fields, boundNames, captures: captures)) return true
             }
             for (argument in construction.namedArgumentValues()) {
-                if (awaitInExpression(argument.value, syntax, method, syntaxes, signatures, fields, boundNames)) return true
+                if (awaitInExpression(argument.value, syntax, method, syntaxes, signatures, fields, boundNames, captures: captures)) return true
             }
             return false
         }
         if (expression.class.isOfType(PrimitiveLambdaSyntax.class)) {
             let lambda = (PrimitiveLambdaSyntax)expression
-            // Block callbacks store their executable syntax separately from the expression body.
+            // Local declarations become visible only after their initializer. Keep
+            // nested callback scopes independent, including parameter shadowing.
+            let scope = captures.filter((local) => lambda.parameterValues().none({ _.name == local.name }))
             for (statement in lambda.statementValues()) {
                 if (awaitInStatement(statement, syntax, method, syntaxes,
-                    signatures, fields, boundNames)) return true
+                    signatures, fields, boundNames, scope)) return true
+                if (statement.class.isOfType(PrimitiveLocalDeclarationSyntax.class))
+                    scope.add((PrimitiveLocalDeclarationSyntax)statement)
             }
             if (lambda.body && awaitInExpression(lambda.body, syntax, method, syntaxes,
-                signatures, fields, boundNames, callbackContext)) return true
+                signatures, fields, boundNames, callbackContext, scope)) return true
             return false
         }
         if (expression.class.isOfType(PrimitiveBinarySyntax.class)) {
             let value = (PrimitiveBinarySyntax)expression
             return awaitInExpression(value.left, syntax, method, syntaxes,
-                signatures, fields, boundNames, callbackContext) || awaitInExpression(value.right,
-                    syntax, method, syntaxes, signatures, fields, boundNames, callbackContext)
+                signatures, fields, boundNames, callbackContext, captures) || awaitInExpression(value.right,
+                    syntax, method, syntaxes, signatures, fields, boundNames, callbackContext, captures)
         }
         if (expression.class.isOfType(PrimitiveMemberCallSyntax.class)) {
             let call = (PrimitiveMemberCallSyntax)expression
             if (awaitInExpression(call.receiver, syntax, method, syntaxes,
-                signatures, fields, boundNames)) return true
+                signatures, fields, boundNames, captures: captures)) return true
             for (argument in call.argumentValues()) {
                 if (awaitInExpression(argument, syntax, method, syntaxes,
-                    signatures, fields, boundNames)) return true
+                    signatures, fields, boundNames, captures: captures)) return true
             }
-            if (call.receiver.class.isOfType(PrimitiveCallSyntax.class) && signatureContext) {
-                let construction = (PrimitiveCallSyntax)call.receiver
+            var PrimitiveExpressionSyntax origin = call.receiver
+            if (origin.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                let reference = (PrimitiveReferenceSyntax)origin
+                for (local in captures) {
+                    if (local.name == reference.name && local.initializer && !local.declaredTypeName && !local.mutable)
+                        origin = local.initializer
+                }
+            }
+            if (origin.class.isOfType(PrimitiveCallSyntax.class) && signatureContext) {
+                let construction = (PrimitiveCallSyntax)origin
                 // Parsed constructor-call expressions retain ordinary call syntax.
                 // Resolve their declaration in the caller scope; never match an
                 // unrelated same-spelled type or turn a function call into a type.
-                let visible = signatureContext.visibleCandidates(construction.name)
+                let visible = signatureContext.scopeForSnapshot(method.range.snapshot).visibleCandidates(construction.name)
                 if (visible.count == 1 && !method.parameterValues().any({ _.name == construction.name })) {
                     let owner = visible.first
                     if (syntaxes.any((candidate) => signatureContext.classIdentity(candidate).value == owner.value) &&
@@ -879,15 +893,15 @@ class {
         }
         if (expression.class.isOfType(PrimitiveThrowArmSyntax.class)) {
             return awaitInExpression(((PrimitiveThrowArmSyntax)expression).operand, syntax, method, syntaxes,
-                signatures, fields, boundNames)
+                signatures, fields, boundNames, captures: captures)
         }
         if (expression.class.isOfType(PrimitiveConditionalSyntax.class)) {
             let value = (PrimitiveConditionalSyntax)expression
             return awaitInExpression(value.condition, syntax, method, syntaxes,
-                signatures, fields, boundNames) || awaitInExpression(value.whenTrue,
-                    syntax, method, syntaxes, signatures, fields, boundNames) ||
+                signatures, fields, boundNames, captures: captures) || awaitInExpression(value.whenTrue,
+                    syntax, method, syntaxes, signatures, fields, boundNames, captures: captures) ||
                 awaitInExpression(value.whenFalse, syntax, method, syntaxes,
-                    signatures, fields, boundNames)
+                    signatures, fields, boundNames, captures: captures)
         }
         if (expression.class.isOfType(PrimitiveCallSyntax.class)) {
             let value = (PrimitiveCallSyntax)expression
@@ -903,7 +917,7 @@ class {
                 let context = argumentIndex < types.count && types[argumentIndex].kind() == "function"
                     ? (FunctionSemanticType)types[argumentIndex] : null
                 if (awaitInExpression(argument, syntax, method, syntaxes,
-                    signatures, fields, boundNames, context)) return true
+                    signatures, fields, boundNames, context, captures)) return true
                 argumentIndex++
             }
         }
