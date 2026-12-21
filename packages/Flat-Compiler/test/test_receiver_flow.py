@@ -27,7 +27,7 @@ class Main {
 
 
 class ReceiverFlow(unittest.TestCase):
-    def check(self, main=MAIN, error=None, tools=TOOLS):
+    def check(self, main=MAIN, error=None, tools=TOOLS, end_column=44):
         with tempfile.TemporaryDirectory() as tmp:
             src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'Tools.flat'
             src.write_text(main)
@@ -54,7 +54,7 @@ class ReceiverFlow(unittest.TestCase):
                     self.assertIn("'wrapLine'", record['message'])
                     span = record['range']
                     self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
-                                     (6, 20, 6, 44))
+                                     (6, 20, 6, end_column))
 
     def test_chain(self):
         self.check()
@@ -62,8 +62,12 @@ class ReceiverFlow(unittest.TestCase):
     def test_invalid_capture(self):
         self.check(MAIN.replace('if (let summary = description) {', 'let summary = description; if (true) {'),
                    error='type.call-no-match')
-        self.check(MAIN.replace('description) {', 'description) { wrapLine(summary, width);'),
-                   error='type.call-no-match')
+        self.check(MAIN.replace('description) {', 'description) { wrapLine(summary, width);')
+                   .replace('return wrapLine(summary, width)', 'return wrapLine(description, width)'),
+                   error='type.call-no-match', end_column=48)
+
+    def test_guard_snapshot_after_call(self):
+        self.check(MAIN.replace('description) {', 'description) { wrapLine(summary, width);'))
 
     def test_guard_with_interpolated_argument(self):
         source = MAIN.replace('wrapLine(summary, width).join(width)', 'render("value=#{width}", summary).join(width)')
