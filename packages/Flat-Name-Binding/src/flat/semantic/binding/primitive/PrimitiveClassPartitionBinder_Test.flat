@@ -6284,6 +6284,23 @@ testable class {
         expect(bound.functionUnits().firstOrNull({ _.name == "run" }).returnType.value()).toBe(SemanticTypes.boolType().value())
     }
 
+    async test `field initializer instantiates explicit static factory before checking storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:factory-field"), "one")
+        let stream = Lexer().lex("class Pending {\nvar Box<Result> completion = Factory.create<Result>()\n}\nclass Result {}\nclass Box<T> { public construct() {} }\nclass Factory { public static create<T>() => Box<T>() }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes)]).typeUnits()
+        let field = units.firstOrNull({ _.identity.name == "Pending" }).fieldUnits().first
+        let call = (BoundCallExpression)field.initializer
+        expect(call.target.callableKind.value).toBe("static-method")
+        expect(call.target.genericParameters().count).toBe(0)
+        expect(call.target.returnType.value()).toBe(field.semanticType.value())
+        expect(call.semanticType.value()).toBe(field.semanticType.value())
+    }
+
     async test `binds explicit static type arguments`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:explicit-static"), "one")
         let stream = Lexer().lex("class Value { static echo<T>(T value) -> T { return value; } static run() -> Int { let value = 42; return Value.echo<Int>(value); } }")
