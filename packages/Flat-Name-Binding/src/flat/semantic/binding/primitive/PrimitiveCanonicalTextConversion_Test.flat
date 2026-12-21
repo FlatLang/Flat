@@ -8,6 +8,20 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `named data constructor adapts text by inherited slot across an omitted default`() {
+        let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
+            defaultSource("flat", "Lexeme", "data class Lexeme { visible String value; visible Int location }"),
+            defaultSource("flat", "Token", "data class Token extends Lexeme { visible Int type }"),
+            defaultSource("flat", "Reader", "class Reader { public read() -> Token { return Token(type: 7, value: \"package\"); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            Object statement = reader.functionUnits().firstOrNull({ _.name == "read" }).statements().first
+            BoundReturnStatement returned = (BoundReturnStatement)statement
+            expect(returned.value.semanticType.value()).toBe(units.firstOrNull({ _.identity.name == "Token" }).semanticType.value())
+        }
+    }
+
     async test `constructor default retains qualified static storage`() {
         let sources = [defaultSource("flat", "Defaults", "class Defaults { public static Int width = 80 }"),
             defaultSource("flat", "Stream", "class Stream { public construct(public Int width = Defaults.width) {} }")]
