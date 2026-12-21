@@ -3802,6 +3802,34 @@ testable class {
         expect(result.functionUnits().firstOrNull({ _.name == "read" }).returnType.kind()).toBe("generic-parameter")
     }
 
+    async test `nested static field follows the imported root and canonical child identity`() {
+        let sources = ["class Reader { public read() -> Int { return Token.Type.CODE; } }",
+            "class Token { class Type { visible static Int CODE = 11; } }",
+            "class Other { class Type { visible static Int CODE = 99; } }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nested-code:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            if (contexts.isEmpty) contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax],
+                importValues: [PrimitiveBindingImport("models/Token", syntax.range)]))
+            else contexts.add(PrimitiveSourceBindingContext("models", snapshot, [syntax]))
+        }
+        let expected = contexts[1].classValues().first.nestedClasses().first
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Reader" })
+            Object statement = owner.functionUnits().firstOrNull({ _.name == "read" }).statements().first
+            BoundReturnStatement returned = (BoundReturnStatement)statement
+            Object result = returned.value
+            BoundReferenceExpression field = (BoundReferenceExpression)result
+            let child = units.firstOrNull((unit) => unit.range.snapshot == expected.range.snapshot && unit.identity.name == "Type")
+            expect(field.staticOwner.value).toBe(child.identity.value)
+            expect(field.symbolIdentity.value).toBe(child.fieldUnits().first.identity.value)
+        }
+    }
+
     async test `qualified static field selects published declaring owner`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:qualified-static-field"), "one")
         let sources = ["class Limit { visible static Int MAX = 42; }", "class Reader { public read() -> Int { return Limit.MAX; } }"]
