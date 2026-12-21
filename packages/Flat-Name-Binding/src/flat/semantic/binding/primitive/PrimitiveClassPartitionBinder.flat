@@ -731,6 +731,11 @@ class {
         }
         if (expression.class.isOfType(PrimitiveLambdaSyntax.class)) {
             let lambda = (PrimitiveLambdaSyntax)expression
+            // Block callbacks store their executable syntax separately from the expression body.
+            for (statement in lambda.statementValues()) {
+                if (awaitInStatement(statement, syntax, method, syntaxes,
+                    signatures, fields, boundNames)) return true
+            }
             if (lambda.body && awaitInExpression(lambda.body, syntax, method, syntaxes,
                 signatures, fields, boundNames, callbackContext)) return true
             return false
