@@ -424,6 +424,42 @@ testable class {
         }
     }
 
+    async test `while break retains loop context inside try`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:while-try-break"), "one")
+        let stream = Lexer().lex("while (true) { try { break; } finally { let done = 1; } }")
+        stream.emit("start")
+        let syntax = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let result = PrimitiveControlStatementBinder().bind(syntax, snapshot)
+        let statements = result.statements()
+        let loopObject = (Object)statements.first
+        let loop = (BoundWhileStatement)loopObject
+        let loopBody = loop.bodyValues()
+        let guardedObject = (Object)loopBody.first
+        let guarded = (BoundTryStatement)guardedObject
+        expect(guarded.tryValues().count).toBe(1)
+        expect(guarded.tryValues().first.unitKind()).toBe("break")
+        expect(guarded.tryValues().first.range.snapshot).toBe(snapshot)
+        expect(guarded.catchValues().count).toBe(0)
+        expect(guarded.finallyValues().count).toBe(1)
+    }
+
+    async test `break outside lexical loop is rejected even after nested loop`() {
+        let sources = ["break;",
+            "try { while (true) { break; } break; } finally { let done = 1; }",
+            "try { let work = 1; } catch (String error) { break; }",
+            "try { let work = 1; } finally { break; }"]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:outside-loop-break"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var String failure
+            try { PrimitiveControlStatementBinder().bind(syntax, snapshot) }
+            catch (Exception error) { failure = error.message }
+            expect(failure).toBe("Break requires an enclosing loop or switch")
+        }
+    }
+
     async test `while continue retains loop context inside try`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:while-try-continue"), "one")
         let stream = Lexer().lex("while (true) { try { continue; } finally { let done = 1; } }")

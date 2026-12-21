@@ -593,6 +593,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveControlStatementParser: typed local starts a new statement after a negative initializer
 - parse: PrimitiveControlStatementParser: while owns its named store and keeps indexed values distinct
 - type: ControlFlowAnalyzer: definite assignment intersects branch predecessors
+- README: Structured break
+- bind: primitive/PrimitiveControlStatementBinder: while break retains loop context inside try
+- bind: primitive/PrimitiveControlStatementBinder: break outside lexical loop is rejected even after nested loop
 - bind: primitive/PrimitiveClassPartitionBinder: foreach continue retains its source range through cleanup
 - bind: primitive/PrimitiveControlStatementBinder: nested while inside guarded foreach owns its continues
 - ir: BoundIR: foreach preserves cleanup crossing continue for the loop owned latch

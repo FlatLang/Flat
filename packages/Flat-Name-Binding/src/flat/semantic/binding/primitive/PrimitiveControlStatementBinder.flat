@@ -15,10 +15,18 @@ class {
     var CallableSignature? currentArraySetter
     var BoundFieldUnit[] currentAvailableFields
 
-    /** Report unowned continues at their source range. Stop at loop boundaries:
+    /** Report unowned jumps at their source range. Stop at loop boundaries:
      * the nearest loop owns all jumps in its body, including through cleanup. */
     public controlDiagnostic(PrimitiveStatementSyntax[] statements) -> PrimitiveExpressionDiagnostic? => null {
+        return jumpDiagnostic(statements, false)
+    }
+
+    jumpDiagnostic(PrimitiveStatementSyntax[] statements, Bool switchBody) -> PrimitiveExpressionDiagnostic? => null {
         for (statement in statements) {
+            if (!switchBody && statement.class.isOfType(PrimitiveBreakSyntax.class)) {
+                return PrimitiveExpressionDiagnostic("semantic.break-outside-loop-or-switch",
+                    "Break requires an enclosing loop or switch", statement.range)
+            }
             if (statement.class.isOfType(PrimitiveContinueSyntax.class)) {
                 return PrimitiveExpressionDiagnostic("semantic.continue-outside-loop",
                     "Continue requires an enclosing loop", statement.range)
@@ -26,19 +34,19 @@ class {
             var PrimitiveExpressionDiagnostic? diagnostic
             if (statement.class.isOfType(PrimitiveIfSyntax.class)) {
                 let branch = (PrimitiveIfSyntax)statement
-                diagnostic = controlDiagnostic(branch.thenValues())
-                if (!diagnostic) diagnostic = controlDiagnostic(branch.elseValues())
+                diagnostic = jumpDiagnostic(branch.thenValues(), switchBody)
+                if (!diagnostic) diagnostic = jumpDiagnostic(branch.elseValues(), switchBody)
             } else if (statement.class.isOfType(PrimitiveSwitchSyntax.class)) {
                 for (branch in ((PrimitiveSwitchSyntax)statement).caseValues()) {
-                    if (!diagnostic) diagnostic = controlDiagnostic(branch.statementValues())
+                    if (!diagnostic) diagnostic = jumpDiagnostic(branch.statementValues(), true)
                 }
             } else if (statement.class.isOfType(PrimitiveTrySyntax.class)) {
                 let guarded = (PrimitiveTrySyntax)statement
-                diagnostic = controlDiagnostic(guarded.tryValues())
+                diagnostic = jumpDiagnostic(guarded.tryValues(), switchBody)
                 for (caught in guarded.catchValues()) {
-                    if (!diagnostic) diagnostic = controlDiagnostic(caught.statements())
+                    if (!diagnostic) diagnostic = jumpDiagnostic(caught.statements(), switchBody)
                 }
-                if (!diagnostic) diagnostic = controlDiagnostic(guarded.finallyValues())
+                if (!diagnostic) diagnostic = jumpDiagnostic(guarded.finallyValues(), switchBody)
             }
             if (diagnostic) return diagnostic
         }
@@ -87,7 +95,7 @@ class {
         CallableSignature[] callables,
         BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields,
-        Bool loopBody = false
+        Bool loopBody = false, Bool switchBody = false
     ) -> BoundStatement[] {
         let result = BoundStatement[]
         var LocalBinding[] scopeLocals = LocalBinding[]
@@ -113,6 +121,9 @@ class {
                     currentAvailableFields, currentTypeResolver, currentHierarchy
                 )
                 result.add(opaque)
+            } else if (statement.class.isOfType(PrimitiveBreakSyntax.class)) {
+                if (!loopBody && !switchBody) throw Exception("Break requires an enclosing loop or switch")
+                result.add(BoundBreakStatement(statement.range))
             } else if (statement.class.isOfType(PrimitiveContinueSyntax.class)) {
                 if (!loopBody) throw Exception("Continue requires an enclosing loop")
                 result.add(BoundContinueStatement(statement.range))
@@ -130,9 +141,9 @@ class {
                     value.range,
                     condition,
                     bindStatements(value.thenValues(), snapshot,
-                        PrimitiveNullableLocalFlow.checkedBranch(value.condition, condition, true, conditionLocals, receiver), callables, receiver, fields, loopBody),
+                        PrimitiveNullableLocalFlow.checkedBranch(value.condition, condition, true, conditionLocals, receiver), callables, receiver, fields, loopBody, switchBody),
                     bindStatements(value.elseValues(), snapshot,
-                        PrimitiveNullableLocalFlow.checkedBranch(value.condition, condition, false, conditionLocals, receiver), callables, receiver, fields, loopBody)
+                        PrimitiveNullableLocalFlow.checkedBranch(value.condition, condition, false, conditionLocals, receiver), callables, receiver, fields, loopBody, switchBody)
                 ))
                 // Only an empty continuing arm can preserve incoming proofs:
                 // the evaluated condition must also be checked effect-free.
@@ -170,7 +181,7 @@ class {
                         caseValue.range, label,
                         bindStatements(
                             caseValue.statementValues(), snapshot, scopeLocals,
-                            callables, receiver, fields, loopBody
+                            callables, receiver, fields, loopBody, true
                         ),
                         caseValue.defaultCase, caseValue.fallsThrough
                     ))
@@ -479,16 +490,16 @@ class {
                     catchLocals.add(LocalBinding(caught.name, identity, catchType))
                     catches.add(BoundCatchClause(
                         caught.range, local,
-                        bindStatements(caught.statements(), snapshot, catchLocals, callables, receiver, fields, loopBody),
+                        bindStatements(caught.statements(), snapshot, catchLocals, callables, receiver, fields, loopBody, switchBody),
                         acceptsSoftExceptions: caught.acceptsSoftExceptions
                     ))
                     catchIndex++
                 }
                 result.add(BoundTryStatement(
                     value.range,
-                    bindStatements(value.tryValues(), snapshot, scopeLocals, callables, receiver, fields, loopBody),
+                    bindStatements(value.tryValues(), snapshot, scopeLocals, callables, receiver, fields, loopBody, switchBody),
                     catches,
-                    bindStatements(value.finallyValues(), snapshot, scopeLocals, callables, receiver, fields, loopBody)
+                    bindStatements(value.finallyValues(), snapshot, scopeLocals, callables, receiver, fields, loopBody, switchBody)
                 ))
             } else if (statement.class.isOfType(PrimitiveThrowSyntax.class)) {
                 let value = (PrimitiveThrowSyntax)statement
