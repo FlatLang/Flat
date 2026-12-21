@@ -12,7 +12,7 @@ import flat/io/File
 testable class {
     test `does not parse invalid annotation`() {
         let matcher = AnnotationParser().matcher
-        let result = matcher.match(Token(value: "package", type: Token.Type.IDENTIFIER))
+        let TokenMatch? result = matcher.match(Token(value: "package", type: Token.Type.IDENTIFIER))
 
         expect(result).toBe(null)
         expect(matcher.partial).toBe(false)
