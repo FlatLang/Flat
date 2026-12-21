@@ -80,6 +80,13 @@ testable class {
             BoundFunctionUnit(field, "fields", SemanticTypes.unitType(), BoundStatement[], f.range()),
             BoundFunctionUnit(body, "body", SemanticTypes.unitType(), [host(f, "this.ready = true;")], f.range())]
         let unit = BoundTypeUnit(owner.declarationIdentity, owner, functions, f.range())
+        let emitter = Es6ConstructorPlanEmitter()
+        let retained = emitter.emit(functions.first, unit)
+        expect(retained.emitted).toBe(true)
+        expect(retained.code.contains(Es6NameMangler.mangle(field.value))).toBe(true)
+        let omitted = emitter.emit(functions.first, unit, field)
+        expect(omitted.emitted).toBe(true)
+        expect(omitted.code.contains(Es6NameMangler.mangle(field.value))).toBe(false)
         let emitted = Es6UnitOrchestrator().emitType(unit, 0)
         expect(emitted.emitted).toBe(true)
         let code = emitted.fragment.code
