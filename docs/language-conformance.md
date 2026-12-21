@@ -444,6 +444,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: Object text default uses checked canonical upcast
 - bind: primitive/PrimitiveCanonicalTextConversion: bare field assignment constructs declared text
 - bind: primitive/PrimitiveCanonicalTextConversion: field construction materializes declared text
+- bind: primitive/PrimitiveCanonicalTextConversion: parent source text constructs canonical storage before nullable lift
 - bind: primitive/PrimitiveCanonicalTextConversion: structured constructor arguments retain array member scope
 - bind: primitive/PrimitiveClassPartitionBinder: field stores materialize declared array literals and preserve native storage
 - bind: primitive/PrimitiveClassPartitionBinder: constructor materializes array literals before nullable lift alongside native storage

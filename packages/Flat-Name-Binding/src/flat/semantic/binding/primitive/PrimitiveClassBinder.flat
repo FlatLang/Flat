@@ -692,9 +692,9 @@ class {
                 (candidate.positionalLimit < 0 || arguments.count <= candidate.positionalLimit)
             )
             let named = value.namedArgumentValues()
-            if (named.isNotEmpty) {
+            if (named.isNotEmpty || arguments.any({ _.semanticType.kind() == "string" })) {
                 for (label in named) arguments.add(expression(label.value, receiver, fields, locals))
-                delegation = namedConstructorEdge(owner.name, candidates, arguments, named, value.range)
+                delegation = constructorEdge(owner.name, candidates, arguments, named, value.range, value.argumentValues())
             } else {
                 let resolution = OverloadResolver.resolve(
                     owner.name, candidates, null,
@@ -719,10 +719,11 @@ class {
                 arguments.add(expression(argumentSyntax, receiver, fields, locals))
             }
             let named = syntax.parentNamedArgumentValues()
-            if (named.isNotEmpty) {
+            if (named.isNotEmpty || arguments.any({ _.semanticType.kind() == "string" })) {
                 for (label in named) arguments.add(expression(label.value, receiver, fields, locals))
-                let edge = namedConstructorEdge(parentConstructor.name, directParentConstructors, arguments, named, syntax.range)
-                parentCall = BoundParentConstructorCall(edge.target, arguments, edge.argumentConversions(), syntax.range, edge.parameterSlots())
+                let edge = constructorEdge(parentConstructor.name, directParentConstructors, arguments, named,
+                    syntax.range, syntax.parentArgumentValues())
+                parentCall = BoundParentConstructorCall(edge.target, edge.argumentValues(), edge.argumentConversions(), syntax.range, edge.parameterSlots())
             } else {
                 let parentResolution = OverloadResolver.resolve(parentConstructor.name,
                     directParentConstructors, null, arguments.map({ _.semanticType }), syntax.range, typeHierarchy)
@@ -760,8 +761,21 @@ class {
         )
     }
 
+    constructorEdge(String name, CallableSignature[] candidates, BoundExpression[] arguments,
+        PrimitiveMixedNamedArgumentSyntax[] named, SourceRange range, PrimitiveExpressionSyntax[] sources) -> BoundConstructorDelegation {
+        if (named.isEmpty) {
+            let call = PrimitiveStringAdapter.call(name, candidates, null, arguments, declarationContext,
+                constructors, typeHierarchy, callRange: range, sourceArguments: sources, sourceTextOnly: true)
+            return BoundConstructorDelegation(call.target, call.argumentValues(), call.argumentConversions(), range)
+        }
+        // Prefer ordinary matches, including ambiguity, before trying source text.
+        let direct = namedConstructorEdge(name, candidates, arguments, named, range, null)
+        if (direct) return direct
+        return namedConstructorEdge(name, candidates, arguments, named, range, sources)
+    }
+
     namedConstructorEdge(String name, CallableSignature[] candidates, BoundExpression[] arguments,
-        PrimitiveMixedNamedArgumentSyntax[] named, SourceRange range) -> BoundConstructorDelegation {
+        PrimitiveMixedNamedArgumentSyntax[] named, SourceRange range, PrimitiveExpressionSyntax[]? sources) -> BoundConstructorDelegation? => null {
         let positional = arguments.count - named.count
         let checks = CallCheckResult[]
         let edges = BoundConstructorDelegation[]
@@ -770,6 +784,7 @@ class {
             let edgeTypes = candidate.parameterTypes()
             let names = candidate.parameterNames()
             if (names.count != edgeTypes.count || arguments.count > edgeTypes.count) continue
+            let supplied = BoundExpression[]
             let slots = Int[]
             let conversions = TypeConversion[]
             var Int i
@@ -781,8 +796,15 @@ class {
                     slot = names.indexOf(label)
                 }
                 if (slots.contains(slot)) break
-                let conversion = TypeConversions.classify(argument.semanticType, edgeTypes[slot], hierarchy: typeHierarchy)
+                var BoundExpression operand = argument
+                if (sources && argument.semanticType.kind() == "string") {
+                    let source = i < positional ? sources[i] : named[i - positional].value
+                    operand = PrimitiveStringAdapter.storageText(source, argument, edgeTypes[slot],
+                        declarationContext, constructors, typeHierarchy)
+                }
+                let conversion = TypeConversions.classify(operand.semanticType, edgeTypes[slot], hierarchy: typeHierarchy)
                 if (!conversion.applicable) break
+                supplied.add(operand)
                 slots.add(slot)
                 conversions.add(conversion)
                 i++
@@ -794,8 +816,9 @@ class {
             }
             if (missing) continue
             checks.add(CallCheckResult(candidate, conversions, candidate.returnType))
-            edges.add(BoundConstructorDelegation(candidate, arguments, conversions, range, slots))
+            edges.add(BoundConstructorDelegation(candidate, supplied, conversions, range, slots))
         }
+        if (!sources && checks.isEmpty) return null
         let selected = OverloadResolver.resolveChecked(name, candidates, checks, range)
         if (!selected.resolved) throw Exception(selected.diagnostic.message)
         return edges.firstOrNull((edge) => edge.target.identity.value == selected.selected.identity.value)

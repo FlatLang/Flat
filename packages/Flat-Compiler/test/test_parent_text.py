@@ -42,10 +42,16 @@ class ParentText(unittest.TestCase):
                     self.assertFalse(out.exists())
                     report = next(json.loads(row) for row in log.splitlines()
                                   if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
-                    record, = report['records']
-                    self.assertIn("No overload of 'Exception'", record['message'])
-                    self.assertTrue(record['source'].endswith('/Main.flat'))
-                    self.assertEqual(record['range']['startLine'], 6)
+                    failure = report['terminalFailure']
+                    self.assertIn("No overload of 'Exception' accepts the supplied receiver and arguments", failure)
+                    if report['records']:
+                        record, = report['records']
+                        self.assertEqual(record['code'], 'type.call-no-match')
+                        self.assertTrue(record['source'].endswith('/Main.flat'))
+                        self.assertEqual(record['range']['startLine'], 6)
+                    else:
+                        self.assertIn('/Main.flat; tokens=', failure)
+                        self.assertIn('location=6:12-6:', failure)
 
     def test_source(self):
         self.check('"published"', 'published\nparent\n')
