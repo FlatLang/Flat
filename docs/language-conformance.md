@@ -486,6 +486,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 - README: Escaped interpolation markers
 - lex: IncrementalStringSplit: escaped open interpolation stays literal before a bracket at every split
+- README: Conditional text arguments
+- bind: primitive/PrimitiveCanonicalTextConversion: static text argument constructs only the selected conditional arm
 - README: Nested conditional interpolation
 - parse: PrimitiveExpressionParser: nested interpolation keeps quoted operands and callback braces together
 - parse: PrimitiveExpressionParser: nested quoted brace cannot close a missing outer hole

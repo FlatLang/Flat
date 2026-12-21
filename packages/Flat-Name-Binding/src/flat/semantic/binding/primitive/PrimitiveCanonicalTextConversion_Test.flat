@@ -8,6 +8,21 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `static text argument constructs only the selected conditional arm`() {
+        let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
+            defaultSource("flat", "Zero", "class Zero { static success(String text) -> String => text\n static run(Bool negative) -> String { return success(negative ? \"-0\" : \"0\"); } }")]
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Zero" })
+        let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+        let call = textCall(textReturn(method.statements().first).value)
+        Object argument = call.argumentValues().first
+        BoundConditionalExpression choice = (BoundConditionalExpression)argument
+        let declared = units.firstOrNull({ _.identity.name == "String" }).semanticType.value()
+        expect(choice.semanticType.value()).toBe(declared)
+        expect(textCall(choice.whenTrue).target.ownerType.value()).toBe(declared)
+        expect(textCall(choice.whenFalse).target.ownerType.value()).toBe(declared)
+    }
+
     async test `character literal constructor argument materializes declared Array storage and count`() {
         let sources = [defaultSource("flat", "Array", "class Array<E> { visible native_array E[] data; public construct(native_array E[] data, Int count) { this.data = data; } }"),
             defaultSource("flat", "StringCharArray", "class StringCharArray { public construct(Char[] data) {} public construct(native_array native Char[] data, Int count) {} }"),

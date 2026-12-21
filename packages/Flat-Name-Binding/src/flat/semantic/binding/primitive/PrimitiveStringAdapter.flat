@@ -45,6 +45,17 @@ class {
         let canonical = context ? context.candidates("flat/String") : null
         if (!canonical || canonical.count != 1 ||
             target.value() != UserClassSemanticType(canonical.first).value()) return value
+        // A source-text choice acquires storage inside each arm. Never wrap the
+        // joined native value: an arm may be a native reference, not source text.
+        if (value.semanticType.kind() == "string" && syntax.class.isOfType(PrimitiveConditionalSyntax.class) &&
+            value.class.isOfType(BoundConditionalExpression.class)) {
+            let source = (PrimitiveConditionalSyntax)syntax
+            let choice = (BoundConditionalExpression)value
+            let yes = storageText(source.whenTrue, choice.whenTrue, target, context, callables, hierarchy)
+            let no = storageText(source.whenFalse, choice.whenFalse, target, context, callables, hierarchy)
+            if (yes.semanticType.value() != target.value() || no.semanticType.value() != target.value()) return value
+            return BoundConditionalExpression(value.range, target, choice.condition, yes, no)
+        }
         return conditionalText(syntax, value, target, context, callables, hierarchy)
     }
 
