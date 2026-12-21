@@ -70,7 +70,7 @@ class<TType> {
     }
 
     public static from<TType>(async func() -> TType) -> Future<TType> {
-        let future = Future()
+        let future = Future<TType>()
 
         external {
             (async () => {
@@ -86,7 +86,7 @@ class<TType> {
     }
 
     public static fromResolve<TType>(async func(resolve(TType value), reject(Exception exception))) -> Future<TType> {
-        let future = Future()
+        let future = Future<TType>()
 
         let res(TType value) = future.resolveFunc
         let rej(Exception exception) = future.rejectFunc

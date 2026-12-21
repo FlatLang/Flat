@@ -32,6 +32,16 @@ testable class {
         expect(calls).toBe(1)
     }
 
+    async test `both factories retain the same reference payload`() {
+        let marker = Exception("marker")
+        let direct = Future.from<Exception>(async { return marker })
+        let resolved = Future.fromResolve<Exception>(async { _resolve(marker) })
+        Exception first = await direct.get()
+        Exception second = await resolved.get()
+        expect(first == marker).toBe(true)
+        expect(second == marker).toBe(true)
+    }
+
     async test `Future.from: can delay the execution of the future`() {
         let start = Time.currentTimeMillis
 
