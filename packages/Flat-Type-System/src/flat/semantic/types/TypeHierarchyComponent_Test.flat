@@ -1,6 +1,29 @@
 package flat/semantic/types
 
 testable class {
+    test `common ancestors require concrete reference bounds or an unconstrained root`() {
+        let fixture = TypeSystem_TestFixture()
+        let root = fixture.userType("Object", 1)
+        let base = fixture.userType("Base", 2)
+        let child = fixture.userType("Child", 3)
+        let hierarchy = TypeHierarchyComponent()
+        hierarchy.add(fixture.hierarchyDeclaration(root))
+        hierarchy.add(fixture.hierarchyDeclaration(base, parents: [root]))
+        hierarchy.add(fixture.hierarchyDeclaration(child, parents: [base]))
+        hierarchy.registerRootDeclaration(root)
+        hierarchy.seal()
+        let identity = fixture.functionIdentity("select", 4)
+        let free = GenericParameterSemanticType(identity, "T", 0)
+        let bound = GenericParameterSemanticType(identity, "U", 1, base)
+        let indirect = GenericParameterSemanticType(identity, "V", 2, bound)
+        let scalar = GenericParameterSemanticType(identity, "W", 3, SemanticTypes.intType())
+        expect(hierarchy.commonReference(free, child).value()).toBe(root.value())
+        expect(hierarchy.commonReference(bound, child).value()).toBe(base.value())
+        expect(hierarchy.commonReference(child, bound).value()).toBe(base.value())
+        expect(hierarchy.commonReference(indirect, child)).toBe(null)
+        expect(hierarchy.commonReference(scalar, child)).toBe(null)
+    }
+
     test `sealed declaration lookup retains sorted boundaries and missing ancestry`() {
         let fixture = TypeSystem_TestFixture()
         let a = fixture.userType("A", 1)

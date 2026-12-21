@@ -198,23 +198,32 @@ class {
     collectReferenceAncestors(SemanticType type, UserClassSemanticType[] result) {
         if (type.kind() == "generic-parameter") {
             let parameter = (GenericParameterSemanticType)type
-            if (!parameter.constraint) {
-                if (rootDeclaration && !result.any({ _.value() == rootDeclaration.value() }))
-                    result.add(rootDeclaration)
-            } else if (TypeConversions.isReference(parameter.constraint) &&
-                parameter.constraint.kind() != "generic-parameter") {
-                collectReferenceAncestors(parameter.constraint, result)
+            let constraint = parameter.constraint
+            if (constraint) {
+                let bound = constraint
+                if (TypeConversions.isReference(bound) && bound.kind() != "generic-parameter") {
+                    collectReferenceAncestors(bound, result)
+                }
+            } else if (rootDeclaration && !result.any({ _.value() == rootDeclaration.value() })) {
+                result.add(rootDeclaration)
             }
             return
         }
-        var UserClassSemanticType declarationType
-        if (type.kind() == "user-class") declarationType = (UserClassSemanticType)type
-        else if (type.kind() == "generic-instance") declarationType = ((GenericInstanceSemanticType)type).declarationType
+        if (type.kind() == "user-class") {
+            let owner = (UserClassSemanticType)type
+            collectDeclaredAncestors(owner, result)
+        } else if (type.kind() == "generic-instance") {
+            let instance = (GenericInstanceSemanticType)type
+            collectDeclaredAncestors(instance.declarationType, result)
+        }
+    }
+
+    collectDeclaredAncestors(UserClassSemanticType declarationType, UserClassSemanticType[] result) {
         if (!declarationType || result.any({ _.value() == declarationType.value() })) return
         let declaration = find(declarationType)
         if (!declaration) return
         result.add(declarationType)
-        for (parent in declaration.directParents()) collectReferenceAncestors(parent, result)
+        for (parent in declaration.directParents()) collectDeclaredAncestors(parent, result)
     }
 
     admitsCommonReference(SemanticType left, SemanticType right,
