@@ -349,6 +349,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: declaration receiver owns its parentheses before chained postfixes
 - parse: PrimitiveExpressionParser: declaration receiver rejects missing member at the postfix
 - parse: PrimitiveExpressionParser: optional declaration types preserve inference and reject missing local storage
+- bind: primitive/PrimitiveClassPartitionBinder: if let retains immutable presence across a call in the true branch
 - bind: primitive/PrimitiveClassPartitionBinder: nested listener specializes the applied instance callback before binding its body
 - bind: primitive/PrimitiveClassPartitionBinder: nested callback waits for an inferred method on a captured constructed local
 - bind: primitive/PrimitiveClassPartitionBinder: listener infers after adapting its fixed event name to declared String
