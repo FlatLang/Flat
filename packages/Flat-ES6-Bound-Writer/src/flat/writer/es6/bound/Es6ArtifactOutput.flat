@@ -20,9 +20,10 @@ data class {
         let directory = options.outputDirectory
         var File destination
         if (file != null) {
-            let output = File(file)
+            let fileName = file
+            let output = File(fileName)
             if (directory != null && !output.normalizedLocation.contains("/")) {
-                destination = File(directory + "/" + file)
+                destination = File(directory + "/" + fileName)
             } else {
                 destination = output
             }
