@@ -276,7 +276,7 @@ class {
         if (!inherited.emitted) return Es6TypeSectionsResult(diagnostic: inherited.diagnostic)
         if (inherited.code.isNotEmpty) methods.add(inherited.code)
         for (functionUnit in loweredFunctions) {
-            if (functionUnit.abstractFunction || (emptyFields && functionUnit.identity.value == emptyFields.value)) continue
+            if (functionUnit.abstractFunction || (emptyFields && emptyFields.value == functionUnit.identity.value)) continue
             let method = functionUnit.constructorPlan ?
                 Es6ConstructorPlanEmitter().emit(functionUnit, loweredType, emptyFields) :
                 functionUnit.constructorFunction &&

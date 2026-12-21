@@ -74,7 +74,7 @@ class {
         for (call in plan.initializationCalls()) {
             // Count logical stages even when the empty field helper was elided.
             stage++
-            if (emptyFields && call.target.identity.declaration.value == emptyFields.value) continue
+            if (emptyFields && emptyFields.value == call.target.identity.declaration.value) continue
             let converted = BoundExpression[]
             let arguments = call.argumentValues()
             let conversions = call.argumentConversions()
