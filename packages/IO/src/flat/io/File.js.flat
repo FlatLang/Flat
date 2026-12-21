@@ -130,7 +130,7 @@ class File {
         normalizedLocation = normalizeLocation(location)
     }
 
-    static getExecutedFile() -> File => null {
+    static getExecutedFile() -> File {
         native_array native var Char[] data
 
         external {
@@ -144,7 +144,7 @@ class File {
         return File(String(data))
     }
 
-    static getExecutedDirectory() -> File => null {
+    static getExecutedDirectory() -> File {
         native_array native var Char[] data
 
         external {

@@ -3,6 +3,13 @@ package flat/io
 import flat/io/File
 
 testable class {
+    [Target js]
+    test `executed file belongs to the executed directory`() {
+        expect(File.EXECUTED_FILE).toNotBe(null)
+        expect(File.EXECUTED_DIRECTORY).toNotBe(null)
+        expect(File.EXECUTED_FILE.getParent().normalizedLocation).toBe(File.EXECUTED_DIRECTORY.normalizedLocation)
+    }
+
     test `can create file`() {
         let value = File("test")
 
