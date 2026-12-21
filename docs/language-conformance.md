@@ -75,6 +75,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: nested data declaration owns its fields and ordered constructor inputs
 - parse: PrimitiveClassParser: nested data declaration rejects missing and duplicate names at the header
 - README: Dotted nested imports
+- bind: primitive/PrimitiveClassPartitionBinder: nested static field follows the imported root and canonical child identity
 - parse: PrimitiveClassParser: nested visibility retains explicit private and static modifiers
 - bind: primitive/PrimitiveClassPartitionBinder: dotted import selects the exact nested identity in either source order
 - bind: primitive/PrimitiveClassPartitionBinder: file companions stay lexical while namespace imports select roots in either order
