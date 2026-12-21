@@ -41,6 +41,32 @@ testable class {
         }
     }
 
+    async test `negation waits for the imported extension predicate result`() {
+        let sources = ["class Handler { public static check(String value) -> Bool { return !value.isSymbol(); } }",
+            "extension class Symbols { public isSymbol(String this) => Helper().predicate() }",
+            "class Helper { public predicate() => false }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:predicate:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            if (contexts.isEmpty) contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax],
+                importValues: [PrimitiveBindingImport("lib/Symbols", syntax.range)]))
+            else contexts.add(PrimitiveSourceBindingContext("lib", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Handler" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "check" })
+            Object statement = method.statements().first
+            BoundReturnStatement returned = (BoundReturnStatement)statement
+            Object result = returned.value
+            BoundUnaryExpression unary = (BoundUnaryExpression)result
+            expect(unary.operand.semanticType.value()).toBe(SemanticTypes.boolType().value())
+        }
+    }
+
     async test `ordinary owner import exposes public extensions with receiver and trailing defaults`() {
         let library = SourceSnapshotIdentity(SourceIdentity("memory:quote-library"), "one")
         let client = SourceSnapshotIdentity(SourceIdentity("memory:quote-client"), "one")
