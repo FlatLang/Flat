@@ -63,6 +63,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Root class metadata
 - README: Class literals in field initializers
 - bind: primitive/PrimitiveExpressionBinder: initializer type literals retain owner and metadata identities
+- bind: primitive/PrimitiveClassPartitionBinder: simple interpolation argument retains guard proof until call
 - bind: primitive/PrimitiveClassPartitionBinder: missing metadata retains constructor context and argument range
 - bind: primitive/PrimitiveClassPartitionBinder: field calls bind metadata and defaults
 - ir: BoundIR: root metadata rejects an initializer owned by another declaration

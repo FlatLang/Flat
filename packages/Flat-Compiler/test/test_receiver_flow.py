@@ -27,11 +27,11 @@ class Main {
 
 
 class ReceiverFlow(unittest.TestCase):
-    def check(self, main=MAIN, error=None):
+    def check(self, main=MAIN, error=None, tools=TOOLS):
         with tempfile.TemporaryDirectory() as tmp:
             src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'Tools.flat'
             src.write_text(main)
-            ext.write_text(TOOLS)
+            ext.write_text(tools)
             for i, order in enumerate(((src, ext), (ext, src))):
                 with self.subTest(first=order[0].name):
                     out = Path(tmp) / f'out{i}.js'
@@ -64,3 +64,8 @@ class ReceiverFlow(unittest.TestCase):
                    error='type.call-no-match')
         self.check(MAIN.replace('description) {', 'description) { wrapLine(summary, width);'),
                    error='type.call-no-match')
+
+    def test_guard_with_interpolated_argument(self):
+        source = MAIN.replace('wrapLine(summary, width).join(width)', 'render("value=#{width}", summary).join(width)')
+        tools = TOOLS.replace('public static wrapLine', 'public static render(String label, Tools value) -> Tools { return value } public static wrapLine')
+        self.check(source, tools=tools)

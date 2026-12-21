@@ -7772,6 +7772,16 @@ testable class {
         expect(types.last.parentType.value()).toBe(types.first.semanticType.value())
     }
 
+    async test `simple interpolation argument retains guard proof until call`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:guard-text"), "one")
+        let stream = Lexer().lex("class Box { public render(String label, Box other) -> Int { return 42; } " +
+            "public run(Box? input, Int n) -> Int { if (let item = input) { return this.render(\"n=" + '#' + "{n}\", item); } return 0; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, [syntax])]).typeUnits()
+        expect(units.first.functionUnits().any({ _.name == "run" })).toBe(true)
+    }
+
     async test `missing metadata retains constructor context and argument range`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-metadata"), "one")
         let stream = Lexer().lex("class Class {} class Sink { public construct(Class? owner = null, Bool? flag = null) {} } class Host { static Sink sink = Sink(Missing.class) }")
