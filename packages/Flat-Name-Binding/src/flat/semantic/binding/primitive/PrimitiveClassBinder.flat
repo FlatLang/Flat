@@ -3704,9 +3704,12 @@ class {
             }
             if (access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let receiverName = ((PrimitiveReferenceSyntax)access.receiver).name
-                if (receiverName == "this" && !receiver) throw memberFailure(access, "binding.missing-receiver",
+                if (receiverName == "this" && !receiver && !(declarationContext &&
+                    declarationContext.lexicalType?.extensionModifierRange &&
+                    locals.any((local) => local.name == "this" && local.identity.symbolKind == "parameter")))
+                    throw memberFailure(access, "binding.missing-receiver",
                     "Static method cannot reference 'this'")
-                if (receiverName == "this" && fields.any({ _.name == access.memberName })) {
+                if (receiverName == "this" && receiver && fields.any({ _.name == access.memberName })) {
                     return member(access, receiver, fields)
                 }
                 if (access.memberName == "class") {
