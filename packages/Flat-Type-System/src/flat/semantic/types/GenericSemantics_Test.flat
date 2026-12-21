@@ -243,6 +243,25 @@ testable class {
         expect(selected.genericParameters().count).toBe(0)
         expect(signature.parameterTypes()[0].value()).toBe(ArraySemanticType(parameter).value())
     }
+    test `self inference is evidence and conflicts with a later concrete type`() {
+        let fixture = TypeSystem_TestFixture()
+        let identity = fixture.functionIdentity("echo", 30)
+        let input = GenericParameterSemanticType(identity, "T", 0)
+        let declaration = GenericDeclaration(identity, [input], input)
+        let range = fixture.range()
+        let same = GenericInference.infer(declaration, [input], [input], range)
+        expect(same.inferred).toBe(true)
+        expect(same.substitution.apply(input).value()).toBe(input.value())
+        let conflicting = GenericInference.inferPartial(declaration, [input, input],
+            [input, SemanticTypes.intType()], range)
+        expect(conflicting.inferred).toBe(false)
+        expect(conflicting.diagnostic.code).toBe("type.generic-inference")
+        expect(conflicting.diagnostic.range).toBe(range)
+        let missing = GenericInference.infer(declaration, SemanticType[], SemanticType[], range)
+        expect(missing.diagnostic.code).toBe("type.generic-unresolved")
+        expect(missing.diagnostic.range).toBe(range)
+    }
+
     test `partial inference preserves unresolved callback result`() {
         let fixture = TypeSystem_TestFixture()
         let identity = fixture.functionIdentity("map", 30)

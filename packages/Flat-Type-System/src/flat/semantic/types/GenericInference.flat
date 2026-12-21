@@ -36,21 +36,22 @@ class {
         }
         let parameters = declaration.genericParameters()
         let inferred = SemanticType[]
-        parameters.forEach({ inferred.add(null) })
+        // A parameter is its own partial substitution, but inferring it as
+        // an actual type is real evidence. Track presence independently.
+        let resolved = Bool[]
+        for (parameter in parameters) {
+            inferred.add(parameter)
+            resolved.add(false)
+        }
         var Int index
         while (index < formalTypes.count) {
-            if (!unify(formalTypes[index], actualTypes[index], parameters, inferred)) {
+            if (!unify(formalTypes[index], actualTypes[index], parameters, inferred, resolved)) {
                 return failed("type.generic-inference", "Cannot infer generic arguments", range)
             }
             index++
         }
-        if (complete && inferred.any({ _ == null })) {
+        if (complete && resolved.contains(false)) {
             return failed("type.generic-unresolved", "Not every generic parameter could be inferred", range)
-        }
-        index = 0
-        while (index < parameters.count) {
-            if (inferred[index] == null) inferred[index] = parameters[index]
-            index++
         }
         let substitution = GenericSubstitution(parameters, inferred)
         if (!complete) return GenericInferenceResult(substitution)
@@ -77,7 +78,8 @@ class {
         SemanticType formal,
         SemanticType actual,
         GenericParameterSemanticType[] parameters,
-        SemanticType[] inferred
+        SemanticType[] inferred,
+        Bool[] resolved
     ) -> Bool {
         if (!formal || !actual) return false
         if (formal.kind() == "generic-parameter") {
@@ -85,7 +87,10 @@ class {
             var Int index
             while (index < parameters.count) {
                 if (parameters[index].value() == parameter.value()) {
-                    if (inferred[index] == null) inferred[index] = actual
+                    if (resolved[index] == false) {
+                        inferred[index] = actual
+                        resolved[index] = true
+                    }
                     return inferred[index].value() == actual.value()
                 }
                 index++
@@ -97,14 +102,15 @@ class {
             let formalArray = (ArraySemanticType)formal
             let actualArray = (ArraySemanticType)actual
             return formalArray.dimensions == actualArray.dimensions &&
-                unify(formalArray.elementType, actualArray.elementType, parameters, inferred)
+                unify(formalArray.elementType, actualArray.elementType, parameters, inferred, resolved)
         }
         if (formal.kind() == "nullable") {
             return unify(
                 ((NullableSemanticType)formal).underlyingType,
                 ((NullableSemanticType)actual).underlyingType,
                 parameters,
-                inferred
+                inferred,
+                resolved
             )
         }
         if (formal.kind() == "function") {
@@ -116,10 +122,10 @@ class {
             if (formals.count != actuals.count) return false
             var Int index
             while (index < formals.count) {
-                if (!unify(formals[index], actuals[index], parameters, inferred)) return false
+                if (!unify(formals[index], actuals[index], parameters, inferred, resolved)) return false
                 index++
             }
-            return unify(formalFunction.returnType, actualFunction.returnType, parameters, inferred)
+            return unify(formalFunction.returnType, actualFunction.returnType, parameters, inferred, resolved)
         }
         if (formal.kind() == "generic-instance") {
             let formalInstance = (GenericInstanceSemanticType)formal
@@ -130,7 +136,7 @@ class {
             if (formals.count != actuals.count) return false
             var Int index
             while (index < formals.count) {
-                if (!unify(formals[index], actuals[index], parameters, inferred)) return false
+                if (!unify(formals[index], actuals[index], parameters, inferred, resolved)) return false
                 index++
             }
             return true
