@@ -178,6 +178,9 @@ class {
         for (source in lexicalSources) {
             for (value in source.importValues()) {
                 if (value.staticImport && staticOwner(value).value == identity.value) return true
+                // An ordinary type import exposes receiver syntax, not bare static names.
+                if (!value.staticImport && value.importedName.endsWith(identity.name) &&
+                    candidates(value.importedName).any({ _.value == identity.value })) return true
             }
             for (value in source.defaultImportValues()) {
                 if (!value.staticImport) continue
