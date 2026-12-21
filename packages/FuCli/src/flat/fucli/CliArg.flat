@@ -350,7 +350,11 @@ class {
         Int lineLength,
         formatter(CliArg) -> String
     ) -> String[] {
-        let Int gutterSpace = args.max({ visibleCount(formatter(_)) }) + gutter.count
+        if (args.isEmpty) return Array()
+
+        // The maximum is one of the Int widths, not List.max's empty sentinel.
+        let widest = (Int)args.max({ visibleCount(formatter(_)) })
+        let gutterSpace = widest + gutter.count
 
         return args.map((arg) => {
             let key = formatter(arg)

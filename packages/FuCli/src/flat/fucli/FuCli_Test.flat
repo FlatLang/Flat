@@ -37,6 +37,14 @@ testable class {
         expect(cli.description).toBe("Tool help")
     }
 
+    test `command descriptions align at the widest visible key plus the gutter`() {
+        let root = CliArg("tool", args: [CliArg("go", description: "Start"),
+            CliArg("status", description: "Check")])
+        let help = root.getHelp([root], false, false, 100).help
+        expect(help.contains("    go        Start\n    status    Check")).toBe(true)
+        expect(help.contains("Options:")).toBe(false)
+    }
+
     test `help categories omit absent groups and preserve display order`() {
         let mixed = CliArg("tool", args: [CliArg.wildcard("file"), CliArg("--flag")],
             argumentHelpDisplay: "input", commandHelpDisplay: "unused", optionHelpDisplay: "switch")
