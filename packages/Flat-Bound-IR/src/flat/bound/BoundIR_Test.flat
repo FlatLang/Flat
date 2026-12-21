@@ -4,6 +4,22 @@ import flat/compiler/models
 import flat/semantic/types
 
 testable class {
+    test `interpolation segments require exactly one payload`() {
+        let range = BoundIR_TestFixture().range()
+        let value = BoundLiteralExpression(range, SemanticTypes.intType(), "7")
+        let text = BoundInterpolatedStringSegment(range, "prefix", null)
+        let hole = BoundInterpolatedStringSegment(range, null, value)
+        expect(text.literal()).toBe(true)
+        expect(text.expression).toBe(null)
+        expect(hole.literal()).toBe(false)
+        expect(hole.expression).toBe(value)
+        var Int rejected = 0
+        try { BoundInterpolatedStringSegment(range, null, null) }
+        catch (Exception error) { rejected++ }
+        try { BoundInterpolatedStringSegment(range, "prefix", value) }
+        catch (Exception error) { rejected++ }
+        expect(rejected).toBe(2)
+    }
     test `parent evidence must match the direct parent declaration`() {
         let fixture = BoundIR_TestFixture()
         let child = UserClassSemanticType(fixture.declaration("class", "Child", 50))

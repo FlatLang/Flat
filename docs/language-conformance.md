@@ -510,6 +510,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Strings and interpolation
 
+- ir: BoundIR: interpolation segments require exactly one payload
 - README: Escaped interpolation markers
 - lex: IncrementalStringSplit: escaped open interpolation stays literal before a bracket at every split
 - README: Conditional text arguments

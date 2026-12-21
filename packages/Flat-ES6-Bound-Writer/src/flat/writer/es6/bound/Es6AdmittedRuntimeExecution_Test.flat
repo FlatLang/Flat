@@ -13,7 +13,7 @@ testable class {
         let fixture = Es6BoundWriter_TestFixture()
         let range = fixture.range()
         let type = SemanticTypes.stringType()
-        let control = "\"a\r\t" + (Char)8232 + (Char)8233 + "\""
+        let String control = "\"a\r\t" + (Char)8232 + (Char)8233 + "\""
         let first = BoundLiteralExpression(range, type, "read('A')")
         let second = BoundLiteralExpression(range, type, "read('B')")
         let direct = BoundInterpolatedStringExpression(range, [

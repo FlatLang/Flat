@@ -6,8 +6,8 @@ import flat/compiler/models
 data class {
     public construct(
         visible SourceRange range,
-        visible String literalSourceValue,
-        visible BoundExpression expression
+        visible String? literalSourceValue,
+        visible BoundExpression? expression
     ) {
         if (!range || (literalSourceValue == null && !expression) ||
             (literalSourceValue != null && expression)) {
