@@ -337,6 +337,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - ir: BoundParentEvidence: static method slots survive lowering and cannot skip required inputs
 - type: OverloadResolver: exact arity outranks otherwise identical defaulted overload
 - ir: BoundIR: selected call snapshots checked arguments and preserves widening through lowering
+- emit: Es6CallEmitter: constructor selection preserves named and default call syntax
 - emit: Es6CallEmitter: emits function and native calls in supplied argument order
 - node: Es6FunctionExecution: standalone contextual callbacks and preceding defaults execute once in call order
 - Open: Do out-of-order named arguments with effects retain source order when overload inference also inserts a default callback?

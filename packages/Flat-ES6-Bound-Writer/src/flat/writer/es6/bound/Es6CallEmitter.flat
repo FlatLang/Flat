@@ -68,7 +68,9 @@ class {
         String? constructorName = null
     ) -> String {
         if (constructorName) {
-            return ownerName + "." + constructorName + "(" + argumentText + ")"
+            // Capture the proved name before the first overloaded String.plus call.
+            let selected = constructorName
+            return ownerName + "." + selected + "(" + argumentText + ")"
         }
         return "new " + ownerName + "(" + argumentText + ")"
     }
