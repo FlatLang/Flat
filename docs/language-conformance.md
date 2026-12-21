@@ -332,6 +332,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: declaration receiver owns its parentheses before chained postfixes
 - parse: PrimitiveExpressionParser: declaration receiver rejects missing member at the postfix
 - parse: PrimitiveExpressionParser: optional declaration types preserve inference and reject missing local storage
+- bind: primitive/PrimitiveClassPartitionBinder: negation waits for the imported extension predicate result
 - bind: primitive/PrimitiveClassPartitionBinder: ordinary owner import exposes public extensions with receiver and trailing defaults
 - node: Es6ReceiverOverloadExecution: ordinary extension import executes default and explicit arguments
 - bind: primitive/PrimitiveClassPartitionBinder: imported extension receives the guarded generic local as a static argument
