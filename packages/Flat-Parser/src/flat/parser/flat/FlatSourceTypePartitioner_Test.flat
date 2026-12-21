@@ -99,7 +99,7 @@ testable class {
             // bodies (including assignment interpolations). Offset the retained suffix
             // so its token indexes and lexer locations still address the actual file.
             let tokens = part.tokenValues()
-            let startLine = fileName == "Future.flat" ? 51 : 99
+            let startLine = fileName == "Future.flat" ? 51 : 102
             let selected = tokens.filter((token) => token.location.lineNumber == 3 || token.location.lineNumber >= startLine)
             let offset = part.startTokenIndex + tokens.count - selected.count
             declarations.add(PrimitiveClassParser().parse(selected, snapshot, offset, "Future"))
@@ -107,7 +107,7 @@ testable class {
         let canonical = declarations.first.nestedClasses().first
         let overlay = declarations.last.nestedClasses().first
         expect(canonical.range.start.lineNumber).toBe(51)
-        expect(overlay.range.start.lineNumber).toBe(99)
+        expect(overlay.range.start.lineNumber).toBe(102)
         let merged = declarations.first.mergedWith(declarations.last)
         expect(merged.nestedClasses().count).toBe(1)
         let child = merged.nestedClasses().first

@@ -139,7 +139,7 @@ testable class {
                         expect(store.value.range.end.column).toBe(35)
                         found++
                     }
-                    if (piece.range.start.lineNumber == 40) {
+                    if (piece.range.start.lineNumber == 43) {
                         let raised = (PrimitiveThrowSyntax)piece.statement
                         expect(raised.range.start.column).toBe(23)
                         expect(raised.value.range.start.column).toBe(29)
