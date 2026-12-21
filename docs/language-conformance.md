@@ -375,6 +375,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: bare mapper rejects incompatible or shadowed methods
 - node: Es6ReceiverOverloadExecution: bare mapper invokes the captured receiver under Node
 - bind: primitive/PrimitiveClassPartitionBinder: statement callback keeps captured fields separate from this
+- bind: primitive/PrimitiveClassPartitionBinder: statement callback waits for the inferred stream owner
+- node: Es6ReceiverOverloadExecution: inferred stream in a statement callback executes under Node
 - bind: primitive/PrimitiveClassPartitionBinder: invalid callback fields retain the precise access range
 - node: Es6ReceiverOverloadExecution: async callback distinguishes captured and receiver fields under Node
 - node: Es6ReceiverOverloadExecution: single name arrow receives contextual input under Node
