@@ -251,6 +251,32 @@ testable class {
         expect(call.semanticType.kind()).toBe("generic-instance")
     }
 
+    async test `implicit invocation consumes callee before argument`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:implicit-callee"), "one")
+        let stream = Lexer().lex("class Bag<T> { public apply(test(T x, Int i) -> Int) -> Int { return test(item, 7); } public construct(visible T item) {} } class Main { public static check(Bag<action(Int) -> Int> items) -> Int { return items.apply({ _(_) }); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes)]).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Main" }).functionUnits().firstOrNull({ _.name == "check" })
+        Object statement = method.statements().first
+        BoundReturnStatement returned = (BoundReturnStatement)statement
+        Object result = returned.value
+        BoundCallExpression call = (BoundCallExpression)result
+        Object argument = call.argumentValues().first
+        BoundLambdaExpression callback = (BoundLambdaExpression)argument
+        Object body = callback.body
+        BoundFunctionInvocationExpression invocation = (BoundFunctionInvocationExpression)body
+        Object target = invocation.functionValue
+        BoundReferenceExpression callee = (BoundReferenceExpression)target
+        Object operand = invocation.argumentValues().first
+        BoundReferenceExpression index = (BoundReferenceExpression)operand
+        expect(callee.symbolIdentity.value).toBe(callback.parameterValues().first.identity.value)
+        expect(index.symbolIdentity.value).toBe(callback.parameterValues().last.identity.value)
+    }
+
     async test `implicit callback method receiver keeps its parameter identity`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-receiver"), "one")
         let stream = Lexer().lex("class Item { public construct(visible Int number) {} public kind() -> Int => number } class Bag<T> { public construct(visible T item) {} public any(test(T x, Int i, Bag<T> list) -> Bool) -> Bool { return test(item, 0, this); } } class Main { public static check(Bag<Item> items) -> Bool { return items.any({ _.kind() == _x.number }); } }")

@@ -459,6 +459,13 @@ class {
         ))
     }
 
+    nextImplicitParameter() -> LocalBinding {
+        if (implicitParameterIndex >= implicitParameters.count) {
+            throw Exception("Too many implicit lambda parameter references")
+        }
+        return implicitParameters[implicitParameterIndex++]
+    }
+
     namedType(String name) -> SemanticType {
         if (name == "Bool") return SemanticTypes.boolType()
         if (name == "Byte") return SemanticTypes.byteType()
@@ -1118,10 +1125,7 @@ class {
                     parameter.name, parameter.identity)
             }
             if (value.name == "_" && implicitParameters.isNotEmpty) {
-                if (implicitParameterIndex >= implicitParameters.count) {
-                    throw Exception("Too many implicit lambda parameter references")
-                }
-                let parameter = implicitParameters[implicitParameterIndex++]
+                let parameter = nextImplicitParameter()
                 return BoundReferenceExpression(value.range, parameter.semanticType,
                     parameter.name, parameter.identity)
             }
@@ -1426,7 +1430,9 @@ class {
             if (value.namedArgumentValues().isNotEmpty) {
                 throw Exception("Named call arguments require callable parameter binding")
             }
-            let local = locals.reverse().firstOrNull({ _.name == value.name })
+            // In _(_) the callable consumes the first slot before its operand.
+            let local = value.name == "_" && implicitParameters.isNotEmpty ?
+                nextImplicitParameter() : locals.reverse().firstOrNull({ _.name == value.name })
             if (!local && callables.any((candidate) => candidate.name == value.name))
                 return bindDeclaredFunctionCall(value, locals, callables)
             let arguments = BoundExpression[]
