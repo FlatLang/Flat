@@ -1696,6 +1696,19 @@ testable class {
         }
     }
 
+    async test `guarded throw reads a proved local without changing storage`() {
+        let sources = [defaultSource("app", "Box",
+            "class Box { static run(Box? value) { if (value != null) { throw value; } } }")]
+        let owner = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits().first
+        let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+        Object branchSource = method.statements().first
+        BoundIfStatement branch = (BoundIfStatement)branchSource
+        Object throwSource = branch.thenValues().first
+        BoundThrowStatement thrown = (BoundThrowStatement)throwSource
+        expect(method.parameterValues().first.semanticType.kind()).toBe("nullable")
+        expect(thrown.value.semanticType.value()).toBe(owner.semanticType.value())
+    }
+
     async test `nullable local reassignment retains declared storage and requires a fresh guard`() {
         let sources = [defaultSource("app", "Box",
             "class Box { visible Int count; static run(Box? value) -> Int { if (value) { value = null; if (value != null) { return value.count; } } return 0; } }")]

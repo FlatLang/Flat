@@ -109,6 +109,7 @@ class {
                 !statement.class.isOfType(PrimitiveAssignmentSyntax.class) &&
                 !statement.class.isOfType(PrimitiveLocalDeclarationSyntax.class) &&
                 !statement.class.isOfType(PrimitiveReturnSyntax.class) &&
+                !statement.class.isOfType(PrimitiveThrowSyntax.class) &&
                 !statement.class.isOfType(PrimitiveExpressionStatementSyntax.class))
                 scopeLocals = PrimitiveNullableLocalFlow.clear(scopeLocals)
             if (statement.class.isOfType(PrimitiveAssignmentSyntax.class))
