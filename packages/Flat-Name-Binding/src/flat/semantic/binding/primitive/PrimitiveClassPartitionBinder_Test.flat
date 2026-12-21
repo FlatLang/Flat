@@ -60,6 +60,26 @@ testable class {
         }
     }
 
+    async test `nested callback waits for an inferred method on a captured constructed local`() {
+        let sources = ["class Tokenizer { public tokenize(EventStream input) => EventStream().on(\"start\", (_, stream) => { let engine = ZEngine(); input.on<String>(\"data\", (data) => { let chunk = engine.tokenize(data); stream.record(chunk); }); }) }",
+            "class EventStream { public on<T>(String name, action(T data, EventStream stream)) => this\n public emit<T>(String name, T data) => data\n public record(String data) {} }",
+            "class ZEngine { public tokenize(String data) => EventStream().emit(\"data\", data) }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:listener:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let tokenizer = units.firstOrNull({ _.identity.name == "Tokenizer" })
+            let method = tokenizer.functionUnits().firstOrNull({ _.name == "tokenize" })
+            expect(method.returnType.value()).toBe(units.firstOrNull({ _.identity.name == "EventStream" }).semanticType.value())
+        }
+    }
+
     async test `listener infers after adapting its fixed event name to declared String`() {
         let sources = ["class Tokenizer { public tokenize(EventStream input) => EventStream().on(\"start\", (_, stream) => { input.on<String>(\"data\", (data) => { stream.record(data); }); }) }",
             "class EventStream { public on<T>(String name, action(T data, EventStream stream)) => this\n public record(String data) {} }",
