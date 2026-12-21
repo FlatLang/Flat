@@ -363,6 +363,7 @@ class {
         }
         if (!contextHierarchy) {
             contextHierarchy = TypeHierarchyComponent()
+            let publishedTraits = String[]
             for (source in ordered) {
                 for (syntax in source.allClassValues()) {
                     let scope = PrimitiveResolvedDeclarationContext(source, ordered, lexicalType: syntax)
@@ -381,6 +382,7 @@ class {
                         let parent = resolver.resolveReference(declaredParent)
                         templates.add((GenericInstanceSemanticType)parent)
                     }
+                    addPlainInterfaces(syntax, scope, syntaxes, contextHierarchy, publishedTraits, parents)
                     contextHierarchy.add(TypeHierarchyDeclaration(type, "class", parents,
                         genericParameters: genericParameters, genericParents: templates))
                     // Only the admitted canonical declaration owns universal-root authority.
@@ -1018,6 +1020,7 @@ class {
             } else if (rootSyntax) directParents.add(UserClassSemanticType(DeclarationIdentity(
                 SyntaxIslandIdentity(snapshot ?: rootSyntax.range.snapshot, "class", rootSyntax.range.startTokenIndex),
                 "class", rootSyntax.name)))
+            if (scope) addPlainInterfaces(syntax, scope, syntaxes, hierarchy, published, directParents)
             for (parent in concreteParents) {
                 if (directParents.none({ _.value() == parent.declarationType.value() })) directParents.add(parent.declarationType)
             }
@@ -1032,6 +1035,21 @@ class {
             throw Exception("Invalid array interface hierarchy: #{diagnostic.code} #{diagnostic.semanticType.value()}: #{diagnostic.message}")
         }
         return hierarchy
+    }
+
+    // Non-applied traits have a declaration edge but no substitution template.
+    addPlainInterfaces(PrimitiveClassSyntax syntax, PrimitiveResolvedDeclarationContext scope,
+        PrimitiveClassSyntax[] syntaxes, TypeHierarchyComponent hierarchy, String[] published,
+        UserClassSemanticType[] parents) {
+        for (name in syntax.implementedTypeNames()) {
+            if (name.contains("<")) continue
+            let identity = scope.resolve(name, syntax.range)
+            let contract = scope.interfaceFor(identity)
+            if (!contract || contract.genericParameterNames().isNotEmpty) continue
+            let parent = UserClassSemanticType(identity)
+            publishInterface(contract, parent, syntaxes, null, hierarchy, published, scope.scopeFor(identity))
+            if (parents.none({ _.value() == parent.value() })) parents.add(parent)
+        }
     }
 
     publishInterface(PrimitiveInterfaceSyntax contract, UserClassSemanticType declaration,
@@ -1051,6 +1069,15 @@ class {
         let templates = GenericInstanceSemanticType[]
         for (name in contract.parentTypeNames()) {
             let resolved = resolver.resolve(name)
+            if (context && resolved.kind() == "user-class") {
+                let plain = (UserClassSemanticType)resolved
+                let base = context.interfaceFor(plain.declarationIdentity)
+                if (base && base.genericParameterNames().isEmpty) {
+                    if (parents.none({ _.value() == plain.value() })) parents.add(plain)
+                    publishInterface(base, plain, syntaxes, snapshot, hierarchy, published, context.scopeFor(plain.declarationIdentity))
+                    continue
+                }
+            }
             if (resolved.kind() != "generic-instance") throw Exception("Inherited interface requires generic arguments")
             let instance = (GenericInstanceSemanticType)resolved
             let parent = instance.declarationType

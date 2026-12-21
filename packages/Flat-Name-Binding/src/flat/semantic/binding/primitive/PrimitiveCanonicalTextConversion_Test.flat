@@ -8,6 +8,17 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `field construction materializes declared text`() {
+        let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
+            defaultSource("flat", "Stream", "class Stream { public construct(private String name) {} }"),
+            defaultSource("flat", "Use", "class Use { public static Stream out = Stream(\"log\") }")]
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Use" })
+        let call = textCall(owner.fieldUnits().first.initializer)
+        let wrapped = textCall(call.argumentValues().first)
+        expect(wrapped.target.ownerType.declarationIdentity.value).toBe(units.firstOrNull({ _.identity.name == "String" }).identity.value)
+    }
+
     async test `structured constructor arguments retain array member scope`() {
         let sources = [defaultSource("flat", "Source", "class Source { public construct(visible Int element) {} }"),
             defaultSource("flat", "Target", "class Target { public construct(native_array Int[] items) {} }"),
