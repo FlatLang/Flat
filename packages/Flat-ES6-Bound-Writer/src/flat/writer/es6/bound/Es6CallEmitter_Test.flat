@@ -1,6 +1,12 @@
 package flat/writer/es6/bound
 
 testable class {
+    test `constructor selection preserves named and default call syntax`() {
+        let emitter = Es6CallEmitter()
+        expect(emitter.emitConstructorCall("Box", "x", "create")).toBe("Box.create(x)")
+        expect(emitter.emitConstructorCall("Box", "y")).toBe("new Box(y)")
+    }
+
     test `emits function and native calls in supplied argument order`() {
         let emitter = Es6CallEmitter()
         let identity = "stable:function:join"
