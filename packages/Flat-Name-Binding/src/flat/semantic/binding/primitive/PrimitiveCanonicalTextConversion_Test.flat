@@ -746,6 +746,18 @@ testable class {
         expect(textCall(call.argumentValues().first).target.ownerType.value()).toBe(text.semanticType.value())
     }
 
+    async test `Object text default uses checked canonical upcast`() {
+        let sources = objectArraySources()
+        sources.add(defaultSource("app", "Log", "class Log { public static log(Object obj = \"\") {} }"))
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Log" })
+        let method = owner.functionUnits().firstOrNull({ _.name == "log" })
+        Object source = method.parameterValues().first.defaultValue
+        BoundConversionExpression converted = (BoundConversionExpression)source
+        expect(converted.conversion.conversionKind).toBe("reference-upcast")
+        expect(textCall(converted.value).target.ownerType.declarationIdentity.name).toBe("String")
+    }
+
     async test `source text Object local constructs canonical String before proven upcast`() {
         let sources = objectArraySources()
         sources.add(defaultSource("app", "TextObject", "class TextObject { public static run() { let Object nonnumeric = \"-1.25\"; } }"))

@@ -1512,6 +1512,12 @@ class {
                 }
                 defaultValue = type.kind() == "nullable" ? PrimitiveStringAdapter.storageText(
                     defaultSource, defaultValue, type, declarationContext, constructors, typeHierarchy) : adaptText(defaultValue, type)
+                if (defaultValue.semanticType.kind() == "string" && type.kind() == "user-class" &&
+                    typeHierarchy && declarationContext && typeHierarchy.isRootClass((UserClassSemanticType)type)) {
+                    let text = PrimitiveStringAdapter.conditionalText(defaultSource, defaultValue, type,
+                        declarationContext, constructors, typeHierarchy)
+                    defaultValue = PrimitiveExpressionBinder.convertBound(text, type, false, typeHierarchy).requireExpression()
+                }
                 var TypeConversion conversion = TypeConversions.classify(
                     defaultValue.semanticType, type,
                     explicit: defaultValue.semanticType.kind() != "nullable" || type.kind() == "nullable"
