@@ -44,7 +44,13 @@ testable class {
             let syntax = (PrimitiveLambdaSyntax)parsed
             let result = PrimitiveExpressionBinder().bindCallback(syntax, contract, LocalBinding[], CallableSignature[])
             expect(result.succeeded).toBe(index < 2)
-            if (!result.succeeded) expect(result.diagnostic.range).toBe(syntax.range)
+            if (index == 2) expect(result.diagnostic.range).toBe(syntax.range)
+            if (index >= 3) {
+                expect(result.diagnostic.code).toBe("type.callback-return")
+                let start = index == 3 ? 14 : 10
+                expect(result.diagnostic.range.startTokenIndex).toBe(start)
+                expect(result.diagnostic.range.endTokenIndex).toBe(start + 1)
+            }
             index++
         }
     }

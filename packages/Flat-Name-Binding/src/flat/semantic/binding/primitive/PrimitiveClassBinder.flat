@@ -1804,10 +1804,11 @@ class {
             let receiver = capturedReceiver ? BoundReferenceExpression(syntax.range,
                 capturedReceiver.semanticType, "this", capturedReceiver.identity) : null
             var BoundExpression body = expression(syntax.body, receiver, publishedFields, scoped)
+            body = PrimitiveStringAdapter.callbackResult(body, context.returnType, declarationContext, callables, hierarchy)
             if (context.returnType.kind() != "generic-parameter" && context.returnType.kind() != "unknown" &&
                 context.returnType.value() != body.semanticType.value()) {
                 let conversion = TypeConversions.classify(body.semanticType, context.returnType, hierarchy: hierarchy)
-                if (!conversion.applicable) throw Exception("Callback return type mismatch")
+                if (!conversion.applicable) throw PrimitiveExpressionBinder.callbackReturnFailure(body.range)
                 body = BoundConversionExpression(body.range, context.returnType, body, conversion)
             }
             let captures = BoundReferenceExpression[]
@@ -1841,6 +1842,9 @@ class {
     }
 
     callbackReferences(BoundExpression value, String identity) -> Bool {
+        if (value.class.isOfType(BoundInterpolatedStringExpression.class))
+            return ((BoundInterpolatedStringExpression)value).segmentValues().any((part) =>
+                !part.literal() && callbackReferences(part.expression, identity))
         if (value.class.isOfType(BoundReferenceExpression.class))
             return ((BoundReferenceExpression)value).symbolIdentity.value == identity
         if (value.class.isOfType(BoundMemberAccessExpression.class))
@@ -2034,6 +2038,15 @@ class {
                 locals, constructors, typeHierarchy,
                 originalContract: originalCallbackContract, fields: fields
             )
+            if (bound.diagnostic && bound.diagnostic.code == "type.callback-return")
+                throw PrimitiveExpressionBinder.callbackReturnFailure(bound.diagnostic.range)
+            if (bound.succeeded) {
+                let expected = ((FunctionSemanticType)requiredType).returnType
+                let callback = (BoundLambdaExpression)bound.expression
+                if (expected.kind() != "generic-parameter" && expected.kind() != "unknown" &&
+                    !TypeConversions.classify(callback.body.semanticType, expected, hierarchy: typeHierarchy).applicable)
+                    throw PrimitiveExpressionBinder.callbackReturnFailure(callback.body.range)
+            }
             return bound.requireExpression()
         }
         // Explicit runtime metadata receivers bind through ordinary expression

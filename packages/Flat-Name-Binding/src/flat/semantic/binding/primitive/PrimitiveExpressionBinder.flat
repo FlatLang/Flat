@@ -108,6 +108,9 @@ class {
     }
 
     boundReferences(BoundExpression expression, String identity) -> Bool {
+        if (expression.class.isOfType(BoundInterpolatedStringExpression.class))
+            return ((BoundInterpolatedStringExpression)expression).segmentValues().any((part) =>
+                !part.literal() && boundReferences(part.expression, identity))
         if (expression.class.isOfType(BoundEvaluationExpression.class)) {
             let evaluation = (BoundEvaluationExpression)expression
             return statementReferences(evaluation.setup(), identity) || boundReferences(evaluation.value, identity)
@@ -152,7 +155,7 @@ class {
     }
 
     /** Keep concrete return conversions explicit before an ABI pass erases generic slots. */
-    typedCallbackReturns(BoundStatement[] statements, SemanticType resultType) -> BoundStatement[] {
+    typedCallbackReturns(BoundStatement[] statements, SemanticType resultType, CallableSignature[] callables) -> BoundStatement[] {
         let result = BoundStatement[]
         for (statement in statements) {
             if (statement.class.isOfType(BoundReturnStatement.class)) {
@@ -161,29 +164,35 @@ class {
                     returned.requiredType.kind() == "null")) {
                     result.add(statement)
                 } else {
-                    let conversion = TypeConversions.classify(returned.value.semanticType, resultType,
+                    let value = PrimitiveStringAdapter.callbackResult(returned.value, resultType,
+                        currentDeclarationContext, callables, currentHierarchy)
+                    let conversion = TypeConversions.classify(value.semanticType, resultType,
                         hierarchy: currentHierarchy)
-                    if (!conversion.applicable) throw Exception("Callback return type mismatch at token #{returned.range.startTokenIndex}")
-                    result.add(BoundReturnStatement(returned.range, resultType, returned.value, conversion))
+                    if (!conversion.applicable) throw callbackReturnFailure(value.range)
+                    result.add(BoundReturnStatement(returned.range, resultType, value, conversion))
                 }
             } else if (statement.class.isOfType(BoundIfStatement.class)) {
                 let branch = (BoundIfStatement)statement
                 result.add(BoundIfStatement(branch.range, branch.condition,
-                    typedCallbackReturns(branch.thenValues(), resultType),
-                    typedCallbackReturns(branch.elseValues(), resultType)))
+                    typedCallbackReturns(branch.thenValues(), resultType, callables),
+                    typedCallbackReturns(branch.elseValues(), resultType, callables)))
             } else if (statement.class.isOfType(BoundTryStatement.class)) {
                 let attempt = (BoundTryStatement)statement
                 let catches = BoundCatchClause[]
                 for (clause in attempt.catchValues()) {
                     catches.add(BoundCatchClause(clause.range, clause.local,
-                        typedCallbackReturns(clause.statements(), resultType), clause.acceptsSoftExceptions))
+                        typedCallbackReturns(clause.statements(), resultType, callables), clause.acceptsSoftExceptions))
                 }
-                result.add(BoundTryStatement(attempt.range, typedCallbackReturns(attempt.tryValues(), resultType),
-                    catches, typedCallbackReturns(attempt.finallyValues(), resultType)))
+                result.add(BoundTryStatement(attempt.range, typedCallbackReturns(attempt.tryValues(), resultType, callables),
+                    catches, typedCallbackReturns(attempt.finallyValues(), resultType, callables)))
             } else result.add(statement)
         }
         return result
     }
+
+    public static callbackReturnFailure(SourceRange range) -> PrimitiveContextBindingException =>
+        PrimitiveContextBindingException(BindingDiagnostic("type.callback-return", "Callback return type mismatch",
+            SyntaxIslandIdentity(range.snapshot, "callback-return", range.startTokenIndex), range))
 
     terminalStatements(BoundStatement[] statements) -> Bool {
         for (statement in statements) {
@@ -1273,7 +1282,7 @@ class {
                     if (resultType.kind() == "unknown" || resultType.kind() == "generic-parameter") {
                         resultType = returns.isEmpty ? SemanticTypes.unitType() : returns.first.requiredType
                     }
-                    statements.addAll(typedCallbackReturns(boundStatements, resultType))
+                    statements.addAll(typedCallbackReturns(boundStatements, resultType, callables))
                     if (resultType.value() != SemanticTypes.unitType().value() && !terminalStatements(statements)) {
                         throw Exception("Callback may complete without returning a value")
                     }
@@ -1300,6 +1309,8 @@ class {
             if (expected && value.statementValues().isEmpty &&
                 expected.returnType.kind() != "unknown" && expected.returnType.kind() != "generic-parameter" &&
                 expected.returnType.value() != body.semanticType.value()) {
+                body = PrimitiveStringAdapter.callbackResult(body, expected.returnType,
+                    currentDeclarationContext, callables, currentHierarchy)
                 let conversion = TypeConversions.classify(body.semanticType, expected.returnType,
                     hierarchy: currentHierarchy)
                 // Preserve independently inferred results when they cannot convert here.
@@ -1315,7 +1326,7 @@ class {
                 // Capture the selected symbol once, using its innermost type.
                 if (selected.identity.value == local.identity.value && !parameterNames.contains(local.name) &&
                     !captures.any({ _.symbolIdentity.value == local.identity.value }) &&
-                    (referencesName(value.body, local.name) || statementReferences(statements, local.identity.value))) {
+                    (referencesName(value.body, local.name) || boundReferences(body, local.identity.value) || statementReferences(statements, local.identity.value))) {
                     captures.add(BoundReferenceExpression(
                         value.range, selected.semanticType, selected.name, selected.identity
                     ))

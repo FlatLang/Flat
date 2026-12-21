@@ -124,6 +124,18 @@ class {
         return wrap(intrinsic, UserClassSemanticType(canonical.first), context, callables)
     }
 
+    /** Only source text producers acquire declared callback storage, never native references. */
+    public static callbackResult(BoundExpression value, SemanticType target,
+        PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
+        TypeHierarchyComponent? hierarchy) -> BoundExpression {
+        if (value.semanticType.kind() != "string" || !context ||
+            (!value.class.isOfType(BoundInterpolatedStringExpression.class) &&
+             !value.class.isOfType(BoundLiteralExpression.class))) return value
+        let text = context.candidates("flat/String")
+        if (text.count != 1 || target.value() != UserClassSemanticType(text.first).value()) return value
+        return wrap(value, target, context, callables, hierarchy)
+    }
+
     public static wrap(BoundExpression value, SemanticType required,
         PrimitiveResolvedDeclarationContext context, CallableSignature[] callables, TypeHierarchyComponent? hierarchy = null) -> BoundExpression {
         if (value.semanticType.value() == required.value()) return value

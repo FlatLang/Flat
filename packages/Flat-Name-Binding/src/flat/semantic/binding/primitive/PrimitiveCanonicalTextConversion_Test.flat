@@ -687,6 +687,23 @@ testable class {
         }
     }
 
+    async test `expression and block callbacks construct declared String results`() {
+        let sources = objectArraySources()
+        sources.add(defaultSource("flat", "Formatter", "class Formatter { static add(Int x) -> Int { return x; } public format(fn(Int x) -> String) -> String { return fn(7); } " +
+            "public first() -> String { return format({ \"n=" + '#' + "{add(_)}\" }); } " +
+            "public second() -> String { return format((n) => { return \"n=" + '#' + "{n}\"; }); } }"))
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Formatter" })
+        let text = units.firstOrNull({ _.identity.name == "String" })
+        for (method in owner.functionUnits()) {
+            if (method.name != "first" && method.name != "second") continue
+            let call = textCall(textReturn(method.statements().first).value)
+            let argument = call.argumentValues().first
+            let callback = (BoundLambdaExpression)argument
+            expect(callback.body.semanticType.value()).toBe(text.semanticType.value())
+        }
+    }
+
     async test `interpolated argument constructs canonical String before lazy Object upcast`() {
         let sources = objectArraySources()
         sources.add(defaultSource("app", "Sink", "class Sink { public trace(lazy Object value, Bool: enabled = true) {} }"))
