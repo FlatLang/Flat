@@ -1983,6 +1983,24 @@ testable class {
         return sources
     }
 
+    // One successful Core link belongs to one Compiler_Test instance, never the process.
+    async test `Core link fixture reuses only identical inputs within one instance`() {
+        let fixture = CoreLinkFixture()
+        let first = CompilerSource("Value.flat", "class Value {}")
+        let inputs = [first]
+        let code = fixture.link(inputs)
+        inputs[0] = CompilerSource("Value.flat", "class Value { public run() -> Int => 1 }")
+        expect(fixture.link([CompilerSource(first.identity, first.text)])).toBe(code)
+        expect(fixture.links).toBe(1)
+        fixture.link(inputs)
+        expect(fixture.links).toBe(2)
+        fixture.link([CompilerSource("other/Value.flat", inputs[0].text)])
+        expect(fixture.links).toBe(3)
+        let other = CoreLinkFixture()
+        other.link([CompilerSource("other/Value.flat", inputs[0].text)])
+        expect(other.links).toBe(1)
+    }
+
     // Exercise Flat calls through the linker, not a JavaScript approximation of its String ABI.
     async assertCoreStringProbe(String name, String expected) {
         let identity = "probes/" + name + ".flat"
