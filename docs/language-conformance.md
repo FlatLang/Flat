@@ -97,6 +97,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveInheritanceBinder: abstract visitor requires a concrete implementation of the same slot
 - parse: PrimitiveClassParser: retains field inputs and method contract on a data base
 - parse: PrimitiveClassParser: data constructor uses only uninitialized visible instance storage
+- parse: PrimitiveClassParser: only synthesized data constructors retain data provenance without local fields
+- bind: primitive/PrimitiveInheritanceBinder: implicit data child forwards inherited inputs to the selected parent constructor
 - bind: primitive/PrimitiveClassBinder: implicit data inputs default to their own storage without changing declared types
 - parse: PrimitiveClassParser: rejects repeated or reversed data modifiers at the offending token
 - parse: PrimitiveClassParser: callback input can omit its own name
