@@ -30,8 +30,10 @@ class Main {
 }
 '''.replace('ITEMS', items).replace('RAW', raw))
             types = root / 'Item.flat'
-            types.write_text('package probe\nclass Item {}\nclass Other {}\n')
-            sources = [main, types]
+            types.write_text('package probe\nclass Item {}\n')
+            other = root / 'Other.flat'
+            other.write_text('package probe\nclass Other {}\n')
+            sources = [main, types, other]
             if declared:
                 array = root / 'Array.flat'
                 array.write_text('package probe\nclass Array<E> { public construct() {} }\n')
@@ -60,4 +62,4 @@ class Main {
     def test_explicit_element_is_not_inferred_from_destination(self):
         self.check_fields(items='Other', error='type.primitive-conversion')
         self.check_fields(raw='Other', error='type.primitive-conversion')
-        self.check_fields(items='Missing', error='Missing')
+        self.check_fields(items='Missing', error='binding.type-unresolved: Missing')

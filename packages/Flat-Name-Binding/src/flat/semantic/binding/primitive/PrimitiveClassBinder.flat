@@ -312,7 +312,17 @@ class {
             var SemanticType fieldType = typeOf(field.typeName, field.nativeArrayStorage, field.nativeScalarStorage)
             var BoundExpression initializer
             let fieldSource = field.initializer
-            if (fieldSource != null && fieldSource.class.isOfType(PrimitiveUnarySyntax.class)) {
+            if (fieldSource != null && fieldSource.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class)) {
+                // Resolve the written element independently of the destination. Native fields
+                // need raw storage even when the source scope admits the Array class.
+                let empty = (PrimitiveEmptyArrayConstructionSyntax)fieldSource
+                var BoundExpression value
+                if (field.nativeArrayStorage) {
+                    let element = typeOf(empty.elementTypeName, memberRange: empty.range)
+                    value = BoundArrayExpression(empty.range, ArraySemanticType(element), BoundExpression[])
+                } else value = expression(empty, null, fields, LocalBinding[])
+                initializer = fieldInitializer(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
+            } else if (fieldSource != null && fieldSource.class.isOfType(PrimitiveUnarySyntax.class)) {
                 // Initializers have no constructor locals or receiver. Resolve earlier
                 // static fields through their canonical owner, as in static methods.
                 let value = expression(fieldSource, null, fields, LocalBinding[], fieldType)
