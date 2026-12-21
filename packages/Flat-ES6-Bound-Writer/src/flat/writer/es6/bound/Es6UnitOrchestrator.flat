@@ -19,12 +19,14 @@ class {
     parameterDefaults(BoundFunctionUnit functionUnit) -> Es6CodeResult {
         var String code = ""
         for (parameter in functionUnit.parameterValues()) {
-            if (!parameter.defaultValue) continue
-            let value = parameter.lazyParameter ? statements.expressions.emitDeferred(parameter.defaultValue) :
-                statements.expressions.emit(parameter.defaultValue)
-            if (!value.emitted) return value
-            let name = statements.expressions.storageName(parameter.identity.value)
-            code += "if (" + name + " === void 0) {\n" + value.setup + name + " = " + value.code + ";\n}\n"
+            if (let initial = parameter.defaultValue) {
+                let operand = initial
+                let value = parameter.lazyParameter ? statements.expressions.emitDeferred(operand) :
+                    statements.expressions.emit(operand)
+                if (!value.emitted) return value
+                let name = statements.expressions.storageName(parameter.identity.value)
+                code += "if (" + name + " === void 0) {\n" + value.setup + name + " = " + value.code + ";\n}\n"
+            }
         }
         return Es6CodeResult(code: code)
     }

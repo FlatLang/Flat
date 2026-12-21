@@ -174,8 +174,8 @@ class {
             for (parameter in value.parameterValues()) {
                 let name = storageName(parameter.identity.value)
                 parameters.add(name)
-                if (parameter.defaultValue) {
-                    let selected = nested.emit(parameter.defaultValue)
+                if (let initial = parameter.defaultValue) {
+                    let selected = nested.emit(initial)
                     if (!selected.emitted) return selected
                     defaults += "if (" + name + " === void 0) {\n" + selected.setup +
                         name + " = " + selected.code + ";\n}\n"

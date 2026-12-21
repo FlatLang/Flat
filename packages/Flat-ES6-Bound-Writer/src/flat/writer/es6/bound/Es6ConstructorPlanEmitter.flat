@@ -24,11 +24,12 @@ class {
         let parameters = functionUnit.parameterValues().map((value) => expressions.storageName(value.identity.value))
         var String defaults = ""
         for (parameter in functionUnit.parameterValues()) {
-            if (!parameter.defaultValue) continue
-            let value = expressions.emit(parameter.defaultValue)
-            if (!value.emitted) return value
-            let name = expressions.storageName(parameter.identity.value)
-            defaults += "if (" + name + " === void 0) {\n" + value.setup + name + " = " + value.code + ";\n}\n"
+            if (let initial = parameter.defaultValue) {
+                let value = expressions.emit(initial)
+                if (!value.emitted) return value
+                let name = expressions.storageName(parameter.identity.value)
+                defaults += "if (" + name + " === void 0) {\n" + value.setup + name + " = " + value.code + ";\n}\n"
+            }
         }
         let setup = statements.emitAll(plan.preBaseStatements(), includePrelude: false)
         if (!setup.emitted) return setup
