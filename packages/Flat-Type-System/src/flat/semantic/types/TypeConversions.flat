@@ -9,14 +9,17 @@ class {
         SemanticType toType,
         TypeHierarchyComponent? hierarchy = null
     ) -> TypeConversion {
-        if (fromType && toType && hierarchy && fromType.kind() == "primitive" &&
-            toType.kind() == "user-class") {
-            let distance = hierarchy.primitiveReceiverDistance((PrimitiveSemanticType)fromType,
-                (UserClassSemanticType)toType)
-            if (distance >= 0) return TypeConversion(fromType, toType,
-                "primitive-receiver", true, true, false, distance)
+        if (hierarchy) {
+            let evidence = hierarchy
+            if (fromType && toType && fromType.kind() == "primitive" &&
+                toType.kind() == "user-class") {
+                let distance = evidence.primitiveReceiverDistance((PrimitiveSemanticType)fromType,
+                    (UserClassSemanticType)toType)
+                if (distance >= 0) return TypeConversion(fromType, toType,
+                    "primitive-receiver", true, true, false, distance)
+            }
         }
-        return classify(fromType, toType, hierarchy: hierarchy)
+        return classify(fromType, toType, false, hierarchy)
     }
 
     public static classify(
@@ -35,38 +38,44 @@ class {
         if (fromType.value() == toType.value()) {
             return TypeConversion(fromType, toType, "identity", true, true, false, 0)
         }
-        if (fromType.kind() == "generic-parameter" && toType.kind() == "user-class" && hierarchy) {
-            let parameter = (GenericParameterSemanticType)fromType
-            if (parameter.constraint) {
-                // Only concrete non-nullable reference bounds prove upcasts.
-                // Never recurse through parameter bounds or use an explicit cast.
-                if (!isReference(parameter.constraint) || parameter.constraint.kind() == "generic-parameter")
+        if (hierarchy) {
+            let evidence = hierarchy
+            if (fromType.kind() == "generic-parameter" && toType.kind() == "user-class") {
+                let parameter = (GenericParameterSemanticType)fromType
+                let constraint = parameter.constraint
+                if (constraint) {
+                    let boundType = constraint
+                    // Only concrete non-nullable reference bounds prove upcasts.
+                    // Never recurse through parameter bounds or use an explicit cast.
+                    if (!isReference(boundType) || boundType.kind() == "generic-parameter")
+                        return none(fromType, toType)
+                    let bound = classify(boundType, toType, false, evidence)
+                    if (bound.applicable && bound.implicit) return TypeConversion(
+                        fromType, toType, "reference-upcast", true, true, false, 10 + bound.cost)
                     return none(fromType, toType)
-                let bound = classify(parameter.constraint, toType, hierarchy: hierarchy)
-                if (bound.applicable && bound.implicit) return TypeConversion(
-                    fromType, toType, "reference-upcast", true, true, false, 10 + bound.cost)
-                return none(fromType, toType)
+                }
+                let target = (UserClassSemanticType)toType
+                if (evidence.isRootClass(target))
+                    return TypeConversion(fromType, toType, "reference-upcast", true, true, false, 10)
             }
-            if (hierarchy.isRootClass((UserClassSemanticType)toType))
-                return TypeConversion(fromType, toType, "reference-upcast", true, true, false, 10)
-        }
-        if (fromType.kind() == "user-class" && toType.kind() == "generic-instance" && hierarchy) {
-            let distance = hierarchy.concreteGenericDistance((UserClassSemanticType)fromType,
-                (GenericInstanceSemanticType)toType)
-            if (distance > 0) return TypeConversion(fromType, toType,
-                "reference-upcast", true, true, false, 10 + distance)
-        }
-        if (fromType.kind() == "array" && toType.kind() == "generic-instance" && hierarchy) {
-            let distance = hierarchy.arrayDistance((ArraySemanticType)fromType,
-                (GenericInstanceSemanticType)toType)
-            if (distance >= 0) return TypeConversion(fromType, toType,
-                "reference-upcast", true, true, false, 10 + distance)
-        }
-        if (fromType.kind() == "generic-instance" && toType.kind() == "generic-instance" && hierarchy) {
-            let distance = hierarchy.genericDistance((GenericInstanceSemanticType)fromType,
-                (GenericInstanceSemanticType)toType)
-            if (distance > 0) return TypeConversion(fromType, toType,
-                "reference-upcast", true, true, false, 10 + distance)
+            if (fromType.kind() == "user-class" && toType.kind() == "generic-instance") {
+                let distance = evidence.concreteGenericDistance((UserClassSemanticType)fromType,
+                    (GenericInstanceSemanticType)toType)
+                if (distance > 0) return TypeConversion(fromType, toType,
+                    "reference-upcast", true, true, false, 10 + distance)
+            }
+            if (fromType.kind() == "array" && toType.kind() == "generic-instance") {
+                let distance = evidence.arrayDistance((ArraySemanticType)fromType,
+                    (GenericInstanceSemanticType)toType)
+                if (distance >= 0) return TypeConversion(fromType, toType,
+                    "reference-upcast", true, true, false, 10 + distance)
+            }
+            if (fromType.kind() == "generic-instance" && toType.kind() == "generic-instance") {
+                let distance = evidence.genericDistance((GenericInstanceSemanticType)fromType,
+                    (GenericInstanceSemanticType)toType)
+                if (distance > 0) return TypeConversion(fromType, toType,
+                    "reference-upcast", true, true, false, 10 + distance)
+            }
         }
         if (toType.kind() == "nullable") {
             let nullable = (NullableSemanticType)toType
@@ -112,43 +121,40 @@ class {
         if (fromType.kind() == "primitive" && toType.kind() == "primitive") {
             return primitive(fromType, toType, explicit)
         }
-        if (fromType.kind() == "generic-instance" && toType.kind() == "user-class" && hierarchy) {
-            // Project only to a proven ancestor declaration. Generic targets
-            // still use substituted invariant arguments, never this projection.
-            let distance = hierarchy.distance(
-                ((GenericInstanceSemanticType)fromType).declarationType,
-                (UserClassSemanticType)toType
-            )
-            if (distance > 0) {
-                return TypeConversion(fromType, toType, "reference-upcast", true, true, false, 10 + distance)
+        if (hierarchy) {
+            let evidence = hierarchy
+            if (fromType.kind() == "generic-instance" && toType.kind() == "user-class") {
+                // Project only to a proven ancestor declaration. Generic targets
+                // still use substituted invariant arguments, never this projection.
+                let distance = evidence.distance(
+                    ((GenericInstanceSemanticType)fromType).declarationType,
+                    (UserClassSemanticType)toType
+                )
+                if (distance > 0) {
+                    return TypeConversion(fromType, toType, "reference-upcast", true, true, false, 10 + distance)
+                }
             }
-        }
-        if (fromType.kind() == "user-class" && toType.kind() == "user-class" && hierarchy) {
-            let distance = hierarchy.distance(
-                (UserClassSemanticType)fromType,
-                (UserClassSemanticType)toType
-            )
-            if (distance > 0) {
-                return TypeConversion(fromType, toType, "reference-upcast", true, true, false, 10 + distance)
+            if (fromType.kind() == "user-class" && toType.kind() == "user-class") {
+                let source = (UserClassSemanticType)fromType
+                let target = (UserClassSemanticType)toType
+                let distance = evidence.distance(source, target)
+                if (distance > 0) {
+                    return TypeConversion(fromType, toType, "reference-upcast", true, true, false, 10 + distance)
+                }
+                if (explicit && evidence.distance(target, source) > 0) {
+                    return TypeConversion(fromType, toType, "checked-reference-cast", true, false, false, 20)
+                }
             }
-            if (explicit && hierarchy.distance(
-                (UserClassSemanticType)toType,
-                (UserClassSemanticType)fromType
-            ) > 0) {
+            if (explicit && declaredRoot(fromType, evidence) && isReference(toType)) {
                 return TypeConversion(fromType, toType, "checked-reference-cast", true, false, false, 20)
             }
-        }
-        if (explicit && fromType.kind() == "user-class" && hierarchy &&
-            hierarchy.isRootClass((UserClassSemanticType)fromType) && isReference(toType)) {
-            return TypeConversion(fromType, toType, "checked-reference-cast", true, false, false, 20)
         }
         if (isReference(fromType) && toType.kind() == "object") {
             return TypeConversion(fromType, toType, "reference-upcast", true, true, false, 10)
         }
         if (explicit && toType.kind() == "primitive" &&
             toType.value() != "primitive:Bool" &&
-            (fromType.kind() == "object" || (fromType.kind() == "user-class" && hierarchy &&
-                hierarchy.isRootClass((UserClassSemanticType)fromType)))) {
+            (fromType.kind() == "object" || declaredRoot(fromType, hierarchy))) {
             return TypeConversion(
                 fromType, toType, "numeric-unboxing", true, false, false, 30
             )
@@ -157,6 +163,16 @@ class {
             return TypeConversion(fromType, toType, "reference-cast", true, false, false, 20)
         }
         return none(fromType, toType)
+    }
+
+    static declaredRoot(SemanticType type, TypeHierarchyComponent? hierarchy) -> Bool {
+        if (type.kind() != "user-class") return false
+        let source = (UserClassSemanticType)type
+        if (hierarchy) {
+            let evidence = hierarchy
+            return evidence.isRootClass(source)
+        }
+        return false
     }
 
     static primitive(SemanticType fromType, SemanticType toType, Bool explicit) -> TypeConversion {

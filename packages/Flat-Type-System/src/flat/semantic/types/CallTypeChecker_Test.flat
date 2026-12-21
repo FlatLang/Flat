@@ -55,6 +55,11 @@ testable class {
             [SemanticTypes.stringType()], fixture.range(), hierarchy).diagnostic.code).toBe("type.call-argument")
         expect(TypeConversions.classify(SemanticTypes.doubleType(), owner,
             hierarchy: hierarchy).applicable).toBe(false)
+        let direct = TypeConversions.classifyReceiver(SemanticTypes.doubleType(), owner, hierarchy)
+        expect(direct.conversionKind).toBe("primitive-receiver")
+        expect(direct.cost).toBe(0)
+        expect(TypeConversions.classifyReceiver(SemanticTypes.doubleType(), root, hierarchy).cost).toBe(1)
+        expect(TypeConversions.classifyReceiver(SemanticTypes.doubleType(), owner).applicable).toBe(false)
         expect(TypeConversions.classifyReceiver(SemanticTypes.doubleType(), impostor,
             hierarchy).applicable).toBe(false)
         expect(TypeConversions.classifyReceiver(SemanticTypes.doubleType(), root,
