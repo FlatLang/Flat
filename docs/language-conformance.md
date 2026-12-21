@@ -513,6 +513,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Java: Literal.decodeStatement
 - lex: Lexer: preserves interpolated strings as one source ranged token
 - bind: primitive/PrimitiveClassPartitionBinder: explicit generic construction publishes the applied callback result before body binding
+- bind: primitive/PrimitiveClassPartitionBinder: static imports construct declared String arguments from source text
 - bind: primitive/PrimitiveClassPartitionBinder: guarded field calls see the declared String result of inferred interpolation
 - emit: Es6ExpressionEmitter: quoted source lexemes encode physical controls without reescaping source escapes
 - node: Es6ReceiverOverloadExecution: List shaped multiline margin executes exact payload and once ordered interpolation

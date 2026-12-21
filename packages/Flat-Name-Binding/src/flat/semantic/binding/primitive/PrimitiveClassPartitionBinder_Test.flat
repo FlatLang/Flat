@@ -4231,6 +4231,30 @@ testable class {
         }
     }
 
+    async test `static imports construct declared String arguments from source text`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Consumer { static run(Int n) -> String { return format(\"item:" + '#' + "n\"); } }",
+            "class Tools { public static format(String text, Bool flag = false) -> String => text\n }",
+            "class String { visible native String data; public construct(native String text) { data = text; } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-text:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let imports = PrimitiveBindingImport[]
+            if (contexts.isEmpty) imports.add(PrimitiveBindingImport("flat/Tools", syntax.range, staticImport: true))
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax], importValues: imports))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let text = units.firstOrNull({ _.identity.name == "String" }).semanticType
+            let owner = units.firstOrNull({ _.identity.name == "Consumer" })
+            expect(owner.functionUnits().firstOrNull({ _.name == "run" }).returnType.value()).toBe(text.value())
+        }
+    }
+
     async test `guarded field calls see the declared String result of inferred interpolation`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

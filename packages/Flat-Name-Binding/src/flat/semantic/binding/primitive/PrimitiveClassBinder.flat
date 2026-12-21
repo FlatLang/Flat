@@ -3351,9 +3351,12 @@ class {
                             for (argument in value.argumentValues()) {
                                 if (argument.class.isOfType(PrimitiveLambdaSyntax.class)) arguments.add(null)
                                 else {
-                                    let bound = expression(argument, receiver, fields, locals)
+                                    let formal = candidate.parameterTypes()[index]
+                                    let bound = PrimitiveStringAdapter.storageText(argument,
+                                        expression(argument, receiver, fields, locals), formal,
+                                        declarationContext, constructors, typeHierarchy)
                                     arguments.add(bound)
-                                    formals.add(candidate.parameterTypes()[index])
+                                    formals.add(formal)
                                     actuals.add(bound.semanticType)
                                 }
                                 index++
