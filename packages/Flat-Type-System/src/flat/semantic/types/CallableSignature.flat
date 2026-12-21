@@ -60,23 +60,29 @@ data class {
         if (callableKind.value != "function" && !ownerType) {
             throw Exception("Method and constructor callables require an owning type")
         }
-        if (ownerInstance && (!ownerType || !ownerGenericDeclaration ||
-            ownerInstance.declarationType.value() != ownerType.value() ||
-            ownerInstance.typeArguments().count != ownerGenericDeclaration.genericParameters().count)) {
-            throw Exception("Instantiated owner must match callable declaration and arity")
-        }
-        if (ownerGenericDeclaration && (!ownerType ||
-            ownerGenericDeclaration.identity != ownerType.declarationIdentity)) {
-            throw Exception("Owner generic declaration must belong to the callable owner")
-        }
-        if (callableKind.value == "constructor" && returnType.value() != ownerType.value()) {
-            if (returnType.kind() != "generic-instance") {
-                throw Exception("Constructor return type must be its owning type")
+        let selected = ownerInstance
+        if (selected) {
+            if (!matchesInstance(selected, requiredOwner(ownerType), ownerGenericDeclaration)) {
+                throw Exception("Instantiated owner must match callable declaration and arity")
             }
-            let instance = (GenericInstanceSemanticType)returnType
-            if (!ownerGenericDeclaration || instance.declarationType.value() != ownerType.value() ||
-                instance.typeArguments().count != ownerGenericDeclaration.genericParameters().count) {
-                throw Exception("Constructor instance must match its generic owner")
+        }
+        let declaration = ownerGenericDeclaration
+        if (declaration) {
+            let owner = requiredOwner(ownerType)
+            if (declaration.identity != owner.declarationIdentity) {
+                throw Exception("Owner generic declaration must belong to the callable owner")
+            }
+        }
+        if (callableKind.value == "constructor") {
+            let owner = requiredOwner(ownerType)
+            if (returnType.value() != owner.value()) {
+                if (returnType.kind() != "generic-instance") {
+                    throw Exception("Constructor return type must be its owning type")
+                }
+                let instance = (GenericInstanceSemanticType)returnType
+                if (!matchesInstance(instance, owner, ownerGenericDeclaration)) {
+                    throw Exception("Constructor instance must match its generic owner")
+                }
             }
         }
         if (!genericParameterValues || genericParameterValues.any({ !_ })) {
@@ -104,32 +110,67 @@ data class {
 
     /** Instantiate class parameters without reassigning them to the constructor declaration. */
     public instantiateConstructor(SemanticType[] typeArguments) -> CallableSignature {
-        if (callableKind.value != "constructor" || !ownerGenericDeclaration || !typeArguments ||
-            typeArguments.count != ownerGenericDeclaration.genericParameters().count) {
+        let owner = requiredOwner(ownerType)
+        let declaration = ownerGenericDeclaration
+        if (declaration) {
+            let formals = declaration.genericParameters()
+            if (callableKind.value != "constructor" || !typeArguments || typeArguments.count != formals.count) {
+                throw Exception("Constructor instantiation requires aligned owner type arguments")
+            }
+            let substitution = GenericSubstitution(formals, typeArguments)
+            return CallableSignature(identity, name, callableKind,
+                parameters.map({ substitution.apply(_) }),
+                GenericInstanceSemanticType(owner, typeArguments), owner,
+                optionalParameterCount, parameterNames(), genericParameters(), declaration,
+                asyncFunction: asyncFunction, externalName: externalName, dispatchIdentity: dispatchIdentity,
+                positionalLimit: positionalLimit, lazySlots: lazyParameters())
+        } else {
             throw Exception("Constructor instantiation requires aligned owner type arguments")
         }
-        let substitution = GenericSubstitution(ownerGenericDeclaration.genericParameters(), typeArguments)
-        return CallableSignature(identity, name, callableKind,
-            parameters.map({ substitution.apply(_) }),
-            GenericInstanceSemanticType(ownerType, typeArguments), ownerType,
-            optionalParameterCount, parameterNames(), genericParameters(), ownerGenericDeclaration,
-            asyncFunction: asyncFunction, externalName: externalName, dispatchIdentity: dispatchIdentity,
-            positionalLimit: positionalLimit, lazySlots: lazyParameters())
     }
 
-    public receiverType() -> SemanticType => ownerInstance ?: ownerType
+    public receiverType() -> SemanticType {
+        let instance = ownerInstance
+        if (instance) {
+            return instance
+        } else {
+            return requiredOwner(ownerType)
+        }
+    }
+
+    requiredOwner(UserClassSemanticType? owner) -> UserClassSemanticType {
+        if (owner) {
+            return owner
+        } else {
+            throw Exception("Callable requires an owning type")
+        }
+    }
+
+    matchesInstance(GenericInstanceSemanticType instance, UserClassSemanticType owner,
+        GenericDeclaration? declaration) -> Bool {
+        if (declaration) {
+            let arity = declaration.genericParameters().count
+            return instance.declarationType.value() == owner.value() && instance.typeArguments().count == arity
+        }
+        return false
+    }
 
     public instantiateReceiver(GenericInstanceSemanticType receiver) -> CallableSignature {
-        if (!ownerGenericDeclaration || !receiver ||
-            receiver.declarationType.value() != ownerType.value() ||
-            receiver.typeArguments().count != ownerGenericDeclaration.genericParameters().count) {
+        let owner = requiredOwner(ownerType)
+        let declaration = ownerGenericDeclaration
+        if (declaration) {
+            let formals = declaration.genericParameters()
+            if (!receiver || !matchesInstance(receiver, owner, declaration)) {
+                throw Exception("Receiver instantiation requires matching owner arguments")
+            }
+            let substitution = GenericSubstitution(formals, receiver.typeArguments())
+            return CallableSignature(identity, name, callableKind, parameters.map({ substitution.apply(_) }),
+                substitution.apply(returnType), owner, optionalParameterCount, parameterNames(),
+                genericParameters(), declaration, receiver, asyncFunction, externalName, dispatchIdentity, staticLazyProperty,
+                positionalLimit: positionalLimit, staticGetter: staticGetter, lazySlots: lazyParameters())
+        } else {
             throw Exception("Receiver instantiation requires matching owner arguments")
         }
-        let substitution = GenericSubstitution(ownerGenericDeclaration.genericParameters(), receiver.typeArguments())
-        return CallableSignature(identity, name, callableKind, parameters.map({ substitution.apply(_) }),
-            substitution.apply(returnType), ownerType, optionalParameterCount, parameterNames(),
-            genericParameters(), ownerGenericDeclaration, receiver, asyncFunction, externalName, dispatchIdentity, staticLazyProperty,
-            positionalLimit: positionalLimit, staticGetter: staticGetter, lazySlots: lazyParameters())
     }
 
     public genericParameters() -> GenericParameterSemanticType[] {

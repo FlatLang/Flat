@@ -122,6 +122,48 @@ testable class {
         expect(conflict.diagnostic.range).toBe(range)
     }
 
+    test `callable owner evidence requires matching identity and arity`() {
+        let fixture = TypeSystem_TestFixture()
+        let owner = fixture.userType("Box", 31)
+        let other = fixture.userType("Box", 32)
+        let parameter = GenericParameterSemanticType(owner.declarationIdentity, "E", 0)
+        let declaration = GenericDeclaration(owner.declarationIdentity, [parameter], owner)
+        let symbol = fixture.symbolIdentity("get", "instance-method", 33)
+        let kind = CallableKind("instance-method")
+        let method = CallableSignature(symbol, "get", kind, SemanticType[], parameter, owner,
+            ownerGenericDeclaration: declaration)
+        let element = SemanticTypes.intType()
+        let instance = GenericInstanceSemanticType(owner, [element])
+        expect(method.receiverType().value()).toBe(owner.value())
+        let selected = method.instantiateReceiver(instance)
+        expect(selected.receiverType().value()).toBe(instance.value())
+        expect(selected.returnType.value()).toBe(element.value())
+        var Int rejected
+        let invalid = [GenericInstanceSemanticType(other, [element]), GenericInstanceSemanticType(owner, [element, element])]
+        for (bad in invalid) {
+            try { method.instantiateReceiver(bad) } catch (Exception error) { rejected++ }
+            try {
+                CallableSignature(symbol, "get", kind, SemanticType[], parameter, owner,
+                    ownerGenericDeclaration: declaration, ownerInstance: bad)
+            } catch (Exception error) { rejected++ }
+            try {
+                CallableSignature(symbol, "Box", CallableKind("constructor"), SemanticType[], bad, owner,
+                    ownerGenericDeclaration: declaration)
+            } catch (Exception error) { rejected++ }
+        }
+        try {
+            CallableSignature(symbol, "get", kind, SemanticType[], parameter, other,
+                ownerGenericDeclaration: declaration)
+        } catch (Exception error) { rejected++ }
+        try {
+            CallableSignature(symbol, "get", kind, SemanticType[], parameter, owner, ownerInstance: instance)
+        } catch (Exception error) { rejected++ }
+        let free = CallableSignature(fixture.symbolIdentity("free", "function", 34), "free",
+            CallableKind("function"), SemanticType[], element)
+        try { free.receiverType() } catch (Exception error) { rejected++ }
+        expect(rejected).toBe(9)
+    }
+
     test `owner evidence retention`() {
         let fixture = TypeSystem_TestFixture()
         let owner = fixture.userType("Buffer", 31)
