@@ -11,26 +11,27 @@ class {
         if (conditionType.value() != SemanticTypes.boolType().value())
             return invalid("type.conditional-condition", "Conditional requires Bool", range)
         if (trueType.value() == falseType.value()) return TypedOperationResult(trueType)
-        var SemanticType common
-        if (trueType.kind() == "nullable" && TypeConversions.classify(falseType, trueType).applicable) common = trueType
-        else if (falseType.kind() == "nullable" && TypeConversions.classify(trueType, falseType).applicable) common = falseType
-        else if (trueType.kind() == "null" || falseType.kind() == "null") {
+        if (trueType.kind() == "nullable" && TypeConversions.classify(falseType, trueType).applicable)
+            return TypedOperationResult(trueType)
+        if (falseType.kind() == "nullable" && TypeConversions.classify(trueType, falseType).applicable)
+            return TypedOperationResult(falseType)
+        if (trueType.kind() == "null" || falseType.kind() == "null") {
             let other = trueType.kind() == "null" ? falseType : trueType
             try {
                 let lifted = NullableSemanticType(other)
                 if (TypeConversions.classify(trueType, lifted).applicable &&
-                    TypeConversions.classify(falseType, lifted).applicable) common = lifted
+                    TypeConversions.classify(falseType, lifted).applicable) return TypedOperationResult(lifted)
             } catch (Exception error) {
                 return invalid("type.conditional-branches", "Conditional branches have no common type", range)
             }
         }
-        if (common) return TypedOperationResult(common)
-        // Preserve the established nullable/null rules above. Hierarchy joining
-        // neither unwraps nullable values nor introduces new nullable targets.
-        if (hierarchy && hierarchy.valid && TypeConversions.isReference(trueType) &&
-            TypeConversions.isReference(falseType)) {
-            common = hierarchy.commonReference(trueType, falseType)
-            if (common) return TypedOperationResult(common)
+        // Hierarchy joining neither unwraps nullable values nor introduces nullable targets.
+        if (hierarchy) {
+            let evidence = hierarchy
+            if (evidence.valid && TypeConversions.isReference(trueType) && TypeConversions.isReference(falseType)) {
+                let common = evidence.commonReference(trueType, falseType)
+                if (common) return TypedOperationResult(common)
+            }
         }
         return invalid("type.conditional-branches", "Conditional branches have no common type", range)
     }
@@ -56,12 +57,13 @@ class {
             if (!valueType || valueType.kind() == requiredType.kind()) return TypedOperationResult(requiredType)
             return invalid("type.return-value", "Return value is not allowed for '#{requiredType.value()}'", range)
         }
-        if (!valueType) {
-            return invalid("type.return-missing", "Return value of '#{requiredType.value()}' is required", range)
+        if (valueType) {
+            let actual = valueType
+            let conversion = TypeConversions.classify(actual, requiredType)
+            if (conversion.applicable) return TypedOperationResult(requiredType, conversion)
+            return invalid("type.return", "Cannot return '#{actual.value()}' as '#{requiredType.value()}'", range)
         }
-        let conversion = TypeConversions.classify(valueType, requiredType)
-        if (conversion.applicable) return TypedOperationResult(requiredType, conversion)
-        return invalid("type.return", "Cannot return '#{valueType.value()}' as '#{requiredType.value()}'", range)
+        return invalid("type.return-missing", "Return value of '#{requiredType.value()}' is required", range)
     }
 
     public static unary(
