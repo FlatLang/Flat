@@ -3848,31 +3848,9 @@ class {
             if (projectedReceiver.semanticType.kind() == "generic-instance") {
                 let instanceObject = (Object)projectedReceiver.semanticType
                 let instance = (GenericInstanceSemanticType)instanceObject
-                let field = publishedFields.firstOrNull((candidate) =>
-                    instance.declarationType.value() == "class:#{candidate.canonicalOwner().value}" &&
-                    candidate.name == access.memberName)
-                let owner = constructors.firstOrNull((candidate) =>
-                    candidate.ownerType && candidate.ownerType.value() == instance.declarationType.value() &&
-                    candidate.ownerGenericDeclaration != null)
-                if (field && owner) {
-                    if (!field.visibleField) throw memberFailure(access,
-                        "binding.inaccessible-field", "Field '#{field.name}' is not visible at #{access.range.startTokenIndex}")
-                    let substitution = GenericSubstitution(
-                        owner.ownerGenericDeclaration.genericParameters(), instance.typeArguments())
-                    return BoundMemberAccessExpression(access.range,
-                        substitution.apply(field.semanticType), projectedReceiver, field.name, field.identity)
-                }
-                let property = constructors.firstOrNull((candidate) =>
-                    candidate.callableKind.value == "instance-method" &&
-                    candidate.ownerType.value() == instance.declarationType.value() &&
-                    candidate.name == access.memberName && candidate.parameterTypes().isEmpty)
-                if (property) {
-                    let target = property.instantiateReceiver(instance)
-                    let checked = CallTypeChecker.check(target, instance, SemanticType[], access.range)
-                    if (!checked.valid) throw Exception(checked.diagnostic.message)
-                    return BoundCallExpression(access.range, checked.semanticType, checked.target,
-                        projectedReceiver, BoundExpression[], checked.argumentConversions())
-                }
+                let member = PrimitiveAppliedProperty.bind(access, projectedReceiver, instance,
+                    publishedFields, constructors, typeHierarchy)
+                if (member) return member
             }
             if (projectedReceiver.semanticType.kind() == "user-class") {
                 let receiverType = (UserClassSemanticType)projectedReceiver.semanticType
@@ -4633,7 +4611,7 @@ class {
         return true
     }
 
-    memberFailure(PrimitiveMemberAccessSyntax access, String code, String message) -> PrimitiveContextBindingException {
+    public static memberFailure(PrimitiveMemberAccessSyntax access, String code, String message) -> PrimitiveContextBindingException {
         let range = access.range
         return PrimitiveContextBindingException(BindingDiagnostic(code, message,
             SyntaxIslandIdentity(range.snapshot, "member-access", range.startTokenIndex), range))

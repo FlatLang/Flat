@@ -1,0 +1,58 @@
+package flat/semantic/binding/primitive
+
+import flat/parser/flat
+import flat/bound
+import flat/semantic/types
+
+class {
+    // Search by applied inheritance depth. Keep the original receiver and the
+    // declaring member identity; substitute arguments from the declaring owner.
+    public static bind(PrimitiveMemberAccessSyntax access, BoundExpression receiver,
+        GenericInstanceSemanticType appliedReceiver, BoundFieldUnit[] publishedFields,
+        CallableSignature[] constructors, TypeHierarchyComponent? typeHierarchy) -> BoundExpression {
+        let visited = Array<String>()
+        var SemanticType[] candidates = Array<SemanticType>()
+        candidates.add(appliedReceiver)
+        while (candidates.isNotEmpty) {
+            var BoundExpression selected = null
+            let ancestors = Array<SemanticType>()
+            for (source in candidates) {
+                let owner = (GenericInstanceSemanticType)source
+                if (visited.contains(owner.value())) continue
+                visited.add(owner.value())
+                let field = publishedFields.firstOrNull((candidate) => !candidate.staticField &&
+                    candidate.name == access.memberName &&
+                    candidate.canonicalOwner().value == owner.declarationType.declarationIdentity.value)
+                let property = constructors.firstOrNull((candidate) =>
+                    candidate.callableKind.value == "instance-method" &&
+                    candidate.ownerType.value() == owner.declarationType.value() &&
+                    candidate.name == access.memberName && candidate.parameterTypes().isEmpty)
+                if (selected && (field || property)) throw PrimitiveClassBinder.memberFailure(access,
+                    "binding.ambiguous-member", "Ambiguous inherited member '#{access.memberName}'")
+                if (field) {
+                    if (!field.visibleField) throw PrimitiveClassBinder.memberFailure(access,
+                        "binding.inaccessible-field", "Field '#{field.name}' is not visible at #{access.range.startTokenIndex}")
+                    let declaration = constructors.firstOrNull((candidate) => candidate.ownerType &&
+                        candidate.ownerType.value() == owner.declarationType.value() && candidate.ownerGenericDeclaration != null)
+                    if (!declaration) throw PrimitiveClassBinder.memberFailure(access, "binding.unresolved-member",
+                        "Missing generic owner for field '#{field.name}'")
+                    let substitution = GenericSubstitution(declaration.ownerGenericDeclaration.genericParameters(), owner.typeArguments())
+                    selected = BoundMemberAccessExpression(access.range, substitution.apply(field.semanticType),
+                        receiver, field.name, field.identity)
+                } else if (property) {
+                    let target = property.instantiateReceiver(owner)
+                    let checked = CallTypeChecker.check(target, appliedReceiver, SemanticType[], access.range, typeHierarchy)
+                    if (!checked.valid) throw Exception(checked.diagnostic.message)
+                    let conversion = TypeConversions.classify(appliedReceiver, checked.target.receiverType(), hierarchy: typeHierarchy)
+                    selected = BoundCallExpression(access.range, checked.semanticType, checked.target,
+                        receiver, BoundExpression[], checked.argumentConversions(), receiverConversion: conversion)
+                } else if (typeHierarchy && !selected) {
+                    ancestors.addAll(typeHierarchy.appliedParents(owner))
+                }
+            }
+            if (selected) return selected
+            candidates = ancestors
+        }
+        return null
+    }
+}

@@ -88,6 +88,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Same-owner nested class overlays
 - README: Unnamed callback inputs in interface declarations
 - README: Inherited applied receiver
+- bind: primitive/PrimitiveClassPartitionBinder: applied child reads inherited field and getter through substituted parent
 - Web: docs/class-types: traits and interfaces cannot have formal constructors
 - Java: Trait.decodeStatement
 - Java: InterfaceDeclaration.decodeStatement
