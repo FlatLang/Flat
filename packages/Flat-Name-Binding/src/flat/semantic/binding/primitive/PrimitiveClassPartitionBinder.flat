@@ -833,6 +833,20 @@ class {
                 if (type) {
                     let owner = type.kind() == "generic-instance"
                         ? ((GenericInstanceSemanticType)type).declarationType : type
+                    // A receiver-only extension publishes its inferred result on the
+                    // imported static owner, not the receiver declaration.
+                    if (signatureContext && !call.safeAccess && call.argumentValues().isEmpty &&
+                        call.namedArgumentValues().isEmpty && call.typeArgumentNames().isEmpty &&
+                        signatures.any((candidate) => candidate.name == call.memberName &&
+                            candidate.callableKind.value == "static-method" && candidate.returnType.kind() == "unknown" &&
+                            candidate.parameterNames().isNotEmpty && candidate.parameterNames().first == "this" &&
+                            candidate.ownerType.declarationIdentity.value != signatureContext.classIdentity(syntax).value &&
+                            !boundNames.contains(candidate.ownerType.declarationIdentity.value) &&
+                            candidate.parameterTypes().first.value() == type.value() &&
+                            signatureContext.scopeForSnapshot(method.range.snapshot).importsExtension(candidate) &&
+                            CallTypeChecker.check(candidate, null, [type], call.range).valid) &&
+                        signatures.none((candidate) => candidate.name == call.memberName &&
+                            candidate.callableKind.value == "instance-method" && candidate.ownerType.value() == owner.value())) return true
                     if (signatures.any((candidate) => candidate.ownerType &&
                         candidate.ownerType.value() == owner.value() &&
                         candidate.name == call.memberName &&
