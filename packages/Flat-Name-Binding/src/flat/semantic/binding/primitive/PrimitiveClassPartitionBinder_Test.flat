@@ -41,6 +41,30 @@ testable class {
         }
     }
 
+    async test `condition waits for an imported predicate on a parameter field`() {
+        let sources = ["class Engine { public classify(Lexeme lexeme) -> Int { if (lexeme.value.isSurroundedByQuotes()) return 1; return 0; } }",
+            "data class Lexeme { visible String value; }",
+            "extension class Quotes { public isSurroundedByQuotes(String this) => Helper().predicate() }",
+            "class Helper { public predicate() => true }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:quotes:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            if (contexts.isEmpty) contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax],
+                importValues: [PrimitiveBindingImport("lib/Quotes", syntax.range)]))
+            else contexts.add(PrimitiveSourceBindingContext(contexts.count == 1 ? "app" : "lib", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let engine = units.firstOrNull({ _.identity.name == "Engine" })
+            Object statement = engine.functionUnits().firstOrNull({ _.name == "classify" }).statements().first
+            BoundIfStatement branch = (BoundIfStatement)statement
+            expect(branch.condition.semanticType.value()).toBe(SemanticTypes.boolType().value())
+        }
+    }
+
     async test `negation waits for the imported extension predicate result`() {
         let sources = ["class Handler { public static check(String value) -> Bool { return !value.isSymbol(); } }",
             "extension class Symbols { public isSymbol(String this) => Helper().predicate() }",
