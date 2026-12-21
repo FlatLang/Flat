@@ -19,6 +19,11 @@ testable class {
         expect(File(".folder/plain").isHidden).toBe(false)
     }
 
+    [Target js]
+    test `readChar returns the NUL sentinel`() {
+        expect(FileReader(File("fixture")).readChar()).toBe('\0')
+    }
+
     test `can create file`() {
         let value = File("test")
 
