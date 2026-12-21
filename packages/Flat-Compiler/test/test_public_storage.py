@@ -25,10 +25,10 @@ class Main {
 
 
 class PublicStorage(unittest.TestCase):
-    def probe(self, source, failure=None):
+    def probe(self, source, failure=None, main=MAIN):
         with tempfile.TemporaryDirectory() as tmp:
             files = [Path(tmp) / name for name in ('Main.flat', 'Stream.flat')]
-            files[0].write_text(MAIN if not failure or failure == 'binding.inaccessible-field' else
+            files[0].write_text(main if not failure or failure == 'binding.inaccessible-field' else
                                 'package probe\nclass Main { public static main() {} }\n')
             files[1].write_text(source)
             for i, inputs in enumerate((files, files[::-1])):
@@ -43,6 +43,15 @@ class PublicStorage(unittest.TestCase):
                 else:
                     self.assertEqual(result.returncode, 0, log)
                     self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '80 24\n80 36\n')
+
+    def test_inferred_forwarder(self):
+        source = STREAM.replace('80) {}', '''80) {}
+    public width(Bool select) => width(24)
+    public width(Int value, Int extra = 0) -> Int { contentWidth = value + extra; return contentWidth; }''')
+        main = MAIN.replace('let b = Stream(24)', 'let b = Stream(11)\n        b.width(true)')
+        self.probe(source, main=main)
+        self.probe(source.replace('width(24)', 'width(select)'), 'Cyclic inferred')
+        self.probe(source.replace('width(24)', 'width(null)'), "Argument 0 of 'null' is incompatible with 'primitive:Int'")
 
     def test_static_default(self):
         source = STREAM.replace('public Int contentWidth = 80', 'public Int contentWidth = Defaults.width')

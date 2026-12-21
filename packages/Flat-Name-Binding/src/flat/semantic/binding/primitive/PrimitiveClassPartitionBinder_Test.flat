@@ -6017,6 +6017,17 @@ testable class {
             .toBe(SemanticTypes.intType().value())
     }
 
+    async test `inferred forwarder selects typed optional overload`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:optional-forward"), "one")
+        let stream = Lexer().lex("class Value { public read(Bool flag) => read(42)\n" +
+            "public read(Int value, Int extra = 0) -> Int { return value + extra; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let bound = PrimitiveClassPartitionBinder().bind([syntax]).typeUnits().first
+        expect(bound.functionUnits().firstOrNull({ _.name == "read" }).returnType.value())
+            .toBe(SemanticTypes.intType().value())
+    }
+
     async test `typed overload does not await unrelated inferred overload`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:typed-overload-readiness"), "one")
         let stream = Lexer().lex(

@@ -434,6 +434,16 @@ class {
                 try {
                     let boundMethod = bindMethod(method, typeIdentity, type,
                         fields, inheritedFields, methodIndex)
+                    if (boundMethod.returnType.kind() == "unknown") {
+                        for (statement in boundMethod.statements()) {
+                            if (!statement.class.isOfType(BoundReturnStatement.class)) continue
+                            let result = ((BoundReturnStatement)statement).value
+                            if (result && result.class.isOfType(BoundCallExpression.class) &&
+                                ((BoundCallExpression)result).target.identity.declaration.value == boundMethod.identity.value) {
+                                throw Exception("Cyclic inferred method return in '#{syntax.name}'")
+                            }
+                        }
+                    }
                     boundMethods[methodIndex] = boundMethod
                     remaining--
                     progressed = true
@@ -986,7 +996,19 @@ class {
                 call.argumentValues().count + call.namedArgumentValues().count })
             let readyCandidates = exactCandidates.isNotEmpty ? exactCandidates : candidates
             if (!shadowed.contains(call.name) && readyCandidates.isNotEmpty &&
-                readyCandidates.all({ _.returnType.kind() == "unknown" })) return true
+                readyCandidates.all({ _.returnType.kind() == "unknown" })) {
+                // An exact-arity self edge cannot make progress by waiting. Let
+                // overload checking try a ready optional sibling without dropping
+                // the self candidate or changing overload precedence.
+                if (exactCandidates.count != 1 || !candidates.any({ _.returnType.kind() != "unknown" })) return true
+                let island = exactCandidates.first.identity.declaration.syntaxIdentity
+                if (!boundSyntax.methodValues().any((method) =>
+                    method.range.snapshot.value == island.snapshot.value &&
+                    method.range.startTokenIndex == island.ordinal &&
+                    call.range.snapshot.value == island.snapshot.value &&
+                    call.range.startTokenIndex >= island.ordinal &&
+                    call.range.endTokenIndex <= method.range.endTokenIndex)) return true
+            }
             for (argument in call.argumentValues()) {
                 if (awaitSameOwnerExpression(argument, type, shadowed)) return true
             }
