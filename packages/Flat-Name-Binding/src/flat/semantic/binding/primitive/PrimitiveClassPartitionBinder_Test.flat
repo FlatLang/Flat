@@ -4660,6 +4660,31 @@ testable class {
         }
     }
 
+    async test `empty parameter defaults distinguish declared and native arrays`() {
+        let sources = ["class String { public construct(native String text) {} }",
+            "class Array<E> { public construct() {} }",
+            "class Signature { public construct(String[] names = String[], native_array Int[] raw = Int[]) {} }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        var DeclarationIdentity arrayIdentity
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-default:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            if (syntax.name == "Array") arrayIdentity = DeclarationIdentity(
+                SyntaxIslandIdentity(snapshot, "class", syntax.range.startTokenIndex), "class", "Array")
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax]))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts, arrayDeclaration: arrayIdentity).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Signature" })
+        let parameters = owner.functionUnits().firstOrNull({ _.constructorFunction }).parameterValues()
+        let defaultType = parameters.first.defaultValue.semanticType
+        let names = (GenericInstanceSemanticType)defaultType
+        expect(names.declarationType.declarationIdentity.value).toBe(arrayIdentity.value)
+        expect(names.typeArguments().first.value()).toBe(units.firstOrNull({ _.identity.name == "String" }).semanticType.value())
+        expect(parameters.last.defaultValue.semanticType.kind()).toBe("array")
+    }
+
     async test `text adapter constructs canonical wrapper for substituted element`() {
         let sources = ["class Object {}", "class String { public construct(native String nativeText) {} }",
             "class Array<E> { public construct() {} public add(E value) {} }",
