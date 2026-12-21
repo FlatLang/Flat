@@ -121,6 +121,28 @@ testable class {
         }
     }
 
+    async test `switch assignment waits for the inferred positional extension overload`() {
+        let sources = ["class Engine { public scan(String contents, Char c) -> Int { var Int index = 2; switch c { '(' => index = contents.findEndingMatch(index, '(', ')') } return index; } }",
+            "extension class Quotes { public findEndingMatch(String this, Int index, Char start, Char end, Int direction = 1) => ZHelper().finish(index, direction)\n public findEndingMatch(String this, Int index, String start, String end) -> Int { return 99; } }",
+            "class ZHelper { public finish(Int index, Int direction) => index + direction }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:delimiter:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            if (contexts.isEmpty) contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax],
+                importValues: [PrimitiveBindingImport("lib/Quotes", syntax.range)]))
+            else contexts.add(PrimitiveSourceBindingContext("lib", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let engine = units.firstOrNull({ _.identity.name == "Engine" })
+            let body = engine.functionUnits().firstOrNull({ _.name == "scan" }).statements()
+            expect(body[1].unitKind()).toBe("switch")
+        }
+    }
+
     async test `condition waits for an imported predicate on a parameter field`() {
         let sources = ["class Engine { public classify(Lexeme lexeme) -> Int { if (lexeme.value.isSurroundedByQuotes()) return 1; return 0; } }",
             "data class Lexeme { visible String value; }",
