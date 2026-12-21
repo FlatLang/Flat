@@ -6885,6 +6885,29 @@ testable class {
         expect(((BoundLocalDeclarationStatement)second).initializer.semanticType.value()).toBe(SemanticTypes.boolType().value())
     }
 
+    async test `applied child reads inherited field and getter through substituted parent`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-property"), "one")
+        let stream = Lexer().lex("class Base<A,B> { visible var B item; visible var Bool completed; visible B result => item }\nclass Child<T> extends Base<Bool,T> {}\nclass Use { read(Child<Int> child) -> Int { return child.item; } status(Child<Int> child) -> Bool { return child.completed; } getResult(Child<Int> child) -> Int { return child.result; } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes)]).typeUnits()
+        let methods = units.firstOrNull({ _.identity.name == "Use" }).functionUnits()
+        let read = methods.firstOrNull({ _.name == "read" }).statements().first
+        let returnedItem = (BoundReturnStatement)read
+        let access = (BoundMemberAccessExpression)returnedItem.value
+        let item = units.firstOrNull({ _.identity.name == "Base" }).fieldUnits().firstOrNull({ _.name == "item" })
+        expect(access.memberIdentity.value).toBe(item.identity.value)
+        expect(access.semanticType.value()).toBe(SemanticTypes.intType().value())
+        let getResult = methods.firstOrNull({ _.name == "getResult" }).statements().first
+        let returnedResult = (BoundReturnStatement)getResult
+        let call = (BoundCallExpression)returnedResult.value
+        expect(call.target.ownerType.declarationIdentity.name).toBe("Base")
+        expect(call.semanticType.value()).toBe(SemanticTypes.intType().value())
+    }
+
     async test `binds generic field through scoped local initializer`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-field-local"), "one")
         let sources = ["class Box<E> { construct(visible E item) {} }",
