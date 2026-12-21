@@ -69,6 +69,19 @@ class PrimitiveOpaqueCodeBinder {
                     if (candidate.name == path.first) root = candidate
                     candidateIndex--
                 }
+                // Resolve qualified owners and deep instance chains as ordinary
+                // member reads. Keep native array projections on the ABI path.
+                if (path.count >= 3 && path.first != "this" && path.first != "super" &&
+                    (!root || path.count > 3 || path[2] != "data")) {
+                    var PrimitiveExpressionSyntax access = PrimitiveReferenceSyntax(piece.range, path.first)
+                    for (part in path.skip(1)) access = PrimitiveMemberAccessSyntax(piece.range, access, part)
+                    let member = PrimitiveClassBinder().bindScopedExpression(access, receiver, fields,
+                        locals, callables, typeResolver: currentTypeResolver,
+                        availableFields: availableFields, hierarchy: currentHierarchy)
+                    pieces.add(BoundExternalCodeSegment(piece.range, "", member, "identity"))
+                    pieceIndex++
+                    continue
+                }
                 if (!root) {
                     let lexicalStatic = path.count == 1 ? fields.firstOrNull((field) =>
                         field.staticField && field.name == path.first) : null

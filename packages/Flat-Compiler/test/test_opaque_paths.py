@@ -11,8 +11,6 @@ class File {
     public static class FileGlobal { visible static Int fs = 17 }
     public construct(visible Text location) {}
 }
-class Text { public construct(visible Buffer chars) {} }
-class Buffer { public construct(visible Int data) {} }
 '''
 MAIN = '''package app
 import io
@@ -31,10 +29,15 @@ class OpaquePaths(unittest.TestCase):
             src, dep = Path(tmp, 'Main.flat'), Path(tmp, 'File.flat')
             src.write_text(main)
             dep.write_text(model)
-            for first, second in ((src, dep), (dep, src)):
+            text, buffer = Path(tmp, 'Text.flat'), Path(tmp, 'Buffer.flat')
+            text.write_text('package io\nclass Text { public construct(visible Buffer chars) {} }\n')
+            buffer.write_text('package io\nclass Buffer { public construct(visible Int data) {} }\n')
+            files = [src, dep, text, buffer]
+            for order in (files, files[::-1]):
+                first = order[0]
                 with self.subTest(first=first.name):
                     out = first.with_suffix('.js')
-                    result = subprocess.run(['node', CLI, first, second, '-target', 'es6',
+                    result = subprocess.run(['node', CLI, *order, '-target', 'es6',
                                              '-main', 'app/Main', '-o', out], cwd=tmp,
                                             capture_output=True, text=True, timeout=60)
                     log = result.stdout + result.stderr

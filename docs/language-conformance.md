@@ -733,6 +733,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - driver: CompilerPackage: executes indexed field interpolation
 - ir: LoweringPass: external statement segments lower their operands without moving them outside the hole
 - node: Es6NativeExecution: external throw stays inside the selected native branch
+- bind: primitive/PrimitiveClassPartitionBinder: nested static field follows the imported root and canonical child identity
 - bind: primitive/PrimitiveOpaqueCodeBinder: opaque field lookup retains instance receiver and exact overlay member identity
 - ir: BoundFieldOwner: overlay field keeps member source while canonical owner survives lowering
 - emit: Es6FragmentEmitter: independent fragment uses the reserved parameter spelling without capturing ordinary storage
