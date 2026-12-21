@@ -5020,6 +5020,29 @@ testable class {
         expect(callback.resultBoxingConstructor.ownerType.declarationIdentity.name).toBe("Bool")
     }
 
+    async test `typed empty field arrays resolve the declared element and preserve native storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:empty-field"), "one")
+        let stream = Lexer().lex("class Holder {\nvisible var Item[] items = Item[]\nnative_array var Item[] raw = Item[]\n}\nclass Item {}\nclass Array<E> { construct() {} }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("probe", snapshot, classes)
+        ]).typeUnits()
+        let fields = units.firstOrNull({ _.identity.name == "Holder" }).fieldUnits()
+        let items = fields.firstOrNull({ _.name == "items" })
+        let raw = fields.firstOrNull({ _.name == "raw" })
+        let call = (BoundCallExpression)items.initializer
+        expect(call.target.name).toBe("Array")
+        expect(call.semanticType.value()).toBe(items.semanticType.value())
+        let type = (GenericInstanceSemanticType)call.semanticType
+        expect(type.typeArguments().first.value()).toBe(units.firstOrNull({ _.identity.name == "Item" }).semanticType.value())
+        expect(raw.initializer.semanticType.kind()).toBe("array")
+        expect(raw.initializer.semanticType.value()).toBe(raw.semanticType.value())
+    }
+
     async test `empty array local uses admitted declaration`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:declared-empty-array"), "one")
         let stream = Lexer().lex("class Array<E> { construct() {} public filter() -> E[] { let filtered = E[]; return filtered; } }")
