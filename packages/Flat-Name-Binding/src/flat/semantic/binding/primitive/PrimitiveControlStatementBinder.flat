@@ -709,6 +709,9 @@ class {
                                 callables, currentHierarchy, explicitStorage: true)))
                             continue
                         }
+                        if (currentTypeResolver.declarationContext) expression = PrimitiveStringAdapter.storageText(
+                            value.value, expression, target.semanticType, currentTypeResolver.declarationContext,
+                            callables, currentHierarchy)
                         let conversion = TypeConversions.classify(
                             expression.semanticType, target.semanticType,
                             explicit: value.assignmentOperator != "="

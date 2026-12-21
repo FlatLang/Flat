@@ -8,6 +8,16 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `bare field assignment constructs declared text`() {
+        let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
+            defaultSource("flat", "Stream", "class Stream { var String buffer; public flush() { buffer = \"\"; } }")]
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Stream" })
+        Object source = owner.functionUnits().firstOrNull({ _.name == "flush" }).statements().first
+        BoundMemberAssignmentStatement store = (BoundMemberAssignmentStatement)source
+        expect(textCall(store.value).target.ownerType.declarationIdentity.name).toBe("String")
+    }
+
     async test `field construction materializes declared text`() {
         let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
             defaultSource("flat", "Stream", "class Stream { public construct(private String name) {} }"),

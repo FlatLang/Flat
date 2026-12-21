@@ -15,7 +15,7 @@ class Main {
 STREAM = '''package flat
 trait OutputStream {}
 class ConsoleOutputStream implements OutputStream {
-    public construct(private String name) {}
+    public construct(private var String name) {}
 }
 '''
 
@@ -85,8 +85,8 @@ class Main {
             files = [Path(tmp) / name for name in ('Main.flat', 'String.flat', 'StringCharArray.flat')]
             source0 = '''package flat
 class Main {
-    public construct(private String name) {}
-    public write() { external { console.log(#{name.chars.data}); } }
+    public construct(private var String name) {}
+    public write() { name = "next"; external { console.log(#{name.chars.data}); } }
     public static main() { let stream = Main("log"); stream.write() }
 }
 '''
@@ -114,7 +114,7 @@ class StringCharArray {
                     log = (result.stdout + result.stderr)[-1000:]
                     if path == 'chars' and storage == 'visible':
                         self.assertEqual(result.returncode, 0, log)
-                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'log\n')
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'next\n')
                     else:
                         self.assertNotEqual(result.returncode, 0)
                         self.assertIn('Unsupported interpolation path', log)
