@@ -53,6 +53,7 @@ class {
         return null
     }
 
+    var SemanticType? currentReturnType
     var DeclarationIdentity? currentInitializingOwner
 
     public bind(
@@ -68,12 +69,14 @@ class {
         PrimitiveStructuralTypeResolver? typeResolver = null,
         TypeHierarchyComponent? hierarchy = null,
         PrimitiveExpressionBinder? expressionBinder = null,
-        DeclarationIdentity? initializingOwner = null
+        DeclarationIdentity? initializingOwner = null,
+        SemanticType? expectedReturnType = null
     ) -> PrimitiveStatementBindingResult {
         if (!syntax || !snapshot || !locals || !callables || !fields ||
             !availableFields || availableFields.any({ !_ })) {
             throw Exception("Primitive control binding requires syntax snapshot, locals, callables, and fields")
         }
+        currentReturnType = expectedReturnType
         currentInitializingOwner = initializingOwner
         currentExpressions = expressionBinder ?: PrimitiveExpressionBinder()
         currentHierarchy = hierarchy
@@ -644,7 +647,7 @@ class {
                     ownReceiver ? currentInitializingOwner : null)
                 let operand = classExpression(
                     value.value, receiver, fields, scopeLocals, callables,
-                    fieldDestination: value.assignmentOperator == "=" ? target.semanticType : null
+                    destination: value.assignmentOperator == "=" ? target.semanticType : null
                 )
                 if (value.assignmentOperator != "=") {
                     result.add(BoundExpressionStatement(value.range, PrimitiveClassBinder.bindMemberCompound(
@@ -698,7 +701,7 @@ class {
                         )
                         var BoundExpression expression = classExpression(
                             value.value, receiver, fields, scopeLocals, callables,
-                            fieldDestination: value.assignmentOperator == "=" ? target.semanticType : null
+                            destination: value.assignmentOperator == "=" ? target.semanticType : null
                         )
                         if (value.assignmentOperator != "=") {
                             result.add(BoundExpressionStatement(value.range, PrimitiveClassBinder.bindMemberCompound(
@@ -725,7 +728,7 @@ class {
                     )
                     var BoundExpression expression = classExpression(
                         value.value, receiver, fields, scopeLocals, callables,
-                        fieldDestination: staticTarget ? target.semanticType : null
+                        destination: staticTarget ? target.semanticType : null
                     )
                     if (target.semanticType.kind() == "nullable") expression = PrimitiveStringAdapter.storageText(
                         value.value, expression, target.semanticType, currentTypeResolver.declarationContext, callables, currentHierarchy)
@@ -908,7 +911,11 @@ class {
                             let assignment = PrimitiveAssignmentSyntax(store.range, store.name, store.value)
                             returned = storedValue(assignment, scopeLocals, callables, receiver, fields, true)
                         }
-                    } else returned = classExpression(returnValue, receiver, fields, scopeLocals, callables)
+                    } else {
+                        let target = currentReturnType
+                        returned = classExpression(returnValue, receiver, fields, scopeLocals, callables,
+                            destination: target && PrimitiveClassBinder.contextualConstruction(returnValue, target) ? target : null)
+                    }
                     result.add(BoundReturnStatement(
                         value.range, returned.semanticType, returned,
                         TypeConversions.classify(
@@ -1081,13 +1088,13 @@ class {
         BoundFieldUnit[] fields,
         LocalBinding[] incomingLocals,
         CallableSignature[] callables,
-        SemanticType? fieldDestination = null
+        SemanticType? destination = null
     ) -> BoundExpression {
         let locals = PrimitiveNullableLocalFlow.expressionLocals(syntax, incomingLocals)
-        if (fieldDestination && PrimitiveClassBinder.contextualConstruction(syntax, fieldDestination)) {
+        if (destination && PrimitiveClassBinder.contextualConstruction(syntax, destination)) {
             return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
                 currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy,
-                storageTarget: fieldDestination)
+                storageTarget: destination)
         }
         if (syntax.class.isOfType(PrimitiveArmValueSyntax.class) ||
             syntax.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class) ||
@@ -1991,10 +1998,10 @@ class {
         }
         if (syntax.class.isOfType(PrimitiveArraySyntax.class)) {
             // Structured bodies retain the same member scope inside array elements.
-            let array = PrimitiveExpressionBinder().bindArray((PrimitiveArraySyntax)syntax, fieldDestination,
+            let array = PrimitiveExpressionBinder().bindArray((PrimitiveArraySyntax)syntax, destination,
                 callables, currentHierarchy, currentTypeResolver?.declarationContext,
                 (element, expected) => classExpression(element, receiver, fields, locals, callables, expected))
-            return PrimitiveExpressionBinder.convertBound(array, fieldDestination, false, currentHierarchy).requireExpression()
+            return PrimitiveExpressionBinder.convertBound(array, destination, false, currentHierarchy).requireExpression()
         }
         let result = currentExpressions.bindNested(syntax, locals, callables)
         let diagnostic = result.diagnostic

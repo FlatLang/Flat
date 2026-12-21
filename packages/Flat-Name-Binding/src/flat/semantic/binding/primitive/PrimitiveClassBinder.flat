@@ -1097,7 +1097,8 @@ class {
                 arrayGetter,
                 arraySetter,
                 publishedFields,
-                methodTypeResolver(syntax), typeHierarchy
+                methodTypeResolver(syntax), typeHierarchy,
+                expectedReturnType: syntax.inferredReturnType ? null : returnType
             ).statements()
             if (syntax.inferredReturnType) {
                 let inferred = firstReturnType(bound)
@@ -1381,9 +1382,10 @@ class {
                 if (!conversion.applicable && deferredUnknown &&
                     returned.value.semanticType.kind() == "unknown") continue
                 if (!conversion.applicable) {
-                    throw Exception(
-                        "Method '#methodName' cannot return '#{returned.value.semanticType.value()}' as '#{returnType.value()}'"
-                    )
+                    let range = returned.value.range
+                    throw PrimitiveContextBindingException(BindingDiagnostic(
+                        "type.return", "Method '#methodName' cannot return '#{returned.value.semanticType.value()}' as '#{returnType.value()}'",
+                        SyntaxIslandIdentity(range.snapshot, "method-return", range.startTokenIndex), range))
                 }
             } else if (statement.class.isOfType(BoundExternalStatement.class)) {
                 for (piece in ((BoundExternalStatement)statement).segmentValues()) {

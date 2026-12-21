@@ -170,6 +170,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Named generic constructor arguments
 - bind: primitive/PrimitiveClassPartitionBinder: a nested receiver call reads condition capture before effects
 - bind: primitive/PrimitiveClassPartitionBinder: array argument conditions resolve members in the caller scope
+- bind: primitive/PrimitiveClassPartitionBinder: declared applied return supplies nested constructor context
 - bind: primitive/PrimitiveClassPartitionBinder: nullable applied left supplies fallback constructor context
 - bind: primitive/PrimitiveClassPartitionBinder: map callback sees guarded fallback result from a promoted field
 - bind: primitive/PrimitiveClassPartitionBinder: explicit generic construction keeps a hole before the last label

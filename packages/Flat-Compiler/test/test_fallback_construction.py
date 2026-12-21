@@ -69,3 +69,13 @@ class FallbackConstruction(unittest.TestCase):
                    ('type.call-no-match', "'Array'", (4, 50, 4, 61)))
         self.check(MAIN.replace('input?.filter({ _ > 0 }) ?: ', ''),
                    ('type.call-no-match', "'Array'", (4, 22, 4, 29)))
+
+    def test_declared_return(self):
+        source = MAIN.replace('Array<Int>? input) -> Array<Int>', 'Array<Int>? input) -> Int[]').replace(
+            'let result = input?.filter({ _ > 0 }) ?: Array()\n        return result',
+            'if (!input) return Array()\n        return input')
+        self.check(source)
+        self.check(source.replace('return Array()', 'return Array(true)'),
+                   ('type.call-no-match', "'Array'", (4, 28, 4, 39)))
+        self.check(source.replace('return Array()', 'return Array<Bool>()'),
+                   ('type.return', 'return', (4, 28, 4, 41)))
