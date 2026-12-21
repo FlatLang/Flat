@@ -64,6 +64,48 @@ class PlanForwarding(unittest.TestCase):
                         self.assertEqual(subprocess.check_output(['node', out], cwd=tmp, text=True,
                                                                  timeout=10), 'reset\nreset\nreset\n0 7 -1\n')
 
+    def test_parent_owner(self):
+        writer = WRITER.read_text()
+        start = writer.index('            let parentOwner =')
+        access = writer[start:writer.index('            let helper =', start)]
+        model = MODEL + '''
+class Owner { public construct(visible DeclarationIdentity declarationIdentity) {} }
+class Target { public construct(visible Owner? ownerType = null) {} }
+class Parent { public construct(visible Target target) {} }
+class Es6NameMangler { public static mangle(Int value) -> Int { return value } }
+'''
+        source = '''package probe
+class Main {
+    public static render(Parent parent) -> Es6CodeResult {
+ACCESS
+        return Es6CodeResult(parentOwner)
+    }
+    public static main() {
+        let found = render(Parent(Target(Owner(DeclarationIdentity(9)))))
+        let absent = render(Parent(Target()))
+        external { console.log(#{found.value}, #{absent.value}); }
+    }
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            main, dep = Path(tmp, 'Main.flat'), Path(tmp, 'Model.flat')
+            dep.write_text(model)
+            for index, fragment in enumerate((access, 'let parentOwner = parent.target.ownerType.declarationIdentity.value')):
+                main.write_text(source.replace('ACCESS', fragment))
+                for first, second in ((main, dep), (dep, main)):
+                    with self.subTest(first=first.name, index=index):
+                        out = Path(tmp, str(index) + first.stem + '.js')
+                        result = subprocess.run(['node', CLI, first, second, '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                                cwd=tmp, capture_output=True, text=True, timeout=60)
+                        log = (result.stdout + result.stderr)[-1100:]
+                        if index:
+                            self.assertNotEqual(result.returncode, 0)
+                            self.assertFalse(out.exists())
+                            self.assertIn("binding.unresolved-member: Unknown member 'declarationIdentity' on 'nullable:", log)
+                        else:
+                            self.assertEqual(result.returncode, 0, log)
+                            self.assertEqual(subprocess.check_output(['node', out], cwd=tmp, text=True, timeout=10), '9 -1\n')
+
     def test_forwarding(self):
         self.check()
 
