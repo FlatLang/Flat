@@ -29,6 +29,19 @@ testable class {
         expect(wrapped.target.ownerType.declarationIdentity.value).toBe(units.firstOrNull({ _.identity.name == "String" }).identity.value)
     }
 
+    async test `parent source text constructs canonical storage before nullable lift`() {
+        let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
+            defaultSource("flat", "Exception", "class Exception { public construct(visible String? message = \"\") {} }"),
+            defaultSource("flat", "Failure", "class Failure extends Exception { public construct() { super(\"published\"); } }")]
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Failure" })
+        let edge = owner.functionUnits().firstOrNull({ _.constructorFunction }).constructorPlan.parentCall
+        let declared = units.firstOrNull({ _.identity.name == "String" }).semanticType.value()
+        expect(textCall(edge.argumentValues().first).target.ownerType.value()).toBe(declared)
+        expect(edge.argumentConversions().first.fromType.value()).toBe(declared)
+        expect(edge.argumentConversions().first.toType.kind()).toBe("nullable")
+    }
+
     async test `structured constructor arguments retain array member scope`() {
         let sources = [defaultSource("flat", "Source", "class Source { public construct(visible Int element) {} }"),
             defaultSource("flat", "Target", "class Target { public construct(native_array Int[] items) {} }"),
