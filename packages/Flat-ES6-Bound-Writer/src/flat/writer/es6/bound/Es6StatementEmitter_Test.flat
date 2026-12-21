@@ -4,6 +4,15 @@ import flat/semantic/types
 import flat/bound
 
 testable class {
+    test `required code preserves empty success and rejects diagnostics`() {
+        expect(Es6CodeResult(code: "").requireCode()).toBe("")
+        let failure = Es6CodeResult(diagnostic: Es6BackendDiagnostic("es6.test", "failed"))
+        var Bool rejected
+        try { failure.requireCode() }
+        catch (Exception error) { rejected = true }
+        expect(rejected).toBe(true)
+    }
+
     test `external comments escape each terminator before adjacent code`() {
         let range = Es6BoundWriter_TestFixture().range()
         let statement = BoundExternalStatement(range, "es6", [
