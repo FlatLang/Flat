@@ -20,6 +20,17 @@ testable class {
         expect(reference.symbolIdentity.value).toBe(defaults.fieldUnits().first.identity.value)
     }
 
+    async test `implicit instance calls construct source text`() {
+        let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
+            defaultSource("flat", "Stream", "class Stream { public write(String text) => this {} public flush() { write(\" \").write(\" \"); } }")]
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Stream" })
+        Object source = owner.functionUnits().firstOrNull({ _.name == "flush" }).statements().first
+        BoundExpressionStatement statement = (BoundExpressionStatement)source
+        let inner = textCall(textCall(statement.expression).receiver)
+        expect(textCall(inner.argumentValues().first).target.ownerType.declarationIdentity.name).toBe("String")
+    }
+
     async test `bare field assignment constructs declared text`() {
         let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
             defaultSource("flat", "Stream", "class Stream { var String buffer; public flush() { buffer = \"\"; } }")]

@@ -40,6 +40,19 @@ class FieldConstruction(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, log)
                     self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), expected)
 
+    def test_implicit_write(self):
+        stream = '''package flat
+trait OutputStream {}
+class ConsoleOutputStream implements OutputStream {
+    public construct(String message) { write(ARG).write(message) }
+    public write(String text) => this { external js { console.log(#{text.data}); } }
+}
+'''
+        self.check('"log"', stream_source=stream.replace('ARG', '"space"'),
+                   expected='log\nspace\nspace\nlog\ntrue\n')
+        for invalid in ('false', 'null', 'message.data'):
+            self.check('"log"', "No overload of 'write'", stream.replace('ARG', invalid))
+
     def test_object_default(self):
         with tempfile.TemporaryDirectory() as tmp:
             main = Path(tmp) / 'Main.flat'
