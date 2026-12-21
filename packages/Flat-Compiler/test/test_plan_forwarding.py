@@ -1,4 +1,5 @@
 """Compile the real constructor-plan wrapper and helper signature with small IR doubles."""
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -57,11 +58,23 @@ class PlanForwarding(unittest.TestCase):
                     result = subprocess.run(['node', CLI, first, second, '-target', 'es6',
                                              '-main', 'probe/Main', '-o', out], cwd=tmp,
                                             capture_output=True, text=True, timeout=60)
-                    log = (result.stdout + result.stderr)[-1100:]
+                    log = result.stdout + result.stderr
                     if bad:
-                        self.assertNotEqual(result.returncode, 0)
+                        self.assertEqual(result.returncode, 1, log[-1100:])
                         self.assertFalse(out.exists())
-                        self.assertIn("Method Main.emit token 5: No overload of 'emitBody'", log)
+                        report, = (json.loads(line) for line in log.splitlines()
+                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        self.assertTrue(report['complete'])
+                        self.assertEqual(report['diagnosticCount'], 1)
+                        record, = report['records']
+                        self.assertEqual(record['code'], 'type.call-no-match')
+                        self.assertEqual(record['message'],
+                                         "No overload of 'emitBody' accepts the supplied receiver and arguments")
+                        self.assertEqual(record['source'], str(main.resolve()))
+                        self.assertEqual(record['range'], {
+                            'startLine': 5, 'startColumn': 22, 'endLine': 5, 'endColumn': 71,
+                            'startTokenIndex': 32, 'endTokenIndex': 42,
+                        })
                     else:
                         self.assertEqual(result.returncode, 0, log)
                         self.assertEqual(subprocess.check_output(['node', out], cwd=tmp, text=True,
