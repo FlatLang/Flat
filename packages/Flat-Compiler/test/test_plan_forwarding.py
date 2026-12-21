@@ -9,7 +9,7 @@ CLI = ROOT / 'Flat-Compiler/dist/es6/index.js'
 WRITER = ROOT / 'Flat-ES6-Bound-Writer/src/flat/writer/es6/bound/Es6ConstructorPlanEmitter.flat'
 MODEL = '''package probe
 class DeclarationIdentity { public construct(visible Int value) {} }
-class BoundFunctionUnit {}
+class BoundFunctionUnit { visible Int value = 7 }
 class BoundTypeUnit {}
 class Es6ExpressionOrchestrator {
     public resetOwner() { external { console.log('reset'); } }
@@ -19,7 +19,7 @@ class Es6CodeResult { public construct(visible Int value) {} }
 MAIN = '''package probe
 class Main {
 METHOD
-        if (emptyFields) return Es6CodeResult(emptyFields.value)
+        if (emptyFields && functionUnit.value == emptyFields.value) return Es6CodeResult(7)
         return Es6CodeResult(0)
     }
     public static main() {

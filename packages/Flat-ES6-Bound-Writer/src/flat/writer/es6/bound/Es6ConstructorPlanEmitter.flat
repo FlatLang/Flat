@@ -15,7 +15,7 @@ class {
     }
 
     emitBody(BoundFunctionUnit functionUnit, BoundTypeUnit owner, Es6ExpressionOrchestrator expressions,
-        DeclarationIdentity emptyFields) -> Es6CodeResult {
+        DeclarationIdentity? emptyFields) -> Es6CodeResult {
         let plan = functionUnit.constructorPlan
         let naming = expressions.prepareOwner(functionUnit)
         if (naming) return Es6CodeResult(diagnostic: naming)

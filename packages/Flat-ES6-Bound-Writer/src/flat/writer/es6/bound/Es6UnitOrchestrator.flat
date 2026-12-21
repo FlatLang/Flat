@@ -262,7 +262,7 @@ class {
         // All validated constructor plans share one parameterless field stage.
         // Omit its declaration and every call together only when it has no work.
         let constructor = loweredFunctions.firstOrNull({ _.constructorPlan != null })
-        var DeclarationIdentity emptyFields
+        var DeclarationIdentity? emptyFields = null
         if (constructor) {
             let field = constructor.constructorPlan.fieldInitializer
             if (loweredFunctions.any((unit) => unit.identity.value == field.value && unit.statements().isEmpty)) {
