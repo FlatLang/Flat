@@ -38,12 +38,12 @@ class Main {
 
 
 class ArtifactReceipt(unittest.TestCase):
-    def check(self, strict='', error=None):
+    def check(self, strict='', error=None, program=MAIN):
         text = COMMITTER.read_text()
         receipt = text[text.index('class ArtifactCommitReceipt'):text.index('/** A truthful failure')]
         with tempfile.TemporaryDirectory() as tmp:
             main, source = Path(tmp) / 'Main.flat', Path(tmp) / 'ArtifactCommitReceipt.flat'
-            main.write_text(MAIN)
+            main.write_text(program)
             if strict:
                 self.assertIn(strict, receipt)
                 receipt = receipt.replace(strict, strict.replace('?', ''))
@@ -70,3 +70,8 @@ class ArtifactReceipt(unittest.TestCase):
     def test_required_storage_cannot_be_cleared(self):
         self.check('File? staging', 'Field assignment type mismatch')
         self.check('Exception? failure', 'Field assignment type mismatch')
+        self.check('Exception? cleanupError', "Method 'cleanupError' cannot return")
+
+    def test_constructor_still_requires_staging(self):
+        self.check(error="No overload of 'ArtifactCommitReceipt'", program=MAIN.replace(
+            'ArtifactCommitReceipt(file)', 'ArtifactCommitReceipt(null)'))

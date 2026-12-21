@@ -223,7 +223,9 @@ testable class {
                 if (operation == "remove") {
                     expect(receipt.published).toBe(true)
                     expect(receipt.cleanupPending).toBe(true)
-                    expect(receipt.cleanupError.message).toBe("controlled-remove")
+                    let cleanupError = receipt.cleanupError
+                    if (!cleanupError) throw Exception("Missing staging cleanup error")
+                    expect(cleanupError.message).toBe("controlled-remove")
                     receipt.retryCleanup()
                 }
             } catch (Exception error) {

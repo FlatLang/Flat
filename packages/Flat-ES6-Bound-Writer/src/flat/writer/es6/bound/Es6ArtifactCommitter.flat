@@ -34,18 +34,19 @@ class {
 
 /** Publication is irrevocable; retries remove only the privately reserved staging. */
 class ArtifactCommitReceipt {
-    var File staging
-    var Exception failure
+    var File? staging
+    var Exception? failure
     visible Bool published => true
     visible Bool cleanupPending => staging != null
-    visible Exception cleanupError => failure
+    visible Exception? cleanupError => failure
 
     public construct(File staging) { this.staging = staging }
 
     public retryCleanup() {
-        if (!staging) return
         try {
-            Es6ArtifactFiles.remove(staging)
+            let pending = staging
+            if (!pending) return
+            Es6ArtifactFiles.remove(pending)
             staging = null
             failure = null
         } catch (Exception error) {
