@@ -8,6 +8,21 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `structured constructor arguments retain array member scope`() {
+        let sources = [defaultSource("flat", "Source", "class Source { public construct(visible Int element) {} }"),
+            defaultSource("flat", "Target", "class Target { public construct(native_array Int[] items) {} }"),
+            defaultSource("flat", "Use", "class Use { public run(Source source) -> Target { if (false) return Target([0]); return Target([source.element]); } }")]
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Use" })
+        let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+        let call = textCall(textReturn(method.statements().last).value)
+        Object storageSource = call.argumentValues().first
+        BoundArrayExpression storage = (BoundArrayExpression)storageSource
+        expect(storage.elementValues().count).toBe(1)
+        expect(storage.elementValues().first.class.isOfType(BoundMemberAccessExpression.class)).toBe(true)
+        expect(storage.elementValues().first.semanticType.value()).toBe(SemanticTypes.intType().value())
+    }
+
     async test `static text argument constructs only the selected conditional arm`() {
         let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
             defaultSource("flat", "Zero", "class Zero { static success(String text) -> String => text\n static run(Bool negative) -> String { return success(negative ? \"-0\" : \"0\"); } }")]

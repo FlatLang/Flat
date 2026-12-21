@@ -1989,12 +1989,14 @@ class {
                 )
             }
         }
-        // Only a simple store to a resolved field supplies literal storage.
-        // Keep the element diagnostic rather than retrying without context.
-        let result = fieldDestination && syntax.class.isOfType(PrimitiveArraySyntax.class) ?
-            PrimitiveExpressionBinder().bind(syntax, fieldDestination, locals, callables,
-                hierarchy: currentHierarchy, declarationContext: currentTypeResolver?.declarationContext) :
-            currentExpressions.bindNested(syntax, locals, callables)
+        if (syntax.class.isOfType(PrimitiveArraySyntax.class)) {
+            // Structured bodies retain the same member scope inside array elements.
+            let array = PrimitiveExpressionBinder().bindArray((PrimitiveArraySyntax)syntax, fieldDestination,
+                callables, currentHierarchy, currentTypeResolver?.declarationContext,
+                (element, expected) => classExpression(element, receiver, fields, locals, callables, expected))
+            return PrimitiveExpressionBinder.convertBound(array, fieldDestination, false, currentHierarchy).requireExpression()
+        }
+        let result = currentExpressions.bindNested(syntax, locals, callables)
         let diagnostic = result.diagnostic
         if (diagnostic) {
             throw PrimitiveContextBindingException(BindingDiagnostic(

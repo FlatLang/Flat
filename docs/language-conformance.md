@@ -439,6 +439,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: interpolated argument constructs canonical String before lazy Object upcast
 - bind: primitive/PrimitiveCanonicalTextConversion: explicit nullable structural suffix preserves array and function return boundaries
 - bind: primitive/PrimitiveClassPartitionBinder: typed empty field arrays resolve the declared element and preserve native storage
+- README: Member reads in structured array arguments
+- bind: primitive/PrimitiveCanonicalTextConversion: structured constructor arguments retain array member scope
 - bind: primitive/PrimitiveClassPartitionBinder: field stores materialize declared array literals and preserve native storage
 - bind: primitive/PrimitiveClassPartitionBinder: constructor materializes array literals before nullable lift alongside native storage
 - README: Generic indexer keys
