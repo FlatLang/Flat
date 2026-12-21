@@ -16,7 +16,10 @@ class {
 
     emitBody(BoundFunctionUnit functionUnit, BoundTypeUnit owner, Es6ExpressionOrchestrator expressions,
         DeclarationIdentity? emptyFields) -> Es6CodeResult {
-        let plan = functionUnit.constructorPlan
+        let schedule = functionUnit.constructorPlan
+        if (!schedule) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
+            "es6.missing-constructor-plan", "Constructor emission requires a normalized plan"))
+        let plan = schedule
         let naming = expressions.prepareOwner(functionUnit)
         if (naming) return Es6CodeResult(diagnostic: naming)
         expressions.setTemporaryPrefix(Es6NameMangler.mangle(functionUnit.identity.value) + "__setup")
