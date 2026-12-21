@@ -4132,6 +4132,30 @@ testable class {
         }
     }
 
+    async test `map callback sees guarded fallback result from a promoted field`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Main { public construct(visible Int number) {} static adjust(Int value, Bool more, Int delta = 1) -> Main { return Main(more ? value + delta : value); } public run(Bag<Main> items, Bool enabled) -> Main { return items.map({ adjust(_x.read(), _i > 0 && enabled) }); } public read() => number { if (number < 0) return 0; } }",
+            "class Bag<T> { public construct(visible T item) {} public map<R>(fn(T x, Int i, Bag<T> bag) -> R) -> R { return fn(item, 1, this); } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-result:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let client = units.firstOrNull({ _.identity.name == "Main" })
+            let statement = client.functionUnits().firstOrNull({ _.name == "run" }).statements().last
+            let returned = (BoundReturnStatement)statement
+            let call = (BoundCallExpression)returned.value
+            expect(call.semanticType.value()).toBe(client.semanticType.value())
+            expect(client.functionUnits().firstOrNull({ _.name == "read" }).returnType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
     async test `explicit generic construction publishes the applied callback result before body binding`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

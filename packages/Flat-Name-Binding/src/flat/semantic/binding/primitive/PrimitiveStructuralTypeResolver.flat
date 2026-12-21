@@ -203,10 +203,28 @@ class {
     /** Publish only results known before binding operands. Interpolation holes may
      * need the method's receiver or locals; the body still checks every segment.
      * Resolve constructors in declaration scope, not via intrinsic fallback. */
-    public inferredSyntaxResult(PrimitiveExpressionSyntax expression) -> SemanticType {
+    public inferredSyntaxResult(PrimitiveExpressionSyntax expression, PrimitiveFunctionSyntax method) -> SemanticType {
         if (!expression) return SemanticTypes.unknownType()
         if (expression.class.isOfType(PrimitiveInterpolatedStringSyntax.class))
             return inferredExpressionResult(SemanticTypes.stringType())
+        if (expression.class.isOfType(PrimitiveReferenceSyntax.class) && implementationOwner &&
+            !method.staticMethod && method.genericParameterNames().isEmpty) {
+            let name = ((PrimitiveReferenceSyntax)expression).name
+            // Only guards may precede the fallback: a local could otherwise hide storage.
+            for (statement in method.statements()) {
+                if (statement.class.isOfType(PrimitiveReturnSyntax.class)) break
+                if (!statement.class.isOfType(PrimitiveIfSyntax.class)) return SemanticTypes.unknownType()
+            }
+            let field = implementationOwner.fieldValues().firstOrNull({ _.name == name })
+            if (field && !field.staticField)
+                return resolveStorage(field.typeName, field.nativeArrayStorage, field.nativeScalarStorage)
+            // A delegating constructor may precede the one that declares the field.
+            for (constructor in implementationOwner.constructorValues()) {
+                let promoted = constructor.parameterValues().firstOrNull((parameter) =>
+                    parameter.name == name && (parameter.visibleParameter || parameter.privateParameter))
+                if (promoted) return resolveStorage(promoted.typeName, promoted.nativeArrayStorage, promoted.nativeScalarStorage)
+            }
+        }
         return constructorResult(expression)
     }
 

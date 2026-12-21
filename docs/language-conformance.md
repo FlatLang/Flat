@@ -168,6 +168,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - driver: CompilerPackage: full Core character bridges preserve String boxed and native storage
 - driver: Compiler: package linker executes a dotted generic call after a call with constructor defaults
 - README: Named generic constructor arguments
+- bind: primitive/PrimitiveClassPartitionBinder: map callback sees guarded fallback result from a promoted field
 - bind: primitive/PrimitiveClassPartitionBinder: explicit generic construction keeps a hole before the last label
 - node: Es6GenericExecution: named generic construction evaluates supplied arguments in source order
 - type: GenericSemantics: owner evidence retention

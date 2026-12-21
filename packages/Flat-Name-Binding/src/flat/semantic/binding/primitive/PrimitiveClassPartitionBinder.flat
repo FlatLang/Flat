@@ -1486,7 +1486,7 @@ class {
                         let inferredResolver = PrimitiveStructuralTypeResolver(
                             classGenericParameters: classGeneric, methodGenericParameters: methodGenerics,
                             declarationContext: scope, implementationOwner: syntax, implementationRange: method.range)
-                        inferredMethodReturn = inferredResolver.inferredSyntaxResult(inferredSyntax.value)
+                        inferredMethodReturn = inferredResolver.inferredSyntaxResult(inferredSyntax.value, method)
                         if (inferredMethodReturn.kind() == "unknown") {
                             let inferred = PrimitiveExpressionBinder().bind(inferredSyntax.value, declarationContext: scope)
                             if (inferred.succeeded) inferredMethodReturn = inferredResolver.inferredExpressionResult(
