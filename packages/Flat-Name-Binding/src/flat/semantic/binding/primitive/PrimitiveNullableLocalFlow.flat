@@ -264,8 +264,9 @@ class {
                     ((NullableSemanticType)local.semanticType).underlyingType, local.nativeArrayStorage,
                     declaredType: local.semanticType, nativeScalarStorage: local.nativeScalarStorage, mutableStorage: local.mutableStorage) : local)
         }
-        if (!checkedStable(checked)) return clear(locals)
-        if (stable(syntax)) return branch(syntax, truth, locals, receiver)
+        // Both operands ran on the true && and false || paths. Apply their
+        // facts in order, retaining only immutable locals across effects.
+        if (stable(syntax) && checkedStable(checked)) return branch(syntax, truth, locals, receiver)
         if (syntax.class.isOfType(PrimitiveBinarySyntax.class) && checked.class.isOfType(BoundBinaryExpression.class)) {
             let source = (PrimitiveBinarySyntax)syntax
             let bound = (BoundBinaryExpression)checked
@@ -276,7 +277,7 @@ class {
                 return checkedBranch(source.right, bound.right, false,
                     checkedBranch(source.left, bound.left, false, locals, receiver), receiver)
         }
-        return locals
+        return checkedStable(checked) ? locals : afterCall(locals)
     }
 
     static isNull(PrimitiveExpressionSyntax syntax) -> Bool =>

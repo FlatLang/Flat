@@ -32,8 +32,8 @@ PREDICATE = '(arg) => arg.number == key'
 
 
 class GuardedCallback(unittest.TestCase):
-    def check(self, callback, overload='', code=None):
-        source = MAIN.replace('CALLBACK', callback)
+    def check(self, callback, overload='', code=None, main_source=MAIN):
+        source = main_source.replace('CALLBACK', callback)
         with tempfile.TemporaryDirectory() as tmp:
             bag, main = Path(tmp) / 'Bag.flat', Path(tmp) / 'Main.flat'
             bag.write_text(BAG.replace('OVERLOAD', overload))
@@ -75,3 +75,18 @@ class GuardedCallback(unittest.TestCase):
     def test_ambiguous_prefix(self):
         self.check(PREDICATE, 'public any(test(T x, Int i) -> Bool) -> Bool { return false; }',
                    'type.call-ambiguous')
+
+    def test_short_circuit_getter(self):
+        source = MAIN.replace('if (!items)', 'if (!items || items.empty)')
+        getter = 'visible Bool empty => false\n'
+        self.check(PREDICATE, getter, main_source=source)
+        self.check('(arg) => arg.number', getter, 'type.call-no-match', source)
+        self.check('(Int arg) => true', getter, 'type.call-no-match', source)
+
+    def test_chain_returns_receiver(self):
+        source = MAIN.replace('-> Bool {', '-> Bag<Item> {').replace('if (!items) return false',
+            'if (!items) return Bag(Item(0))').replace('return items.any(CALLBACK)',
+            'return items:mark(items.any(CALLBACK))').replace('check(Bag(Item(42)), 42)',
+            'check(Bag(Item(42)), 42).marked').replace('check(null, 42)', 'check(null, 42).marked')
+        self.check(PREDICATE, 'visible var Bool marked = false\n public mark(Bool flag) -> Bool { marked = flag; return flag; }',
+                   main_source=source)

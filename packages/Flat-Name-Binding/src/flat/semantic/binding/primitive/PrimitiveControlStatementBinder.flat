@@ -1724,7 +1724,7 @@ class {
                     }
                 }
             }
-            if (value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) }) ||
+            if (value.chainNavigation || value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) }) ||
                 value.receiver.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
                 return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, incomingLocals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
