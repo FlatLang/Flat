@@ -12,6 +12,35 @@ import flat/semantic/types
 
 /** Executes receiver-owned overload selection through generated ES6. */
 testable class {
+    async test `ordinary extension import executes default and explicit arguments`() {
+        let library = SourceSnapshotIdentity(SourceIdentity("memory:directions"), "one")
+        let client = SourceSnapshotIdentity(SourceIdentity("memory:reader"), "one")
+        let methods = Lexer().lex("extension class Directions { public move(Int this, Int start, Int direction = 1) -> Int { return start + direction; } }")
+        methods.emit("start")
+        let directions = PrimitiveClassParser().parse(methods.consumeAll<Token>("data"), library)
+        let caller = Lexer().lex("class Reader { public read(Int value) -> Int { return value.move(6) * 10 + value.move(6, 4); } }")
+        caller.emit("start")
+        let reader = PrimitiveClassParser().parse(caller.consumeAll<Token>("data"), client)
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("app", client, [reader], importValues: [PrimitiveBindingImport("lib/Directions", reader.range)]),
+            PrimitiveSourceBindingContext("lib", library, [directions])]).typeUnits()
+        var String code = ""
+        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let owner = units.firstOrNull({ _.identity.name == "Reader" })
+        let read = Es6NameMangler.mangle(owner.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
+        let root = File(".flat-es6-directions-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let destination = File(root, "directions.js")
+            Es6ArtifactCommitter().commit(destination, code + "console.log(new " + Es6NameMangler.mangle(owner.identity.value) + "()." + read + "(99));\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("80\n")
+        } finally {
+            Es6ArtifactFiles.remove(root)
+        }
+    }
+
     async test `inferred stream in a statement callback executes under Node`() {
         let sources = ["class Consumer { static async read() -> Int { return Future.from(async {\n let stream = Lexer().lex(7)\n return stream.value\n }); } }",
             "class Future { public static async from(async action() -> Int) -> Int { return action(); } }",
