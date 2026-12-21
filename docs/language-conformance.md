@@ -570,6 +570,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Locals, assignments and loops
 
+- README: Primitive local defaults
+- bind: primitive/PrimitiveStatementBinder: typed primitive locals carry defaults but references reserve storage
+
 - README: Multiline conditional casts
 - parse: PrimitiveControlStatementParser: multiline nested choices keep cast call operands and stop before the next call
 - parse: PrimitiveControlStatementParser: missing nested separator reports the end of the cast call

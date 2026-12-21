@@ -1464,7 +1464,7 @@ class {
         return result
     }
 
-    storageDefault(SourceRange range, SemanticType type) -> BoundLiteralExpression {
+    public static storageDefault(SourceRange range, SemanticType type) -> BoundLiteralExpression {
         let literal = type.kind() != "primitive" ? "null" : type.value() == "primitive:Bool" ? "false" :
             type.value() == "primitive:Char" ? "'\\0'" : "0"
         return BoundLiteralExpression(range, type, literal)

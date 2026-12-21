@@ -50,6 +50,11 @@ class {
                 )
                 locals.add(LocalBinding(value.name, identity, semanticType,
                     nativeArrayStorage: value.nativeArrayStorage, nativeScalarStorage: value.nativeScalarStorage, mutableStorage: value.mutable))
+                if (!value.nativeScalarStorage && !value.nativeArrayStorage && semanticType.kind() == "primitive") {
+                    return BoundLocalDeclarationStatement(value.range, reference,
+                        PrimitiveClassBinder.storageDefault(value.range, semanticType),
+                        TypeConversions.classify(semanticType, semanticType), externalLocalName: value.externalLocalName)
+                }
                 return BoundLocalDeclarationStatement(value.range, reference, externalLocalName: value.externalLocalName)
             }
             let requiredType = typeName ? declaredType(typeName) : null

@@ -6,6 +6,31 @@ import flat/bound
 import flat/semantic/types
 
 testable class {
+    test `typed primitive locals carry defaults but references reserve storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:local-defaults"), "one")
+        let range = SourceRange(snapshot, 0, 3, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 10))
+        let names = ["Int", "Byte", "Short", "Long", "Float", "Double", "Bool", "Char", "String", "Object", "Int[]"]
+        for (name in names) {
+            let syntax = PrimitiveStatementSyntaxResult([
+                PrimitiveLocalDeclarationSyntax(range, true, "x", null, name, externalLocalName: true)])
+            let result = PrimitiveStatementBinder().bind(syntax, snapshot)
+            Object source = result.statements().first
+            BoundLocalDeclarationStatement local = (BoundLocalDeclarationStatement)source
+            expect(local.externalLocalName).toBe(true)
+            if (name == "String" || name == "Object" || name == "Int[]") {
+                expect(local.initializer).toBe(null)
+                expect(local.conversion).toBe(null)
+            } else {
+                expect(local.initializer != null).toBe(true)
+                expect(local.initializer.range).toBe(range)
+                expect(local.initializer.semanticType.value()).toBe(local.local.semanticType.value())
+                expect(local.conversion.implicit).toBe(true)
+                Object input = local.initializer
+                BoundLiteralExpression literal = (BoundLiteralExpression)input
+                expect(literal.sourceValue).toBe(name == "Bool" ? "false" : name == "Char" ? "'\\0'" : "0")
+            }
+        }
+    }
     test `Float local initializer and assignment retain rounded literal evidence`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Float-local-context"), "one")
         let range = SourceRange(snapshot, 0, 3, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 12))
