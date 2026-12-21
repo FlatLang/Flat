@@ -179,11 +179,13 @@ class PrimitiveOpaqueCodeBinder {
                 }
                 var BoundExpression projected = value
                 var String rendering = "identity"
-                if (path.count == 2 && root.semanticType.kind() == "generic-instance") {
+                if (path.count == 2 && (root.semanticType.kind() == "generic-instance" ||
+                    root.semanticType.kind() == "user-class")) {
                     let access = PrimitiveMemberAccessSyntax(piece.range,
                         PrimitiveReferenceSyntax(piece.range, root.name), path[1])
-                    projected = PrimitiveClassBinder().bindScopedExpression(
-                        access, receiver, fields, locals, callables, availableFields: availableFields)
+                    projected = PrimitiveClassBinder().bindScopedExpression(access, receiver, fields,
+                        locals, callables, typeResolver: currentTypeResolver,
+                        availableFields: availableFields, hierarchy: currentHierarchy)
                 } else if (path.count == 3 && root.semanticType.kind() == "user-class") {
                     let field = ownerField(
                         root.semanticType, path[1], fields, availableFields
@@ -211,12 +213,6 @@ class PrimitiveOpaqueCodeBinder {
                             )
                         }
                     } else throw Exception("Unsupported interpolation path")
-                } else if (path.count == 2 && root.semanticType.kind() == "user-class") {
-                    let access = PrimitiveMemberAccessSyntax(piece.range,
-                        PrimitiveReferenceSyntax(piece.range, root.name), path[1])
-                    projected = PrimitiveClassBinder().bindScopedExpression(access, receiver, fields,
-                        locals, callables, typeResolver: currentTypeResolver,
-                        availableFields: availableFields, hierarchy: currentHierarchy)
                 } else if (path.count == 2 && root.semanticType.kind() == "array") {
                     if (path[1] == "data") {
                         projected = BoundNativeArrayDataExpression(piece.range, value)

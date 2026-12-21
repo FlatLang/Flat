@@ -3861,7 +3861,7 @@ class {
                 let instanceObject = (Object)projectedReceiver.semanticType
                 let instance = (GenericInstanceSemanticType)instanceObject
                 let member = PrimitiveAppliedProperty.bind(access, projectedReceiver, instance,
-                    publishedFields, constructors, typeHierarchy)
+                    publishedFields, constructors, typeHierarchy, boundType)
                 if (member) return member
             }
             if (projectedReceiver.semanticType.kind() == "user-class") {

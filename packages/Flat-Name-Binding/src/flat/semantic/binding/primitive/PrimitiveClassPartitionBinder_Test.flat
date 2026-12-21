@@ -6909,6 +6909,19 @@ testable class {
         expect(((BoundLocalDeclarationStatement)second).initializer.semanticType.value()).toBe(SemanticTypes.boolType().value())
     }
 
+    async test `declaring owner reads private applied storage with substitution`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:private-applied"), "one")
+        let stream = Lexer().lex("class Box<T> {\nvar T item\npublic static read(Box<Int> box) -> Int { return box.item; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, [syntax])]).typeUnits().first
+        let read = unit.functionUnits().firstOrNull({ _.name == "read" }).statements().first
+        let returnedItem = (BoundReturnStatement)read
+        let access = (BoundMemberAccessExpression)returnedItem.value
+        expect(access.memberIdentity.value).toBe(unit.fieldUnits().first.identity.value)
+        expect(access.semanticType.value()).toBe(SemanticTypes.intType().value())
+    }
+
     async test `applied child reads inherited field and getter through substituted parent`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-property"), "one")
         let stream = Lexer().lex("class Base<A,B> {\nvisible var B item\nvisible var Bool completed\nvisible B result => item\n}\nclass Child<T> extends Base<Bool,T> {}\nclass Use { read(Child<Int> child) -> Int { return child.item; } status(Child<Int> child) -> Bool { return child.completed; } getResult(Child<Int> child) -> Int { return child.result; } }")

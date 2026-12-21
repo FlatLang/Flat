@@ -9,7 +9,8 @@ class {
     // declaring member identity; substitute arguments from the declaring owner.
     public static bind(PrimitiveMemberAccessSyntax access, BoundExpression receiver,
         GenericInstanceSemanticType appliedReceiver, BoundFieldUnit[] publishedFields,
-        CallableSignature[] constructors, TypeHierarchyComponent? typeHierarchy) -> BoundExpression {
+        CallableSignature[] constructors, TypeHierarchyComponent? typeHierarchy,
+        UserClassSemanticType? lexicalOwner) -> BoundExpression {
         let visited = Array<String>()
         var SemanticType[] candidates = Array<SemanticType>()
         candidates.add(appliedReceiver)
@@ -30,7 +31,8 @@ class {
                 if (selected && (field || property)) throw PrimitiveClassBinder.memberFailure(access,
                     "binding.ambiguous-member", "Ambiguous inherited member '#{access.memberName}'")
                 if (field) {
-                    if (!field.visibleField) throw PrimitiveClassBinder.memberFailure(access,
+                    if (!field.visibleField && (!lexicalOwner ||
+                        lexicalOwner.declarationIdentity.value != field.canonicalOwner().value)) throw PrimitiveClassBinder.memberFailure(access,
                         "binding.inaccessible-field", "Field '#{field.name}' is not visible at #{access.range.startTokenIndex}")
                     let declaration = constructors.firstOrNull((candidate) => candidate.ownerType &&
                         candidate.ownerType.value() == owner.declarationType.value() && candidate.ownerGenericDeclaration != null)
