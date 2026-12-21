@@ -1,20 +1,27 @@
-"""Opt-in offline Node toolchain. Use a dedicated private directory, one writer at a time.
+"""Opt-in offline Node toolchain. Use a dedicated private directory, POSIX only.
 
 python3 tools/offline_toolchain.py ROOT install airship.js index.js  # repeat to upgrade
 python3 tools/offline_toolchain.py ROOT airship help
 python3 tools/offline_toolchain.py ROOT flatc ...
 python3 tools/offline_toolchain.py ROOT rollback
+python3 tools/offline_toolchain.py ROOT repair PIN airship.js index.js
+
+PIN is the independently retained release directory name (SHA256 of the
+concatenated raw Airship and compiler SHA256 digests). Repair only restores
+that exact sole selection. Retry the same repair if interrupted.
 
 Supply trusted local builds. Hashes detect subsequent damage, not provenance.
 Only the pair is installed; normal Airship operations may still need dependencies.
 Old releases are retained so a running command never loses its compiler.
 """
 import argparse
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -45,10 +52,61 @@ def verified(root, key):
     return directory
 
 
+def probe(stage, release):
+    # As in Airship's char_integration.py, the Flat-Core directory suppresses
+    # the implicit Core dependency. This is a one-file smoke test, not Core.
+    workspace = stage / 'workspace'
+    package = workspace / 'packages/Flat-Core'
+    source = package / 'src/app/Main.flat'
+    source.parent.mkdir(parents=True)
+    marker = secrets.token_hex(16)
+    source.write_text("package app\nclass Main { public static main() { "
+                      "external js { console.log('" + marker + "'); } } }\n")
+    (package / 'flat.json').write_text(json.dumps({
+        'name': 'Probe', 'version': '0.0.0', 'defaultTarget': 'es6',
+        'sources': {'main': {'source': 'src', 'mainClass': 'app/Main',
+                             'outFile': 'probe.js', 'dependencies': {}}}}))
+    node = shutil.which('node')
+    if not node:
+        raise ValueError('Node is required')
+    (workspace / 'node').symlink_to(Path(node).resolve())
+    env = dict(HOME=workspace, FLAT_HOME=workspace / 'flat', TMPDIR=workspace, PATH=str(workspace))
+    subprocess.run(['node', release / 'airship.js', '--use-links', '-f', 'packages/Flat-Core',
+                    '--flatc-runtime', 'flat', '--flatc-script', release / 'index.js',
+                    'install', '-t', 'es6', '-r', 'node'], cwd=workspace, env=env,
+                   check=True, timeout=20, stdout=subprocess.DEVNULL)
+    output = package / 'dist/es6/probe.js'
+    if not output.is_file() or output.resolve() != workspace.resolve() / output.relative_to(workspace):
+        raise ValueError('missing or redirected Flat probe output')
+    with tempfile.TemporaryFile(dir=stage) as result:
+        subprocess.run(['node', output], cwd=workspace, env=env, check=True,
+                       timeout=5, stdout=result)
+        result.seek(0)
+        if result.read(len(marker) + 2) != (marker + '\n').encode():
+            raise ValueError('generated Flat probe returned unexpected output')
+
+
+def stage_pair(stage, args, pin=None):
+    candidate = stage / 'candidate'
+    candidate.mkdir()
+    for source, name in zip(map(Path, args), ASSETS):
+        if source.is_symlink() or not source.is_file():
+            raise ValueError(f'expected a regular file: {source}')
+        shutil.copyfile(source, candidate / name)
+    key = identity(candidate)
+    if pin is not None and pin != key:
+        raise ValueError('repair pair does not match pin')
+    probe(stage, candidate)
+    verified_candidate = identity(candidate)
+    if verified_candidate != key:
+        raise ValueError('candidate changed during probe')
+    return candidate, key
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('root', type=Path)
-    parser.add_argument('command', choices=('install', 'rollback', 'airship', 'flatc'))
+    parser.add_argument('command', choices=('install', 'repair', 'rollback', 'airship', 'flatc'))
     parser.add_argument('args', nargs=argparse.REMAINDER)
     options = parser.parse_args()
     root = options.root.absolute()
@@ -60,8 +118,8 @@ def main():
     if root.is_symlink() or root.stat().st_mode & 0o077 or root.stat().st_uid != os.getuid():
         parser.error('expected a private directory owned by this user')
     state = root / 'releases.json'
-    current, previous = json.loads(state.read_text()) if state.exists() else (None, None)
     if command in ('airship', 'flatc'):
+        current, _ = json.loads(state.read_text())
         release = verified(root, current)
         if command == 'airship':
             if any(arg.startswith('--flatc-') for arg in args):
@@ -72,37 +130,55 @@ def main():
             args = [release / 'index.js', *args]
         os.execvp('node', ['node', *args])
 
-    with tempfile.TemporaryDirectory(dir=root) as tmp:
-        stage = Path(tmp)
-        if command == 'install':
-            if current is not None:
-                verified(root, current)  # Never displace a good backup with damaged files.
-            candidate = stage / 'candidate'
-            candidate.mkdir()
-            for source, name in zip(map(Path, args), ASSETS):
-                if source.is_symlink() or not source.is_file():
-                    parser.error(f'expected a regular file: {source}')
-                shutil.copyfile(source, candidate / name)
-                subprocess.run(['node', '--check', candidate / name], check=True)
-            key = identity(candidate)
-            if not (root / key).exists():
-                candidate.rename(root / key)
-            if key != current:
-                current, previous = key, current
-        else:
-            if args or not previous:
-                parser.error('rollback takes no arguments and requires a previous release')
-            current, previous = previous, None
-        # Publish both selections together only after checking the destination.
-        release = verified(root, current)
-        pending = stage / state.name
-        pending.write_text(json.dumps([current, previous]))
-        pending.replace(state)
-        print(release)
+    # Lock a stable inode, not the state file we atomically replace.
+    with (root / '.writer.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            print(update(root, state, Path(tmp), command, args))
+
+
+def update(root, state, stage, command, args):
+    current, previous = json.loads(state.read_text()) if state.exists() else (None, None)
+    if command == 'install':
+        if current is not None:
+            verified(root, current)  # Don't displace a good backup with damaged files.
+        candidate, key = stage_pair(stage, args)
+        if not (root / key).exists():
+            candidate.rename(root / key)
+        if key != current:
+            current, previous = key, current
+    elif command == 'repair':
+        if (len(args) != 3 or previous is not None or args[0] != current
+                or not re.fullmatch('[0-9a-f]{64}', args[0])):
+            raise ValueError('repair requires the sole selection pin and two local assets')
+        candidate, key = stage_pair(stage, args[1:], current)
+        release = root / key
+        if release.is_symlink():
+            raise ValueError('refusing redirected release')
+        if release.exists():
+            try:
+                return verified(root, key)  # Retry after successful publication.
+            except ValueError:
+                # Only a broken directory can be moved aside. A kill between
+                # renames leaves the pin intact and the same repair retryable.
+                release.rename(stage / 'damaged')
+        candidate.rename(release)
+        return verified(root, key)
+    else:
+        if args or not previous:
+            raise ValueError('rollback takes no arguments and requires a previous release')
+        probe(stage, verified(root, previous))
+        current, previous = previous, None
+    # Publish both selections together only after checking the destination.
+    release = verified(root, current)
+    pending = stage / state.name
+    pending.write_text(json.dumps([current, previous]))
+    pending.replace(state)
+    return release
 
 
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         raise SystemExit(str(error)) from error
