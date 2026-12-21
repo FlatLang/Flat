@@ -1339,6 +1339,15 @@ class {
                     var SemanticType resultType = expected.returnType
                     if (resultType.kind() == "unknown" || resultType.kind() == "generic-parameter") {
                         resultType = returns.isEmpty ? SemanticTypes.unitType() : returns.first.requiredType
+                        // An early source string must not force later declared String
+                        // results into native storage. Check each producer below.
+                        if (resultType.kind() == "string" && currentDeclarationContext && returns.count > 1) {
+                            let text = currentDeclarationContext.candidates("flat/String")
+                            if (text.count == 1) {
+                                let declared = UserClassSemanticType(text.first)
+                                if (returns.any({ _.requiredType.value() == declared.value() })) resultType = declared
+                            }
+                        }
                     }
                     statements.addAll(typedCallbackReturns(boundStatements, resultType, callables))
                     if (resultType.value() != SemanticTypes.unitType().value() && !terminalStatements(statements)) {

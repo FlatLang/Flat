@@ -25,7 +25,7 @@ class Main {
 
 
 class CallbackText(unittest.TestCase):
-    def check(self, main=MAIN, error=None):
+    def check(self, main=MAIN, error=None, output='a=9\nb=9\n', code='type.callback-return'):
         with tempfile.TemporaryDirectory() as tmp:
             src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'String.flat'
             src.write_text(main)
@@ -40,7 +40,7 @@ class CallbackText(unittest.TestCase):
                     if not error:
                         self.assertEqual(result.returncode, 0, log[-900:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
-                                         'a=9\nb=9\n')
+                                         output)
                         continue
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(out.exists())
@@ -48,8 +48,8 @@ class CallbackText(unittest.TestCase):
                                   if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
                     self.assertTrue(report['complete'], report)
                     record, = report['records']
-                    self.assertEqual(record['code'], 'type.callback-return')
-                    self.assertIn('Callback return type mismatch', record['message'])
+                    self.assertEqual(record['code'], code)
+                    self.assertIn('Callback return type mismatch' if code == 'type.callback-return' else "'map'", record['message'])
                     span = record['range']
                     self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
                                      error)
@@ -60,3 +60,24 @@ class CallbackText(unittest.TestCase):
     def test_bad_results(self):
         self.check(MAIN.replace('"a=#{add(_, extra)}"', 'false'), (6, 25, 6, 30))
         self.check(MAIN.replace('"b=#{n + extra}"', '42'), (9, 39, 9, 41))
+
+    def test_generic_block(self):
+        source = '''package flat
+class Main {
+    public map<R>(fn(Int x) -> R, Int value) -> R { return fn(value) }
+    public run(String other, Int value, native String raw) -> String {
+        return this.map((n) => { if (n > 0) return "n=#{n}"; return other; }, value)
+    }
+    public static main() {
+        let other = String("other")
+        let owner = Main()
+        let a = owner.run(other, 7, "raw")
+        let b = owner.run(other, 0, "raw")
+        external js { console.log(#{a} !== #{other}, #{b} === #{other}); }
+    }
+}
+'''
+        self.check(source, output='other\nn=7\ntrue true\n')
+        for bad in ('raw', 'false'):
+            invalid = source.replace('"n=#{n}"', bad)
+            self.check(invalid, (5, 16, 5, len(invalid.splitlines()[4]) + 1), code='type.call-no-match')

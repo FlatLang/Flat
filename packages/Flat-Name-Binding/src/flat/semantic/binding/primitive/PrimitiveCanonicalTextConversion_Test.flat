@@ -773,6 +773,18 @@ testable class {
         }
     }
 
+    async test `generic block callback joins early interpolation with declared String`() {
+        let sources = objectArraySources()
+        sources.add(defaultSource("flat", "Formatter", "class Formatter { public map<R>(fn(Int x) -> R) -> R { return fn(7); } " +
+            "public run(String other) -> String { return this.map((n) => { if (n > 0) return \"n=" + '#' + "{n}\"; return other; }); } }"))
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Formatter" })
+        let text = units.firstOrNull({ _.identity.name == "String" })
+        let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+        let call = textCall(textReturn(method.statements().first).value)
+        expect(call.semanticType.value()).toBe(text.semanticType.value())
+    }
+
     async test `expression and block callbacks construct declared String results`() {
         let sources = objectArraySources()
         sources.add(defaultSource("flat", "Formatter", "class Formatter { static add(Int x) -> Int { return x; } public format(fn(Int x) -> String) -> String { return fn(7); } " +
