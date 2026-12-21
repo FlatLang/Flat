@@ -41,6 +41,36 @@ testable class {
         }
     }
 
+    async test `ordinary owner import exposes public extensions with receiver and trailing defaults`() {
+        let library = SourceSnapshotIdentity(SourceIdentity("memory:quote-library"), "one")
+        let client = SourceSnapshotIdentity(SourceIdentity("memory:quote-client"), "one")
+        let methods = Lexer().lex("extension class Quotes { public findEndingQuote(String this, Int start, Int direction = 1) -> Int { return start + direction; } }")
+        methods.emit("start")
+        let quotes = PrimitiveClassParser().parse(methods.consumeAll<Token>("data"), library)
+        let caller = Lexer().lex("class Handler { public static read(String contents) -> Int { return contents.findEndingQuote(6); } }")
+        caller.emit("start")
+        let handler = PrimitiveClassParser().parse(caller.consumeAll<Token>("data"), client)
+        let lib = PrimitiveSourceBindingContext("lib", library, [quotes])
+        let app = PrimitiveSourceBindingContext("app", client, [handler],
+            importValues: [PrimitiveBindingImport("lib/Quotes", handler.range)])
+        let contexts = [lib, app]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let unit = units.firstOrNull({ _.identity.name == "Handler" })
+            let method = unit.functionUnits().firstOrNull({ _.name == "read" })
+            Object statement = method.statements().last
+            BoundReturnStatement returned = (BoundReturnStatement)statement
+            Object result = returned.value
+            BoundCallExpression call = (BoundCallExpression)result
+            expect(call.target.ownerType.declarationIdentity.value).toBe(units.firstOrNull({ _.identity.name == "Quotes" }).identity.value)
+            expect(call.target.callableKind.value).toBe("static-method")
+            expect(call.receiver == null).toBe(true)
+            expect(call.argumentValues().count).toBe(2)
+            expect(call.argumentValues().first.semanticType.value()).toBe(SemanticTypes.stringType().value())
+            expect(call.target.parameterTypes().count).toBe(3)
+        }
+    }
+
     async test `imported extension receives the guarded generic local as a static argument`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:extension-call"), "one")
         let stream = Lexer().lex("class Bag<T> { construct(visible T item) {} } extension class Tools { public read<T>(Bag<T> this) -> T { return this.item; } } class Client { static run(Bag<Int>? input) -> Int { let box = input; if (!box) return 0; return box.read(); } }")
