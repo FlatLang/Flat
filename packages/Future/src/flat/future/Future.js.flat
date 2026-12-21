@@ -20,7 +20,10 @@ class<TType> {
 
     exceptionOccurred() {
         let failure = exception
-        if (failure == null) return
+        if (failure != null) notifyExceptionListeners(failure)
+    }
+
+    notifyExceptionListeners(Exception failure) {
         exceptionListeners.forEach({
             _(failure)
         })

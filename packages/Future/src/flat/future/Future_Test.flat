@@ -25,11 +25,16 @@ testable class {
             expect(Object.referenceEquals(_, failure)).toBe(true)
             calls++
         })
+        future.onException({
+            expect(calls).toBe(1)
+            expect(Object.referenceEquals(_, failure)).toBe(true)
+            calls++
+        })
         expect(future.exception == null).toBe(true)
         expect(calls).toBe(0)
         future.error(failure)
         expectAsync(async { future.get() }).toThrow(CancellationException.class)
-        expect(calls).toBe(1)
+        expect(calls).toBe(2)
     }
 
     async test `fromResolve preserves the first rejection`() {
