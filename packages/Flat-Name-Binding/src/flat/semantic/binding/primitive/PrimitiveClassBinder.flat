@@ -319,7 +319,9 @@ class {
                 fields.any((candidate) => candidate.staticField && candidate.name == ((PrimitiveReferenceSyntax)fieldSource).name)) {
                 let value = expression(fieldSource, null, fields, LocalBinding[], fieldType)
                 initializer = fieldInitializer(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
-            } else if (fieldSource != null && contextualConstruction(fieldSource, fieldType)) {
+            } else if (fieldSource != null && (contextualConstruction(fieldSource, fieldType) ||
+                (fieldSource.class.isOfType(PrimitiveMemberCallSyntax.class) &&
+                 ((PrimitiveMemberCallSyntax)fieldSource).typeArgumentNames().isNotEmpty))) {
                 let value = expression(fieldSource, null, fields, LocalBinding[], fieldType)
                 initializer = fieldInitializer(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
             } else if (fieldSource != null && fieldSource.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class)) {

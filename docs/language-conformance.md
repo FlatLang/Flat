@@ -155,6 +155,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: constructor default resolves a qualified static call with earlier parameters
 - parse: PrimitiveClassParser: constructor defaults retain inner calls and following parameters
 - parse: PrimitiveClassParser: constructor default reports the mismatched inner delimiter
+- bind: primitive/PrimitiveClassPartitionBinder: field initializer instantiates explicit static factory before checking storage
 - bind: primitive/PrimitiveClassPartitionBinder: field and parameter defaults apply both arguments to matching constructors
 - bind: primitive/PrimitiveClassPartitionBinder: publishes forwarded constructor results before binding earlier consumers
 - bind: primitive/PrimitiveClassPartitionBinder: ambiguous forwarding overloads do not select a constructor result
