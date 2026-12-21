@@ -631,17 +631,29 @@ class {
         let delegationSyntax = delegationValues.firstOrNull({ true })
         var PrimitiveStatementBindingResult bodyBinding
         try {
+            let resolver = PrimitiveStructuralTypeResolver(
+                callables: constructors, classGenericParameters: classParameters,
+                receiverType: type, interfaces: interfaces, implementationOwner: owner,
+                implementationRange: syntax.range, declarationContext: declarationContext,
+                lookupRange: syntax.range, hierarchy: typeHierarchy)
+            // Keep split-call setup in the allocation scope. The existing plan
+            // safety pass checks receiver access and lexical ownership there.
+            let beforeParent = syntax.beforeParentStatements()
+            if (beforeParent.isNotEmpty) {
+                if (!parentConstructor || delegationSyntax) throw Exception("Invalid parent constructor setup")
+                let setup = PrimitiveControlStatementBinder().bind(
+                    PrimitiveStatementSyntaxResult(beforeParent), syntax.range.snapshot,
+                    locals, constructors, receiver, allFields, arrayGetter, arraySetter,
+                    publishedFields, resolver, typeHierarchy, initializingOwner: typeIdentity)
+                constructorSetupUnits.add(BoundFunctionUnit(identity, owner.name, SemanticTypes.unitType(),
+                    setup.statements(), syntax.range))
+            }
             bodyBinding = PrimitiveControlStatementBinder().bind(
-                PrimitiveStatementSyntaxResult(syntax.statements().filter({
+                PrimitiveStatementSyntaxResult(sourceStatements.filter({
                     !_.class.isOfType(PrimitiveConstructorDelegationSyntax.class)
                 })), syntax.range.snapshot,
                 locals, constructors, receiver, allFields, arrayGetter, arraySetter,
-                publishedFields, PrimitiveStructuralTypeResolver(
-                    callables: constructors, classGenericParameters: classParameters,
-                    receiverType: type, interfaces: interfaces, implementationOwner: owner,
-                    implementationRange: syntax.range, declarationContext: declarationContext,
-                    lookupRange: syntax.range, hierarchy: typeHierarchy), typeHierarchy,
-                initializingOwner: typeIdentity
+                publishedFields, resolver, typeHierarchy, initializingOwner: typeIdentity
             )
         } catch (Exception error) {
             throw Exception("Constructor #{owner.name} token #{syntax.range.startTokenIndex}: #{error.message}")

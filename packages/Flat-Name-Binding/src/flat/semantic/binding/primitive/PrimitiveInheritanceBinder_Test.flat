@@ -61,6 +61,21 @@ testable class {
         let bound = binder.bind(child, snapshot, selected, availableConstructors: [ownerless, selected]).typeUnit
         expect(bound.parentType).toBe(parent.semanticType)
     }
+    async test `split parent call keeps validation in pre-base setup`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-setup"), "one")
+        let parentStream = Lexer().lex("class Parent { construct(Int n) {} }")
+        parentStream.emit("start")
+        let parent = PrimitiveClassParser().parse(parentStream.consumeAll<Token>("data"), snapshot)
+        let stream = Lexer().lex("class Child extends Parent { var Int x; construct(Int n) { if (n < 0) { external js { throw Error('bad'); } } super(n); x = n; } }")
+        stream.emit("start")
+        let child = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveInheritanceBinder().bind(parent, child, snapshot).childType
+        let plan = unit.functionUnits().firstOrNull({ _.constructorFunction }).constructorPlan
+        expect(plan.parentAfterBody).toBe(false)
+        expect(plan.preBaseStatements().count).toBe(1)
+        expect(plan.parentCall.argumentValues().count).toBe(1)
+    }
+
     async test `trailing parent delegation follows the terminal child initializer`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-body"), "one")
         let parentStream = Lexer().lex("class Parent { construct(Int n) {} }")

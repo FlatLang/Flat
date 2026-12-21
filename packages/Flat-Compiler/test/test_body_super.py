@@ -72,5 +72,5 @@ class BodySuper(unittest.TestCase):
         self.check('super(false)', error="No overload of 'Parent'")
         self.check('super(bad: input)', error="No overload of 'Parent'")
         self.check('super(input); super(input)', error='Duplicate parent call')
-        self.check('this.value = input; super(input)', error='cannot access or capture receiver')
+        self.check('this.value = input; super(input)', error='binding.constructor-before-base: Constructor setup cannot use the uninitialized receiver')
         self.check('super(input); this(input)', error='cannot combine')

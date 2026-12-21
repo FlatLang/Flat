@@ -484,7 +484,7 @@ class {
                 else nativeArrayStorage = true
                 index++
             } else if (tokens[index].value == "constructor" || tokens[index].value == "construct") {
-                let constructor = parseConstructor()
+                let constructor = parseConstructor(parentName)
                 if (constructorValues.any((existing) =>
                     existing.parameterValues().map({ _.typeName }) ==
                         constructor.parameterValues().map({ _.typeName })
@@ -775,7 +775,7 @@ class {
         )
     }
 
-    parseConstructor() -> PrimitiveConstructorSyntax {
+    parseConstructor(String? parentName) -> PrimitiveConstructorSyntax {
         let start = index++
         require("(")
         let parameters = parameters()
@@ -825,7 +825,36 @@ class {
                 range(start, index), parameters, PrimitiveStatementSyntax[]
             )
         }
+        // A direct super call is the parent edge, not a second body effect.
+        // Preserve a terminal call as the existing trailing-parent form.
         let body = constructorBody()
+        var PrimitiveCallSyntax? parentCall = null
+        var Int beforeParent
+        var Bool delegates
+        for (statement in body) {
+            if (statement.class.isOfType(PrimitiveConstructorDelegationSyntax.class)) {
+                delegates = true
+                if (parentCall) syntax("Parent call cannot combine with this delegation", statement.range.startTokenIndex - tokenIndexOffset)
+            }
+            if (!statement.class.isOfType(PrimitiveExpressionStatementSyntax.class)) continue
+            let expression = ((PrimitiveExpressionStatementSyntax)statement).expression
+            if (!expression.class.isOfType(PrimitiveCallSyntax.class)) continue
+            let call = (PrimitiveCallSyntax)expression
+            if (call.name != "super") continue
+            let position = call.range.startTokenIndex - tokenIndexOffset
+            if (parentCall) syntax("Duplicate parent call", position)
+            if (delegates) syntax("Parent call cannot combine with this delegation", position)
+            if (!parentName) syntax("Root constructor cannot delegate to a parent", position)
+            beforeParent = body.indexOf(statement)
+            parentCall = call
+        }
+        if (parentCall) {
+            let trailing = beforeParent > 0 && beforeParent == body.count - 1
+            let effects = trailing ? body.take(beforeParent) : body.skip(beforeParent + 1)
+            return PrimitiveConstructorSyntax(range(start, index), parameters, effects,
+                parentCall.argumentValues(), parentNamed: parentCall.namedArgumentValues(),
+                parentAfterBody: trailing, beforeParentValues: body.take(trailing ? 0 : beforeParent))
+        }
         return PrimitiveConstructorSyntax(range(start, index), parameters, body)
     }
 

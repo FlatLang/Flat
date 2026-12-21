@@ -123,6 +123,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 - Java: Constructor.decodeStatement
 - parse: PrimitiveClassParser: parent delegation owns its nested body but not the next method
+- bind: primitive/PrimitiveInheritanceBinder: split parent call keeps validation in pre-base setup
 - bind: primitive/PrimitiveInheritanceBinder: trailing parent delegation follows the terminal child initializer
 - ir: BoundConstructorPlan: constructor plan snapshots stages and survives all recursive lowering
 - emit: Es6ConstructorPlanExecution: empty field stages emit neither a helper nor a call
@@ -130,6 +131,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - emit: Es6ConstructorPlanExecution: trailing parent initialization shares the child receiver
 - driver: CompilerPackage: delegated constructor executes its body before the selected parent
 - README: Named parent constructor arguments
+- parse: PrimitiveClassParser: leading super statement retains parent arguments before constructor effects
+- parse: PrimitiveClassParser: root constructor rejects an empty super statement at the call
 - parse: PrimitiveClassParser: parent call preserves labels ranges and nested commas
 - parse: PrimitiveClassParser: duplicate parent label reports the second name
 - bind: primitive/PrimitiveInheritanceBinder: named parent call selects overload and keeps source ordered slots
