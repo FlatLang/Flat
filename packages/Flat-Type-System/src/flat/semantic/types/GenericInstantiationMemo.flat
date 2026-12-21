@@ -21,10 +21,11 @@ class {
             throw Exception("Generic instantiation argument count does not match declaration")
         }
         let substitution = GenericSubstitution(parameters, typeArguments)
-        var Int index
+        var Int index = 0
         while (index < parameters.count) {
-            if (parameters[index].constraint) {
-                let required = substitution.apply(parameters[index].constraint)
+            let constraint = parameters[index].constraint
+            if (constraint) {
+                let required = substitution.apply(constraint)
                 if (!TypeConversions.classify(typeArguments[index], required, hierarchy: hierarchy).applicable) {
                     throw Exception("Generic instantiation argument violates its constraint")
                 }

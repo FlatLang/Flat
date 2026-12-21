@@ -20,7 +20,7 @@ data class {
     }
 
     public argumentFor(GenericParameterSemanticType parameter) -> SemanticType {
-        var Int index
+        var Int index = 0
         while (index < parameters.count) {
             if (parameters[index].value() == parameter.value()) return arguments[index]
             index++
@@ -31,7 +31,8 @@ data class {
     public apply(SemanticType type) -> SemanticType {
         if (!type) return null
         if (type.kind() == "generic-parameter") {
-            return argumentFor((GenericParameterSemanticType)type) ?: type
+            let parameter = (GenericParameterSemanticType)type
+            return argumentFor(parameter) ?: type
         }
         if (type.kind() == "array") {
             let array = (ArraySemanticType)type

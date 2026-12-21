@@ -412,6 +412,25 @@ testable class {
         expect(invalidConstraint.diagnostic.code).toBe("type.generic-constraint")
     }
 
+    test `memo checks substituted constraints before publishing work`() {
+        let fixture = TypeSystem_TestFixture()
+        let identity = fixture.functionIdentity("dependent", 31)
+        let first = GenericParameterSemanticType(identity, "T", 0)
+        let second = GenericParameterSemanticType(identity, "U", 1, first)
+        let declaration = GenericDeclaration(identity, [first, second], second)
+        let memo = GenericInstantiationMemo(1)
+        let element = SemanticTypes.intType()
+        var String failure
+        try { memo.instantiate(declaration, [element, SemanticTypes.boolType()]) }
+        catch (Exception error) { failure = error.message }
+        expect(failure).toBe("Generic instantiation argument violates its constraint")
+        expect(memo.count).toBe(0)
+        let work = memo.instantiate(declaration, [element, element])
+        expect(work.instantiatedType.value()).toBe(element.value())
+        expect(memo.instantiate(declaration, [element, element])).toBe(work)
+        expect(memo.count).toBe(1)
+    }
+
     test `bounded memo coalesces duplicate instantiation and uses stable key order`() {
         let fixture = TypeSystem_TestFixture()
         let identity = fixture.functionIdentity("identity", 30)
