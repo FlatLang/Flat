@@ -152,7 +152,8 @@ class {
                 CallableKind("constructor"),
                 constructorSyntax.parameterValues().map((parameter) => typeOf(parameter.typeName, parameter.nativeArrayStorage, parameter.nativeScalarStorage, parameter.range)),
                 type, type,
-                constructorSyntax.parameterValues().filter({ _.defaultValue != null }).count,
+                constructorSyntax.parameterValues().filter((input) => input.defaultValue != null ||
+                    (constructorSyntax.implicitDefault && input.initializesExistingField)).count,
                 constructorSyntax.parameterValues().map({ _.name }),
                 positionalLimit: constructorSyntax.positionalLimit(),
                 ownerGenericDeclaration: classParameters.isNotEmpty ? GenericDeclaration(
@@ -362,9 +363,7 @@ class {
                 }
             } else if (fieldType.kind() == "primitive") {
                 // Field storage has a Flat default even when the declaration has no initializer.
-                let literal = fieldType.value() == "primitive:Bool" ? "false" :
-                    fieldType.value() == "primitive:Char" ? "'\\0'" : "0"
-                initializer = BoundLiteralExpression(fieldRange, fieldType, literal)
+                initializer = storageDefault(fieldRange, fieldType)
             }
             fields.add(BoundFieldUnit(
                 field.name, identity, fieldType, fieldRange,
@@ -528,7 +527,7 @@ class {
             ),
             "constructor", owner.name
         )
-        let parameters = parameters(syntax.parameterValues(), identity)
+        let parameters = parameters(syntax.parameterValues(), identity, dataDefaults: syntax.implicitDefault)
         var LocalBinding[] locals = localBindings(parameters)
         for (field in inheritedFieldBindings(inheritedFields)) {
             if (!locals.any({ _.name == field.name })) locals.add(field)
@@ -1424,13 +1423,20 @@ class {
         return result
     }
 
+    storageDefault(SourceRange range, SemanticType type) -> BoundLiteralExpression {
+        let literal = type.kind() != "primitive" ? "null" : type.value() == "primitive:Bool" ? "false" :
+            type.value() == "primitive:Char" ? "'\\0'" : "0"
+        return BoundLiteralExpression(range, type, literal)
+    }
+
     parameters(
         PrimitiveFunctionParameterSyntax[] values,
         DeclarationIdentity owner,
         UserClassSemanticType? receiverType = null,
         BoundReferenceExpression? receiver = null,
         BoundFieldUnit[] fields = BoundFieldUnit[],
-        PrimitiveFunctionSyntax? method = null
+        PrimitiveFunctionSyntax? method = null,
+        Bool dataDefaults = false
     ) -> BoundFunctionParameter[] {
         let result = BoundFunctionParameter[]
         var Int index
@@ -1445,7 +1451,11 @@ class {
             if (method) type = PrimitiveStructuralTypeResolver(interfaces: interfaces).specializedParameterType(method, index, type)
             var BoundExpression defaultValue
             let defaultSource = value.defaultValue
-            if (defaultSource != null) {
+            // Generated data inputs inherit uninitialized field storage, not a
+            // source null default. Explicit inputs still require normal conversions.
+            if (dataDefaults && value.initializesExistingField && !defaultSource) {
+                defaultValue = storageDefault(value.range, type)
+            } else if (defaultSource != null) {
                 var PrimitiveExpressionBindingResult bound
                 let defaultLocals = LocalBinding[]
                 for (parameter in result) {

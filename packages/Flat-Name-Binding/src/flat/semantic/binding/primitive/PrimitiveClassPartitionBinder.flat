@@ -1556,7 +1556,7 @@ class {
                     )
                     PrimitiveClassBinder.requireNullableDefault(parameter, parameterType)
                     parameterTypes.add(parameterType)
-                    if (parameter.defaultValue) {
+                    if (parameter.defaultValue || (constructor.implicitDefault && parameter.initializesExistingField)) {
                         optionalStarted = true
                         optionalCount++
                     } else if (optionalStarted) {
