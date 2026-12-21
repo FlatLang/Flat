@@ -19,7 +19,6 @@ data class {
             throw Exception("Literal type requires kind, source value, semantic type, and range")
         }
         let expectedKind = semanticKind(literalKind)
-        if (!expectedKind) throw Exception("Invalid literal kind '#literalKind'")
         if (semanticType.kind() != expectedKind) {
             throw Exception("Literal kind '#literalKind' is incompatible with '#{semanticType.value()}'")
         }
@@ -35,10 +34,11 @@ data class {
         this.range = range
     }
 
-    static semanticKind(String literalKind) => null {
+    static semanticKind(String literalKind) -> String {
         if (literalKind == "bool" || literalKind == "char") return "primitive"
         if (literalKind == "integer" || literalKind == "float") return "primitive"
         if (literalKind == "string") return "string"
         if (literalKind == "null") return "null"
+        throw Exception("Invalid literal kind '#literalKind'")
     }
 }

@@ -204,7 +204,10 @@ testable class {
         try { NullableSemanticType(SemanticTypes.nullType()) } catch (Exception error) { rejected++ }
         try { NullableSemanticType(NullableSemanticType(SemanticTypes.intType())) } catch (Exception error) { rejected++ }
         try { LiteralType("integer", "1", SemanticTypes.stringType(), fixture.range()) } catch (Exception error) { rejected++ }
-        try { LiteralType("other", "x", SemanticTypes.intType(), fixture.range()) } catch (Exception error) { rejected++ }
+        try { LiteralType("other", "x", SemanticTypes.intType(), fixture.range()) } catch (Exception error) {
+            expect(error.message).toBe("Invalid literal kind 'other'")
+            rejected++
+        }
         try { DeclaredType("", SemanticTypes.intType(), fixture.range()) } catch (Exception error) { rejected++ }
         expect(rejected).toBe(5)
     }
