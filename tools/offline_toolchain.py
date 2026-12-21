@@ -1,10 +1,16 @@
 """Opt-in offline Node toolchain. Use a dedicated private directory, POSIX only.
 
-python3 tools/offline_toolchain.py ROOT install airship.js index.js  # repeat to upgrade
+python3 tools/offline_toolchain.py PAIR package WORKSPACE
+python3 tools/offline_toolchain.py ROOT install PAIR/airship.js PAIR/index.js  # repeat to upgrade
 python3 tools/offline_toolchain.py ROOT airship help
 python3 tools/offline_toolchain.py ROOT flatc ...
 python3 tools/offline_toolchain.py ROOT rollback
-python3 tools/offline_toolchain.py ROOT repair PIN airship.js index.js
+python3 tools/offline_toolchain.py ROOT repair PIN PAIR/airship.js PAIR/index.js
+
+Use a new PAIR path in a trusted private directory, separate from ROOT.
+Package copies and executes existing generated JS from WORKSPACE, without
+building or selecting a release. Keep the printed PIN separately for repair.
+Use only trusted local files: the probe is not a sandbox.
 
 PIN is the independently retained release directory name (SHA256 of the
 concatenated raw Airship and compiler SHA256 digests). Repair only restores
@@ -103,14 +109,36 @@ def stage_pair(stage, args, pin=None):
     return candidate, key
 
 
+def package_pair(output, workspace):
+    packages = workspace / 'packages'
+    sources = (packages / 'Airship/dist/airship.js',
+               packages / 'Flat-Compiler/dist/es6/index.js')
+    if os.path.lexists(output):
+        raise ValueError(f'output already exists: {output}')
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        candidate, pin = stage_pair(Path(tmp), sources)
+        if candidate.is_symlink() or {p.name for p in candidate.iterdir()} != set(ASSETS):
+            raise ValueError('unexpected package contents after probe')
+        candidate.chmod(0o700)
+        if os.path.lexists(output):
+            raise ValueError(f'output already exists: {output}')
+        candidate.rename(output)
+        return pin
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('root', type=Path)
-    parser.add_argument('command', choices=('install', 'repair', 'rollback', 'airship', 'flatc'))
+    parser.add_argument('command', choices=('package', 'install', 'repair', 'rollback', 'airship', 'flatc'))
     parser.add_argument('args', nargs=argparse.REMAINDER)
     options = parser.parse_args()
     root = options.root.absolute()
     command, args = options.command, options.args
+    if command == 'package':
+        if len(args) != 1:
+            parser.error('package requires a workspace with generated JS assets')
+        print(package_pair(root, Path(args[0])))
+        return
     if command == 'install':
         if len(args) != 2:
             parser.error('install requires local airship.js and compiler index.js')

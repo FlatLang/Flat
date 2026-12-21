@@ -1,4 +1,5 @@
 """Offline CLI tests. Set FLAT_LOCAL_WORKSPACE to exercise existing dist files too."""
+import hashlib
 import os
 import select
 import signal
@@ -45,6 +46,50 @@ if (process.argv.includes('install')) {
 
     def install(self, success=True):
         return Path(self.cli('install', self.airship, self.compiler, success=success))
+
+    def generated(self):
+        packages = self.home / 'packages'
+        airship = packages / 'Airship/dist/airship.js'
+        compiler = packages / 'Flat-Compiler/dist/es6/index.js'
+        for source, target in ((self.airship, airship), (self.compiler, compiler)):
+            target.parent.mkdir(parents=True)
+            shutil.copyfile(source, target)
+        return airship, compiler
+
+    def test_package_matches_install_and_repair(self):
+        sources = self.generated()
+        pin = hashlib.sha256(b''.join(hashlib.sha256(p.read_bytes()).digest()
+                                      for p in sources)).hexdigest()
+        self.assertEqual(self.cli('package', self.home), pin)
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ['airship.js', 'index.js'])
+        for source in sources:
+            self.assertEqual((self.root / source.name).read_bytes(), source.read_bytes())
+            source.unlink()
+        self.airship, self.compiler = self.root / 'airship.js', self.root / 'index.js'
+        self.root = self.home / 'consumer'
+        installed = self.install()
+        self.assertEqual(installed.name, pin)
+        (installed / 'index.js').unlink()
+        self.cli('repair', pin, self.airship, self.compiler)
+        self.assertEqual(self.cli('airship'), 'A\n1')
+
+    def test_package_rejects_invalid_input_without_output_or_clobber(self):
+        _, compiler = self.generated()
+        for script in ('', 'process.exit(0)', "require('fs').appendFileSync(__filename, ' ')",
+                       "require('fs').writeFileSync(__dirname + '/extra', 'x')"):
+            compiler.write_text(script)
+            self.cli('package', self.home, success=False)
+            self.assertFalse(self.root.exists())
+        compiler.unlink()
+        self.cli('package', self.home, success=False)
+        compiler.symlink_to(self.compiler)
+        self.cli('package', self.home, success=False)
+        self.assertFalse(self.root.exists())
+        compiler.unlink()
+        shutil.copyfile(self.compiler, compiler)
+        self.root.mkdir()
+        self.cli('package', self.home, success=False)
+        self.assertEqual(list(self.root.iterdir()), [])
 
     def test_recover_pair_even_when_active_compiler_is_missing(self):
         first = self.install()
@@ -174,10 +219,15 @@ runpy.run_path(sys.argv[0], run_name='__main__')
 
     @unittest.skipUnless(os.getenv('FLAT_LOCAL_WORKSPACE'), 'requires prebuilt local assets')
     def test_local_dist(self):
-        packages = Path(os.environ['FLAT_LOCAL_WORKSPACE']) / 'packages'
-        shutil.copyfile(packages / 'Airship/dist/airship.js', self.airship)
-        shutil.copyfile(packages / 'Flat-Compiler/dist/es6/index.js', self.compiler)
+        workspace = Path(os.environ['FLAT_LOCAL_WORKSPACE']).resolve()
+        install_root = self.root
+        self.root = self.home / 'release pair'
+        pin = self.cli('package', workspace)
+        shutil.copyfile(self.root / 'airship.js', self.airship)
+        shutil.copyfile(self.root / 'index.js', self.compiler)
+        self.root = install_root
         first = self.install()
+        self.assertEqual(first.name, pin)
         original = self.compiler.read_bytes()
         for invalid in ('process.exit(0)', 'throw Error("incompatible")'):
             self.compiler.write_text(invalid)
