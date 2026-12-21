@@ -34,10 +34,14 @@ class Main {
 
 
 class BodySuper(unittest.TestCase):
-    def check(self, call, expected=None, error=None):
+    def check(self, call, expected=None, error=None, trace="parent\nchild\n", trailing=False):
         with tempfile.TemporaryDirectory() as tmp:
             child, parent = Path(tmp) / 'Main.flat', Path(tmp) / 'Parent.flat'
-            child.write_text(MAIN.replace('super(input)', call))
+            source = MAIN
+            if trailing:
+                source = source.replace('super(input)', '').replace("console.log('child'); }",
+                                 "console.log('child'); }\n        super(input)")
+            child.write_text(source.replace('super(input)', call))
             parent.write_text(PARENT)
             for first, second in [(child, parent), (parent, child)]:
                 with self.subTest(call=call, first=first.name):
@@ -53,14 +57,20 @@ class BodySuper(unittest.TestCase):
                     else:
                         self.assertEqual(result.returncode, 0, log[-950:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True,
-                                         timeout=10), 'parent\nchild\n' + expected + '\n')
+                                         timeout=10), trace + expected + '\n')
 
     def test_parent_runs_once_before_child(self):
         self.check('super(input)', '7 4 7')
         self.check('super((input), extra: 9);', '7 9 7')
 
+    def test_split_and_trailing_parent(self):
+        self.check("external js { console.log('pre'); }\n        super(input)",
+                   '7 4 7', trace='pre\nparent\nchild\n')
+        self.check("super(input)", '7 4 7', trace='child\nparent\n', trailing=True)
+
     def test_invalid_edges(self):
-        self.check('super(false)', error='No overload')
-        self.check('super(input); super(input)', error='first constructor statement')
-        self.check('this.value = input; super(input)', error='first constructor statement')
+        self.check('super(false)', error="No overload of 'Parent'")
+        self.check('super(bad: input)', error="No overload of 'Parent'")
+        self.check('super(input); super(input)', error='Duplicate parent call')
+        self.check('this.value = input; super(input)', error='cannot access or capture receiver')
         self.check('super(input); this(input)', error='cannot combine')
