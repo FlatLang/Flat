@@ -14,10 +14,18 @@ class File {
     visible String extensionName => normalizedLocation.substring(normalizedLocation.lastIndexOf('.', defaultReturnValue: normalizedLocation.count - 1) + 1)
     visible String rootName => name.substring(end: name.count - extension.count)
 
-    visible String[] extensionNames => fullExtension.split(/\./).skip(1)
-    visible String[] extensions => extensionNames.map({ ".#{_}" })
+    visible String[] extensionNames => this.fullExtension.split('.').skip(1)
+    visible String[] extensions {
+        get {
+            let result = String[]
+            for (segment in this.extensionNames) {
+                result.add("." + segment)
+            }
+            return result
+        }
+    }
 
-    visible Bool isHidden => name.startsWith(".")
+    visible Bool isHidden => this.name.startsWith(".")
     visible Bool isFile => exists && !isDirectory
     visible Bool isDirectory => false
     visible Bool exists => false

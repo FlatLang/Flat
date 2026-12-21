@@ -10,6 +10,15 @@ testable class {
         expect(File.EXECUTED_FILE.getParent().normalizedLocation).toBe(File.EXECUTED_DIRECTORY.normalizedLocation)
     }
 
+    test `extension segments preserve repeated and trailing dots`() {
+        expect(File("folder.a/name.tar.gz").extensionNames).toBe(["tar", "gz"])
+        expect(File("name.a..b.").extensionNames).toBe(["a", "", "b", ""])
+        expect(File("name.a..b.").extensions).toBe([".a", ".", ".b", "."])
+        expect(File("plain").extensionNames.count).toBe(0)
+        expect(File("folder/.hidden").isHidden).toBe(true)
+        expect(File(".folder/plain").isHidden).toBe(false)
+    }
+
     test `can create file`() {
         let value = File("test")
 
