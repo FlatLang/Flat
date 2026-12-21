@@ -354,6 +354,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: nested callback waits for an inferred method on a captured constructed local
 - bind: primitive/PrimitiveClassPartitionBinder: listener infers after adapting its fixed event name to declared String
 - bind: primitive/PrimitiveClassPartitionBinder: fixed text adaptation preserves generic payload inference for emit
+- bind: primitive/PrimitiveClassPartitionBinder: switch assignment waits for the inferred positional extension overload
 - bind: primitive/PrimitiveClassPartitionBinder: condition waits for an imported predicate on a parameter field
 - bind: primitive/PrimitiveClassPartitionBinder: negation waits for the imported extension predicate result
 - bind: primitive/PrimitiveClassPartitionBinder: ordinary owner import exposes public extensions with receiver and trailing defaults
