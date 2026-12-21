@@ -312,7 +312,13 @@ class {
             var SemanticType fieldType = typeOf(field.typeName, field.nativeArrayStorage, field.nativeScalarStorage)
             var BoundExpression initializer
             let fieldSource = field.initializer
-            if (fieldSource != null && contextualConstruction(fieldSource, fieldType)) {
+            // Reuse lexical lookup only for an earlier static field on this owner.
+            // Other names retain the normal unresolved-reference diagnostic below.
+            if (fieldSource != null && fieldSource.class.isOfType(PrimitiveReferenceSyntax.class) &&
+                fields.any((candidate) => candidate.staticField && candidate.name == ((PrimitiveReferenceSyntax)fieldSource).name)) {
+                let value = expression(fieldSource, null, fields, LocalBinding[], fieldType)
+                initializer = fieldInitializer(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
+            } else if (fieldSource != null && contextualConstruction(fieldSource, fieldType)) {
                 let value = expression(fieldSource, null, fields, LocalBinding[], fieldType)
                 initializer = fieldInitializer(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
             } else if (fieldSource != null && fieldSource.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class)) {
