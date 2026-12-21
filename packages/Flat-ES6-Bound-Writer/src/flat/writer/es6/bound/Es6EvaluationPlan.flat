@@ -198,9 +198,9 @@ class extends BoundTreeLoweringPass {
             code += "let " + name + " = '';\n"
             for (segment in value.segmentValues()) {
                 if (segment.literal()) code += name + " += " + operandCode(
-                    BoundLiteralExpression(segment.range, SemanticTypes.stringType(), segment.literalSourceValue)) + ";\n"
+                    BoundLiteralExpression(segment.range, SemanticTypes.stringType(), segment.requireLiteralSourceValue())) + ";\n"
                 else {
-                    let operand = lowerExpression(segment.expression)
+                    let operand = lowerExpression(segment.requireExpression())
                     if (diagnostic) return expression
                     code += name + " += " + operandCode(operand) + ";\n"
                 }

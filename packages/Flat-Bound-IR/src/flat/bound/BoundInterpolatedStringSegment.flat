@@ -16,4 +16,16 @@ data class {
     }
 
     public literal() -> Bool => literalSourceValue != null
+
+    public requireLiteralSourceValue() -> String {
+        let source = literalSourceValue
+        if (source != null) return source
+        throw Exception("An expression segment has no literal source")
+    }
+
+    public requireExpression() -> BoundExpression {
+        let value = expression
+        if (value != null) return value
+        throw Exception("A literal segment has no expression")
+    }
 }

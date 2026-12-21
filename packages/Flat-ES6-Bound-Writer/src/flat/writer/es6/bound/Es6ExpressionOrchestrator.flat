@@ -87,10 +87,10 @@ class {
             let segmentCode = String[]
             for (segment in value.segmentValues()) {
                 let emitted = segment.literal() ? expressions.emitLiteral(
-                    BoundLiteralExpression(segment.range, SemanticTypes.stringType(), segment.literalSourceValue)) :
-                    emit(segment.expression)
+                    BoundLiteralExpression(segment.range, SemanticTypes.stringType(), segment.requireLiteralSourceValue())) :
+                    emit(segment.requireExpression())
                 if (!emitted.emitted) return emitted
-                segmentCode.add(emitted.code)
+                segmentCode.add(emitted.requireCode())
             }
             return expressions.emitInterpolatedString(value, segmentCode)
         }
@@ -178,7 +178,7 @@ class {
                     let selected = nested.emit(initial)
                     if (!selected.emitted) return selected
                     defaults += "if (" + name + " === void 0) {\n" + selected.setup +
-                        name + " = " + selected.code + ";\n}\n"
+                        name + " = " + selected.requireCode() + ";\n}\n"
                 }
             }
             let functionType = (FunctionSemanticType)value.semanticType

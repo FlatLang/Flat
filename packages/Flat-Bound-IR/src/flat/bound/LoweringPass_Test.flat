@@ -3,6 +3,20 @@ package flat/bound
 import flat/semantic/types
 
 testable class {
+    test `interpolation lowers only expression segments and preserves literal source`() {
+        let range = BoundIR_TestFixture().range()
+        let type = SemanticTypes.stringType()
+        let call = BoundNativeCallExpression(range, type, "foreign.read", BoundExpression[])
+        let input = BoundInterpolatedStringExpression(range, [
+            BoundInterpolatedStringSegment(range, "\"\"", null),
+            BoundInterpolatedStringSegment(range, null, BoundExternalExpression(range, type, "external", call))])
+        let result = ExternalNativeLoweringPass().lowerExpression(input)
+        let lowered = (BoundInterpolatedStringExpression)result
+        let segments = lowered.segmentValues()
+        expect(segments.first.requireLiteralSourceValue()).toBe("\"\"")
+        expect(segments.last.requireExpression().expressionKind()).toBe(call.expressionKind())
+        expect(segments.last.range).toBe(range)
+    }
     test `lowering retains named local storage`() {
         let f = BoundIR_TestFixture()
         let refValue = BoundReferenceExpression(f.range(), SemanticTypes.intType(), "count", f.symbol("local", "count", 1))

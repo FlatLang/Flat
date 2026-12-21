@@ -27,8 +27,12 @@ class RequiredCode(unittest.TestCase):
         method = result.partition('    public requireCode(')[2]
         if method:
             method = '    public requireCode(' + method.split('\n    }')[0] + '\n    }'
-        plan = WRITER.with_name('Es6ConstructorPlanEmitter.flat').read_text()
-        access = plan.split(' + name + " = " + ', 1)[1].split(' + ', 1)[0].replace('value.', 'result.')
+        accesses = {}
+        for emitter in ('Es6ConstructorPlanEmitter', 'Es6UnitOrchestrator', 'Es6ExpressionOrchestrator'):
+            source = WRITER.with_name(emitter + '.flat').read_text()
+            operand = source.split('name + " = " + ', 1)[1].split(' + ', 1)[0]
+            accesses[emitter] = 'result.' + operand.split('.', 1)[1]
+        accesses['unchecked'] = 'result.code'
         with tempfile.TemporaryDirectory() as tmp:
             files = []
             for name, source in [('Main', ''), ('String', STRING), ('PlusOperator',
@@ -37,15 +41,15 @@ class RequiredCode(unittest.TestCase):
                 path = Path(tmp, name + '.flat')
                 path.write_text(source)
                 files.append(path)
-            for index, operand in enumerate((access, 'result.code')):
+            for emitter, operand in accesses.items():
                 files[0].write_text(MAIN.replace('METHOD', method).replace('ACCESS', operand))
                 for order in (files, files[::-1]):
-                    with self.subTest(first=order[0].name, index=index):
-                        out = Path(tmp, str(index) + order[0].stem + '.js')
+                    with self.subTest(first=order[0].name, emitter=emitter):
+                        out = Path(tmp, emitter + order[0].stem + '.js')
                         result = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main', 'flat/Main', '-o', out],
                                                 cwd=tmp, capture_output=True, text=True, timeout=60)
                         log = (result.stdout + result.stderr)[-1000:]
-                        if index:
+                        if emitter == 'unchecked':
                             self.assertNotEqual(result.returncode, 0)
                             self.assertFalse(out.exists())
                             self.assertIn('String addition requires a declared text conversion contract', log)

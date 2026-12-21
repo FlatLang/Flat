@@ -37,7 +37,7 @@ class Main {
 
 
 class SegmentContract(unittest.TestCase):
-    def check(self, source=MAIN, span=None):
+    def check(self, source=MAIN, span=None, expected='true false 2\n', nullable=False):
         with tempfile.TemporaryDirectory() as tmp:
             main = Path(tmp) / 'Main.flat'
             control = next(line.strip() for line in WRITER.read_text().splitlines() if ' control = ' in line)
@@ -53,10 +53,16 @@ class SegmentContract(unittest.TestCase):
                                              'flat/bound/Main', '-o', out], cwd=tmp, text=True,
                                             capture_output=True, timeout=60)
                     log = result.stdout + result.stderr
+                    if nullable:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(out.exists())
+                        self.assertIn('binding.local-initializer-type', log)
+                        self.assertIn('nullable:', log)
+                        continue
                     if not span:
                         self.assertEqual(result.returncode, 0, log[-900:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
-                                         'true false 2\n')
+                                         expected)
                         continue
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(out.exists())
@@ -71,6 +77,23 @@ class SegmentContract(unittest.TestCase):
 
     def test_alternatives(self):
         self.check()
+
+    def test_payloads(self):
+        source = MAIN.replace('var Int rejected = 0', '''let String textValue = parts[0].requireLiteralSourceValue()
+        let BoundExpression expressionValue = parts[1].requireExpression()
+        var Int rejected = 0
+        try { let wrongExpression = parts[0].requireExpression() }
+        catch (Exception error) { rejected++ }
+        try { let wrongText = parts[1].requireLiteralSourceValue() }
+        catch (Exception error) { rejected++ }''')
+        self.check(source, expected='true false 4\n')
+
+    def test_unchecked_payloads_remain_nullable(self):
+        for contract, field in [('String', 'literalSourceValue'), ('BoundExpression', 'expression')]:
+            with self.subTest(field=field):
+                source = MAIN.replace('let text = parts[0].literal()',
+                                      f'let {contract} text = parts[0].{field}')
+                self.check(source, nullable=True)
 
     def test_wrong_types(self):
         for replacement in ('null, control, null', 'range, first, null', 'range, null, control'):

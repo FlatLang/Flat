@@ -339,7 +339,8 @@ abstract class extends BoundFunctionLoweringPass {
             Object castSource44 = expression
             BoundInterpolatedStringExpression value = (BoundInterpolatedStringExpression)castSource44
             return BoundInterpolatedStringExpression(value.range, value.segmentValues().map((segment) =>
-                BoundInterpolatedStringSegment(segment.range, segment.literalSourceValue, lowerExpression(segment.expression))
+                segment.literal() ? segment :
+                    BoundInterpolatedStringSegment(segment.range, null, lowerExpression(segment.requireExpression()))
             ))
         }
         // Other passes' rich forms retain their own wrapper, but never hide children.

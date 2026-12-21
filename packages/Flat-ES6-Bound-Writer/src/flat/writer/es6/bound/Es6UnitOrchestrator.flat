@@ -25,7 +25,7 @@ class {
                     statements.expressions.emit(operand)
                 if (!value.emitted) return value
                 let name = statements.expressions.storageName(parameter.identity.value)
-                code += "if (" + name + " === void 0) {\n" + value.setup + name + " = " + value.code + ";\n}\n"
+                code += "if (" + name + " === void 0) {\n" + value.setup + name + " = " + value.requireCode() + ";\n}\n"
             }
         }
         return Es6CodeResult(code: code)
