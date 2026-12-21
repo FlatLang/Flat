@@ -238,7 +238,10 @@ class {
                         adapted.add(materializeArrayLiteral(sourceArguments[index], argument,
                             arrayStorageType(required), callables, hierarchy))
                     } catch (Exception error) { rejected = true }
-                } else if (TypeConversions.classify(argument.semanticType, required, hierarchy: hierarchy).applicable) {
+                } else if (required.kind() == "generic-parameter" ||
+                    TypeConversions.classify(argument.semanticType, required, hierarchy: hierarchy).applicable) {
+                    // Preserve payload evidence until the ordinary call checker can
+                    // infer and validate the method arguments across all slots.
                     adapted.add(argument)
                 } else {
                     try {
