@@ -1,8 +1,9 @@
 package flat/regex
 
 class Regex {
-    public static getMatches(String pattern, String search) =>
-        getMatches(Pattern(pattern), search)
+    public static getMatches(String pattern, String search) -> Match[] {
+        return getMatches(Pattern(pattern), search)
+    }
 
     public static getMatches(Pattern pattern, String search) -> Match[] {
         var Int count

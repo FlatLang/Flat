@@ -3,6 +3,15 @@ package flat/regex
 import flat/regex/Regex
 
 testable class {
+    [Target js]
+    test `string and pattern searches return the same match counts`() {
+        let pattern = Pattern("a+")
+        expect(Regex.getMatches("a+", "aa ba").count).toBe(2)
+        expect(Regex.getMatches(pattern, "aa ba").count).toBe(2)
+        expect(Regex.containsMatch("a+", "bbb")).toBe(false)
+        expect(Regex.containsMatch(pattern, "ba")).toBe(true)
+    }
+
     test `can create`() {
         let value = Regex()
 
