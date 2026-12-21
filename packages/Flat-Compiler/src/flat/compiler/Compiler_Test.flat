@@ -1984,13 +1984,62 @@ testable class {
     }
 
     // One successful Core link belongs to one Compiler_Test instance, never the process.
+    CoreLinkFixture coreLink = CoreLinkFixture()
+
+    class CoreLinkFixture {
+        visible var Int links
+        private var CompilerSource[] previous
+        private var String code
+
+        // Only for default link() calls. Callers still read and validate every source,
+        // and append their own probes to the ES6 text in separate Node processes.
+        public async link(CompilerSource[] sources) -> String {
+            if (matches(sources)) return code.concat("")
+            // As in CompilerPackageReuse, detach mutable Flat String wrappers.
+            let snapshot = CompilerSource[]
+            for (source in sources) {
+                snapshot.add(CompilerSource(source.identity.concat(""), source.text.concat("")))
+            }
+            let result = FlatEs6PackageLinker().link(sources)
+            // Publish only after success. Never share a linker or an in-flight attempt.
+            code = result.concat("")
+            previous = snapshot
+            links++
+            return result
+        }
+
+        matches(CompilerSource[] sources) -> Bool {
+            if (!previous || previous.count != sources.count) return false
+            for (i in 0..sources.count) {
+                if (previous[i].identity != sources[i].identity || previous[i].text != sources[i].text) return false
+            }
+            return true
+        }
+    }
+
     async test `Core link fixture reuses only identical inputs within one instance`() {
         let fixture = CoreLinkFixture()
-        let first = CompilerSource("Value.flat", "class Value {}")
+        let first = CompilerSource("Value.flat".concat(""), "class Value {}".concat(""))
         let inputs = [first]
         let code = fixture.link(inputs)
+        let original = code.concat("")
+        first.identity.chars[0] = 'x'
+        first.text.chars[0] = 'x'
+        code.chars[0] = 'x'
         inputs[0] = CompilerSource("Value.flat", "class Value { public run() -> Int => 1 }")
-        expect(fixture.link([CompilerSource(first.identity, first.text)])).toBe(code)
+        let hit = fixture.link([CompilerSource("Value.flat", "class Value {}")])
+        expect(hit).toBe(original)
+        hit.chars[0] = 'x'
+        expect(fixture.link([CompilerSource("Value.flat", "class Value {}")])).toBe(original)
+        expect(fixture.links).toBe(1)
+        var Int rejected
+        for (attempt in 0..2) {
+            try {
+                fixture.link([CompilerSource("Value.flat", "class Value { Missing value = Missing(); }")])
+            } catch (Exception error) { rejected++ }
+        }
+        expect(rejected).toBe(2)
+        expect(fixture.link([CompilerSource("Value.flat", "class Value {}")])).toBe(original)
         expect(fixture.links).toBe(1)
         fixture.link(inputs)
         expect(fixture.links).toBe(2)
@@ -2472,7 +2521,7 @@ testable class {
     async test `package linker compiles and executes real Bool inheritance slice`() {
         // Object.equals requires the real nullable referenceEquals overlay; Bool also uses boxed Strings.
         let sources = realCoreExecutionSources()
-        let code = FlatEs6PackageLinker().link(sources)
+        let code = coreLink.link(sources)
         let boolSyntax = fixtureClass(sources.firstOrNull({ _.identity == "flat/primitive/Bool.flat" }), "Bool")
         let snapshot = boolSyntax.range.snapshot
         let boolType = fixtureOwner(boolSyntax)
@@ -2698,7 +2747,7 @@ testable class {
     async test `package linker compiles unchanged Byte numeric source`() {
         var String message
         try {
-            FlatEs6PackageLinker().link(realCoreExecutionSources([
+            coreLink.link(realCoreExecutionSources([
                 CompilerSource(
                     "flat/primitive/number/Byte.flat",
                     Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/Byte.flat"))
@@ -2723,7 +2772,7 @@ testable class {
     async test `package linker compiles unchanged Short numeric source`() {
         var String message
         try {
-            FlatEs6PackageLinker().link(realCoreExecutionSources([
+            coreLink.link(realCoreExecutionSources([
                 CompilerSource(
                     "flat/primitive/number/Short.flat",
                     Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/number/Short.flat"))
@@ -2773,7 +2822,7 @@ testable class {
                     Es6ArtifactFiles.read(File("../Flat-Core/src/flat/primitive/Primitive.flat"))
                 )
             ])
-        let code = FlatEs6PackageLinker().link(sources)
+        let code = coreLink.link(sources)
         let stringData = coreStringDataPath(sources)
         let stream = Lexer().lexInterpolated(source)
         stream.emit("start")
@@ -2814,7 +2863,7 @@ testable class {
     }
 
     async test `package linker executes unchanged range iterator`() {
-        let code = FlatEs6PackageLinker().link(realCoreExecutionSources([
+        let code = coreLink.link(realCoreExecutionSources([
                 CompilerSource("flat/meta/Function.flat", Es6ArtifactFiles.read(File(
                     "../Flat-Core/src/flat/meta/Function.flat"))),
                 CompilerSource("flat/meta/Field.flat", Es6ArtifactFiles.read(File(
@@ -3028,7 +3077,7 @@ testable class {
         )
         let addMethod = arraySyntax.methodValues().firstOrNull({ _.name == "add" })
         expect(addMethod != null).toBe(true)
-        let code = FlatEs6PackageLinker().link(realCoreExecutionSources([
+        let code = coreLink.link(realCoreExecutionSources([
                 CompilerSource(
                     "flat/Object.flat",
                     Es6ArtifactFiles.read(File("../Flat-Core/src/flat/Object.flat"))
