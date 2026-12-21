@@ -7,6 +7,26 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `implicit data inputs default to their own storage without changing declared types`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:boundary"), "one")
+        let stream = Lexer().lex("data class Boundary { visible Int length; visible Bool incomplete; visible String kind; }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let constructor = unit.functionUnits().firstOrNull({ _.constructorFunction })
+        expect(constructor.constructorPlan.entry.optionalParameterCount).toBe(3)
+        let parameters = constructor.parameterValues()
+        let expected = ["0", "false", "null"]
+        for (index in 0..3) {
+            let field = unit.fieldUnits()[index]
+            expect(parameters[index].semanticType.value()).toBe(field.semanticType.value())
+            Object expression = parameters[index].defaultValue
+            BoundLiteralExpression literal = (BoundLiteralExpression)expression
+            expect(literal.sourceValue).toBe(expected[index])
+            expect(literal.range.startTokenIndex).toBe(field.range.startTokenIndex)
+        }
+    }
+
     async test `field initializers retain earlier static field identities`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:state-fields"), "one")
         let stream = Lexer().lex("class Handler { static Int IDLE = 7; static Int initial = IDLE; var Int state = initial; }")
