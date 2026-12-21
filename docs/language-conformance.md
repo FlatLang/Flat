@@ -546,6 +546,12 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Nullability, guards and conditional values
 
+- bind: primitive/PrimitiveClassBinder: required reference returns reject null at the literal
+- bind: primitive/PrimitiveClassBinder: binds null branch for nullable reference return
+- bind: primitive/PrimitiveClassPartitionBinder: required reference conditional returns reject reversed and nested null leaves
+- driver: CompilerPackage: static file initialization requires nullable storage and return in either source order
+- driver: CompilerPackage: conditional reference returns evaluate each condition and selected branch once
+
 - README: Consecutive safe call statements
 - parse: PrimitiveControlStatementParser: consecutive safe calls keep distinct statement ranges
 - parse: PrimitiveControlStatementParser: safe reads and incomplete safe paths do not start calls

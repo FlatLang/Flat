@@ -1163,6 +1163,51 @@ testable class {
         } finally { Es6ArtifactFiles.remove(root) }
     }
 
+    async test `static file initialization requires nullable storage and return in either source order`() {
+        var String interpolation = ""
+        interpolation += '#'
+        interpolation += '{'
+        let main = CompilerSource("probe/Main.flat", "package probe\nclass Main { public static main() { " +
+            "let file = File.EXECUTED_FILE; external js { console.log(" + interpolation + "file} === null); } } }")
+        let suffixes = ["", "?"]
+        for (suffix in suffixes) {
+            let file = CompilerSource("probe/File.flat", "package probe\nclass File {\n" +
+                "    visible static File#{suffix} EXECUTED_FILE = getExecutedFile()\n" +
+                "    static getExecutedFile() -> File#{suffix} { return null }\n}")
+            for (order in 0..2) {
+                let sources = [main, file]
+                let ordered = order == 0 ? sources : sources.reverse()
+                let sink = MemoryCompilerArtifactSink()
+                let summary = Compiler().compilePackage(MemoryCompilerSourceProvider(ordered), sink,
+                    "file.js", mainClass: "probe/Main").completion.get()
+                if (suffix == "") {
+                    expect(summary.diagnosticCount).toBe(1)
+                    expect(sink.artifacts().count).toBe(0)
+                    let failure = summary.bindingDiagnostic
+                    expect(failure.code).toBe("type.return")
+                    expect(failure.name.contains("Method 'getExecutedFile' cannot return 'null' as 'class:")).toBe(true)
+                    expect(failure.range.snapshot.source.value).toBe("probe/File.flat")
+                    expect(failure.range.start.lineNumber).toBe(4)
+                    expect(failure.range.start.column).toBe(47)
+                    expect(failure.range.end.lineNumber).toBe(4)
+                    expect(failure.range.end.column).toBe(51)
+                    continue
+                }
+                if (summary.packageDiagnostic) throw Exception(summary.packageDiagnostic)
+                expect(summary.succeeded).toBe(true)
+                let root = File(".flat-null-return-#{Time.currentTimeMillis}")
+                Es6ArtifactFiles.ensureDirectory(root)
+                try {
+                    let output = File(root, "file.js")
+                    Es6ArtifactCommitter().commit(output, sink.artifacts().first.code)
+                    let response = System.executeExact(["node", output.normalizedLocation], silent: true, shell: false)
+                    expect(response.exitCode).toBe(0)
+                    expect(response.stdout.join("")).toBe("true\n")
+                } finally { Es6ArtifactFiles.remove(root) }
+            }
+        }
+    }
+
     async test `conditional reference returns evaluate each condition and selected branch once`() {
         var String interpolation = ""
         interpolation += '#'
@@ -1170,9 +1215,9 @@ testable class {
         let source = "package app\nclass Value { construct() {} } class Main { " +
             "static condition(Bool value) -> Bool { external js { process.stdout.write('C'); } return value; } " +
             "static selected(Value value) -> Value { external js { process.stdout.write('V'); } return value; } " +
-            "static choose(Bool flag, Value value) -> Value { return condition(flag) ? null : selected(value); } " +
-            "static reversed(Bool flag, Value value) -> Value { return condition(flag) ? selected(value) : null; } " +
-            "static nested(Bool flag, Value value) -> Value { return condition(flag) ? (condition(false) ? null : selected(value)) : null; } " +
+            "static choose(Bool flag, Value value) -> Value? { return condition(flag) ? null : selected(value); } " +
+            "static reversed(Bool flag, Value value) -> Value? { return condition(flag) ? selected(value) : null; } " +
+            "static nested(Bool flag, Value value) -> Value? { return condition(flag) ? (condition(false) ? null : selected(value)) : null; } " +
             "public static main() { let value = Value(); let a = choose(true, value); let b = choose(false, value); " +
             "let c = reversed(true, value); let d = reversed(false, value); let e = nested(true, value); " +
             "external js { console.log(); console.log(" + interpolation + "a} === null, " + interpolation + "b} === " + interpolation + "value}, " +

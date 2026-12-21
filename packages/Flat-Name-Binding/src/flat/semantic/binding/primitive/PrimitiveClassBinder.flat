@@ -1189,16 +1189,14 @@ class {
                 )
             }
             if (!conversion.applicable && value.semanticType.kind() == "null" &&
-                referenceType(returnType)) {
+                legacyNullReturn(returnType)) {
                 conversion = TypeConversion(
                     value.semanticType, returnType,
                     "null-reference-return", true, true, false, 1
                 )
             }
             if (!conversion.applicable) {
-                throw Exception(
-                    "Method '#{syntax.name}' cannot return '#{value.semanticType.value()}' as '#{returnType.value()}'"
-                )
+                rejectReturn(syntax.name, value, returnType)
             }
             statements.add(BoundReturnStatement(returned.range, returnType, value, conversion))
             }
@@ -1330,7 +1328,7 @@ class {
                 )
                 if (!conversion.applicable &&
                     returned.value.semanticType.kind() == "null" &&
-                    referenceType(returnType)) {
+                    legacyNullReturn(returnType)) {
                     conversion = TypeConversion(
                         returned.value.semanticType, returnType,
                         "null-reference-return", true, true, false, 1
@@ -1400,6 +1398,16 @@ class {
         return result
     }
 
+    // Keep the legacy container and builtin contracts separate from required class results.
+    legacyNullReturn(SemanticType type) -> Bool => type.kind() != "user-class" && referenceType(type)
+
+    rejectReturn(String methodName, BoundExpression value, SemanticType returnType) {
+        let range = value.range
+        throw PrimitiveContextBindingException(BindingDiagnostic(
+            "type.return", "Method '#methodName' cannot return '#{value.semanticType.value()}' as '#{returnType.value()}'",
+            SyntaxIslandIdentity(range.snapshot, "method-return", range.startTokenIndex), range))
+    }
+
     validateReturns(
         BoundStatement[] statements,
         String methodName,
@@ -1420,7 +1428,7 @@ class {
                 )
                 if (!conversion.applicable &&
                     returned.value.semanticType.kind() == "null" &&
-                    referenceType(returnType)) {
+                    legacyNullReturn(returnType)) {
                     conversion = TypeConversion(
                         returned.value.semanticType, returnType,
                         "null-reference-return", true, true, false, 1
@@ -1429,10 +1437,7 @@ class {
                 if (!conversion.applicable && deferredUnknown &&
                     returned.value.semanticType.kind() == "unknown") continue
                 if (!conversion.applicable) {
-                    let range = returned.value.range
-                    throw PrimitiveContextBindingException(BindingDiagnostic(
-                        "type.return", "Method '#methodName' cannot return '#{returned.value.semanticType.value()}' as '#{returnType.value()}'",
-                        SyntaxIslandIdentity(range.snapshot, "method-return", range.startTokenIndex), range))
+                    rejectReturn(methodName, returned.value, returnType)
                 }
             } else if (statement.class.isOfType(BoundExternalStatement.class)) {
                 for (piece in ((BoundExternalStatement)statement).segmentValues()) {

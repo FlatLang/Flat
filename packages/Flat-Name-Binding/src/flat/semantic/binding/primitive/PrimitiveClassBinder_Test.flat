@@ -1898,9 +1898,30 @@ testable class {
         expect(call.range.snapshot).toBe(snapshot)
     }
 
-    async test `binds null branch for declared reference return`() {
+    async test `required reference returns reject null at the literal`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:file-return"), "one")
+        let bodies = ["return null;", "if (missing) { return null; } return File();"]
+        for (body in bodies) {
+            let source = "class File { static read(Bool missing) -> File { #{body} } }"
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var PrimitiveContextBindingException failure = null
+            try { PrimitiveClassBinder().bind(syntax, snapshot) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            if (!failure) throw Exception("Required File accepted #body")
+            let diagnostic = failure.diagnostic
+            expect(diagnostic.code).toBe("type.return")
+            expect(diagnostic.name.contains("Method 'read' cannot return 'null' as 'class:")).toBe(true)
+            expect(diagnostic.range.snapshot).toBe(snapshot)
+            expect(diagnostic.range.start.column).toBe(source.indexOf("null") + 1)
+            expect(diagnostic.range.end.column).toBe(source.indexOf("null") + 5)
+        }
+    }
+
+    async test `binds null branch for nullable reference return`() {
         let stream = Lexer().lex(
-            "class Value { substring(Bool invalid) -> Value { " +
+            "class Value { substring(Bool invalid) -> Value? { " +
                 "if (invalid) { return null; } return this; } }"
         )
         stream.emit("start")
@@ -1921,8 +1942,8 @@ testable class {
         let returned = (BoundReturnStatement)returnedObject
 
         expect(returned.value.semanticType.kind()).toBe("null")
-        expect(returned.requiredType.value()).toBe(type.semanticType.value())
-        expect(returned.conversion.conversionKind).toBe("null-reference-return")
+        expect(returned.requiredType.value()).toBe(NullableSemanticType(type.semanticType).value())
+        expect(returned.conversion.conversionKind).toBe("null")
         expect(returned.range.snapshot).toBe(snapshot)
     }
 

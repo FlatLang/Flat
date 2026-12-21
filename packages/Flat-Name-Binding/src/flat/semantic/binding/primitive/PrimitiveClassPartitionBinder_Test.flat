@@ -2543,7 +2543,7 @@ testable class {
         expect(returned.value.semanticType.value()).toBe(first.returnType.value())
     }
 
-    async test `reference conditional returns normalize reversed and nested leaves with source ranges`() {
+    async test `required reference conditional returns reject reversed and nested null leaves`() {
         let expressions = ["flag ? null : value", "flag ? value : null",
             "flag ? (other ? null : value) : value"]
         for (index in 0..expressions.count) {
@@ -2554,24 +2554,19 @@ testable class {
             let classes = PrimitiveClassSyntax[]
             for (partition in partitions) classes.add(PrimitiveClassParser().parse(
                 partition.tokenValues(), snapshot, partition.startTokenIndex))
-            let method = classes.last.methodValues().first
-            let syntaxStatement = method.statements().first
-            let returnedSyntax = (PrimitiveReturnSyntax)syntaxStatement
-            let conditional = (PrimitiveConditionalSyntax)returnedSyntax.value
-            let units = PrimitiveClassPartitionBinder().bind(classes, snapshot).typeUnits()
-            let choose = units.last.functionUnits().firstOrNull({ _.name == "choose" })
-            let statement = choose.statements().first
-            let bound = (BoundIfStatement)statement
-            expect(bound.range.startTokenIndex).toBe(conditional.range.startTokenIndex)
-            expect(bound.condition.range.startTokenIndex).toBe(conditional.condition.range.startTokenIndex)
-            expect(bound.thenValues().count).toBe(1)
-            expect(bound.elseValues().count).toBe(1)
-            let leaf = bound.elseValues().first
-            let returned = (BoundReturnStatement)leaf
-            expect(returned.range.startTokenIndex).toBe(conditional.whenFalse.range.startTokenIndex)
-            expect(returned.requiredType.value()).toBe(choose.returnType.value())
-            expect(returned.conversion.applicable).toBe(true)
-            if (index == 2) expect(bound.thenValues().first.unitKind()).toBe("if")
+            let statement = classes.last.methodValues().first.statements().first
+            let returned = (PrimitiveReturnSyntax)statement
+            let conditional = (PrimitiveConditionalSyntax)returned.value
+            let leaf = index == 2 ? ((PrimitiveConditionalSyntax)conditional.whenTrue).whenTrue :
+                index == 1 ? conditional.whenFalse : conditional.whenTrue
+            var PrimitiveContextBindingException failure = null
+            try { PrimitiveClassPartitionBinder().bind(classes, snapshot) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            if (!failure) throw Exception("Required Value accepted null branch")
+            expect(failure.diagnostic.code).toBe("type.return")
+            expect(failure.diagnostic.range.snapshot).toBe(snapshot)
+            expect(failure.diagnostic.range.startTokenIndex).toBe(leaf.range.startTokenIndex)
+            expect(failure.diagnostic.range.endTokenIndex).toBe(leaf.range.endTokenIndex)
         }
     }
 
