@@ -75,7 +75,7 @@ class File {
                             throw new Error('Directory entry limit exceeded');
                         }
                         #{filename} = entry.name;
-                        #{entries.add(File("#{location}/#{String(filename)}"))};
+                        #{addChildEntry(entries, filename)};
                         count++;
                     }
                 } finally {
@@ -104,7 +104,7 @@ class File {
             external {
                 #{FileGlobal.fs}.readdirSync(#{location.chars.data}).forEach((f) => {
                     #{filename} = f;
-                    #{list.add(File("#{location}/#{String(filename)}"))};
+                    #{addChildEntry(list, filename)};
                 });
             }
 
@@ -246,6 +246,10 @@ class File {
         if (parentLocation != location) {
             return File(parentLocation)
         }
+    }
+
+    addChildEntry(File[] entries, native_array native Char[] filename) {
+        entries.add(getChild(String(filename)))
     }
 
     public getChild(String location) => File(this.location + "/" + location)

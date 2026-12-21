@@ -146,6 +146,9 @@ testable class {
             expect({ FileReader(file).readAllContentsBounded(7) })
                 .toThrowWithMessage(Exception.class, "File byte limit exceeded")
             let entries = directory.getChildFilesBounded(2)
+            expect(directory.files.count).toBe(2)
+            expect(directory.getChildFiles(recursive: true).count).toBe(0)
+            expect(directory.getChildFiles(includeHidden: true, includeDirectories: true).count).toBe(2)
             expect(entries.count).toBe(2)
             // Directory order is not promised by the IO contract.
             expect(entries.filter({ _.name == ".hidden" }).count).toBe(1)

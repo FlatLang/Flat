@@ -68,7 +68,9 @@ class File {
             .filter({ _.name != ".." })
 
         if (recursive) {
-            directories.forEach({ list.addAll(_.getChildFiles(recursive: true)) })
+            for (directory in directories) {
+                list.addAll(directory.getChildFiles(recursive: true))
+            }
         }
 
         return list
