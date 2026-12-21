@@ -508,7 +508,7 @@ testable class {
         let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
             defaultSource("flat", "Exception", "class Exception { public construct(visible String? message = \"\") {} }"),
             defaultSource("flat", "InvalidArgumentException", "class InvalidArgumentException extends Exception { public construct(String message) => super(message) }"),
-            defaultSource("flat", "CaptureGuard", "class CaptureGuard { public static text(String value, String expected, String label) {} public static require(Bool value, String label) {} public static run() { try { throw InvalidArgumentException(\"bad input\"); } catch (InvalidArgumentException error) { if (let message = error.message) { text(message, \"bad input\", \"caught exception message\"); } else { require(false, \"caught exception message is present\"); } } } }")]
+            defaultSource("flat", "CaptureGuard", "class CaptureGuard { public static touch() {} public static text(String value, String expected, String label) {} public static require(Bool value, String label) {} public static run() { try { throw InvalidArgumentException(\"bad input\"); } catch (InvalidArgumentException error) { if (let message = error.message) { touch(); text(message, \"bad input\", \"caught exception message\"); } else { require(false, \"caught exception message is present\"); } } } }")]
         let exceptionSource = sources[1]
         sources[1] = PrimitiveSourceBindingContext("flat/exception", exceptionSource.snapshot, exceptionSource.classValues())
         let childSource = sources[2]
@@ -527,7 +527,7 @@ testable class {
             "if (let message = error.message) {} else { text(message); }",
             "if (let message = error.message) {} text(message);",
             "if (gate && (let message = error.message)) {} else { text(message); }",
-            "if (let message = error.message) { touch(); text(message); }",
+            "if (let message = error.message) { touch(); text(error.message); }",
             "if (let message = error.message) { text(error.message); }"
         ]
         for (body in bodies) {

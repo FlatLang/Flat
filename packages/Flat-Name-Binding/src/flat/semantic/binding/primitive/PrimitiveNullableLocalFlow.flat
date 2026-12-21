@@ -31,7 +31,8 @@ class {
 
     /** Calls may invalidate mutable storage, but cannot replace a lexical let binding. */
     static afterCall(LocalBinding[] locals) -> LocalBinding[] {
-        return locals.map((local) => local.identity.declaration.declarationKind == "local" && !local.mutableStorage ?
+        // Both ordinary let and if-let declarations publish local symbols.
+        return locals.map((local) => local.identity.symbolKind == "local" && !local.mutableStorage ?
             local : withoutProof(local))
     }
 
