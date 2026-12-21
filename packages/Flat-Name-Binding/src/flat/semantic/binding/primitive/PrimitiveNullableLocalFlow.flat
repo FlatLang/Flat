@@ -107,6 +107,7 @@ class {
             let assignment = (PrimitiveAssignmentSyntax)statement
             return stable(assignment.value) ? forget(locals, assignment.name) : clear(locals)
         }
+        if (statement.class.isOfType(PrimitiveMemberAssignmentSyntax.class)) return afterCall(locals)
         if (statement.class.isOfType(PrimitiveLocalDeclarationSyntax.class))
             return stable(((PrimitiveLocalDeclarationSyntax)statement).initializer) ? locals : afterCall(locals)
         if (statement.class.isOfType(PrimitiveReturnSyntax.class))

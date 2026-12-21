@@ -7772,6 +7772,29 @@ testable class {
         expect(types.last.parentType.value()).toBe(types.first.semanticType.value())
     }
 
+    async test `guarded snapshot supports member writes and subsequent reads`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Main { public static run(Item? input) -> Bool { if (let arg = input) { arg.touch(); arg.enabled = true; return arg.enabled; } return false; } }",
+            "class Item { visible var Bool enabled = false; public touch() {} }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:guard-write:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("probe", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Main" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+            let statement = method.statements().firstOrNull({ _.class.isOfType(BoundIfStatement.class) })
+            let branch = (BoundIfStatement)statement
+            expect(branch.thenValues()[1].class.isOfType(BoundMemberAssignmentStatement.class)).toBe(true)
+        }
+    }
+
     async test `simple interpolation argument retains guard proof until call`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:guard-text"), "one")
         let stream = Lexer().lex("class Box { public render(String label, Box other) -> Int { return 42; } " +

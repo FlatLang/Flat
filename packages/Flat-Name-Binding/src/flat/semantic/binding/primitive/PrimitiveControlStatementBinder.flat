@@ -108,7 +108,10 @@ class {
             if (previousStatement && !previousStatement.class.isOfType(PrimitiveIfSyntax.class))
                 scopeLocals = PrimitiveNullableLocalFlow.statementLocals(previousStatement, scopeLocals)
             previousStatement = statement
-            if (!statement.class.isOfType(PrimitiveIfSyntax.class) &&
+            // A member store may run a getter or setter, but cannot replace a lexical let.
+            if (statement.class.isOfType(PrimitiveMemberAssignmentSyntax.class))
+                scopeLocals = PrimitiveNullableLocalFlow.afterCall(scopeLocals)
+            else if (!statement.class.isOfType(PrimitiveIfSyntax.class) &&
                 !statement.class.isOfType(PrimitiveAssignmentSyntax.class) &&
                 !statement.class.isOfType(PrimitiveLocalDeclarationSyntax.class) &&
                 !statement.class.isOfType(PrimitiveReturnSyntax.class) &&
