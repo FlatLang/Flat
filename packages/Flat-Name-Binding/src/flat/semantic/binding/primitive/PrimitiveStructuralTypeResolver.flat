@@ -220,13 +220,25 @@ class {
                 return SemanticTypes.unknownType()
         } else if (expression.class.isOfType(PrimitiveConstructionSyntax.class)) {
             let construction = (PrimitiveConstructionSyntax)expression
-            if (construction.typeArgumentNames().isNotEmpty) return SemanticTypes.unknownType()
             name = construction.typeName
         }
         if (!name || declarationContext.visibleCandidates(name).isEmpty) return SemanticTypes.unknownType()
         let declaration = declarationContext.resolve(name, expression.range)
         let syntax = declarationContext.classFor(declaration)
-        if (!syntax || syntax.genericParameterName) return SemanticTypes.unknownType()
+        if (!syntax) return SemanticTypes.unknownType()
+        // Explicit type arguments fix the result independently of value overloads.
+        // The method body still checks the constructor and its arguments.
+        if (expression.class.isOfType(PrimitiveConstructionSyntax.class)) {
+            let names = ((PrimitiveConstructionSyntax)expression).typeArgumentNames()
+            if (names.isNotEmpty) {
+                if (names.count != syntax.genericParameters().count) return SemanticTypes.unknownType()
+                let owner = UserClassSemanticType(declaration)
+                let arguments = names.map((argument) => resolveTypeArgument(argument))
+                checkApplication(owner, arguments)
+                return GenericInstanceSemanticType(owner, arguments)
+            }
+        }
+        if (syntax.genericParameterName) return SemanticTypes.unknownType()
         return UserClassSemanticType(declaration)
     }
 

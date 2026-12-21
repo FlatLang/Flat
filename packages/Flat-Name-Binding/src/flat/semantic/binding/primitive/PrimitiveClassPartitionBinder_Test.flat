@@ -3967,6 +3967,30 @@ testable class {
         }
     }
 
+    async test `explicit generic construction publishes the applied callback result before body binding`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Main { public static run(View<Int>? input) -> Int { let box = input; if (!box) return 0; return box.filter({ _ > 0 }).get(); } }",
+            "class View<T> { public construct(visible T item) {} public filter(keep(T x) -> Bool) => View<T>(item)\n public get() -> T { return item; } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-result:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let client = units.firstOrNull({ _.identity.name == "Main" })
+            let statement = client.functionUnits().firstOrNull({ _.name == "run" }).statements().last
+            let returned = (BoundReturnStatement)statement
+            let call = (BoundCallExpression)returned.value
+            expect(call.receiver.semanticType.kind()).toBe("generic-instance")
+            expect(call.semanticType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
     async test `guarded field calls see the declared String result of inferred interpolation`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

@@ -478,6 +478,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - node: Es6RepresentationExecution via execute: computed String backing renders native text once for both storage forms
 - Java: Literal.decodeStatement
 - lex: Lexer: preserves interpolated strings as one source ranged token
+- bind: primitive/PrimitiveClassPartitionBinder: explicit generic construction publishes the applied callback result before body binding
 - bind: primitive/PrimitiveClassPartitionBinder: guarded field calls see the declared String result of inferred interpolation
 - emit: Es6ExpressionEmitter: quoted source lexemes encode physical controls without reescaping source escapes
 - node: Es6ReceiverOverloadExecution: List shaped multiline margin executes exact payload and once ordered interpolation
