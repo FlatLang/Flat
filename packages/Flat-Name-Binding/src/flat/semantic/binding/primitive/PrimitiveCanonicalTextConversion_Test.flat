@@ -8,6 +8,18 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `constructor default retains qualified static storage`() {
+        let sources = [defaultSource("flat", "Defaults", "class Defaults { public static Int width = 80 }"),
+            defaultSource("flat", "Stream", "class Stream { public construct(public Int width = Defaults.width) {} }")]
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Stream" })
+        let method = owner.functionUnits().firstOrNull({ _.constructorFunction })
+        Object source = method.parameterValues().first.defaultValue
+        BoundReferenceExpression reference = (BoundReferenceExpression)source
+        let defaults = units.firstOrNull({ _.identity.name == "Defaults" })
+        expect(reference.symbolIdentity.value).toBe(defaults.fieldUnits().first.identity.value)
+    }
+
     async test `bare field assignment constructs declared text`() {
         let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
             defaultSource("flat", "Stream", "class Stream { var String buffer; public flush() { buffer = \"\"; } }")]

@@ -1513,7 +1513,8 @@ class {
                 } else if (contextualConstruction(defaultSource, type)) {
                     let constructed = expression(defaultSource, receiver, fields, defaultLocals, type)
                     defaultValue = PrimitiveExpressionBinder.convertBound(constructed, type, false, typeHierarchy).requireExpression()
-                } else if (receiver || (!method && defaultSource.class.isOfType(PrimitiveMemberCallSyntax.class)) ||
+                } else if (receiver || (!method && (defaultSource.class.isOfType(PrimitiveMemberCallSyntax.class) ||
+                    defaultSource.class.isOfType(PrimitiveMemberAccessSyntax.class))) ||
                     (!value.nativeArrayStorage && defaultSource.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class))) {
                     // Receiverless defaults still need declaration lookup for qualified calls
                     // and Array<E> construction. Native storage keeps the intrinsic array path.

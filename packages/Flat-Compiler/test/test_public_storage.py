@@ -44,6 +44,13 @@ class PublicStorage(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, log)
                     self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '80 24\n80 36\n')
 
+    def test_static_default(self):
+        source = STREAM.replace('public Int contentWidth = 80', 'public Int contentWidth = Defaults.width')
+        defaults = 'class Defaults { public static Int width = 80 }\n'
+        self.probe(source + defaults)
+        self.probe(source + defaults.replace('public static', 'static'), 'not visible')
+        self.probe(source + defaults.replace('Int width = 80', 'Bool width = false'), 'cannot convert')
+
     def test_shared_storage(self):
         self.probe(STREAM)
 

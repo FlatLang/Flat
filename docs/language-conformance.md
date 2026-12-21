@@ -445,6 +445,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: typed empty field arrays resolve the declared element and preserve native storage
 - README: Member reads in structured array arguments
 - bind: primitive/PrimitiveCanonicalTextConversion: Object text default uses checked canonical upcast
+- bind: primitive/PrimitiveCanonicalTextConversion: constructor default retains qualified static storage
 - bind: primitive/PrimitiveCanonicalTextConversion: bare field assignment constructs declared text
 - bind: primitive/PrimitiveCanonicalTextConversion: field construction materializes declared text
 - bind: primitive/PrimitiveCanonicalTextConversion: parent source text constructs canonical storage before nullable lift
