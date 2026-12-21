@@ -322,6 +322,19 @@ class PrimitiveOpaqueCodeBinder {
                     callables, typeResolver: currentTypeResolver, availableFields: currentAvailableFields,
                     hierarchy: currentHierarchy)
             }
+            // Bare methods in external callbacks still belong to the enclosing
+            // Flat receiver. Resolve as this.name(...) with normal overload checks.
+            if (!function && receiver && !fields.any({ _.name == call.name }) &&
+                callables.any((candidate) => candidate.callableKind.value == "instance-method" && candidate.name == call.name)) {
+                let scoped = LocalBinding[]:addAll(locals)
+                scoped.add(LocalBinding("this", receiver.symbolIdentity, receiver.semanticType))
+                let member = PrimitiveMemberCallSyntax(call.range, PrimitiveReferenceSyntax(call.range, "this"),
+                    call.name, call.argumentValues(), call.namedArgumentValues())
+                if (suppressAwait) return bindExpression(member, scoped, receiver, fields, callables, true)
+                return PrimitiveClassBinder().bindScopedExpression(member, receiver, fields, scoped,
+                    callables, typeResolver: currentTypeResolver, availableFields: currentAvailableFields,
+                    hierarchy: currentHierarchy)
+            }
             if (!function || function.semanticType.kind() != "function") {
                 throw Exception("Unknown external interpolation function '#{call.name}'")
             }

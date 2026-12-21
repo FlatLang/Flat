@@ -374,6 +374,38 @@ testable class PrimitiveOpaqueCodeBinder_Test {
         expect(call.target.identity.value).toBe(signature.identity.value)
     }
 
+    test `bare call holes retain receiver identity`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-self"), "one")
+        let range = SourceRange(snapshot, 3, 4, Location(lineNumber: 14, column: 19), Location(lineNumber: 14, column: 35))
+        let owner = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Job")
+        let type = UserClassSemanticType(owner)
+        let receiver = BoundReferenceExpression(range, type, "this", SymbolIdentity(owner, "receiver"))
+        let method = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "method", 1), "instance-method", "notify")
+        let signature = CallableSignature(SymbolIdentity(method, "instance-method"), "notify",
+            CallableKind("instance-method"), [SemanticTypes.intType()], SemanticTypes.intType(), type)
+        var String code = "return "
+        code += '#'
+        code += "{notify(42)};"
+        let syntax = PrimitiveControlStatementParser().parse([
+            token("external", Token.Type.IDENTIFIER, 1), token("{", Token.Type.SYMBOL, 10),
+            token(code, Token.Type.CODE, 12), token("}", Token.Type.SYMBOL, 40)
+        ], snapshot)
+        let bound = PrimitiveControlStatementBinder().bind(syntax, snapshot, LocalBinding[], [signature], receiver).statements()
+        Object source = bound.first
+        let statement = (BoundExternalStatement)source
+        Object value = statement.segmentValues()[1].value
+        let call = (BoundCallExpression)value
+        expect(call.target.identity.value).toBe(signature.identity.value)
+        Object instance = call.receiver
+        let reference = (BoundReferenceExpression)instance
+        expect(reference.symbolIdentity.value).toBe(receiver.symbolIdentity.value)
+        expect(call.argumentConversions().count).toBe(1)
+        var Exception failure
+        try { PrimitiveControlStatementBinder().bind(syntax, snapshot, callables: [signature]) }
+        catch (Exception error) { failure = error }
+        expect(failure.message.contains("Unknown external interpolation function")).toBe(true)
+    }
+
     test `suppressed member holes preserve the selected receiver and conversions`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-member"), "one")
         let owner = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Box")
