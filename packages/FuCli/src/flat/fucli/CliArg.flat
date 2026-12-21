@@ -8,7 +8,7 @@ import static flat/console/EscapeCode
 class {
     static Logger log = Logger(CliArg.class)
 
-    var Bool enabled = false
+    visible var Bool enabled = false
 
     this[String argName] -> CliArg {
         get {

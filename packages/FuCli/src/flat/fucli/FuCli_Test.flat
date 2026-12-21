@@ -76,6 +76,7 @@ testable class {
         expect(Object.referenceEquals(cli["--target"]["runtime"], runtime)).toBe(true)
         expect(cli["-t"]).toBe(null)
         expect(cli["missing"]).toBe(null)
+        expect(target.enabled).toBe(false)
         cli.parse(["-t", "es6"])
         expect(target.enabled).toBe(true)
         expect(runtime.value).toBe("es6")
