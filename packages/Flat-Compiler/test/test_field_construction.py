@@ -79,3 +79,43 @@ class Main {
 
     def test_native_constructor_adapter(self):
         self.check('String("log").data', expected='log\nlog\ntrue\n')
+
+    def test_field_backing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            files = [Path(tmp) / name for name in ('Main.flat', 'String.flat', 'StringCharArray.flat')]
+            source0 = '''package flat
+class Main {
+    public construct(private String name) {}
+    public write() { external { console.log(#{name.chars.data}); } }
+    public static main() { let stream = Main("log"); stream.write() }
+}
+'''
+            source1 = '''package flat
+import flat/datastruct/list/StringCharArray
+class String {
+    visible StringCharArray chars
+    public construct(native String text) { chars = StringCharArray(text) }
+}
+'''
+            source2 = '''package flat/datastruct/list
+class StringCharArray {
+    visible native_array native Char[] data
+    public construct(native String text) { external { #{data} = #{text}; } }
+}
+'''
+            files[1].write_text(source1)
+            for path, storage in [('chars', 'visible'), ('wrong', 'visible'), ('chars', 'private')]:
+                files[0].write_text(source0.replace('name.chars', 'name.' + path))
+                files[2].write_text(source2.replace('visible', storage))
+                for i, inputs in enumerate((files, files[::-1])):
+                    out = Path(tmp) / f'{path}-{storage}-{i}.js'
+                    result = subprocess.run(['node', CLI, *inputs, '-target', 'es6', '-main', 'flat/Main', '-o', out],
+                                            cwd=tmp, capture_output=True, text=True, timeout=60)
+                    log = (result.stdout + result.stderr)[-1000:]
+                    if path == 'chars' and storage == 'visible':
+                        self.assertEqual(result.returncode, 0, log)
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'log\n')
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn('Unsupported interpolation path', log)
+                        self.assertFalse(out.exists())

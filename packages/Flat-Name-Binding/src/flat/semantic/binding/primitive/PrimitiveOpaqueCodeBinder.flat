@@ -135,17 +135,10 @@ class PrimitiveOpaqueCodeBinder {
                                 nestedField.name, nestedField.identity
                             )
                         }
-                    } else if (path.count == 3) {
-                        let nestedField = ownerField(
-                            value.semanticType, path[2], fields, availableFields
-                        )
-                        if (!nestedField) throw Exception(
-                            "Unsupported interpolation path"
-                        )
-                        value = BoundMemberAccessExpression(
-                            piece.range, nestedField.semanticType, value,
-                            nestedField.name, nestedField.identity
-                        )
+                    } else if (path.count == 3 && path[1] == "chars" && path[2] == "data") {
+                        let backing = computedTextBacking(value, fields)
+                        if (!backing) throw Exception("Unsupported interpolation path")
+                        value = backing
                     } else if (path.count != 1) throw Exception(
                         "Unsupported interpolation path"
                     )

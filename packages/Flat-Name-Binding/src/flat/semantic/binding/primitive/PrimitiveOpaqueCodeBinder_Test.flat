@@ -64,6 +64,18 @@ testable class PrimitiveOpaqueCodeBinder_Test {
             expect(segment.rendering).toBe(order == 0 ? "es6-string-backing" : "identity")
             expect(segment.value.semanticType.kind()).toBe(order == 0 ? "array" : "user-class")
 
+            if (order == 0) {
+                let receiver = BoundReferenceExpression(range, UserClassSemanticType(buffer), "this", SymbolIdentity(buffer, "receiver"))
+                let name = BoundFieldUnit("name", SymbolIdentity(buffer, "field", 3), UserClassSemanticType(owner), range)
+                let path = PrimitiveExternalCodeSegmentSyntax(range, "", ["name", "chars", "data"])
+                let fieldRead = PrimitiveOpaqueCodeBinder().bind(PrimitiveExternalStatementSyntax(range, "js", "name", [path]),
+                    LocalBinding[], receiver, [name], availableFields: [chars, data],
+                    typeResolver: PrimitiveStructuralTypeResolver(declarationContext: context))
+                Object projected = fieldRead.segmentValues().first.value
+                BoundMemberAccessExpression access = (BoundMemberAccessExpression)projected
+                expect(access.memberIdentity.value).toBe(data.identity.value)
+            }
+
             // An explicit construction bridges native storage back to Flat, even
             // when the selected result is the same canonical String as above.
             let target = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "constructor", 2), "constructor", "String")
