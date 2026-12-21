@@ -1766,6 +1766,11 @@ class {
                 )
             }
             let candidates = instanceCandidates(owner.semanticType, value.memberName, callables)
+            if (candidates.isEmpty && !owner.class.isOfType(BoundMemberAccessExpression.class)) {
+                let extension = PrimitiveExtensionCall.bind(value, owner, arguments,
+                    currentTypeResolver?.declarationContext, callables, currentHierarchy)
+                if (extension) return extension
+            }
             if (candidates.isEmpty && owner.class.isOfType(BoundMemberAccessExpression.class)) {
                 return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
                     callables, currentArrayGetter, currentArraySetter, currentTypeResolver,

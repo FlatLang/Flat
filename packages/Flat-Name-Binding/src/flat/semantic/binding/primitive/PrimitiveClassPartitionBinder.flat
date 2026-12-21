@@ -246,7 +246,7 @@ class {
                 interfaces = contracts
                 for (original in source.allClassValues()) {
                     signatureContext = PrimitiveResolvedDeclarationContext(source, ordered, lexicalType: original)
-                    let expanded = PrimitiveTestRunnerBinder().expand(original, signatureContext)
+                    let expanded = PrimitiveExtensionCall.publish(PrimitiveTestRunnerBinder().expand(original, signatureContext))
                     let syntax = withTraitImplementations(withImplicitRootParent(expanded, syntaxes))
                     effectiveSyntaxes.add(syntax)
                     signatureLookupRange = syntax.range

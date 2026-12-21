@@ -167,6 +167,27 @@ class {
         return selected.first
     }
 
+    /** Match the exact exported declaration, never a same-named sibling overload. */
+    public importsExtension(CallableSignature candidate) -> Bool {
+        let identity = candidate.ownerType.declarationIdentity
+        let syntax = classFor(identity)
+        if (!syntax || !syntax.extensionModifierRange) return false
+        let origin = candidate.identity.declaration.syntaxIdentity
+        if (!syntax.methodValues().any((method) => method.publicMethod && method.name == candidate.name &&
+            method.range.snapshot.value == origin.snapshot.value && method.range.startTokenIndex == origin.ordinal)) return false
+        for (source in lexicalSources) {
+            for (value in source.importValues()) {
+                if (value.staticImport && staticOwner(value).value == identity.value) return true
+            }
+            for (value in source.defaultImportValues()) {
+                if (!value.staticImport) continue
+                let found = candidates(value.location)
+                if (found.count == 1 && found.first.value == identity.value) return true
+            }
+        }
+        return false
+    }
+
     public hasStaticImports() -> Bool => lexicalSources.any((source) => source.importValues().any({ _.staticImport }))
 
     // A source imports members, not a namespace. Diagnose collisions only at a use,

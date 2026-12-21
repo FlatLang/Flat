@@ -10,6 +10,27 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `imported extension receives the guarded generic local as a static argument`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:extension-call"), "one")
+        let stream = Lexer().lex("class Bag<T> { construct(visible T item) {} } extension class Tools { public read<T>(Bag<T> this) -> T { return this.item; } } class Client { static run(Bag<Int>? input) -> Int { let box = input; if (!box) return 0; return box.read(); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes,
+            defaultImports: [PrimitiveDefaultImport("probe/Tools", true)])]).typeUnits()
+        let client = units.firstOrNull({ _.identity.name == "Client" })
+        let statement = client.functionUnits().firstOrNull({ _.name == "run" }).statements().last
+        let returned = (BoundReturnStatement)statement
+        let call = (BoundCallExpression)returned.value
+        expect(call.target.callableKind.value).toBe("static-method")
+        expect(call.receiver == null).toBe(true)
+        expect(call.argumentValues().count).toBe(1)
+        expect(call.argumentValues().first.semanticType.kind()).toBe("generic-instance")
+        expect(call.semanticType.value()).toBe(SemanticTypes.intType().value())
+    }
+
     async test `statement callback keeps captured fields separate from this`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:chunk-fields"), "one")
         let stream = Lexer().lex("class Chunk { public construct(visible Int contents) {} } class Future { public static async from<T>(async callback() -> T) -> T { return callback(); } } " +

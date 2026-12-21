@@ -326,6 +326,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: declaration receiver owns its parentheses before chained postfixes
 - parse: PrimitiveExpressionParser: declaration receiver rejects missing member at the postfix
 - parse: PrimitiveExpressionParser: optional declaration types preserve inference and reject missing local storage
+- bind: primitive/PrimitiveClassPartitionBinder: imported extension receives the guarded generic local as a static argument
 - emit: Es6ExpressionEmitter: declaration values reserve storage without hoisting their initializer
 - README: Named receiver calls
 - parse: PrimitiveExpressionParser: rejects missing member after grouped expression

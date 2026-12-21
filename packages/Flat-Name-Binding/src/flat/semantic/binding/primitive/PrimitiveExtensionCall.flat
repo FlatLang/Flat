@@ -1,0 +1,97 @@
+package flat/semantic/binding/primitive
+
+import flat/compiler/models
+import flat/parser/flat
+import flat/semantic/types
+import flat/bound
+import flat/semantic/binding/BindingDiagnostic
+
+/** An extension call is a static call with one leading, evaluated receiver argument. */
+class {
+    /** Normalize before publishing signatures so declaration and body share one identity. */
+    public static publish(PrimitiveClassSyntax owner) -> PrimitiveClassSyntax {
+        if (!owner.extensionModifierRange) return owner
+        let methods = PrimitiveFunctionSyntax[]
+        for (method in owner.methodValues()) {
+            let inputs = method.parameterValues()
+            if (method.staticMethod || inputs.isEmpty || inputs.first.name != "this") {
+                methods.add(method)
+                continue
+            }
+            let bounds = PrimitiveTypeReferenceSyntax[]
+            for (genericName in method.genericParameterNames()) bounds.add(method.genericBound(bounds.count))
+            methods.add(PrimitiveFunctionSyntax(method.range, method.name, inputs, method.returnTypeName,
+                method.statements(), true, method.inferredReturnType, method.asyncMethod,
+                method.externalName, method.abstractMethod, method.genericParameterNames(), method.lazyProperty,
+                method.nativeReturnModifierRange, method.nativeArrayReturnModifierRange, method.extensionReceiver,
+                method.propertyGetter, method.staticInitializer, bounds, method.publicMethod))
+        }
+        return PrimitiveClassSyntax(owner.range, owner.name, owner.genericParameterName, owner.parentName,
+            owner.fieldValues(), owner.constructorValue, methods, owner.implementedTypeNames(), owner.abstractClass,
+            owner.arrayOverrideValues(), owner.constructorValues(), owner.parentType, owner.extensionModifierRange,
+            owner.genericParameters(), owner.enclosingPath, owner.nestedClasses(), owner.nestedPublicRange,
+            owner.nestedStaticRange, owner.testableRange, owner.tests(), owner.suiteMembers(),
+            owner.externalDeclarations(), owner.nestedPrivateRange)
+    }
+
+    /** Infer against a matching applied edge, then check conversions from the original operand. */
+    public static bind(PrimitiveMemberCallSyntax source, BoundExpression receiver, BoundExpression[] arguments,
+        PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
+        TypeHierarchyComponent? hierarchy) -> BoundCallExpression {
+        if (!context || source.safeAccess || source.typeArgumentNames().isNotEmpty ||
+            source.namedArgumentValues().isNotEmpty) return null
+        let candidates = callables.filter((candidate) => candidate.name == source.memberName &&
+            candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
+            candidate.parameterNames().first == "this" && context.importsExtension(candidate))
+        if (candidates.isEmpty) return null
+        let operands = BoundExpression[]
+        operands.add(receiver)
+        operands.addAll(arguments)
+        let actuals = operands.map({ _.semanticType })
+        let checks = CallCheckResult[]
+        for (candidate in candidates) {
+            let direct = CallTypeChecker.check(candidate, null, actuals, source.range, hierarchy)
+            if (direct.valid) {
+                checks.add(direct)
+                continue
+            }
+            if (!hierarchy || candidate.genericParameters().isEmpty || receiver.semanticType.kind() != "generic-instance" ||
+                candidate.parameterTypes().first.kind() != "generic-instance") continue
+            let formal = candidate.parameterTypes().first
+            let expected = (GenericInstanceSemanticType)formal
+            let projected = SemanticType[]
+            collect((GenericInstanceSemanticType)receiver.semanticType, expected.declarationType,
+                hierarchy, projected, String[])
+            for (parent in projected) {
+                let evidence = SemanticType[]:addAll(actuals)
+                evidence[0] = parent
+                let inferred = CallTypeChecker.check(candidate, null, evidence, source.range, hierarchy)
+                if (!inferred.valid) continue
+                let checked = CallTypeChecker.check(inferred.target, null, actuals, source.range, hierarchy)
+                if (checked.valid) checks.add(checked)
+            }
+        }
+        let selected = OverloadResolver.resolveChecked(source.memberName, candidates, checks, source.range)
+        if (!selected.resolved) {
+            let diagnostic = selected.diagnostic
+            throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
+                SyntaxIslandIdentity(source.range.snapshot, "extension-call", source.range.startTokenIndex),
+                source.receiver.range, candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
+        }
+        let checked = CallTypeChecker.check(selected.selected, null, actuals, source.range, hierarchy)
+        return BoundCallExpression(source.range, checked.semanticType, checked.target, operands, checked.argumentConversions())
+    }
+
+    static collect(GenericInstanceSemanticType type, UserClassSemanticType expected,
+        TypeHierarchyComponent hierarchy, SemanticType[] matches, String[] visited) {
+        if (visited.contains(type.value())) return
+        visited.add(type.value())
+        if (type.declarationType.value() == expected.value()) {
+            matches.add(type)
+            return
+        }
+        for (parent in hierarchy.appliedParents(type)) {
+            collect((GenericInstanceSemanticType)parent, expected, hierarchy, matches, visited)
+        }
+    }
+}

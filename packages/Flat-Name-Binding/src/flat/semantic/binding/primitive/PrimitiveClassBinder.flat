@@ -2593,6 +2593,11 @@ class {
                 inheritedInstanceCandidates(candidateReceiverType, value.memberName, constructors, typeHierarchy, declarationContext) :
                 constructors.filter((candidate) => candidate.callableKind.value == "instance-method" &&
                     candidate.ownerType.value() == candidateReceiverType.value() && candidate.name == value.memberName)
+            if (candidates.isEmpty) {
+                let extension = PrimitiveExtensionCall.bind(value, owner, arguments,
+                    declarationContext, constructors, typeHierarchy)
+                if (extension) return extension
+            }
             var BoundExpression callOwner = owner
             if (owner.semanticType.value() != candidateReceiverType.value()) {
                 if (genericRoot) {
@@ -3166,6 +3171,12 @@ class {
                     return BoundReferenceExpression(value.range, selected.semanticType, selected.name, selected.identity,
                         staticOwner: imported, fieldOwnerIdentity: imported)
                 }
+            }
+            // A static extension body has a lexical receiver parameter, not a container instance.
+            if (!receiver && declarationContext && declarationContext.lexicalType?.extensionModifierRange &&
+                locals.any((local) => local.name == "this" && local.identity.symbolKind == "parameter")) {
+                return expression(PrimitiveMemberAccessSyntax(value.range,
+                    PrimitiveReferenceSyntax(value.range, "this"), value.name), receiver, fields, locals)
             }
             let diagnostic = PrimitiveExpressionDiagnostic.unresolvedReference(value.name, value.range)
             throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
