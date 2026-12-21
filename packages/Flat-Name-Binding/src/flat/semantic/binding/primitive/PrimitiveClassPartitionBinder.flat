@@ -783,8 +783,13 @@ class {
                     candidate.name == call.memberName && candidate.returnType.kind() == "unknown") &&
                     !boundNames.contains(target.name) && target.name != syntax.name) return true
             }
-            if (call.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
-                let reference = (PrimitiveReferenceSyntax)call.receiver
+            // For a stored field receiver, discover dependencies on its declared
+            // type rather than on the parameter that owns the field.
+            let projection = call.receiver.class.isOfType(PrimitiveMemberAccessSyntax.class) ?
+                (PrimitiveMemberAccessSyntax)call.receiver : null
+            let root = projection ? projection.receiver : call.receiver
+            if (root.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                let reference = (PrimitiveReferenceSyntax)root
                 let parameter = method.parameterValues().firstOrNull({ _.name == reference.name })
                 var SemanticType type
                 if (callbackContext && (reference.name == "_" || reference.name == "_1" || reference.name == "_x") &&
@@ -815,6 +820,14 @@ class {
                             DeclarationIdentity(SyntaxIslandIdentity(syntax.range.snapshot,
                                 "class", syntax.range.startTokenIndex), "class", syntax.name).value)
                     if (field) type = field.semanticType
+                }
+                if (projection) {
+                    if (!parameter || projection.safeAccess || !type || type.kind() != "user-class") return false
+                    let declaration = ((UserClassSemanticType)type).declarationIdentity
+                    let stored = fields.firstOrNull((candidate) => candidate.name == projection.memberName &&
+                        !candidate.staticField && candidate.visibleField && candidate.canonicalOwner().value == declaration.value)
+                    if (!stored) return false
+                    type = stored.semanticType
                 }
                 if (type && type.kind() == "primitive") {
                     let primitiveName = ((PrimitiveSemanticType)type).name
