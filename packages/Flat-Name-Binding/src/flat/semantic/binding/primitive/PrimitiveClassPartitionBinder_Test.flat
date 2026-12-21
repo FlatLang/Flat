@@ -7381,7 +7381,7 @@ testable class {
     }
 
     async test `if let retains immutable presence across a call in the true branch`() {
-        let sources = ["class Reader { public read(Item? input, Sink sink) -> Int { if (let found = input) { sink.emit(found); let n = found.value; return n; } return 0; } }",
+        let sources = ["class Reader { public read(Item? input, Sink sink) -> Int { if (let found = input) { sink.emit(found); if ((let lines = found.value) > 0) { var Int n = 0; while (n < found.value) { n++; } return n; } else { return found.value; } } return 0; } }",
             "class Sink { public emit(Item item) {} }", "data class Item { visible Int value }"]
         let contexts = PrimitiveSourceBindingContext[]
         for (source in sources) {
