@@ -219,6 +219,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: static block getter requires a closed accessor
 - type: CallTypeChecker: static getter evidence rejects method inputs
 - bind: primitive/PrimitiveClassBinder: instance initializer prefix update stores through the declaring static field
+- bind: primitive/PrimitiveClassBinder: field initializers retain earlier static field identities
+- bind: primitive/PrimitiveClassBinder: initializer names cannot borrow later instance or unrelated fields
+- node: Es6ReceiverOverloadExecution: state starts from the declaring static field and respects parameter shadowing
 - parse: PrimitiveClassParser: mutable block property retains both accessors and following field
 - parse: PrimitiveClassParser: mutable block property rejects a missing setter body
 - bind: primitive/PrimitiveClassBinder: block property writes select the setter unless a local shadows it

@@ -289,6 +289,28 @@ testable class {
                 "LRtrue\nLRfalse\nLRtrue\nLRfalse\nLRtrue\nLRfalse\nLRtrue\nLRfalse\n")
         } finally { Es6ArtifactFiles.remove(root) }
     }
+    async test `state starts from the declaring static field and respects parameter shadowing`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-state"), "one")
+        let stream = Lexer().lex("class Handler { static Int IDLE = 7; static Int CODE = 17; var Int state = IDLE; public advance(Int IDLE) -> Int { let previous = state; state = CODE; return previous + IDLE; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("flat", snapshot, [syntax])]).typeUnits().first
+        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let owner = Es6NameMangler.mangle(unit.identity.value)
+        let advance = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "advance" }).identity.value)
+        let root = File(".flat-es6-static-state-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let destination = File(root, "state.js")
+            Es6ArtifactCommitter().commit(destination, code + "let h = new " + owner + "(); console.log(h." + advance + "(2), h." + advance + "(3));\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("9 20\n")
+        } finally {
+            Es6ArtifactFiles.remove(root)
+        }
+    }
+
     async test `declared static field named defaults and reference absence execute`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:semantic-contract-execute"), "one")
         let sources = ["class Limit { visible static Int MAX = 42; }",
