@@ -3853,7 +3853,10 @@ testable class {
     }
 
     async test `nested static field follows the imported root and canonical child identity`() {
-        let sources = ["class Reader { public read() -> Int { return Token.Type.CODE; } }",
+        var String reader = "class Reader { public read() -> Int { return Token.Type.CODE; } static emit() { external { console.log("
+        reader += '#'
+        reader += "{Token.Type.CODE}); } } }"
+        let sources = [reader,
             "class Token { class Type { visible static Int CODE = 11; } }",
             "class Other { class Type { visible static Int CODE = 99; } }"]
         let contexts = PrimitiveSourceBindingContext[]
@@ -3877,6 +3880,12 @@ testable class {
             let child = units.firstOrNull((unit) => unit.range.snapshot == expected.range.snapshot && unit.identity.name == "Type")
             expect(field.staticOwner.value).toBe(child.identity.value)
             expect(field.symbolIdentity.value).toBe(child.fieldUnits().first.identity.value)
+            Object opaque = owner.functionUnits().firstOrNull({ _.name == "emit" }).statements().first
+            BoundExternalStatement block = (BoundExternalStatement)opaque
+            Object hole = block.segmentValues()[1].value
+            BoundReferenceExpression reference = (BoundReferenceExpression)hole
+            expect(reference.staticOwner.value).toBe(child.identity.value)
+            expect(reference.symbolIdentity.value).toBe(field.symbolIdentity.value)
         }
     }
 
