@@ -699,6 +699,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - Java: annotations/CommentAnnotation.decodeStatement
 - parse: PrimitiveExternalStatementParser: external comment preserves adjacent projection and code span
 - parse: PrimitiveExternalStatementParser: external comment requires one quoted argument
+- emit: Es6StatementEmitter: required code preserves empty success and rejects diagnostics
 - emit: Es6StatementEmitter: external comments escape each terminator before adjacent code
 - README: External statement interpolation
 - README: External callback projections

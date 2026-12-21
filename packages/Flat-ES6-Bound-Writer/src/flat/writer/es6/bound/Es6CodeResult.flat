@@ -16,4 +16,10 @@ data class {
     }
 
     visible Bool emitted => code != null
+
+    public requireCode() -> String {
+        let text = code
+        if (text != null) return text
+        throw Exception("Cannot read code from an ES6 diagnostic")
+    }
 }

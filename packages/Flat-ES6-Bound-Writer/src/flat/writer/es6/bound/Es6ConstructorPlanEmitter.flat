@@ -28,7 +28,7 @@ class {
                 let value = expressions.emit(initial)
                 if (!value.emitted) return value
                 let name = expressions.storageName(parameter.identity.value)
-                defaults += "if (" + name + " === void 0) {\n" + value.setup + name + " = " + value.code + ";\n}\n"
+                defaults += "if (" + name + " === void 0) {\n" + value.setup + name + " = " + value.requireCode() + ";\n}\n"
             }
         }
         let setup = statements.emitAll(plan.preBaseStatements(), includePrelude: false)
@@ -61,7 +61,7 @@ class {
                 "')) throw new TypeError('Missing normalized parent constructor protocol');\n"
             parentSetup += emitted.setup
             allocation = parentOwner + "." + helper + "(" + mostDerived + ", " + (plan.parentAfterBody ? object : existing) +
-                (converted.isEmpty ? "" : ", " + emitted.code) + ")"
+                (converted.isEmpty ? "" : ", " + emitted.requireCode()) + ")"
         }
         var String initialization = ""
         var Int stage
@@ -81,7 +81,7 @@ class {
             let emitted = expressions.emitArguments(converted)
             if (!emitted.emitted) return emitted
             initialization += emitted.setup + object + "." + Es6NameMangler.mangle(call.target.identity.declaration.value) +
-                "(" + emitted.code + ");\n"
+                "(" + emitted.requireCode() + ");\n"
             if (plan.parentAfterBody && stage == 2) {
                 initialization += parentSetup + allocation + ";\n"
                 allocation = allocate
@@ -90,7 +90,7 @@ class {
         }
         let helperName = allocationName(functionUnit.identity)
         let helperParameters = mostDerived + ", " + existing + (parameters.isEmpty ? "" : ", " + parameters.join(", "))
-        let helper = "static " + helperName + "(" + helperParameters + ") {\n" + expressions.scopePrelude(plan.preBaseStatements()) + defaults + setup.code +
+        let helper = "static " + helperName + "(" + helperParameters + ") {\n" + expressions.scopePrelude(plan.preBaseStatements()) + defaults + setup.requireCode() +
             parentSetup + "const " + object + " = " + allocation + ";\n" + initialization + "return " + object + ";\n}\n"
         // Forward omission exactly; parameter defaults execute only in the allocation helper.
         let ownerName = Es6NameMangler.mangle(owner.identity.value)
