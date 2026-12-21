@@ -5020,6 +5020,26 @@ testable class {
         expect(callback.resultBoxingConstructor.ownerType.declarationIdentity.name).toBe("Bool")
     }
 
+    async test `field and parameter defaults apply both arguments to matching constructors`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:contextual-map"), "one")
+        let stream = Lexer().lex("class Map<K,V> { public construct(Int size = 5) {} }\nclass Index {\nvar Map<String, Index> entries = Map()\npublic construct(Map<String, String> options = Map()) {}\n}")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes)]).typeUnits()
+        let index = units.firstOrNull({ _.identity.name == "Index" })
+        let field = index.fieldUnits().first
+        let parameter = index.functionUnits().firstOrNull({ _.constructorFunction }).parameterValues().first
+        let entries = (BoundCallExpression)field.initializer
+        let options = (BoundCallExpression)parameter.defaultValue
+        expect(entries.target.returnType.kind()).toBe("generic-instance")
+        expect(entries.target.returnType.value()).toBe(field.semanticType.value())
+        expect(options.target.returnType.value()).toBe(parameter.semanticType.value())
+        expect(entries.semanticType.value() == options.semanticType.value()).toBe(false)
+    }
+
     async test `typed empty field arrays resolve the declared element and preserve native storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:empty-field"), "one")
         let stream = Lexer().lex("class Holder {\nvisible var Item[] items = Item[]\nnative_array var Item[] raw = Item[]\n}\nclass Item {}\nclass Array<E> { construct() {} }")
