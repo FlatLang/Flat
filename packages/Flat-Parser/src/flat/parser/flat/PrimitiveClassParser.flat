@@ -622,7 +622,7 @@ class {
                 }
             }
             constructorValue = PrimitiveConstructorSyntax(
-                range(start, index), inputs, PrimitiveStatementSyntax[], implicitDefault: true
+                range(start, index), inputs, PrimitiveStatementSyntax[], implicitDefault: true, implicitData: dataClass
             )
             constructorValues.add(constructorValue)
         }

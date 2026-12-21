@@ -2292,6 +2292,18 @@ testable class {
         expect(inputs.all({ _.initializesExistingField })).toBe(true)
     }
 
+    async test `only synthesized data constructors retain data provenance without local fields`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:child"), "one")
+        let sources = ["data class Child extends Base {}", "class Child extends Base {}",
+            "data class Child extends Base { public construct() {} }"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            expect(syntax.constructorValue.implicitData).toBe(source == sources.first)
+        }
+    }
+
     async test `data constructor uses only uninitialized visible instance storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Record.flat"), "one")
         let stream = Lexer().lex("data class Record { visible static Int count; Int hidden; visible Int size = 3; visible String name; }")

@@ -17,7 +17,9 @@ data class {
         PrimitiveExpressionSyntax[] parentArgumentValues = PrimitiveExpressionSyntax[],
         visible Bool implicitDefault = false,
         PrimitiveMixedNamedArgumentSyntax[] parentNamed = PrimitiveMixedNamedArgumentSyntax[],
-        visible Bool parentAfterBody = false
+        visible Bool parentAfterBody = false,
+        /** Retain data provenance even when this declaration has no local inputs. */
+        visible Bool implicitData = false
     ) {
         if (!range || !parameterValues || parameterValues.any({ !_ }) ||
             !statements || statements.any({ !_ }) || !parentArgumentValues ||
