@@ -69,7 +69,11 @@ class File {
 
         if (recursive) {
             for (directory in directories) {
-                list.addAll(directory.getChildFiles(recursive: true))
+                list.addAll(directory.getChildFiles(
+                    recursive: true,
+                    includeHidden: includeHidden,
+                    includeDirectories: includeDirectories
+                ))
             }
         }
 

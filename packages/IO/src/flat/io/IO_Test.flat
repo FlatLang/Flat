@@ -159,6 +159,57 @@ testable class {
             nested.mkdirs()
             expect(nested.isDirectory).toBe(true)
             nested.mkdir()
+            var Bool rejected = false
+            // Node rejects with a native error, not a Flat Exception.
+            external {
+                try {
+                    await #{nested.mkdir(failOnExistsAlready: true)};
+                } catch (error) {
+                    #{rejected} = error.code === 'EEXIST';
+                }
+            }
+            expect(rejected).toBe(true)
+        } finally {
+            external {
+                fs.rmSync(#{temporaryPath}, {recursive: true, force: true});
+            }
+        }
+    }
+
+    [Target js]
+    test `recursive child files preserve hidden and directory options independently`() {
+        native_array native var Char[] temporaryPath
+        external {
+            var fs = #{File.FileGlobal.fs};
+            var path = #{File.FileGlobal.path};
+            #{temporaryPath} = fs.mkdtempSync(path.join(process.cwd(), '.io-recursive-'));
+        }
+        let root = File(String(temporaryPath))
+        try {
+            external {
+                const sub = path.join(#{temporaryPath}, 'sub');
+                fs.mkdirSync(path.join(sub, 'leaf'), {recursive: true});
+                fs.mkdirSync(path.join(sub, '.private'));
+                fs.writeFileSync(path.join(sub, 'leaf', 'visible'), '');
+                fs.writeFileSync(path.join(sub, 'leaf', '.hidden'), '');
+                fs.writeFileSync(path.join(sub, '.private', 'inside'), '');
+            }
+            let visible = root.getChildFiles(recursive: true)
+            expect(visible.count).toBe(1)
+            expect(visible[0].name).toBe("visible")
+
+            let files = root.getChildFiles(recursive: true, includeHidden: true)
+            expect(files.count).toBe(3)
+            expect(files.filter({ _.name == ".hidden" }).count).toBe(1)
+            expect(files.filter({ _.name == "inside" }).count).toBe(1)
+
+            let entries = root.getChildFiles(recursive: true, includeDirectories: true)
+            expect(entries.count).toBe(3)
+            expect(entries.filter({ _.name == "leaf" }).count).toBe(1)
+
+            let all = root.getChildFiles(recursive: true, includeHidden: true, includeDirectories: true)
+            expect(all.count).toBe(6)
+            expect(all.filter({ _.name == ".private" }).count).toBe(1)
         } finally {
             external {
                 fs.rmSync(#{temporaryPath}, {recursive: true, force: true});
