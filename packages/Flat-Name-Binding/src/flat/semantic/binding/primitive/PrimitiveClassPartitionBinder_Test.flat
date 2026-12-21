@@ -4132,6 +4132,32 @@ testable class {
         }
     }
 
+    async test `array argument conditions resolve members in the caller scope`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Main { public static run(Item item) -> Int { return item.sum([item.ready ? item.n : 0, item.n]); } }",
+            "class Item { public construct(visible Bool ready, visible Int n) {} public sum(native_array Int[] data) -> Int { return data[0] + data[1]; } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-member:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let client = units.firstOrNull({ _.identity.name == "Main" })
+            let statement = client.functionUnits().firstOrNull({ _.name == "run" }).statements().first
+            let returned = (BoundReturnStatement)statement
+            let call = (BoundCallExpression)returned.value
+            let argument = call.argumentValues().first
+            let array = (BoundArrayExpression)argument
+            expect(array.elementValues().count).toBe(2)
+            expect(array.elementValues().first.semanticType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
     async test `nullable applied left supplies fallback constructor context`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

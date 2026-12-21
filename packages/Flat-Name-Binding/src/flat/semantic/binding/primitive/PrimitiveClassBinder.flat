@@ -3963,9 +3963,14 @@ class {
             throw memberFailure(access, "binding.unresolved-member",
                 "Unknown member '#{access.memberName}' on '#{projectedReceiver.semanticType.value()}' at #{access.range.startTokenIndex}")
         }
+        if (syntax.class.isOfType(PrimitiveArraySyntax.class)) {
+            let array = PrimitiveExpressionBinder().bindArray((PrimitiveArraySyntax)syntax, requiredType,
+                constructors, typeHierarchy, declarationContext,
+                (element, expected) => expression(element, receiver, fields, locals, expected))
+            return PrimitiveExpressionBinder.convertBound(array, requiredType, false, typeHierarchy).requireExpression()
+        }
         let result = PrimitiveExpressionBinder().bind(
             syntax, locals: locals, callables: constructors,
-            requiredType: syntax.class.isOfType(PrimitiveArraySyntax.class) ? requiredType : null,
             hierarchy: typeHierarchy, declarationContext: declarationContext
         )
         return result.requireExpression()

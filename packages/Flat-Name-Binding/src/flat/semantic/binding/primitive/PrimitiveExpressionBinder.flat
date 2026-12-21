@@ -247,6 +247,64 @@ class {
         PrimitiveContextBindingException(BindingDiagnostic(code, message,
             SyntaxIslandIdentity(range.snapshot, "array-element", range.startTokenIndex), range))
 
+    /** Storage and conversions belong here; element lookup belongs to the enclosing scope. */
+    public bindArray(PrimitiveArraySyntax value, SemanticType? requiredType, CallableSignature[] callables,
+        TypeHierarchyComponent? hierarchy, PrimitiveResolvedDeclarationContext? context,
+        bindElement(PrimitiveExpressionSyntax element, SemanticType? expected) -> BoundExpression) -> BoundExpression {
+        currentHierarchy = hierarchy
+        currentDeclarationContext = context
+        // Context fixes storage representation before overload selection. Never
+        // reinterpret a native String[] as storage of declared String objects.
+        // Select storage before convertBound applies the outer nullable lift.
+        let storageType = requiredType && requiredType.kind() == "nullable" ?
+            ((NullableSemanticType)requiredType).underlyingType : requiredType
+        var SemanticType elementType
+        if (storageType && storageType.kind() == "array") {
+            elementType = ((ArraySemanticType)storageType).elementType
+        } else if (storageType && storageType.kind() == "generic-instance") {
+            let instance = (GenericInstanceSemanticType)storageType
+            if (instance.declarationType.declarationIdentity.name == "Array" &&
+                instance.typeArguments().count == 1) elementType = instance.typeArguments().first
+        }
+        let contextualElement = elementType != null
+        let elements = BoundExpression[]
+        for (element in value.elementValues()) {
+            let bound = bindElement(element, elementType)
+            if (!elementType) elementType = bound.semanticType
+            elements.add(adaptArrayElement(element, bound, elementType, callables, contextualElement))
+        }
+        if (!elementType) throw arrayDiagnostic(
+            "type.array-element-context", "Empty array literal requires an element type", value.range)
+        let storage = BoundArrayExpression(
+            value.range, ArraySemanticType(elementType), elements
+        )
+        if (storageType && storageType.kind() == "generic-instance") {
+            let instance = (GenericInstanceSemanticType)storageType
+            // Registered native-array interfaces are projections of existing
+            // storage, not concrete collection allocations.
+            if (instance.declarationType.declarationIdentity.declarationKind == "interface" &&
+                TypeConversions.classify(storage.semanticType, storageType, hierarchy: currentHierarchy).applicable)
+                return storage
+            // A reference-upcast classification is not allocation evidence.
+            // Literal declared storage must invoke its published constructor.
+            let candidates = callables.filter((candidate) =>
+                candidate.callableKind.value == "constructor" && candidate.name == "Array" &&
+                candidate.ownerType.declarationIdentity.value ==
+                    instance.declarationType.declarationIdentity.value
+            ).map({ _.instantiateConstructor(instance.typeArguments()) })
+            let count = BoundLiteralExpression(value.range, SemanticTypes.intType(), "#{elements.count}")
+            let resolution = OverloadResolver.resolve("Array", candidates, null,
+                [storage.semanticType, count.semanticType], value.range)
+            if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
+            let checked = CallTypeChecker.check(resolution.selected, null,
+                [storage.semanticType, count.semanticType], value.range)
+            if (!checked.valid) throw Exception(checked.diagnostic.message)
+            return BoundCallExpression(value.range, checked.semanticType, resolution.selected,
+                [storage, count], checked.argumentConversions())
+        }
+        return storage
+    }
+
     /** Each element remains one expression, in source order, with a truthful storage type. */
     adaptArrayElement(PrimitiveExpressionSyntax syntax, BoundExpression value, SemanticType required,
         CallableSignature[] callables, Bool contextualElement) -> BoundExpression {
@@ -1354,57 +1412,8 @@ class {
             )
         }
         if (syntax.class.isOfType(PrimitiveArraySyntax.class)) {
-            let value = (PrimitiveArraySyntax)syntax
-            // Context fixes storage representation before overload selection. Never
-            // reinterpret a native String[] as storage of declared String objects.
-            // Select storage before convertBound applies the outer nullable lift.
-            let storageType = requiredType && requiredType.kind() == "nullable" ?
-                ((NullableSemanticType)requiredType).underlyingType : requiredType
-            var SemanticType elementType
-            if (storageType && storageType.kind() == "array") {
-                elementType = ((ArraySemanticType)storageType).elementType
-            } else if (storageType && storageType.kind() == "generic-instance") {
-                let instance = (GenericInstanceSemanticType)storageType
-                if (instance.declarationType.declarationIdentity.name == "Array" &&
-                    instance.typeArguments().count == 1) elementType = instance.typeArguments().first
-            }
-            let contextualElement = elementType != null
-            let elements = BoundExpression[]
-            for (element in value.elementValues()) {
-                let bound = bindSyntax(element, locals, callables, elementType)
-                if (!elementType) elementType = bound.semanticType
-                elements.add(adaptArrayElement(element, bound, elementType, callables, contextualElement))
-            }
-            if (!elementType) throw arrayDiagnostic(
-                "type.array-element-context", "Empty array literal requires an element type", value.range)
-            let storage = BoundArrayExpression(
-                value.range, ArraySemanticType(elementType), elements
-            )
-            if (storageType && storageType.kind() == "generic-instance") {
-                let instance = (GenericInstanceSemanticType)storageType
-                // Registered native-array interfaces are projections of existing
-                // storage, not concrete collection allocations.
-                if (instance.declarationType.declarationIdentity.declarationKind == "interface" &&
-                    TypeConversions.classify(storage.semanticType, storageType, hierarchy: currentHierarchy).applicable)
-                    return storage
-                // A reference-upcast classification is not allocation evidence.
-                // Literal declared storage must invoke its published constructor.
-                let candidates = callables.filter((candidate) =>
-                    candidate.callableKind.value == "constructor" && candidate.name == "Array" &&
-                    candidate.ownerType.declarationIdentity.value ==
-                        instance.declarationType.declarationIdentity.value
-                ).map({ _.instantiateConstructor(instance.typeArguments()) })
-                let count = BoundLiteralExpression(value.range, SemanticTypes.intType(), "#{elements.count}")
-                let resolution = OverloadResolver.resolve("Array", candidates, null,
-                    [storage.semanticType, count.semanticType], value.range)
-                if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
-                let checked = CallTypeChecker.check(resolution.selected, null,
-                    [storage.semanticType, count.semanticType], value.range)
-                if (!checked.valid) throw Exception(checked.diagnostic.message)
-                return BoundCallExpression(value.range, checked.semanticType, resolution.selected,
-                    [storage, count], checked.argumentConversions())
-            }
-            return storage
+            return bindArray((PrimitiveArraySyntax)syntax, requiredType, callables, currentHierarchy,
+                currentDeclarationContext, (element, expected) => bindSyntax(element, locals, callables, expected))
         }
         if (syntax.class.isOfType(PrimitiveArrayAccessSyntax.class)) {
             let value = (PrimitiveArrayAccessSyntax)syntax
