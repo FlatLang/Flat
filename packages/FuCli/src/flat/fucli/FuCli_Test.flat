@@ -37,6 +37,16 @@ testable class {
         expect(cli.description).toBe("Tool help")
     }
 
+    test `help categories omit absent groups and preserve display order`() {
+        let mixed = CliArg("tool", args: [CliArg.wildcard("file"), CliArg("--flag")],
+            argumentHelpDisplay: "input", commandHelpDisplay: "unused", optionHelpDisplay: "switch")
+        let help = mixed.getHelp([mixed], true, false, 200).help
+        expect(help.contains("tool help <input/switch>")).toBe(true)
+        expect(help.contains("unused")).toBe(false)
+        let single = CliArg("tool", args: [CliArg("run")])
+        expect(single.getHelp([single], true, false, 200).help.contains("tool help <command>")).toBe(true)
+    }
+
     test `indexed child lookup returns the first exact name and preserves identity`() {
         let first = CliArg("--target", aliases: ["-t"])
         let duplicate = CliArg("--target")

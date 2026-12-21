@@ -308,11 +308,10 @@ class {
         if (printHelpLine && (arguments.isNotEmpty || commands.isNotEmpty || options.isNotEmpty)) {
             let binaryName = breadcrumbs.first.name
 
-            let types = Array<String>():addAll([
-                arguments.isNotEmpty ? (argumentHelpDisplay ?:"argument") : null,
-                commands.isNotEmpty ? (commandHelpDisplay ?: "command") : null,
-                options.isNotEmpty ? (optionHelpDisplay ?: "option") : null,
-            ]).filterNull()
+            let types = Array<String>()
+            if (arguments.isNotEmpty) types.add(argumentHelpDisplay ?: "argument")
+            if (commands.isNotEmpty) types.add(commandHelpDisplay ?: "command")
+            if (options.isNotEmpty) types.add(optionHelpDisplay ?: "option")
 
             str += "\n\n"
             str += wrapLine(
