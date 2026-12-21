@@ -3649,9 +3649,22 @@ class {
         }
         if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
             let access = (PrimitiveMemberAccessSyntax)syntax
+            if (declarationContext && !access.safeAccess && access.receiver.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
+                let nested = staticPathOwner(access.receiver, fields, locals)
+                if (nested) {
+                    let selected = publishedFields.firstOrNull((candidate) => candidate.staticField &&
+                        candidate.name == access.memberName && candidate.canonicalOwner().value == nested.value)
+                    if (!selected) throw memberFailure(access, "binding.unresolved-member",
+                        "Unknown static field '#{access.memberName}' on '#{nested.name}'")
+                    if (!selected.visibleField && (!boundType || boundType.declarationIdentity.value != nested.value))
+                        throw memberFailure(access, "binding.inaccessible-field", "Field '#{selected.name}' is not visible")
+                    return BoundReferenceExpression(access.range, selected.semanticType, selected.name, selected.identity,
+                        staticOwner: nested, fieldOwnerIdentity: nested)
+                }
+            }
             if (access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let ownerName = ((PrimitiveReferenceSyntax)access.receiver).name
-                if (!implicitCallbackReceiver(ownerName) && !locals.any({ _.name == ownerName })) {
+                if (staticOwnerAvailable(ownerName, fields, locals)) {
                     let ownerIdentity = declarationContext && declarationContext.visibleCandidates(ownerName).isNotEmpty
                         ? declarationContext.resolve(ownerName, access.range) : null
                     if (access.memberName == "class") {
@@ -4342,6 +4355,21 @@ class {
             suppressAwait: suppressAwait, constructorSlots: positions)
         if (setup.isEmpty) return call
         return BoundEvaluationExpression(range, checked.semanticType, setup, call)
+    }
+
+    staticPathOwner(PrimitiveExpressionSyntax syntax, BoundFieldUnit[] fields, LocalBinding[] locals) -> DeclarationIdentity? => null {
+        if (syntax.class.isOfType(PrimitiveReferenceSyntax.class)) {
+            let name = ((PrimitiveReferenceSyntax)syntax).name
+            if (!staticOwnerAvailable(name, fields, locals) || declarationContext.visibleCandidates(name).isEmpty) return null
+            return declarationContext.resolve(name, syntax.range)
+        }
+        if (!syntax.class.isOfType(PrimitiveMemberAccessSyntax.class)) return null
+        let access = (PrimitiveMemberAccessSyntax)syntax
+        if (access.safeAccess) return null
+        let parent = staticPathOwner(access.receiver, fields, locals)
+        if (!parent || publishedFields.any((field) => field.staticField && field.name == access.memberName &&
+            field.canonicalOwner().value == parent.value)) return null
+        return declarationContext.nestedOwner(parent, access.memberName, access.range)
     }
 
     staticOwnerAvailable(String name, BoundFieldUnit[] fields, LocalBinding[] locals) -> Bool {

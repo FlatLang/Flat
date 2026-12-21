@@ -288,20 +288,30 @@ class {
         throw Exception("Declaration identity is not admitted in this context")
     }
 
+    /** A value path can fall back to ordinary member binding if no child exists. */
+    public nestedOwner(DeclarationIdentity parentIdentity, String name, SourceRange range) -> DeclarationIdentity? => null {
+        let parent = classFor(parentIdentity)
+        if (!parent) return null
+        let source = sources.firstOrNull({ _.snapshot == parent.range.snapshot })
+        let children = source.childrenOf(parent).filter({ _.name == name })
+        if (children.isEmpty) return null
+        if (children.count != 1) fail("binding.import-ambiguous", name, range, children.map({ classIdentity(_) }))
+        let child = children.first
+        if (child.nestedPrivateRange && (!lexicalType || lexicalType.range.snapshot != parent.range.snapshot ||
+            (lexicalType.declarationPath() != parent.declarationPath() &&
+                !lexicalType.declarationPath().startsWith(parent.declarationPath() + "/"))))
+            fail("binding.import-private", name, range, [classIdentity(child)])
+        return classIdentity(child)
+    }
+
     public resolve(String name, SourceRange range) -> DeclarationIdentity {
         // Resolve the visible root once. A child must belong to that declaration,
         // never to a same-named class in another namespace or enclosing scope.
         let dot = name.lastIndexOf(".", defaultReturnValue: -1)
         if (dot > 0 && !name.contains("/")) {
-            let parent = classFor(resolve(name.substring(0, dot), range))
-            if (!parent) fail("binding.type-unresolved", name, range)
-            let childName = name.substring(dot + 1)
-            let source = sources.firstOrNull({ _.snapshot == parent.range.snapshot })
-            let children = source.childrenOf(parent).filter({ _.name == childName })
-            if (children.isEmpty) fail("binding.type-unresolved", name, range)
-            if (children.count != 1) fail("binding.import-ambiguous", name, range,
-                children.map({ classIdentity(_) }))
-            return classIdentity(children.first)
+            let child = nestedOwner(resolve(name.substring(0, dot), range), name.substring(dot + 1), range)
+            if (!child) fail("binding.type-unresolved", name, range)
+            return child
         }
         let found = visibleCandidates(name, range)
         if (found.isEmpty) fail("binding.type-unresolved", name, range)
