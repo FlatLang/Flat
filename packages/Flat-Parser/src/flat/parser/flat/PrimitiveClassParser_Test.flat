@@ -846,6 +846,18 @@ testable class {
         expect(syntax.methodValues().first.range.endTokenIndex).toBe(syntax.fieldValues().last.range.startTokenIndex)
     }
 
+    async test `public var retains visibility and modifier range`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:public-var"), "one")
+        let stream = Lexer().lex("class Stream { public var Int width = 80; private var Int hidden = 0; public construct(public Int width = 80) {} }")
+        stream.emit("start")
+        let type = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        let field = type.fieldValues().first
+        expect(field.visibleField && field.mutableField).toBe(true)
+        expect(field.range.startTokenIndex).toBe(13)
+        expect(type.fieldValues().last.visibleField).toBe(false)
+        expect(type.constructorValues().first.parameterValues().first.visibleParameter).toBe(true)
+    }
+
     async test `mutable static block property publishes two static methods and no storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-property"), "one")
         let stream = Lexer().lex("class Logger { public var static Int defaultLoggingLevel { get { return stored }\n" +

@@ -414,11 +414,13 @@ class {
                     tokens[nameIndex].type == Token.Type.IDENTIFIER &&
                     tokens[nameIndex + 1].value == "{" && (lazyGetter || tokens[nameIndex + 2].value == "get")) {
                     parseBlockProperty(typeStart, nameIndex, methods, staticGetter, lazyGetter)
+                    visibleField = false
+                    fieldModifierStart = -1
                     continue
                 }
             }
             if (tokens[index].value == "public" && index + 1 < tokens.count &&
-                tokens[index + 1].value == "static") {
+                (tokens[index + 1].value == "static" || tokens[index + 1].value == "var")) {
                 if (fieldModifierStart < 0) fieldModifierStart = index
                 visibleField = true
                 index++
