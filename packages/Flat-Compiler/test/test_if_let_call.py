@@ -64,6 +64,12 @@ class IfLetCall(unittest.TestCase):
     def test_single_evaluation_and_presence(self):
         self.check()
 
+    def test_nested_loop(self):
+        self.check(READER.replace('let n = found.value', '''var Int n = 0
+            if ((let lines = found.value) > 0) {
+                while (n < found.value) { n++; }
+            } else { return found.value; }'''))
+
     def test_rejected_reads(self):
         member = 'binding.unresolved-member'
         self.check(READER.replace('found.value', 'input.value'), member, (6, 21, 32, 41, 44))

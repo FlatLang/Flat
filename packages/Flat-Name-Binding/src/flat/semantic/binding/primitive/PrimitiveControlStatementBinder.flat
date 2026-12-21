@@ -114,7 +114,9 @@ class {
                 !statement.class.isOfType(PrimitiveReturnSyntax.class) &&
                 !statement.class.isOfType(PrimitiveThrowSyntax.class) &&
                 !statement.class.isOfType(PrimitiveExpressionStatementSyntax.class))
-                scopeLocals = PrimitiveNullableLocalFlow.clear(scopeLocals)
+                // A loop back edge can replace mutable storage, not a lexical let.
+                scopeLocals = statement.class.isOfType(PrimitiveWhileSyntax.class) ?
+                    PrimitiveNullableLocalFlow.afterCall(scopeLocals) : PrimitiveNullableLocalFlow.clear(scopeLocals)
             if (statement.class.isOfType(PrimitiveAssignmentSyntax.class))
                 scopeLocals = PrimitiveNullableLocalFlow.forget(scopeLocals, ((PrimitiveAssignmentSyntax)statement).name)
             if (statement.class.isOfType(PrimitiveExternalStatementSyntax.class)) {
