@@ -3361,7 +3361,7 @@ class {
             for (candidate in candidates) requireConstructionTokens(candidate, value.range, receiver)
             if (value.namedArgumentValues().isNotEmpty) {
                 for (argument in value.namedArgumentValues()) arguments.add(expression(argument.value, receiver, fields, locals))
-                return PrimitiveNamedConstruction.bind(value, candidates, arguments, typeHierarchy)
+                return PrimitiveNamedConstruction.bind(value, candidates, arguments, typeHierarchy, declarationContext, constructors)
             }
             if (candidates.isEmpty && value.typeName == "Array" &&
                 typeArguments.count == 1 && arguments.count == 1) {

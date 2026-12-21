@@ -1130,7 +1130,7 @@ class {
             if (value.namedArgumentValues().isNotEmpty) {
                 let inputs = value.argumentValues().map({ bindSyntax(_, locals, callables) })
                 for (argument in value.namedArgumentValues()) inputs.add(bindSyntax(argument.value, locals, callables))
-                return PrimitiveNamedConstruction.bind(value, candidates, inputs)
+                return PrimitiveNamedConstruction.bind(value, candidates, inputs, currentHierarchy, currentDeclarationContext, callables)
             }
             if (candidates.isEmpty && value.typeName == "Array" &&
                 typeArguments.count == 1 && value.argumentValues().count == 1) {

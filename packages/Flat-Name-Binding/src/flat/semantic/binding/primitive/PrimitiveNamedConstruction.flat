@@ -41,20 +41,37 @@ class {
         return slots
     }
 
-    public static bind(PrimitiveConstructionSyntax site, CallableSignature[] candidates,
-        BoundExpression[] inputs, TypeHierarchyComponent? hierarchy = null) -> BoundExpression {
+    static storageInputs(PrimitiveConstructionSyntax site, BoundExpression[] supplied, Int[] slots,
+        CallableSignature candidate, PrimitiveResolvedDeclarationContext context,
+        CallableSignature[] callables, TypeHierarchyComponent? hierarchy) -> BoundExpression[] {
+        let sources = site.argumentValues()
+        for (label in site.namedArgumentValues()) sources.add(label.value)
+        let inputs = BoundExpression[]
+        let types = candidate.parameterTypes()
+        for (index in 0..supplied.count) {
+            let Int position = slots[index]
+            inputs.add(PrimitiveStringAdapter.storageText(sources[index], supplied[index], types[position],
+                context, callables, hierarchy))
+        }
+        return inputs
+    }
+
+    static checkInputs(PrimitiveConstructionSyntax site, CallableSignature[] candidates, BoundExpression[] supplied,
+        TypeHierarchyComponent? hierarchy, PrimitiveResolvedDeclarationContext? context,
+        CallableSignature[] callables) -> CallCheckResult[] {
         let prefix = site.argumentValues()
         let labels = site.namedArgumentValues()
         let checks = CallCheckResult[]
         for (candidate in candidates) {
             let names = candidate.parameterNames()
-            if (names.count != candidate.parameterTypes().count || inputs.count > names.count) continue
+            if (names.count != candidate.parameterTypes().count || supplied.count > names.count) continue
             // The first named-only slot depends on the overload, not on the
             // spelling of the call. Bare references from there supply labels.
             let positional = candidate.positionalLimit < 0 ? prefix.count :
                 Math.min(prefix.count, candidate.positionalLimit)
             let slots = slotsFor(names, prefix, labels, positional)
             if (slots == null) continue
+            let inputs = context ? storageInputs(site, supplied, slots, candidate, context, callables, hierarchy) : supplied
             if (slots.any({ _ >= inputs.count })) {
                 // Do not invent arguments for inference. Only check concrete
                 // slots; applied constructors carry the owner in their result,
@@ -88,6 +105,18 @@ class {
             let byParameter = checked.argumentConversions()
             checks.add(CallCheckResult(checked.target, slots.map((position) => byParameter[position]), checked.semanticType))
         }
+        return checks
+    }
+
+    public static bind(PrimitiveConstructionSyntax site, CallableSignature[] candidates,
+        BoundExpression[] supplied, TypeHierarchyComponent? hierarchy = null,
+        PrimitiveResolvedDeclarationContext? context = null, CallableSignature[] callables = CallableSignature[]) -> BoundExpression {
+        let prefix = site.argumentValues()
+        let labels = site.namedArgumentValues()
+        // Exact calls (including ambiguities) take precedence over storage adaptation.
+        var CallCheckResult[] checks = checkInputs(site, candidates, supplied, hierarchy, null, callables)
+        let adapt = checks.isEmpty && context != null
+        if (adapt) checks = checkInputs(site, candidates, supplied, hierarchy, context, callables)
         let result = OverloadResolver.resolveChecked(site.typeName, candidates, checks, site.range)
         if (!result.resolved) throw Exception(result.diagnostic.message)
         let selected = checks.firstOrNull({ _.target.identity.value == result.selected.identity.value })
@@ -95,6 +124,7 @@ class {
         let slots = slotsFor(selected.target.parameterNames(), prefix, labels,
             limit < 0 ? prefix.count : Math.min(prefix.count, limit))
         if (slots == null) throw Exception("Missing selected constructor argument slots")
+        let inputs = adapt ? storageInputs(site, supplied, slots, selected.target, context, callables, hierarchy) : supplied
         let conversions = selected.argumentConversions()
         let declaration = DeclarationIdentity(SyntaxIslandIdentity(site.range.snapshot,
             "constructor-argument", site.range.startTokenIndex), "constructor-argument", site.typeName)
