@@ -116,6 +116,32 @@ testable class {
         expect(failure.diagnostic.range.start.column).toBe(30)
     }
 
+    async test `leading super statement retains parent arguments before constructor effects`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:body-super"), "one")
+        let stream = Lexer().lex("class Child extends Parent { construct(Int n) {\n super(n, flag: true)\n this.x = n\n } }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
+        let constructor = parsed.constructorValue
+        expect(constructor.parentAfterBody).toBe(false)
+        expect(constructor.parentArgumentValues().first.range.start.column).toBe(8)
+        expect(constructor.parentNamedArgumentValues().first.name).toBe("flag")
+        expect(constructor.statements().count).toBe(1)
+        expect(constructor.statements().first.range.start.lineNumber).toBe(3)
+    }
+
+    async test `root constructor rejects an empty super statement at the call`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:root-super"), "one")
+        let stream = Lexer().lex("class Root { construct() {\n super()\n } }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure != null).toBe(true)
+        expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+        expect(failure.diagnostic.range.start.column).toBe(2)
+    }
+
     async test `parent delegation owns its nested body but not the next method`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-body"), "one")
         let stream = Lexer().lex("class Child extends Parent { construct(Int n, func(Int) -> Bool) => super((n)) { if (n > 0) { func(n); } }\n public next() {} }")
