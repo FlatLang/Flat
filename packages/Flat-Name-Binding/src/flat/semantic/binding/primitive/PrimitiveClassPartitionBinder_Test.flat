@@ -80,6 +80,27 @@ testable class {
         }
     }
 
+    async test `fixed text adaptation preserves generic payload inference for emit`() {
+        let sources = ["class Sender { public send(Stream stream, Item item) -> Item { return stream.emit(\"data\", item); } }",
+            "class Stream { public emit<T>(String name, T data) => data }",
+            "class Item {}", "class String { public construct(native String text) {} }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:emit:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let sender = units.firstOrNull({ _.identity.name == "Sender" })
+            Object statement = sender.functionUnits().firstOrNull({ _.name == "send" }).statements().first
+            BoundReturnStatement returned = (BoundReturnStatement)statement
+            expect(returned.value.semanticType.value()).toBe(units.firstOrNull({ _.identity.name == "Item" }).semanticType.value())
+        }
+    }
+
     async test `condition waits for an imported predicate on a parameter field`() {
         let sources = ["class Engine { public classify(Lexeme lexeme) -> Int { if (lexeme.value.isSurroundedByQuotes()) return 1; return 0; } }",
             "data class Lexeme { visible String value; }",
