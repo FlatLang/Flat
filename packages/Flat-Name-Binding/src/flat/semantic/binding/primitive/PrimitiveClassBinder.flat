@@ -2557,13 +2557,15 @@ class {
                                 var BoundExpression bound = expression(argument, receiver, fields, locals)
                                 // A source text literal infers the visible language String contract.
                                 // Explicit native expressions keep their storage representation.
-                                if (candidate.parameterTypes()[index].kind() == "generic-parameter" &&
-                                    argument.class.isOfType(PrimitiveLiteralSyntax.class) &&
+                                if (argument.class.isOfType(PrimitiveLiteralSyntax.class) &&
                                     ((PrimitiveLiteralSyntax)argument).tokenType == Token.Type.STRING &&
                                     bound.semanticType.value() == SemanticTypes.stringType().value() && declarationContext) {
+                                    let formal = candidate.parameterTypes()[index]
                                     let strings = declarationContext.candidates("flat/String")
-                                    if (strings.count == 1) bound = PrimitiveStringAdapter.wrap(bound,
-                                        UserClassSemanticType(strings.first), declarationContext, constructors, typeHierarchy)
+                                    if (strings.count == 1 && (formal.kind() == "generic-parameter" ||
+                                        formal.value() == UserClassSemanticType(strings.first).value()))
+                                        bound = PrimitiveStringAdapter.wrap(bound, UserClassSemanticType(strings.first),
+                                            declarationContext, constructors, typeHierarchy)
                                 }
                                 arguments.add(bound)
                                 formals.add(candidate.parameterTypes()[index])
