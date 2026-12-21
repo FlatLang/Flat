@@ -3631,11 +3631,24 @@ class {
                         "this", receiver.symbolIdentity
                     ))
                 } else {
-                    var BoundExpression boundArgument = expression(
-                        argument, receiver, fields, locals, requiredArgumentType,
-                        originalCallbackContract: scopedTypeResolver && contextualInstanceCandidates.count == 1 ?
-                            scopedTypeResolver.defaultCallbackContract(contextualInstanceCandidates.first, suppliedIndex) : null
-                    )
+                    var BoundExpression boundArgument
+                    try {
+                        boundArgument = expression(argument, receiver, fields, locals, requiredArgumentType,
+                            originalCallbackContract: scopedTypeResolver && contextualInstanceCandidates.count == 1 ?
+                                scopedTypeResolver.defaultCallbackContract(contextualInstanceCandidates.first, suppliedIndex) : null)
+                    } catch (PrimitiveContextBindingException error) {
+                        let failure = error.diagnostic
+                        if (!constructorCall || failure.code != "binding.type-unresolved" ||
+                            !argument.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
+                            ((PrimitiveMemberAccessSyntax)argument).memberName != "class") throw error
+                        // Match declared-call binding: keep the missing type and its
+                        // argument span while reporting the failed constructor selection.
+                        let rejected = OverloadResolver.resolveChecked(value.name, CallableSignature[],
+                            CallCheckResult[], value.range)
+                        throw PrimitiveContextBindingException(BindingDiagnostic(failure.code,
+                            rejected.diagnostic.message + ": " + failure.name, failure.workIdentity,
+                            argument.range, failure.candidateValues))
+                    }
                     if (possibleInstanceCandidates.isEmpty && contextualStaticCandidates.count == 1 &&
                         suppliedIndex < contextualStaticCandidates.first.parameterTypes().count) {
                         let staticRequiredType = contextualStaticCandidates.first.parameterTypes()[suppliedIndex]

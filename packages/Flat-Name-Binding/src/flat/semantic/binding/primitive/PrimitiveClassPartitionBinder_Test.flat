@@ -7772,6 +7772,25 @@ testable class {
         expect(types.last.parentType.value()).toBe(types.first.semanticType.value())
     }
 
+    async test `missing metadata retains constructor context and argument range`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-metadata"), "one")
+        let stream = Lexer().lex("class Class {} class Sink { public construct(Class? owner = null, Bool? flag = null) {} } class Host { static Sink sink = Sink(Missing.class) }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        var PrimitiveContextBindingException failure
+        try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes)]) }
+        catch (PrimitiveContextBindingException error) { failure = error }
+        expect(failure.diagnostic.code).toBe("binding.type-unresolved")
+        expect(failure.diagnostic.name.contains("No overload of 'Sink'")).toBe(true)
+        expect(failure.diagnostic.name.contains("Missing")).toBe(true)
+        let initializer = classes.last.fieldValues().first.initializer
+        let call = (PrimitiveCallSyntax)initializer
+        expect(failure.diagnostic.range).toBe(call.argumentValues().first.range)
+    }
+
     async test `field calls bind metadata and defaults`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-metadata"), "one")
         let stream = Lexer().lex("class Class {} class Sink { public construct(Class? owner = null, Bool? flag = null) {} } class Host { static Sink sink = Sink(Host.class) }")
