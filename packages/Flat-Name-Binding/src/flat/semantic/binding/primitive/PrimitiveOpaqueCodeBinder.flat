@@ -72,7 +72,8 @@ class PrimitiveOpaqueCodeBinder {
                 // Resolve qualified owners and deep instance chains as ordinary
                 // member reads. Keep native array projections on the ABI path.
                 if (path.count >= 3 && path.first != "this" && path.first != "super" &&
-                    (!root || path.count > 3 || path[2] != "data")) {
+                    (path.count > 3 || (root ? path[2] != "data" :
+                        !receiver || !ownerField(receiver.semanticType, path.first, fields, availableFields)))) {
                     var PrimitiveExpressionSyntax access = PrimitiveReferenceSyntax(piece.range, path.first)
                     for (part in path.skip(1)) access = PrimitiveMemberAccessSyntax(piece.range, access, part)
                     let member = PrimitiveClassBinder().bindScopedExpression(access, receiver, fields,
