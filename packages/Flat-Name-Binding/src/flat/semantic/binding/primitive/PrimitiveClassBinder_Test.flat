@@ -7,6 +7,49 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `field initializers retain earlier static field identities`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:state-fields"), "one")
+        let stream = Lexer().lex("class Handler { static Int IDLE = 7; static Int initial = IDLE; var Int state = initial; }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let fields = unit.fieldUnits()
+        for (index in 1..3) {
+            Object stored = fields[index].initializer
+            BoundReferenceExpression reference = (BoundReferenceExpression)stored
+            expect(reference.staticOwner.value).toBe(unit.identity.value)
+            expect(reference.fieldOwnerIdentity.value).toBe(unit.identity.value)
+            expect(reference.symbolIdentity.value).toBe(fields[index - 1].identity.value)
+            expect(reference.range.startTokenIndex).toBe(syntax.fieldValues()[index].initializer.range.startTokenIndex)
+        }
+    }
+
+    async test `initializer names cannot borrow later instance or unrelated fields`() {
+        let sources = ["class Handler { var Int state = IDLE; static Int IDLE = 1; }",
+            "class Handler { Int IDLE = 1; var Int state = IDLE; }",
+            "class Handler { var Int state = IDLE; }",
+            "class Handler { static Bool IDLE = true; var Int state = IDLE; }"]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-state"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let other = Lexer().lex("class Other { visible static Int IDLE = 9; }")
+            other.emit("start")
+            let unrelated = PrimitiveClassParser().parse(other.consumeAll<Token>("data"), snapshot, 100)
+            let expected = syntax.fieldValues().firstOrNull({ _.name == "state" }).initializer.range
+            var PrimitiveContextBindingException failure
+            try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [unrelated, syntax])]) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            if (!failure) throw Exception("Invalid field initializer accepted")
+            let diagnostic = failure.diagnostic
+            expect(diagnostic.code).toBe(source == sources.last ? "type.primitive-conversion" : "binding.unresolved-reference")
+            expect(diagnostic.range.snapshot).toBe(snapshot)
+            expect(diagnostic.range.startTokenIndex).toBe(expected.startTokenIndex)
+            expect(diagnostic.range.endTokenIndex).toBe(expected.endTokenIndex)
+        }
+    }
+
     test `sparse named construction leaves lazy inputs out of setup`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:sparse-lazy"), "one")
         let range = SourceRange(snapshot, 0, 1, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 2))
