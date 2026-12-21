@@ -35,7 +35,11 @@ class {
         }
         let allLocals = graph.parameterNames()
         for (node in nodes) {
-            if (node.declaredLocal && !allLocals.contains(node.declaredLocal)) allLocals.add(node.declaredLocal)
+            let declared = node.declaredLocal
+            if (declared) {
+                let name = declared
+                if (!allLocals.contains(name)) allLocals.add(name)
+            }
         }
         incoming[0].addAll(graph.parameterNames())
         index = 1
@@ -54,10 +58,15 @@ class {
                 let nextIncoming = node.ordinal == 0 ?
                     graph.parameterNames() : predecessorIntersection(nodes, outgoing, reachable, node.ordinal, allLocals)
                 var String[] nextOutgoing = copy(nextIncoming)
-                if (node.declaredLocal) nextOutgoing.remove(node.declaredLocal)
-                if (node.assignedLocal && !nextOutgoing.contains(node.assignedLocal)) {
-                    nextOutgoing.add(node.assignedLocal)
-                    nextOutgoing = nextOutgoing.sort({ _a.compareTo(_b) })
+                let declared = node.declaredLocal
+                if (declared) nextOutgoing.remove(declared)
+                let assigned = node.assignedLocal
+                if (assigned) {
+                    let name = assigned
+                    if (!nextOutgoing.contains(name)) {
+                        nextOutgoing.add(name)
+                        nextOutgoing = nextOutgoing.sort({ _a.compareTo(_b) })
+                    }
                 }
                 if (!same(incoming[node.ordinal], nextIncoming)) {
                     incoming[node.ordinal] = nextIncoming
@@ -74,12 +83,15 @@ class {
         for (node in nodes) {
             if (reachable[node.ordinal] != 0) {
                 reachableOrdinals.add(node.ordinal)
-                if (node.readLocal && !incoming[node.ordinal].contains(node.readLocal)) {
-                    diagnostics.add(TypeDiagnostic(
-                        "flow.unassigned",
-                        "Local '#{node.readLocal}' is not definitely assigned",
-                        node.range
-                    ))
+                let read = node.readLocal
+                if (read) {
+                    if (!incoming[node.ordinal].contains(read)) {
+                        diagnostics.add(TypeDiagnostic(
+                            "flow.unassigned",
+                            "Local '#read' is not definitely assigned",
+                            node.range
+                        ))
+                    }
                 }
             } else if (node.statementKind != "exit") {
                 diagnostics.add(TypeDiagnostic("flow.unreachable", "Statement is unreachable", node.range))

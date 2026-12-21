@@ -33,6 +33,24 @@ testable class {
             .diagnostics().any({ _.code == "flow.return-required" })).toBe(false)
     }
 
+    test `redeclaration clears assignment until the next write`() {
+        let fixture = TypeSystem_TestFixture()
+        let read = fixture.flowNode(3, "statement", [4], readLocal: "value")
+        let graph = FunctionControlFlowGraph(fixture.functionIdentity(), [
+            fixture.flowNode(0, "entry", [1]),
+            fixture.flowNode(1, "statement", [2], declaredLocal: "value", assignedLocal: "value"),
+            fixture.flowNode(2, "statement", [3], declaredLocal: "value"),
+            read,
+            fixture.flowNode(4, "statement", [5], assignedLocal: "value"),
+            fixture.flowNode(5, "statement", [6], readLocal: "value"),
+            fixture.flowNode(6, "exit", Int[])
+        ])
+        let diagnostics = ControlFlowAnalyzer.analyze(graph, SemanticTypes.unitType()).diagnostics()
+        expect(diagnostics.count).toBe(1)
+        expect(diagnostics.first.code).toBe("flow.unassigned")
+        expect(diagnostics.first.range).toBe(read.range)
+    }
+
     test `definite assignment intersects branch predecessors`() {
         let fixture = TypeSystem_TestFixture()
         let partiallyAssigned = FunctionControlFlowGraph(
