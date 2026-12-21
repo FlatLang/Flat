@@ -7,6 +7,33 @@ import flat/bound
 import flat/semantic/types
 
 testable class {
+    async test `implicit data child forwards inherited inputs to the selected parent constructor`() {
+        let sources = ["data class Token extends Lexeme { visible Int type; }",
+            "data class Lexeme { visible String value; visible Location location; }",
+            "data class Location { visible Int line; }",
+            "class Reader { public read() -> Token { return Token(value: \"x\", type: 7, location: Location(3)); } }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:token:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("model", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let child = units.firstOrNull({ _.identity.name == "Token" })
+            let ctor = child.functionUnits().firstOrNull({ _.constructorFunction })
+            let plan = ctor.constructorPlan
+            expect(plan.entry.parameterNames()).toBe(["value", "location", "type"])
+            expect(plan.entry.optionalParameterCount).toBe(3)
+            expect(plan.entry.parameterTypes()[1].value()).toBe(units.firstOrNull({ _.identity.name == "Location" }).semanticType.value())
+            expect(plan.parentCall.target.ownerType.value()).toBe(child.parentType.value())
+            expect(plan.parentCall.argumentValues().count).toBe(2)
+            expect(child.fieldUnits().map({ _.name })).toBe(["type"])
+        }
+    }
+
     test `class binding accepts root omissions but rejects missing mismatched and ownerless parent signatures`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-selection"), "one")
         let root = PrimitiveClassParser().parse(typeTokens("Parent", null, "1"), snapshot)
