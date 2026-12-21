@@ -639,9 +639,12 @@ class {
         CallableSignature[] signatures, BoundFieldUnit[] fields, String[] boundNames
     ) -> Bool {
         for (method in syntax.methodValues()) {
+            let locals = PrimitiveLocalDeclarationSyntax[]
             for (statement in method.statements()) {
                 if (awaitInStatement(statement, syntax, method, syntaxes,
-                    signatures, fields, boundNames)) return true
+                    signatures, fields, boundNames, locals)) return true
+                if (statement.class.isOfType(PrimitiveLocalDeclarationSyntax.class))
+                    locals.add((PrimitiveLocalDeclarationSyntax)statement)
             }
         }
         return false
@@ -661,6 +664,21 @@ class {
                 if (piece.expression && !piece.suppressAwait &&
                     awaitInExpression(piece.expression, syntax, method, syntaxes,
                         signatures, fields, boundNames, captures: captures)) return true
+            }
+        }
+        if (statement.class.isOfType(PrimitiveAssignmentSyntax.class)) {
+            return awaitInExpression(((PrimitiveAssignmentSyntax)statement).value, syntax, method,
+                syntaxes, signatures, fields, boundNames, captures: captures)
+        }
+        if (statement.class.isOfType(PrimitiveSwitchSyntax.class)) {
+            let selection = (PrimitiveSwitchSyntax)statement
+            if (awaitInExpression(selection.value, syntax, method, syntaxes,
+                signatures, fields, boundNames, captures: captures)) return true
+            for (arm in selection.caseValues()) {
+                for (nested in arm.statementValues()) {
+                    if (awaitInStatement(nested, syntax, method, syntaxes,
+                        signatures, fields, boundNames, captures)) return true
+                }
             }
         }
         if (statement.class.isOfType(PrimitiveWhileSyntax.class)) {
@@ -863,9 +881,9 @@ class {
                 if (type) {
                     let owner = type.kind() == "generic-instance"
                         ? ((GenericInstanceSemanticType)type).declarationType : type
-                    // A receiver-only extension publishes its inferred result on the
+                    // An extension publishes its inferred result on the
                     // imported static owner, not the receiver declaration.
-                    if (signatureContext && !call.safeAccess && call.argumentValues().isEmpty &&
+                    if (signatureContext && !call.safeAccess &&
                         call.namedArgumentValues().isEmpty && call.typeArgumentNames().isEmpty &&
                         signatures.any((candidate) => candidate.name == call.memberName &&
                             candidate.callableKind.value == "static-method" && candidate.returnType.kind() == "unknown" &&
@@ -874,7 +892,7 @@ class {
                             !boundNames.contains(candidate.ownerType.declarationIdentity.value) &&
                             candidate.parameterTypes().first.value() == type.value() &&
                             signatureContext.scopeForSnapshot(method.range.snapshot).importsExtension(candidate) &&
-                            CallTypeChecker.check(candidate, null, [type], call.range).valid) &&
+                            extensionInputsReady(candidate, call, type, captures, method, syntaxes)) &&
                         signatures.none((candidate) => candidate.name == call.memberName &&
                             candidate.callableKind.value == "instance-method" && candidate.ownerType.value() == owner.value())) return true
                     if (signatures.any((candidate) => candidate.ownerType &&
@@ -922,6 +940,31 @@ class {
             }
         }
         return false
+    }
+
+    // Only wait on an applicable signature. Do not guess a positional type
+    // from the candidate itself or bind an arbitrary argument body here.
+    extensionInputsReady(CallableSignature candidate, PrimitiveMemberCallSyntax call,
+        SemanticType receiverType, PrimitiveLocalDeclarationSyntax[] locals,
+        PrimitiveFunctionSyntax method, PrimitiveClassSyntax[] syntaxes) -> Bool {
+        let inputs = SemanticType[]
+        inputs.add(receiverType)
+        for (argument in call.argumentValues()) {
+            if (argument.class.isOfType(PrimitiveLiteralSyntax.class)) {
+                let typed = PrimitiveExpressionBinder().bind(argument,
+                    declarationContext: signatureContext.scopeForSnapshot(method.range.snapshot))
+                if (!typed.expression) return false
+                inputs.add(typed.expression.semanticType)
+            } else if (argument.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                let reference = (PrimitiveReferenceSyntax)argument
+                let local = locals.reverse().firstOrNull({ _.name == reference.name })
+                if (!local || !local.declaredTypeName) return false
+                inputs.add(signatureType(local.declaredTypeName, syntaxes, null,
+                    implementationRange: method.range, nativeArrayStorage: local.nativeArrayStorage,
+                    nativeScalarStorage: local.nativeScalarStorage, lookupRange: local.range))
+            } else return false
+        }
+        return CallTypeChecker.check(candidate, null, inputs, call.range).valid
     }
 
     /** Only use an unambiguous callback shape to discover a suspended declaration dependency. */
