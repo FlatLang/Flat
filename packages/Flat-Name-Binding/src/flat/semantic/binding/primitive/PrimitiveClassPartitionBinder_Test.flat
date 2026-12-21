@@ -4132,6 +4132,31 @@ testable class {
         }
     }
 
+    async test `nullable applied left supplies fallback constructor context`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Main { public static direct(Box<Int>? input) -> Box<Int> { return input ?: Box(); } public static run(Box<Int>? input) -> Box<Int> { let result = input ?: Box(); return result; } }",
+            "class Box<T> { public construct() {} }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:fallback-construction:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let client = units.firstOrNull({ _.identity.name == "Main" })
+            for (method in client.functionUnits()) {
+                if (method.name != "direct" && method.name != "run") continue
+                let statement = method.statements().last
+                let returned = (BoundReturnStatement)statement
+                expect(returned.value.semanticType.value()).toBe(method.returnType.value())
+            }
+        }
+    }
+
     async test `map callback sees guarded fallback result from a promoted field`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

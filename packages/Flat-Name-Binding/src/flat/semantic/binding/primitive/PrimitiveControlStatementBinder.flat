@@ -1587,7 +1587,8 @@ class {
                 PrimitiveNullableLocalFlow.available(value.left,
                     PrimitiveNullableLocalFlow.checkedStable(left) ? locals : PrimitiveNullableLocalFlow.clear(locals))
             var BoundExpression right = classExpression(
-                value.right, receiver, fields, rightLocals, callables
+                value.right, receiver, fields, rightLocals, callables,
+                PrimitiveClassBinder.fallbackConstructionTarget(value, left.semanticType)
             )
             PrimitiveNullableLocalFlow.retainDeclarations(locals, rightLocals)
             if (value.operator == "?:") right = PrimitiveStringAdapter.storageText(

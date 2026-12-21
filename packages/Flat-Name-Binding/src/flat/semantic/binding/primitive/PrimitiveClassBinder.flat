@@ -3043,7 +3043,8 @@ class {
                 PrimitiveNullableLocalFlow.checkedBranch(value.left, left, value.operator == "&&", locals, receiver) :
                 PrimitiveNullableLocalFlow.available(value.left,
                     PrimitiveNullableLocalFlow.checkedStable(left) ? locals : PrimitiveNullableLocalFlow.clear(locals))
-            var BoundExpression right = expression(value.right, receiver, fields, rightLocals)
+            var BoundExpression right = expression(value.right, receiver, fields, rightLocals,
+                fallbackConstructionTarget(value, left.semanticType))
             PrimitiveNullableLocalFlow.retainDeclarations(locals, rightLocals)
             if ((value.operator == "==" || value.operator == "!=") &&
                 left.semanticType.value() == boundType.value() &&
@@ -3130,6 +3131,9 @@ class {
             let typed = TypeOperations.binary(
                 value.operator, left.semanticType, right.semanticType, value.range
             )
+            if (!typed.valid && value.operator == "?:") throw PrimitiveContextBindingException(BindingDiagnostic(
+                typed.diagnostic.code, typed.diagnostic.message,
+                SyntaxIslandIdentity(value.range.snapshot, "binary", value.range.startTokenIndex), typed.diagnostic.range))
             if (!typed.valid) throw Exception(typed.diagnostic.message)
             return BoundBinaryExpression(
                 value.range, typed.semanticType, value.operator, left, right
@@ -4590,6 +4594,15 @@ class {
         let arguments = candidate.returnType.kind() == "generic-instance" ?
             ((GenericInstanceSemanticType)candidate.returnType).typeArguments() : SemanticType[]
         PrimitiveClassParameters.requireTokens(candidate.ownerGenericDeclaration, arguments, range, receiver ? boundType : null)
+    }
+
+    /** Only a nullable applied left operand provides constructor evidence.
+     * Constructor selection still checks owner identity and explicit arguments. */
+    public static fallbackConstructionTarget(PrimitiveBinarySyntax binary, SemanticType left) -> SemanticType? => null {
+        if (binary.operator != "?:" || left.kind() != "nullable") return null
+        let nullableLeft = (NullableSemanticType)left
+        let retained = nullableLeft.underlyingType
+        return contextualConstruction(binary.right, retained) ? retained : null
     }
 
     // Bare constructor applications parse as calls; explicit arguments are bound
