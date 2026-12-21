@@ -88,10 +88,10 @@ class<TType> {
     public static fromResolve<TType>(async func(resolve(TType value), reject(Exception exception))) -> Future<TType> {
         let future = Future<TType>()
 
-        let res(TType value) = future.resolveFunc
-        let rej(Exception exception) = future.rejectFunc
-
-        func(res, rej)$
+        // Pass the native Promise callbacks directly without awaiting the producer.
+        external {
+            #{func}(#{future.resolveFunc}, #{future.rejectFunc});
+        }
 
         return future
     }

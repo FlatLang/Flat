@@ -32,6 +32,16 @@ testable class {
         expect(calls).toBe(1)
     }
 
+    async test `fromResolve preserves the first rejection`() {
+        let marker = CancellationException("stopped")
+        let future = Future.fromResolve<Int>(async {
+            _reject(marker)
+            _resolve(42)
+        })
+        expectAsync(async { future.get() }).toThrow(CancellationException.class)
+        expect(Object.referenceEquals(future.exception, marker)).toBe(true)
+    }
+
     async test `both factories retain the same reference payload`() {
         let marker = Exception("marker")
         let direct = Future.from<Exception>(async { return marker })
