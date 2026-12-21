@@ -99,6 +99,16 @@ class ScalingMeasurementTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.rss_bytes(link, 'gnu-time')
 
+    def test_rss_rejects_failed_or_mixed_timer_output(self):
+        path = self.root / 'rss'
+        for kind, text in (('gnu-time', 'Command exited with non-zero status 1\nflat-maxrss-kib=1\n'),
+                           ('gnu-time', 'Command terminated by signal 9\nflat-maxrss-kib=1\n'),
+                           ('bsd-time', 'flat-maxrss-kib=999\n 123 maximum resident set size\n'),
+                           ('bsd-time', ' 123\n maximum resident set size\n')):
+            path.write_text(text)
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                gate.rss_bytes(path, kind)
+
     def retention_fixture(self):
         workspace = self.root / 'workspace'
         source = workspace / 'packages/Flat-Core/src/Input.flat'

@@ -162,7 +162,8 @@ class OperationalAcceptanceTests(unittest.TestCase):
         driver, node = self.root / 'driver.js', self.root / 'node'
         driver.write_text('pinned driver')
         node.write_text('pinned node')
-        log, journal, rss = self.root / 'measure.log', self.root / 'measure.journal', self.root / 'measure.rss'
+        workspace.parent.mkdir()
+        log, journal, rss = self.root / 'measure.log', workspace.parent / 'admissions.jsonl', self.root / 'measure.rss'
         log.write_text('actual measurements')
         journal.write_text('')
         rss.write_text('flat-maxrss-kib=1\n')
@@ -206,6 +207,18 @@ class OperationalAcceptanceTests(unittest.TestCase):
             gate.validate_scaling_command(self.root, tier, plan, workspace, gate.bootstrap.digest(driver))
         del tier['measurement']
         with self.assertRaises((KeyError, ValueError)):
+            gate.validate_scaling_command(self.root, tier, plan, workspace, gate.bootstrap.digest(driver))
+
+    def test_scaling_cannot_substitute_clean_journal_for_denied_tier(self):
+        workspace, driver, plan, tier, command, path = self.measurement_fixture()
+        (workspace.parent / 'admissions.jsonl').write_text('{"decision":"deny","command":"java"}\n')
+        other = self.root / 'other-tier/admissions.jsonl'
+        other.parent.mkdir()
+        other.write_text('')
+        command['journal'] = self.ref(other)
+        self.write(path, command)
+        tier['measurement'] = self.ref(path)
+        with self.assertRaisesRegex(ValueError, 'Scaling admission journal'):
             gate.validate_scaling_command(self.root, tier, plan, workspace, gate.bootstrap.digest(driver))
 
     def test_scaling_cannot_skip_denials_or_reuse_another_logs_rss(self):

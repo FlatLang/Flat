@@ -1597,7 +1597,13 @@ def rss_bytes(path, kind):
     require(kind in ('bsd-time', 'gnu-time'), 'Unknown RSS timer kind')
     require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 65536, 'Missing/oversized RSS observation')
     text = path.read_text()
-    matches = re.findall(r'^\s*(\d+)\s+maximum resident set size\s*$', text, re.M) if kind == 'bsd-time' else re.findall(r'^flat-maxrss-kib=(\d+)\s*$', text, re.M)
+    if kind == 'gnu-time':
+        # The pinned -f format emits one line. Failure diagnostics can precede
+        # a positive RSS value even when the timed workload did not succeed.
+        matches = re.findall(r'\Aflat-maxrss-kib=([0-9]+)\n?\Z', text)
+    else:
+        require('flat-maxrss-kib=' not in text, 'Mixed RSS timer observations')
+        matches = re.findall(r'^[ \t]*([0-9]+)[ \t]+maximum resident set size[ \t]*$', text, re.M)
     require(len(matches) == 1 and int(matches[0]) > 0, 'Missing/ambiguous measured maximum RSS')
     return int(matches[0]) * (1024 if kind == 'gnu-time' else 1)
 
@@ -1832,6 +1838,8 @@ def validate_scaling_command(root, tier, plan, workspace, driver_sha):
     file_reference(root, command['journal'])
     offset = command.get('admission_offset')
     journal = root / command['journal']['path']
+    require(journal == workspace.parent / 'admissions.jsonl',
+            'Scaling admission journal does not belong to tier workspace')
     require(type(offset) is int and 0 <= offset <= journal.stat().st_size, 'Invalid scaling admission boundary')
     # The ordinary build and measurement share a tier journal. An offset from
     # the receipt must not hide a rejected process in either part.
