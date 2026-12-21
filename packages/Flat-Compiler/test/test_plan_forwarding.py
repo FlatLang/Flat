@@ -10,7 +10,8 @@ WRITER = ROOT / 'Flat-ES6-Bound-Writer/src/flat/writer/es6/bound/Es6ConstructorP
 MODEL = '''package probe
 class DeclarationIdentity { public construct(visible Int value) {} }
 class Plan { public preBaseStatements() -> Int { return 7 } }
-class BoundFunctionUnit { public construct(visible Plan? constructorPlan = null) {} }
+class Identity { visible DeclarationIdentity declaration => DeclarationIdentity(7) }
+class BoundFunctionUnit { visible Identity identity = Identity(); public construct(visible Plan? constructorPlan = null) {} }
 class Es6BackendDiagnostic { public construct(String code, String message) {} }
 class BoundTypeUnit {}
 class Es6ExpressionOrchestrator {
@@ -22,7 +23,7 @@ MAIN = '''package probe
 class Main {
 METHOD
         let id = plan.preBaseStatements()
-        if (emptyFields && id == emptyFields.value) return Es6CodeResult(7)
+        if (MATCH) return Es6CodeResult(id)
         return Es6CodeResult(0)
     }
     public static main() {
@@ -46,7 +47,9 @@ class PlanForwarding(unittest.TestCase):
             method = method.replace('expressions, emptyFields)', 'expressions, ' + bad + ')')
         with tempfile.TemporaryDirectory() as tmp:
             main, model = Path(tmp, 'Main.flat'), Path(tmp, 'Model.flat')
-            main.write_text(MAIN.replace('METHOD', method))
+            match = writer.split('if (emptyFields && ', 1)[1].split(') continue')[0]
+            condition = 'emptyFields && ' + match.replace('call.target', 'functionUnit')
+            main.write_text(MAIN.replace('METHOD', method).replace('MATCH', condition))
             model.write_text(MODEL)
             for first, second in ((main, model), (model, main)):
                 with self.subTest(first=first.name, bad=bad):
