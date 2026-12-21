@@ -2177,6 +2177,7 @@ class {
         if (syntax.class.isOfType(PrimitiveMemberCallSyntax.class)) {
             let value = (PrimitiveMemberCallSyntax)syntax
             if (value.typeArgumentNames().isNotEmpty &&
+                (value.namedArgumentValues().isNotEmpty || value.argumentValues().none({ _.class.isOfType(PrimitiveLambdaSyntax.class) })) &&
                 (!value.receiver.class.isOfType(PrimitiveReferenceSyntax.class) ||
                  value.namedArgumentValues().isNotEmpty ||
                  locals.any({ _.name == ((PrimitiveReferenceSyntax)value.receiver).name }) ||
@@ -2540,10 +2541,12 @@ class {
                     candidate.ownerType.value() == (instance ? instance.declarationType.value() : contextOwner.value()) &&
                     candidate.parameterTypes().count == value.argumentValues().count
                 ).map({ instance ? _.instantiateReceiver(instance) : _ })
+                let explicitTypes = value.typeArgumentNames().map({ typeOf(_) })
                 let checks = CallCheckResult[]
                 let boundCalls = BoundCallExpression[]
-                for (candidate in candidates) {
+                for (declaration in candidates) {
                     try {
+                        let candidate = explicitTypes.isEmpty ? declaration : appliedMethod(declaration, explicitTypes)
                         let arguments = BoundExpression[]
                         let formals = SemanticType[]
                         let actuals = SemanticType[]
@@ -4566,6 +4569,22 @@ class {
         throw Exception("Resolved named static call has no bound invocation")
     }
 
+    appliedMethod(CallableSignature candidate, SemanticType[] types) -> CallableSignature {
+        if (candidate.genericParameters().count != types.count) throw Exception("Explicit method type argument count mismatch")
+        let parameters = candidate.genericParameters()
+        let substitution = GenericSubstitution(parameters, types)
+        var Int i
+        for (parameter in parameters) {
+            if (parameter.constraint && !TypeConversions.classify(types[i], substitution.apply(parameter.constraint), hierarchy: typeHierarchy).applicable) throw Exception("Explicit type argument violates method constraint")
+            i++
+        }
+        return CallableSignature(candidate.identity, candidate.name, candidate.callableKind,
+            candidate.parameterTypes().map({ substitution.apply(_) }), substitution.apply(candidate.returnType), candidate.ownerType,
+            candidate.optionalParameterCount, candidate.parameterNames(), ownerGenericDeclaration: candidate.ownerGenericDeclaration,
+            ownerInstance: candidate.ownerInstance, asyncFunction: candidate.asyncFunction, externalName: candidate.externalName,
+            dispatchIdentity: candidate.dispatchIdentity, positionalLimit: candidate.positionalLimit, lazySlots: candidate.lazyParameters())
+    }
+
     bindAppliedInstance(PrimitiveConstructionSyntax value, BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
         let types = value.typeArgumentNames().map({ typeOf(_) })
@@ -4577,18 +4596,8 @@ class {
         var String failure
         for (candidate in candidates) {
             try {
-                let parameters = candidate.genericParameters()
-                let substitution = GenericSubstitution(parameters, types)
+                let target = appliedMethod(candidate, types)
                 var Int i
-                for (parameter in parameters) {
-                    if (parameter.constraint && !TypeConversions.classify(types[i], substitution.apply(parameter.constraint), hierarchy: typeHierarchy).applicable) throw Exception("Explicit type argument violates method constraint")
-                    i++
-                }
-                let target = CallableSignature(candidate.identity, candidate.name, candidate.callableKind,
-                    candidate.parameterTypes().map({ substitution.apply(_) }), substitution.apply(candidate.returnType), candidate.ownerType,
-                    candidate.optionalParameterCount, candidate.parameterNames(), ownerGenericDeclaration: candidate.ownerGenericDeclaration,
-                    ownerInstance: candidate.ownerInstance, asyncFunction: candidate.asyncFunction, externalName: candidate.externalName,
-                    dispatchIdentity: candidate.dispatchIdentity, lazySlots: candidate.lazyParameters())
                 let arguments = BoundExpression[]
                 i = 0
                 for (input in inputs) {
