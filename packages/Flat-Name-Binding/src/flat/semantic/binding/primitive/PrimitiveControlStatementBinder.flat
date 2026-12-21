@@ -794,7 +794,7 @@ class {
                         : PrimitiveClassBinder().bindScopedExpression(
                         initialValue, receiver, fields, scopeLocals, callables,
                         currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy,
-                        arrayLiteralTarget: declaredName &&
+                        storageTarget: declaredName &&
                             initialValue.class.isOfType(PrimitiveArraySyntax.class) ? semanticType : null,
                         inferredLocalArray: !declaredName && !value.nativeArrayStorage &&
                             !value.nativeScalarStorage && initialValue.class.isOfType(PrimitiveArraySyntax.class)
@@ -1072,6 +1072,11 @@ class {
         SemanticType? fieldDestination = null
     ) -> BoundExpression {
         let locals = PrimitiveNullableLocalFlow.expressionLocals(syntax, incomingLocals)
+        if (fieldDestination && PrimitiveClassBinder.contextualConstruction(syntax, fieldDestination)) {
+            return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy,
+                storageTarget: fieldDestination)
+        }
         if (syntax.class.isOfType(PrimitiveArmValueSyntax.class) ||
             syntax.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class) ||
             (syntax.class.isOfType(PrimitiveConstructionSyntax.class) &&

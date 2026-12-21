@@ -59,5 +59,6 @@ class ContextualConstruction(unittest.TestCase):
 
     def test_wrong_application(self):
         self.check(MAIN.replace('packages = Table()', 'packages = Table<String, String>()'), 'cannot convert')
-        self.check(MAIN.replace('options = Table()', 'options = Table<String, Main>()'), 'cannot convert')
+        self.check(MAIN.replace('options = Table()', 'options = Table(false)'), 'overload')
+        self.check(MAIN.replace('Table(options)', 'Table<String, Main>(options)'), 'overload')
         self.check(MAIN.replace('Table(options)', 'Table(false)'), 'overload')

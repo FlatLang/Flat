@@ -312,7 +312,10 @@ class {
             var SemanticType fieldType = typeOf(field.typeName, field.nativeArrayStorage, field.nativeScalarStorage)
             var BoundExpression initializer
             let fieldSource = field.initializer
-            if (fieldSource != null && fieldSource.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class)) {
+            if (fieldSource != null && contextualConstruction(fieldSource, fieldType)) {
+                let value = expression(fieldSource, null, fields, LocalBinding[], fieldType)
+                initializer = fieldInitializer(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
+            } else if (fieldSource != null && fieldSource.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class)) {
                 // Resolve the written element independently of the destination. Native fields
                 // need raw storage even when the source scope admits the Array class.
                 let empty = (PrimitiveEmptyArrayConstructionSyntax)fieldSource
@@ -1450,6 +1453,9 @@ class {
                         declarationContext: declarationContext
                     )
                     defaultValue = bound.requireExpression()
+                } else if (contextualConstruction(defaultSource, type)) {
+                    let constructed = expression(defaultSource, receiver, fields, defaultLocals, type)
+                    defaultValue = PrimitiveExpressionBinder.convertBound(constructed, type, false, typeHierarchy).requireExpression()
                 } else if (receiver || (!method && defaultSource.class.isOfType(PrimitiveMemberCallSyntax.class))) {
                     // Constructor defaults have no receiver, but qualified calls still
                     // need class lookup and the previously bound parameter scope.
@@ -1544,7 +1550,7 @@ class {
         PrimitiveStructuralTypeResolver? typeResolver = null,
         BoundFieldUnit[] availableFields = BoundFieldUnit[],
         TypeHierarchyComponent? hierarchy = null,
-        SemanticType? arrayLiteralTarget = null,
+        SemanticType? storageTarget = null,
         Bool inferredLocalArray = false
     ) -> BoundExpression {
         if (!availableFields || availableFields.any({ !_ })) {
@@ -1580,7 +1586,7 @@ class {
             if (inferredLocalArray && syntax.class.isOfType(PrimitiveArraySyntax.class))
                 return bindInferredLocalArray((PrimitiveArraySyntax)syntax, receiver, fields, locals)
             return expression(syntax, receiver, fields, locals,
-                requiredType: syntax.class.isOfType(PrimitiveArraySyntax.class) ? arrayLiteralTarget : null)
+                requiredType: storageTarget)
         } finally {
             typeHierarchy = previousHierarchy
             constructors = previousConstructors
@@ -4545,6 +4551,16 @@ class {
         let arguments = candidate.returnType.kind() == "generic-instance" ?
             ((GenericInstanceSemanticType)candidate.returnType).typeArguments() : SemanticType[]
         PrimitiveClassParameters.requireTokens(candidate.ownerGenericDeclaration, arguments, range, receiver ? boundType : null)
+    }
+
+    // Bare constructor applications parse as calls; explicit arguments are bound
+    // separately and must never be replaced by the destination arguments.
+    public static contextualConstruction(PrimitiveExpressionSyntax syntax, SemanticType destination) -> Bool {
+        if (destination.kind() != "generic-instance") return false
+        if (syntax.class.isOfType(PrimitiveConstructionSyntax.class)) return true
+        if (!syntax.class.isOfType(PrimitiveCallSyntax.class)) return false
+        let context = (GenericInstanceSemanticType)destination
+        return ((PrimitiveCallSyntax)syntax).name == context.declarationType.declarationIdentity.name
     }
 
     contextualConstructor(CallableSignature candidate, SemanticType requiredType) -> CallableSignature {
