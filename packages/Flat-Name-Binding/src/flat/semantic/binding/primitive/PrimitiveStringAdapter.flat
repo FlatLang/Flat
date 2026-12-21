@@ -219,12 +219,20 @@ class {
                     adapted.add(argument)
                 } else {
                     try {
-                        // Source text constructs canonical storage before the
-                        // ordinary nullable lift; native references stay native.
-                        adapted.add((sourceTextOnly || required.kind() == "nullable") &&
-                            sourceArguments && index < sourceArguments.count ?
-                            storageText(sourceArguments[index], argument, required, context, callables, hierarchy) :
-                            sourceTextOnly ? argument : wrap(argument, required, context, callables, hierarchy))
+                        // Keep construction inside the argument (including lazy slots).
+                        // The normal call check must still prove the reference upcast.
+                        if (sourceArguments && index < sourceArguments.count && hierarchy &&
+                            required.kind() == "user-class" && hierarchy.isRootClass((UserClassSemanticType)required)) {
+                            adapted.add(conditionalText(sourceArguments[index], argument, required,
+                                context, callables, hierarchy))
+                        } else {
+                            // Source text constructs canonical storage before the
+                            // ordinary nullable lift; native references stay native.
+                            adapted.add((sourceTextOnly || required.kind() == "nullable") &&
+                                sourceArguments && index < sourceArguments.count ?
+                                storageText(sourceArguments[index], argument, required, context, callables, hierarchy) :
+                                sourceTextOnly ? argument : wrap(argument, required, context, callables, hierarchy))
+                        }
                     } catch (Exception error) {
                         rejected = true
                     }

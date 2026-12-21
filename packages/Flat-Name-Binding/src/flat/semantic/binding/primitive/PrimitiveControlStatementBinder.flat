@@ -1778,7 +1778,7 @@ class {
             }
             if (candidates.isNotEmpty) {
                 return PrimitiveStringAdapter.call(value.memberName, candidates, owner, arguments,
-                    currentTypeResolver ? currentTypeResolver.declarationContext : null, callables, currentHierarchy)
+                    currentTypeResolver ? currentTypeResolver.declarationContext : null, callables, currentHierarchy, sourceArguments: value.argumentValues())
             }
         }
         if (syntax.class.isOfType(PrimitiveConstructionSyntax.class)) {

@@ -408,6 +408,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Lists, arrays and indexers
 
 - README: Nullable declared array arguments
+- bind: primitive/PrimitiveCanonicalTextConversion: interpolated argument constructs canonical String before lazy Object upcast
 - bind: primitive/PrimitiveCanonicalTextConversion: explicit nullable structural suffix preserves array and function return boundaries
 - bind: primitive/PrimitiveClassPartitionBinder: field stores materialize declared array literals and preserve native storage
 - bind: primitive/PrimitiveClassPartitionBinder: constructor materializes array literals before nullable lift alongside native storage

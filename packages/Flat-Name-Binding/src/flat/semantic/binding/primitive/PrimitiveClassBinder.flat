@@ -2606,7 +2606,7 @@ class {
                 } else callOwner = PrimitiveStringAdapter.wrap(owner, candidateReceiverType, declarationContext, constructors, typeHierarchy)
             }
             return PrimitiveStringAdapter.call(value.memberName, candidates, callOwner,
-                arguments, declarationContext, constructors, typeHierarchy)
+                arguments, declarationContext, constructors, typeHierarchy, sourceArguments: value.argumentValues())
         }
         if (syntax.class.isOfType(PrimitivePostfixUpdateSyntax.class)) {
             let value = (PrimitivePostfixUpdateSyntax)syntax

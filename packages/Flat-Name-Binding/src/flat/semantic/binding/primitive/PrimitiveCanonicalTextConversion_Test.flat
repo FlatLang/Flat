@@ -672,6 +672,22 @@ testable class {
         }
     }
 
+    async test `interpolated argument constructs canonical String before lazy Object upcast`() {
+        let sources = objectArraySources()
+        sources.add(defaultSource("app", "Sink", "class Sink { public trace(lazy Object value, Bool: enabled = true) {} }"))
+        sources.add(defaultSource("app", "Caller", "class Caller { public static run(Sink sink, Int n) { sink.trace(\"n=" + '#' + "{n}\"); } }"))
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Caller" })
+        let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+        Object statementSource = method.statements().first
+        BoundExpressionStatement statement = (BoundExpressionStatement)statementSource
+        let call = textCall(statement.expression)
+        let text = units.firstOrNull({ _.identity.name == "String" })
+        expect(call.target.lazyParameters().isNotEmpty).toBe(true)
+        expect(call.argumentConversions().first.conversionKind).toBe("reference-upcast")
+        expect(textCall(call.argumentValues().first).target.ownerType.value()).toBe(text.semanticType.value())
+    }
+
     async test `source text Object local constructs canonical String before proven upcast`() {
         let sources = objectArraySources()
         sources.add(defaultSource("app", "TextObject", "class TextObject { public static run() { let Object nonnumeric = \"-1.25\"; } }"))
