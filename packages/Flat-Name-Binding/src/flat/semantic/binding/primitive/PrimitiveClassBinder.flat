@@ -1811,15 +1811,25 @@ class {
     }
 
     bindReceiverCallback(PrimitiveReferenceSyntax reference, BoundReferenceExpression receiver,
-        FunctionSemanticType contract, FunctionSemanticType declaration) -> BoundLambdaExpression {
+        FunctionSemanticType contract, FunctionSemanticType declaration, Bool allowPrefix = false) -> BoundLambdaExpression {
         let inputs = contract.parameterTypes()
         let candidates = implicitInstanceCandidates(reference.name, receiver).filter((method) =>
             method.asyncFunction == contract.asyncFunction && method.returnType.value() == contract.returnType.value() &&
-            method.parameterTypes().count == inputs.count && method.genericParameters().isEmpty)
-        let resolution = OverloadResolver.resolve(reference.name, candidates, receiver.semanticType,
-            inputs, reference.range, hierarchy: typeHierarchy)
+            method.parameterTypes().count <= inputs.count && method.genericParameters().isEmpty)
+        // Prefer a full match. Only the invocation consumes a prefix: the
+        // callback still declares all arguments supplied by its caller.
+        var Int count = inputs.count
+        var OverloadResolution resolution
+        while (count >= 0) {
+            let arity = count
+            resolution = OverloadResolver.resolve(reference.name,
+                candidates.filter({ _.parameterTypes().count == arity }), receiver.semanticType,
+                inputs.take(arity), reference.range, hierarchy: typeHierarchy)
+            if (resolution.resolved || resolution.applicableCandidates().isNotEmpty || !allowPrefix) break
+            count--
+        }
         if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
-        let checked = CallTypeChecker.check(resolution.selected, receiver.semanticType, inputs, reference.range, typeHierarchy)
+        let checked = CallTypeChecker.check(resolution.selected, receiver.semanticType, inputs.take(count), reference.range, typeHierarchy)
         if (!checked.valid) throw Exception(checked.diagnostic.message)
         let parameters = BoundFunctionParameter[]
         let arguments = BoundExpression[]
@@ -1829,7 +1839,7 @@ class {
             let name = "argument#index"
             let identity = SymbolIdentity(DeclarationIdentity(site, "callback-reference", name), "parameter", index)
             parameters.add(BoundFunctionParameter(name, identity, input))
-            arguments.add(BoundReferenceExpression(reference.range, input, name, identity))
+            if (index < count) arguments.add(BoundReferenceExpression(reference.range, input, name, identity))
             index++
         }
         let body = BoundCallExpression(reference.range, checked.semanticType, checked.target, receiver,
@@ -2597,7 +2607,12 @@ class {
                 ((NullableSemanticType)owner.semanticType).underlyingType : owner.semanticType
             if (value.safeAccess && (value.namedArgumentValues().isNotEmpty || value.typeArgumentNames().isNotEmpty))
                 throw Exception("Safe call requires positional arguments without explicit type arguments")
-            if (value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) }) &&
+            let methodReference = receiver && value.argumentValues().any((argument) =>
+                argument.class.isOfType(PrimitiveReferenceSyntax.class) &&
+                !locals.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
+                !fields.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
+                implicitInstanceCandidates(((PrimitiveReferenceSyntax)argument).name, receiver).isNotEmpty)
+            if ((methodReference || value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) })) &&
                 (contextOwner.kind() == "user-class" || contextOwner.kind() == "generic-instance")) {
                 let instance = contextOwner.kind() == "generic-instance" ?
                     (GenericInstanceSemanticType)contextOwner : null
@@ -2618,7 +2633,12 @@ class {
                         let actuals = SemanticType[]
                         var Int index
                         for (argument in value.argumentValues()) {
-                            if (argument.class.isOfType(PrimitiveLambdaSyntax.class)) arguments.add(null)
+                            if (argument.class.isOfType(PrimitiveLambdaSyntax.class) ||
+                                (receiver && argument.class.isOfType(PrimitiveReferenceSyntax.class) &&
+                                 candidate.parameterTypes()[index].kind() == "function" &&
+                                 !locals.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
+                                 !fields.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
+                                 implicitInstanceCandidates(((PrimitiveReferenceSyntax)argument).name, receiver).isNotEmpty)) arguments.add(null)
                             else {
                                 var BoundExpression bound = expression(argument, receiver, fields, locals)
                                 // A source text literal infers the visible language String contract.
@@ -2652,6 +2672,12 @@ class {
                             if (arguments[index] == null) {
                                 let context = substitution.apply(candidate.parameterTypes()[index])
                                 if (context.kind() != "function") throw Exception("Lambda argument requires function parameter")
+                                if (argument.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                                    arguments[index] = bindReceiverCallback((PrimitiveReferenceSyntax)argument,
+                                        receiver, (FunctionSemanticType)context, callbackDeclaration(candidate, index), true)
+                                    index++
+                                    continue
+                                }
                                 let callbackLocals = PrimitiveNullableLocalFlow.clear(locals)
                                 if (receiver) callbackLocals.add(LocalBinding("this", receiver.symbolIdentity,
                                     classParameters.isNotEmpty ? GenericInstanceSemanticType(boundType, classParameters) : receiver.semanticType))

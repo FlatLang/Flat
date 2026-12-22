@@ -1750,6 +1750,12 @@ class {
             let owner = PrimitiveStringAdapter.sourceTextReceiver(value.receiver, classExpression(
                 value.receiver, receiver, fields, incomingLocals, callables
             ), currentTypeResolver ? currentTypeResolver.declarationContext : null, callables, currentHierarchy)
+            if (receiver && value.argumentValues().any({ _.class.isOfType(PrimitiveReferenceSyntax.class) }) &&
+                PrimitiveClassBinder.hasContextualArgument(value.argumentValues(),
+                    instanceCandidates(owner.semanticType, value.memberName, callables), receiver, fields, locals))
+                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, incomingLocals,
+                    callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
+                    currentAvailableFields, currentHierarchy)
             if (owner.semanticType.kind() == "generic-parameter" ||
                 (owner.semanticType.kind() == "generic-instance" && value.memberName == "set")) {
                 return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, incomingLocals,

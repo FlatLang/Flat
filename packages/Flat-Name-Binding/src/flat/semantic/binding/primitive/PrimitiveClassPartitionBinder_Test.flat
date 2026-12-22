@@ -8029,6 +8029,34 @@ testable class {
         expect(types.last.parentType.value()).toBe(types.first.semanticType.value())
     }
 
+    async test `instance callback reference captures lexical receiver and forwards a checked prefix`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Main { var Int total = 0; validate(Int n) { total = n; } public run(Bag<Int> items) { items.each(validate); } }",
+            "class Bag<E> { public each(fn(E x, Int i, Bag<E> bag)) {  } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:instance-prefix:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("probe", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Main" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+            Object first = method.statements().first
+            let statement = (BoundExpressionStatement)first
+            let call = (BoundCallExpression)statement.expression
+            let argument = call.argumentValues().first
+            let callback = (BoundLambdaExpression)argument
+            expect(callback.parameterValues().count).toBe(3)
+            expect(callback.captureValues().first.name).toBe("this")
+            expect(((BoundCallExpression)callback.body).argumentValues().count).toBe(1)
+        }
+    }
+
     async test `guarded snapshot supports member writes and subsequent reads`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [
