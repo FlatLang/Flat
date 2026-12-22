@@ -157,6 +157,15 @@ testable class {
         expect(interval.years).toBe(2, "Invalid years: #interval.years != 2")
     }
 
+    test openEndpointGaps() {
+        let before = Interval.create(end: DateTime(year: 2017, month: 3, dayOfMonth: 26))
+        let after = Interval.create(start: DateTime(year: 2017, month: 3, dayOfMonth: 27))
+        expect(before.getGap(after).days).toBe(1)
+        expect(after.getGap(before).days).toBe(1)
+        expect({ before.getGap(Interval.create()) }).toThrow(NoGapException.class)
+        expect({ Interval.create().getGap(after) }).toThrow(NoGapException.class)
+    }
+
     test invalidIntervalGap() {
         let interval1 = Interval.create(DateTime(year: 2017, month: 4, dayOfMonth: 10), DateTime(year: 2018, month: 4, dayOfMonth: 10))
         let interval2 = Interval.create(DateTime(year: 2015, month: 4, dayOfMonth: 10), DateTime(year: 2019, month: 4, dayOfMonth: 10))

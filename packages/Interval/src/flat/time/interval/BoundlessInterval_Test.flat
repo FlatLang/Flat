@@ -25,6 +25,8 @@ testable class {
     test infiniteIntervalValues() {
         let interval = Interval.create(null, DateTime(year: 5))
 
+        expect({ interval.hours }).toThrow(InfiniteIntervalException.class)
+        expect({ interval.minutes }).toThrow(InfiniteIntervalException.class)
         expect({ interval.years }).toThrow(InfiniteIntervalException.class)
     }
 }
