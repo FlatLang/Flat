@@ -54,33 +54,53 @@ class Main {
         for text, span in [(source, None),
                            (source.replace('let value', 'let convert = 1; let value'), (6, 34)),
                            (source.replace('    static convert(Int n) -> Int => n + 2\n', ''), (5, 17))]:
-            with self.subTest(span=span), tempfile.TemporaryDirectory() as tmp:
-                main, other = Path(tmp, 'Main.flat'), Path(tmp, 'Other.flat')
-                main.write_text(text)
-                other.write_text('package probe\nclass Other { public static convert(Int n) -> Int => 0 }\n')
-                for files in ((main, other), (other, main)):
-                    with self.subTest(first=files[0].name):
-                        out = files[0].with_suffix('.js')
-                        result = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main',
-                                                 '-o', out], cwd=tmp, capture_output=True, text=True, timeout=60)
-                        log = result.stdout + result.stderr
-                        report, = (json.loads(line) for line in log.splitlines()
-                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
-                        self.assertTrue(report['complete'] and report['cleanupSettled'], report)
-                        self.assertFalse(Path(str(out) + '.flat-incremental.json.lock').exists())
-                        if not span:
-                            self.assertEqual(result.returncode, 0, log[-800:])
-                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42\n')
-                            continue
-                        self.assertNotEqual(result.returncode, 0)
-                        self.assertFalse(out.exists())
-                        record, = report['records']
-                        self.assertEqual(record['code'], 'binding.external-function')
-                        self.assertEqual(record['message'], "Unknown external interpolation function 'convert'")
-                        self.assertEqual(Path(record['source']).resolve(), main.resolve())
-                        line, token = span
-                        self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=34,
-                            endColumn=48, startTokenIndex=token, endTokenIndex=token + 1))
+            failure = ('binding.external-function', "Unknown external interpolation function 'convert'",
+                       *span, 48) if span else None
+            self.check_static(text, 'class Other { public static convert(Int n) -> Int => 0 }', failure)
+
+    def test_static_field_receiver(self):
+        source = """package probe
+class Main {
+    static Reporter log = Reporter()
+    public static main() {
+        external { console.log(#{log.report(40)}); }
+    }
+}
+"""
+        reporter = 'class Reporter { public construct() {} public report(Int x) -> Int => x + 2 }'
+        self.check_static(source, reporter, None)
+        self.check_static(source.replace('report(40)', 'report(false)'), reporter,
+                          ('type.call-no-match', "No overload of 'report' accepts the supplied receiver and arguments",
+                           5, 20, 37))
+
+    def check_static(self, text, declaration, failure):
+        with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+            main, other = Path(tmp, 'Main.flat'), Path(tmp, 'Other.flat')
+            main.write_text(text)
+            other.write_text('package probe\n' + declaration + '\n')
+            for files in ((main, other), (other, main)):
+                with self.subTest(first=files[0].name):
+                    out = files[0].with_suffix('.js')
+                    result = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main',
+                                             '-o', out], cwd=tmp, capture_output=True, text=True, timeout=60)
+                    log = result.stdout + result.stderr
+                    report, = (json.loads(line) for line in log.splitlines()
+                               if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                    self.assertTrue(report['complete'] and report['cleanupSettled'], report)
+                    self.assertFalse(Path(str(out) + '.flat-incremental.json.lock').exists())
+                    if not failure:
+                        self.assertEqual(result.returncode, 0, log[-800:])
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42\n')
+                        continue
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(out.exists())
+                    record, = report['records']
+                    code, message, line, token, end = failure
+                    self.assertEqual(record['code'], code)
+                    self.assertEqual(record['message'], message)
+                    self.assertEqual(Path(record['source']).resolve(), main.resolve())
+                    self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=34,
+                        endColumn=end, startTokenIndex=token, endTokenIndex=token + 1))
 
     def test_deferred_receiver(self):
         self.probe(JOB)

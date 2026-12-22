@@ -2554,7 +2554,8 @@ class {
             }
             if (!receiver && value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let ownerName = ((PrimitiveReferenceSyntax)value.receiver).name
-                if (!implicitCallbackReceiver(ownerName) && !locals.any({ _.name == ownerName })) {
+                if (!implicitCallbackReceiver(ownerName) && !locals.any({ _.name == ownerName }) &&
+                    !fields.any({ _.name == ownerName })) {
                     let arguments = BoundExpression[]
                     for (argument in value.argumentValues()) {
                         arguments.add(expression(argument, receiver, fields, locals))

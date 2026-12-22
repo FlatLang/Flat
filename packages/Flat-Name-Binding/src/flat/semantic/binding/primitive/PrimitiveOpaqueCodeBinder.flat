@@ -302,6 +302,19 @@ class PrimitiveOpaqueCodeBinder {
             }
             if (call.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let ownerName = ((PrimitiveReferenceSyntax)call.receiver).name
+                // A lexical field is a value receiver, not a class qualifier.
+                if (fields.any({ _.name == ownerName }) && !locals.any({ _.name == ownerName })) {
+                    try {
+                        return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
+                            callables, typeResolver: currentTypeResolver,
+                            availableFields: currentAvailableFields, hierarchy: currentHierarchy)
+                    } catch (Exception error) {
+                        if (error.class.isOfType(PrimitiveContextBindingException.class)) throw error
+                        throw PrimitiveContextBindingException(BindingDiagnostic("binding.external-member",
+                            error.message, SyntaxIslandIdentity(call.range.snapshot, "external-call",
+                                call.range.startTokenIndex), call.range))
+                    }
+                }
                 if (!locals.any({ _.name == ownerName }) && !fields.any({ _.name == ownerName }) &&
                     callables.any((candidate) => candidate.callableKind.value == "static-method" &&
                         candidate.ownerType && candidate.ownerType.declarationIdentity.name == ownerName &&

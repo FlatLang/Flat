@@ -413,6 +413,34 @@ testable class PrimitiveOpaqueCodeBinder_Test {
         expect(call.target.identity.value).toBe(signature.identity.value)
     }
 
+    test `member holes use the lexical static field as receiver`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-field-call"), "one")
+        let owner = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Main")
+        let box = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 1), "class", "Box")
+        let type = UserClassSemanticType(box)
+        let method = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "method", 2), "instance-method", "add")
+        let signature = CallableSignature(SymbolIdentity(method, "instance-method"), "add",
+            CallableKind("instance-method"), [SemanticTypes.intType()], SemanticTypes.intType(), type)
+        var String code = "return "
+        code += '#'
+        code += "{box.add(42)};"
+        let syntax = PrimitiveControlStatementParser().parse([
+            token("external", Token.Type.IDENTIFIER, 1), token("{", Token.Type.SYMBOL, 10),
+            token(code, Token.Type.CODE, 12), token("}", Token.Type.SYMBOL, 40)
+        ], snapshot)
+        let field = BoundFieldUnit("box", SymbolIdentity(owner, "field"), type, SourceRange(snapshot, 0, 1, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 2)), staticField: true)
+        let bound = PrimitiveControlStatementBinder().bind(syntax, snapshot, fields: [field], callables: [signature]).statements()
+        let object = (Object)bound.first
+        let statement = (BoundExternalStatement)object
+        let segments = statement.segmentValues()
+        let expression = (Object)segments[1].value
+        let call = (BoundCallExpression)expression
+        expect(call.target.identity.value).toBe(signature.identity.value)
+        Object target = call.receiver
+        let reference = (BoundReferenceExpression)target
+        expect(reference.symbolIdentity.value).toBe(field.identity.value)
+    }
+
     test `bare call holes retain receiver identity`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-self"), "one")
         let range = SourceRange(snapshot, 3, 4, Location(lineNumber: 14, column: 19), Location(lineNumber: 14, column: 35))
