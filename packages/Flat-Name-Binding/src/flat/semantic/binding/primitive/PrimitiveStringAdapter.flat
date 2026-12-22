@@ -90,6 +90,9 @@ class {
         let instance = (GenericInstanceSemanticType)required
         let storage = (BoundArrayExpression)value
         let type = (ArraySemanticType)storage.semanticType
+        // An interface projection uses the native storage, never a trait constructor.
+        if (instance.declarationType.declarationIdentity.declarationKind == "interface" &&
+            hierarchy && hierarchy.arrayDistance(type, instance) >= 0) return value
         if (instance.typeArguments().count != 1 ||
             instance.typeArguments().first.value() != type.elementType.value()) return value
         let candidates = callables.filter((candidate) => candidate.callableKind.value == "constructor" &&

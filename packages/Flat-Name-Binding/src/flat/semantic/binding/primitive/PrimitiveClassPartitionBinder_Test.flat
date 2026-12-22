@@ -4134,6 +4134,35 @@ testable class {
         expect(call.argumentConversions().last.conversionKind).toBe("identity")
     }
 
+    async test `collection literal projection`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Array<E> implements List<E> { public construct(native_array E[] data, Int count) {} }",
+            "class String { public construct(visible native String text) {} }",
+            "class Option { public parse(List<String> keys) {} }",
+            "class Reader { public static run() -> Option { let cli = Option(); if (true) cli.parse([\"-t\"]); return cli; } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:interface-array:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let traits = PrimitiveInterfaceSyntax[]
+            if (contexts.isEmpty) {
+                let contract = Lexer().lex("trait List<T> {}")
+                contract.emit("start")
+                traits.add(PrimitiveInterfaceParser().parse(contract.consumeAll<Token>("data"), snapshot, 100))
+            }
+            contexts.add(PrimitiveSourceBindingContext(contexts.count == 1 ? "flat" : "flat/datastruct/list", snapshot, [syntax], traits))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = reader.functionUnits().firstOrNull({ _.name == "run" })
+            expect(method.returnType.kind()).toBe("user-class")
+        }
+    }
+
     async test `constructor label supplies array storage`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

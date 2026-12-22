@@ -1790,6 +1790,15 @@ class {
                         if (slot.kind() == "array" || (slot.kind() == "generic-instance" &&
                             ((GenericInstanceSemanticType)slot).declarationType.declarationIdentity.name == "Array")) {
                             expected = slot
+                        } else if (slot.kind() == "generic-instance" && currentHierarchy) {
+                            // Only a registered Array<E> projection can contextualize
+                            // native literal storage as an applied interface.
+                            let contract = (GenericInstanceSemanticType)slot
+                            if (contract.declarationType.declarationIdentity.declarationKind == "interface" &&
+                                contract.typeArguments().count == 1) {
+                                let storage = ArraySemanticType(contract.typeArguments().first)
+                                if (currentHierarchy.arrayDistance(storage, contract) >= 0) expected = storage
+                            }
                         }
                     }
                 }

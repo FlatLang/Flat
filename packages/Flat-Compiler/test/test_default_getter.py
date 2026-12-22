@@ -40,6 +40,30 @@ class Test<X> {
 
 
 class DefaultGetter(unittest.TestCase):
+    def test_array_interface(self):
+        main = '''package app
+import flat/datastruct/list/List
+class Main {
+    public parse(List<String> args) { external js { console.log(#{args}.length); } }
+    public static main() {
+        let cli = Main()
+        if (true) cli.parse(["-t", "es6"])
+    }
+}
+'''
+        fixture = {
+            'List': 'package flat/datastruct/list\ntrait List<T> {}',
+            'Array': ('package flat/datastruct/list\nclass Array<E> implements List<E> '
+                      '{ public construct(native_array E[] data, Int n) {} }'),
+            'Test': TEST,
+            'String': 'package flat\nclass String { public construct(visible native String text) {} }',
+        }
+        self.check(main, fixture=fixture, expected='2\n')
+        self.check(main.replace('"es6"', 'false'), (7, 36, 41, 52, 53), fixture=fixture,
+                   code='type.array-element-conversion')
+        unrelated = dict(fixture, Array=fixture['Array'].replace(' implements List<E>', ''))
+        self.check(main, (7, 19, 22, 45, 46), fixture=unrelated)
+
     def test_indexed_argument(self):
         source = """package app
 class Main {
