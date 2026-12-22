@@ -5,7 +5,6 @@ import flat/time/DateTime
 import flat/time/DateTime.InvalidDateException
 import flat/time/interval/Interval
 import flat/time/interval/Interval.NoGapException
-import flat/thread/Thread
 
 import flat/test/Test
 import flat/test/TestSuite
