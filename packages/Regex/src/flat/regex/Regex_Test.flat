@@ -12,6 +12,19 @@ testable class {
         expect(Regex.containsMatch(pattern, "ba")).toBe(true)
     }
 
+    [Target js]
+    test `capture order distinguishes absent groups from empty captures`() {
+        let groups = Regex.getMatchGroups(Pattern("(a)?(b*)c"), "c abbc")
+        expect(groups.count).toBe(6)
+        expect(groups[0].value).toBe("c")
+        expect(groups[1].value).toBe(null)
+        expect(groups[2].value).toBe("")
+        expect(groups[4].value).toBe("a")
+        expect(groups[5].value).toBe("bb")
+        expect(groups[5].matchIndex).toBe(1)
+        expect(groups[5].groupIndex).toBe(2)
+    }
+
     test `can create`() {
         let value = Regex()
 

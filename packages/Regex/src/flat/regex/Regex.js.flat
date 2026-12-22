@@ -28,7 +28,6 @@ class Regex {
         var Int index
         var Int matchIndex = 0
         native_array native var Char[] groupData
-        native var String groupStr
         let matches = Array<MatchGroup>()
 
         external {
@@ -36,18 +35,13 @@ class Regex {
 
             for (var match of regexMatches) {
                 match.forEach((group, i) => {
-                    #{groupData} = group;
-                    #{groupStr} = typeof group === 'undefined' ? #{null} : #{String(groupData)};
                     #{index} = i;
-                    #{
-                        matches.add(
-                            MatchGroup(
-                                value: groupStr,
-                                matchIndex: matchIndex,
-                                groupIndex: index
-                            )
-                        )
-                    };
+                    if (group === undefined) {
+                        #{matches.add(MatchGroup(null, matchIndex, index))};
+                    } else {
+                        #{groupData} = group;
+                        #{matches.add(MatchGroup(String(groupData), matchIndex, index))};
+                    }
                 });
                 #{matchIndex++};
             }
