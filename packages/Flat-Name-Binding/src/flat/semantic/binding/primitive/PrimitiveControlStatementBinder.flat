@@ -924,7 +924,8 @@ class {
                     } else {
                         let target = currentReturnType
                         returned = classExpression(returnValue, receiver, fields, scopeLocals, callables,
-                            destination: target && PrimitiveClassBinder.contextualConstruction(returnValue, target) ? target : null)
+                            destination: target && (returnValue.class.isOfType(PrimitiveArraySyntax.class) ||
+                                PrimitiveClassBinder.contextualConstruction(returnValue, target)) ? target : null)
                     }
                     result.add(BoundReturnStatement(
                         value.range, returned.semanticType, returned,
