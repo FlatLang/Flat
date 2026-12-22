@@ -33,15 +33,17 @@ class FunctionOwner(unittest.TestCase):
         writer = WRITER.with_name('Es6ExpressionOrchestrator.flat').read_text()
         branch = writer.split('public emitParentTokens(BoundTypeUnit owner) -> Es6CodeResult {')[1].split('var String getters')[0]
         branch = branch.replace('return Es6CodeResult(code: "")', 'return 0').replace('return missingParentInstance()', 'return -1')
+        iterable = writer.split('public emitParentTokens(')[1].split('for (parameter in ')[1].split(') {')[0]
+        branch += 'var Int count = 0\nfor (parameter in ' + iterable + ') { count += parameter }\n'
         model = '''package probe
-class Instance { public typeArguments() -> Int { return 42 } }
+class Instance { public typeArguments() -> Int { return 41 } public genericParameters() -> Int[] { return [1] } }
 class OwnerUnit { public construct(visible Instance? parentGenericDeclaration, visible Instance? parentInstance) {} }
 '''
         source = '''package probe
 class Main {
     public static render(OwnerUnit owner) -> Int {
 BODY
-        return types
+        return types + count
     }
     public static main() {
         let instance = Instance()
@@ -52,7 +54,7 @@ BODY
     }
 }
 '''
-        self.check(source, model, branch, 'let types = owner.parentInstance.typeArguments()',
+        self.check(source, model, branch, 'let types = owner.parentInstance.typeArguments()\nlet count = 1',
                    "type.call-no-match: No overload of 'typeArguments'", '42 0 -1\n')
 
     def test_static(self):
