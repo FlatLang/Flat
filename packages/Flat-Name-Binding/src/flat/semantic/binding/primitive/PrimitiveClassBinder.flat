@@ -2708,7 +2708,13 @@ class {
                         // Contextual failure rejects this candidate, not unrelated overloads.
                     }
                 }
-                let resolution = OverloadResolver.resolveChecked(value.memberName, candidates, checks, value.range)
+                // A callback accepting only a prefix can fit both an override
+                // and its ancestor. Prefer applicable direct contracts, retaining
+                // every same-level candidate for ambiguity diagnostics.
+                let directOwner = instance ? instance.declarationType.value() : contextOwner.value()
+                let direct = checks.filter({ _.target.ownerType.value() == directOwner })
+                let resolution = OverloadResolver.resolveChecked(value.memberName, candidates,
+                    direct.isEmpty ? checks : direct, value.range)
                 if (!resolution.resolved) {
                     let diagnostic = resolution.diagnostic
                     throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
