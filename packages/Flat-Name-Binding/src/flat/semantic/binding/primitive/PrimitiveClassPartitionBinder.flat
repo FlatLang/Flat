@@ -299,7 +299,7 @@ class {
                             implementation.nativeReturnModifierRange && implementation.returnTypeName == "String" ? SemanticTypes.stringType() :
                             memberResolver.resolve(implementation.returnTypeName)
                         if (returnType.kind() == "unknown" && parameters.isNotEmpty && implementation.parameterValues().isEmpty) {
-                            let forwarded = forwardedContractResult(contract, implementation, memberResolver)
+                            let forwarded = forwardedContractResult(contract, implementation, resolver)
                             if (forwarded) returnType = forwarded
                         }
                         if (returnType.kind() == "unknown") {
@@ -521,7 +521,7 @@ class {
     }
 
     forwardedContractResult(PrimitiveInterfaceSyntax contract, PrimitiveFunctionSyntax method,
-        PrimitiveStructuralTypeResolver resolver) -> SemanticType? => null {
+        PrimitiveStructuralTypeResolver contractResolver) -> SemanticType? => null {
         let body = method.statements()
         if (body.count != 1 || !body.first.class.isOfType(PrimitiveReturnSyntax.class)) return null
         let statement = (Object)body.first
@@ -535,7 +535,8 @@ class {
             target.asyncMethod || target.nativeArrayReturnModifierRange || target.nativeReturnModifierRange ||
             target.returnTypeName == "this" || target.parameterValues().count != call.argumentValues().count ||
             call.namedArgumentValues().isNotEmpty) return null
-        return resolver.resolve(target.returnTypeName)
+        // The target has no method type parameters. Exclude generics declared by the forwarder.
+        return contractResolver.resolveAt(target.returnTypeName, target.range)
     }
 
     // Follow only unique forwarding edges; leave cycles and ambiguity to typed binding.

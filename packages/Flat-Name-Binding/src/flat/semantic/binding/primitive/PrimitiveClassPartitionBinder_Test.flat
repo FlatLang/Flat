@@ -7430,6 +7430,28 @@ testable class {
         expect(applied.declarationType.declarationIdentity.name).toBe("Concrete")
     }
 
+    async test `forwarded results keep target scope`() {
+        let owner = SourceSnapshotIdentity(SourceIdentity("memory:source"), "one")
+        let types = SourceSnapshotIdentity(SourceIdentity("memory:types"), "one")
+        let declarations = Lexer().lex("class Result {} class Box<reified E extends Result> {}")
+        declarations.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(declarations.consumeAll<Token>("data"), types)) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), types, part.startTokenIndex))
+        }
+        let model = PrimitiveSourceBindingContext("probe", types, classes)
+        let stream = Lexer().lex("trait Source<T> { public forward<Result>() => read()\n" +
+            "public read() -> Box<Result> { return Box<Result>(); } }")
+        stream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), owner)
+        let source = PrimitiveSourceBindingContext("probe", owner, PrimitiveClassSyntax[], [contract])
+        let contexts = [source, model]
+        for (order in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(order == 0 ? contexts : contexts.reverse()).typeUnits()
+            expect(units.count).toBe(2)
+        }
+    }
+
     async test `covariant cursor result`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-result"), "one")
         let cursors = Lexer().lex("trait Cursor<E> { visible E next => null }")

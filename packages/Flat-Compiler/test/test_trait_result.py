@@ -1,4 +1,5 @@
 """Only proven reference upcasts can share an applied trait getter slot."""
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -55,6 +56,37 @@ class Main {
         self.check(model, main, 'forwarded')
         self.check(model, main.replace('filterNull() => this', 'filterNull() -> Numbers { return Numbers() }'), 'specialized')
 
+    def test_forwarder_does_not_capture_target_result(self):
+        model = '''package probe
+class Result { visible Int value = 42 }
+class Box<reified E extends Result> { public construct(visible E item) {} }
+trait Source<T> {
+    public forward<Result>() => read()
+    public read() -> Result { return Result() }
+}
+class Items implements Source<Int> { public run() -> Result { return forward<Bool>() } }
+'''
+        main = '''package probe
+class Main {
+    public static main() {
+        let item = Items().run()
+        external js { console.log(#{item.value}); }
+    }
+}
+'''
+        self.check(model, main, 'valid')
+        # Reification distinguishes the concrete declaration from an erased method parameter
+        # during trait signature publication, before the default is copied to Items.
+        boxed = model.replace('-> Result', '-> Box<Result>').replace('return Result()', 'return Box<Result>(Result())')
+        self.check(boxed, main.replace('run()', 'run().item'), 'forwarded')
+        # The trait parameter is still in scope and must specialize on the receiver.
+        owner = model.replace('read() -> Result { return Result() }', 'read() -> T').replace(
+            'Source<Int> { public run()', 'Source<Result> { public read() -> Result { return Result() } public run()')
+        self.check(owner, main, 'forwarded')
+        self.check(model.replace('run() -> Result', 'run() -> Bool'),
+                   main.replace('Items().run()', 'Result()'), 'captured')
+        self.check(model.replace('read() -> Result', 'read() -> Missing'), main, 'missing')
+
     def test_iterator(self):
         for variant in ('valid', 'wrong-slot', 'unrelated', 'nullable'):
             model = MODEL.replace(' implements Cursor<T>', '') if variant == 'unrelated' else MODEL
@@ -78,6 +110,26 @@ class Main {
                     if variant in ('valid', 'forwarded'):
                         self.assertEqual(run.returncode, 0, log)
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42\n')
+                    elif variant in ('captured', 'missing'):
+                        self.assertEqual(run.returncode, 1, log)
+                        self.assertFalse(out.exists())
+                        report, = (json.loads(line) for line in (run.stdout + run.stderr).splitlines()
+                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        self.assertTrue(report['complete'], report)
+                        self.assertEqual(report['diagnosticCount'], 1)
+                        record, = report['records']
+                        self.assertEqual(record['source'], str(model.resolve()))
+                        if variant == 'captured':
+                            self.assertEqual(record['code'], 'type.return')
+                            self.assertIn("Method 'run' cannot return 'class:", record['message'])
+                            self.assertTrue(record['message'].endswith(":Result' as 'primitive:Bool'"))
+                            expected = (8, 68, 8, 83)
+                        else:
+                            self.assertEqual(record['code'], 'binding.type-unresolved')
+                            self.assertEqual(record['message'], 'Missing')
+                            expected = (6, 5, 6, 49)
+                        span = record['range']
+                        self.assertEqual(tuple(span[k] for k in ('startLine', 'startColumn', 'endLine', 'endColumn')), expected)
                     else:
                         self.assertNotEqual(run.returncode, 0)
                         name = 'filterNull' if variant == 'specialized' else 'iterator'
