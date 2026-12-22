@@ -1254,7 +1254,9 @@ class {
                     if (expected.value() != returnType.value()) {
                         let conversion = TypeConversions.classify(returnType, expected, hierarchy: typeHierarchy)
                         if (!conversion.applicable || !conversion.implicit || conversion.conversionKind != "reference-upcast")
-                            throw Exception("Invalid interface result for '#{syntax.name}'")
+                            throw PrimitiveContextBindingException(BindingDiagnostic(
+                                "type.interface-result", "Invalid interface result for '#{syntax.name}'",
+                                SyntaxIslandIdentity(syntax.range.snapshot, "interface-result", syntax.range.startTokenIndex), syntax.range))
                     }
                     let slot = candidate.identity.declaration.value
                     if (traitSlot && traitSlot != slot) throw Exception("Ambiguous interface slot for '#{syntax.name}'")
