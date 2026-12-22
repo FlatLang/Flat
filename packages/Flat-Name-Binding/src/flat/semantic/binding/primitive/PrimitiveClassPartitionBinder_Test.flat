@@ -7337,7 +7337,7 @@ testable class {
 
     async test `implicit inherited storage uses applied parent slots`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:implicit-inherited"), "one")
-        let stream = Lexer().lex("class Base<A,B> { visible var B item }\nclass Child<T> extends Base<Bool,T> { visible T result => item }")
+        let stream = Lexer().lex("class Base<A,B> { visible var B item\nvisible B result => item }\nclass Child<T> extends Base<Bool,T> { override visible T result => item }")
         stream.emit("start")
         let classes = PrimitiveClassSyntax[]
         for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {

@@ -71,9 +71,13 @@ class {
             }
         }
         parentContracts.addAll(normalizeParent(rootInstanceFunctions))
+        var GenericSubstitution? parentSlots = null
+        let declaration = child.parentGenericDeclaration
+        let instance = child.parentInstance
+        if (declaration && instance) parentSlots = GenericSubstitution(declaration.genericParameters(), instance.typeArguments())
         let childFunctions = normalizeChild(
             child.functionUnits(), parentContracts, childSyntax,
-            interfaceSyntaxValues, availableConstructors, child.semanticType, childContext
+            interfaceSyntaxValues, availableConstructors, child.semanticType, childContext, parentSlots
         )
         // Only a validated override shares the contract's dispatch slot. An
         // overload with the same name is not an implementation.
@@ -148,7 +152,8 @@ class {
         PrimitiveInterfaceSyntax[] interfaceSyntaxValues,
         CallableSignature[] availableConstructors,
         UserClassSemanticType childType,
-        PrimitiveResolvedDeclarationContext? context = null
+        PrimitiveResolvedDeclarationContext? context = null,
+        GenericSubstitution? parentSlots = null
     ) -> BoundFunctionUnit[] {
         let result = BoundFunctionUnit[]
         for (function in functions) {
@@ -170,16 +175,21 @@ class {
                 continue
             }
             var Bool returnMismatch
-            let parentReturnValue = parent.returnType.value()
+            // Compare zero-argument instance results in the applied parent scope.
+            var SemanticType expectedResult = parent.returnType
+            if (parentSlots && !parent.staticFunction && parent.parameterValues().isEmpty) {
+                expectedResult = parentSlots.apply(expectedResult)
+            }
+            let parentReturnValue = expectedResult.value()
             var String functionReturnValue = function.returnType.value()
             var BoundFunctionUnit normalizedFunction = function
             if (functionReturnValue == "unknown" && parentReturnValue != "unknown") {
-                normalizedFunction = copyWithReturnType(function, parent.returnType)
+                normalizedFunction = copyWithReturnType(function, expectedResult)
                 functionReturnValue = parentReturnValue
             } else if (parent.abstractFunction && parentReturnValue != "unknown" &&
                 functionReturnValue != parentReturnValue &&
-                returnsConvertTo(function.statements(), parent.returnType)) {
-                normalizedFunction = copyWithReturnType(function, parent.returnType)
+                returnsConvertTo(function.statements(), expectedResult)) {
+                normalizedFunction = copyWithReturnType(function, expectedResult)
                 functionReturnValue = parentReturnValue
             }
             if (parentReturnValue != "unknown" && functionReturnValue != "unknown") {
@@ -197,7 +207,7 @@ class {
                     continue
                 }
                 throw Exception("Invalid override '#{function.name}' in '#{childType.value()}': " +
-                    "expected result '#{parent.returnType.value()}', actual '#{function.returnType.value()}', " +
+                    "expected result '#{expectedResult.value()}', actual '#{function.returnType.value()}', " +
                     "matching parameters: #{sameParameters(parent.parameterValues(), function.parameterValues())}")
             }
             result.add(copy(normalizedFunction, parent.dispatchIdentity))

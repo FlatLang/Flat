@@ -66,12 +66,12 @@ class Cursor<E> {
     public construct(visible E item) {}
     visible E stepNext => item
 }
-class Base<A,B> { public construct(visible Cursor<B> iterator) {} }
+class Base<A,B> { public construct(visible Cursor<B> iterator) {} visible B stepNext => iterator.stepNext }
 '''
         child = '''package probe
 class Take<T> extends Base<Bool,T> {
     public construct(Cursor<T> input) => super(input)
-    visible T stepNext => iterator.stepNext
+    override visible T stepNext => iterator.stepNext
 }
 class Main {
     public static main() {
