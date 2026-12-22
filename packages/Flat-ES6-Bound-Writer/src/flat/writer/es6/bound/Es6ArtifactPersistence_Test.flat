@@ -148,7 +148,8 @@ testable class {
         try {
             let first = Es6ArtifactFiles.createCommitDirectory(destination)
             let second = Es6ArtifactFiles.createCommitDirectory(destination)
-            expect(first.normalizedLocation == second.normalizedLocation).toBe(false)
+            let sameLocation = first.normalizedLocation == second.normalizedLocation
+            expect(sameLocation).toBe(false)
             let firstArtifact = File(first, "artifact")
             let secondArtifact = File(second, "artifact")
             Es6ArtifactFiles.write(firstArtifact, "first\n")
@@ -180,7 +181,7 @@ testable class {
     }
 
     test `legacy ignored return reports already published cleanup failure`() {
-        controlledCommitFailure("remove", facade: true)
+        controlledCommitFailure("remove", false, true)
     }
 
     test `cleanup failure cannot replace the original write failure`() {
