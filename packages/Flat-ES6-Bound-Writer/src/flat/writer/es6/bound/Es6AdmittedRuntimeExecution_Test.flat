@@ -82,7 +82,8 @@ testable class {
                     [host("events.push('setup'); Object.defineProperty(" + owner + ", '" + method +
                         "', {value: () => { throw new Error('late static lookup'); }, configurable: true});")],
                     BoundLiteralExpression(range, intType, "right()"))
-                let call = BoundCallExpression(range, intType, target, [left, right],
+                let BoundExpression[] operands = [left, right]
+                let call = BoundCallExpression(range, intType, target, operands,
                     [TypeConversions.classify(intType, intType), TypeConversions.classify(intType, intType)],
                     suppressAwait: preservePromise)
                 let emitted = Es6ExpressionOrchestrator().emit(call)
@@ -116,15 +117,17 @@ testable class {
         for (overloaded in overloadChoices) {
             let declaration = DeclarationIdentity(SyntaxIslandIdentity(fixture.snapshot,
                 overloaded ? "constructor-overload" : "constructor-header", 411), "constructor", "new")
+            let SemanticType[] parameterTypes = [intType]
             let target = CallableSignature(SymbolIdentity(declaration, "constructor"), "new",
-                CallableKind("constructor"), [intType], ownerType, ownerType)
+                CallableKind("constructor"), parameterTypes, ownerType, ownerType)
             let factory = Es6NameMangler.mangle(declaration.value)
             let argument = BoundEvaluationExpression(range, intType, [host(
                 "events.push('setup'); " + (overloaded ?
                     "Object.defineProperty(" + owner + ", '" + factory + "', {value: () => {throw new Error('late factory');}, configurable:true});" :
                     owner + " = class { constructor(){throw new Error('late constructor');} };")
                 )], BoundLiteralExpression(range, intType, "read()"))
-            let call = BoundCallExpression(range, ownerType, target, [argument],
+            let BoundExpression[] operands = [argument]
+            let call = BoundCallExpression(range, ownerType, target, operands,
                 [TypeConversions.classify(intType, intType)])
             let emitted = Es6ExpressionOrchestrator().emit(call)
             expect(emitted.emitted).toBe(true)
@@ -157,8 +160,9 @@ testable class {
         let range = fixture.range()
         let intType = SemanticTypes.intType()
         let wrapper = UserClassSemanticType(fixture.declaration("class", "CallbackInteger", 420))
+        let SemanticType[] parameterTypes = [intType]
         let constructor = CallableSignature(fixture.symbol("constructor", "box", 421), "box",
-            CallableKind("constructor"), [intType], wrapper, wrapper)
+            CallableKind("constructor"), parameterTypes, wrapper, wrapper)
         let generic = GenericParameterSemanticType(fixture.declaration("function", "map", 422), "T", 0)
         let concrete = FunctionSemanticType(SemanticType[], intType, asyncFunction: true)
         let declaration = FunctionSemanticType(SemanticType[], generic, asyncFunction: true)
