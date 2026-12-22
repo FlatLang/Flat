@@ -1599,8 +1599,8 @@ class {
                 } else if (contextualConstruction(defaultSource, type)) {
                     let constructed = expression(defaultSource, receiver, fields, defaultLocals, type)
                     defaultValue = PrimitiveExpressionBinder.convertBound(constructed, type, false, typeHierarchy).requireExpression()
-                } else if (receiver || (!method && (defaultSource.class.isOfType(PrimitiveMemberCallSyntax.class) ||
-                    defaultSource.class.isOfType(PrimitiveMemberAccessSyntax.class))) ||
+                } else if (receiver || (!method && defaultSource.class.isOfType(PrimitiveMemberCallSyntax.class)) ||
+                    defaultSource.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
                     (!value.nativeArrayStorage && defaultSource.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class))) {
                     // Receiverless defaults still need declaration lookup for qualified calls
                     // and Array<E> construction. Native storage keeps the intrinsic array path.
@@ -3896,7 +3896,7 @@ class {
                             candidate.canonicalOwner().name == ownerName))
                     if (staticField) {
                         if (!staticField.visibleField && staticField.canonicalOwner().value != boundType.declarationIdentity.value)
-                            throw Exception("Field '#{staticField.name}' is not visible at #{access.range.startTokenIndex}")
+                            throw memberFailure(access, "binding.inaccessible-field", "Field '#{staticField.name}' is not visible at #{access.range.startTokenIndex}")
                         return BoundReferenceExpression(access.range, staticField.semanticType,
                             staticField.name, staticField.identity, staticOwner: staticField.canonicalOwner(),
                             fieldOwnerIdentity: staticField.canonicalOwner())
@@ -3938,6 +3938,8 @@ class {
                     if (staticCandidates.count > 1) throw Exception(
                         "Static method reference '#{ownerName}.#{access.memberName}' is ambiguous"
                     )
+                    if (ownerIdentity) throw memberFailure(access, "binding.unresolved-member",
+                        "Unknown static member '#{access.memberName}' on '#{ownerName}'")
                 }
             }
             if (access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {

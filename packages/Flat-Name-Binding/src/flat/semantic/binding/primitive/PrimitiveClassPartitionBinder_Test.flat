@@ -2930,6 +2930,27 @@ testable class {
             .toBe(units.firstOrNull({ _.identity.name == "Item" }).identity.value)
     }
 
+    async test `static method default binds qualified property`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Paths { visible static Int current = 42 }",
+            "class Consumer { public static async init(Int: directory = Paths.current) -> Int { return directory; } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:property-default:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Consumer" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "init" })
+            expect(method.parameterValues().first.defaultValue.semanticType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
     async test `qualified static named calls retain optional slots in both source orders`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [
