@@ -5,6 +5,11 @@ import flat/log
 class {
     public static main(String[] args) {
         Logger.setLoggingLevel(TerminalSize.class, Logger.DEBUG)
-        Console.log(TerminalSize.getTerminalSize())
+        let size = TerminalSize.getTerminalSize()
+        if (size) {
+            Console.log(size)
+        } else {
+            Console.log("null")
+        }
     }
 }
