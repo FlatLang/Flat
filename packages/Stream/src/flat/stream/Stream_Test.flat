@@ -4,6 +4,14 @@ import flat/datastruct
 import flat/datastruct/list
 
 testable class {
+    test `count consumes only remaining iterator elements once`() {
+        let values = [1, 2, 3]
+        let stream = Stream(values.iterator)
+        expect(stream.first).toBe(1)
+        expect(stream.count).toBe(2)
+        expect(stream.count).toBe(0)
+    }
+
     test `can create a Stream from an Iterator`() {
         let array = ["test", "one", "two", "three"]
         let stream = Stream(array.iterator)

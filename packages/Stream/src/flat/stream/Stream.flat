@@ -38,7 +38,8 @@ class<Type> {
         get {
             var Int value = 0
 
-            for (x in iterator) {
+            while (iterator.hasNext) {
+                let consumed = iterator.stepNext
                 value++
             }
 
@@ -102,7 +103,8 @@ class<Type> {
     public toArray() -> Type[] {
         let array = Type[]
 
-        for (value in iterator) {
+        while (iterator.hasNext) {
+            let value = iterator.stepNext
             array.add(value)
         }
 
@@ -112,7 +114,8 @@ class<Type> {
     public toSet() -> HashSet<Type> {
         let set = HashSet<Type>()
 
-        for (value in iterator) {
+        while (iterator.hasNext) {
+            let value = iterator.stepNext
             set.add(value)
         }
 
@@ -122,7 +125,8 @@ class<Type> {
     public forEach(func(Type x)) -> Int {
         var Int count = 0
 
-        for (value in iterator) {
+        while (iterator.hasNext) {
+            let value = iterator.stepNext
             func(value)
             count++
         }
@@ -149,7 +153,8 @@ class<Type> {
     public async forEachAsync(async func(Type x)) -> Int {
         var Int count = 0
 
-        for (value in iterator) {
+        while (iterator.hasNext) {
+            let value = iterator.stepNext
             func(value)
             count++
         }
@@ -160,7 +165,8 @@ class<Type> {
     public minBy(func(Type x) -> Long) -> Long {
         var Long min = Long.MAX_VALUE
 
-        for (value in iterator) {
+        while (iterator.hasNext) {
+            let value = iterator.stepNext
             min = Math.min(min, func(value))
         }
 
@@ -170,7 +176,8 @@ class<Type> {
     public maxBy(func(Type x) -> Long) -> Long {
         var Long max = Long.MIN_VALUE
 
-        for (value in iterator) {
+        while (iterator.hasNext) {
+            let value = iterator.stepNext
             max = Math.max(max, func(value))
         }
 
@@ -180,7 +187,8 @@ class<Type> {
     public sumBy(func(Type x) -> Long) -> Long {
         var Long sum = 0
 
-        for (value in iterator) {
+        while (iterator.hasNext) {
+            let value = iterator.stepNext
             sum += func(value)
         }
 
@@ -191,7 +199,8 @@ class<Type> {
         var Double sum = 0
         var Int count = 0
 
-        for (value in iterator) {
+        while (iterator.hasNext) {
+            let value = iterator.stepNext
             sum += func(value)
             count++
         }
@@ -212,7 +221,8 @@ class<Type> {
         var str = ""
 
         if (maxOutputCount == -1) {
-            for (value in iterator) {
+            while (iterator.hasNext) {
+                let value = iterator.stepNext
                 if (maxOutputCount == 0) return ellipse
                 if (str.isNotEmpty) str += delimiter
 
@@ -222,7 +232,8 @@ class<Type> {
             var Int i = 0
             let buffer = String[]
 
-            for (value in iterator) {
+            while (iterator.hasNext) {
+                let value = iterator.stepNext
                 if (i < ellipsePosition) {
                     str += value + delimiter
                 } else if (i == ellipsePosition) {
