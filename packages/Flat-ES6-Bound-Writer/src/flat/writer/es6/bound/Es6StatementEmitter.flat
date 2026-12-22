@@ -211,9 +211,10 @@ class {
         }
         if (!initializer.emitted) return initializer
         let name = expressions.storageName(statement.local.symbolIdentity.value)
-        let hoisted = expressions.namePlan && expressions.namePlan.hoisted(statement.local.symbolIdentity.value)
+        let naming = expressions.namePlan
+        let hoisted = naming && naming.hoisted(statement.local.symbolIdentity.value)
         return Es6CodeResult(code: initializer.setup + (hoisted ? "" : "let ") + name + " = " + initializer.code + ";\n" +
-            (!hoisted && expressions.namePlan ? expressions.namePlan.accessorDeclaration(statement.local.symbolIdentity.value) : ""))
+            (!hoisted && naming ? naming.accessorDeclaration(statement.local.symbolIdentity.value) : ""))
     }
 
     public emitUninitializedLocal(
@@ -224,9 +225,10 @@ class {
             throw Exception("ES6 uninitialized local requires a local without initializer")
         }
         let name = expressions.storageName(statement.local.symbolIdentity.value)
-        if (expressions.namePlan && expressions.namePlan.hoisted(statement.local.symbolIdentity.value)) return Es6CodeResult(code: "")
+        let naming = expressions.namePlan
+        if (naming && naming.hoisted(statement.local.symbolIdentity.value)) return Es6CodeResult(code: "")
         return Es6CodeResult(code: "let " + name + ";\n" +
-            (expressions.namePlan ? expressions.namePlan.accessorDeclaration(statement.local.symbolIdentity.value) : ""))
+            (naming ? naming.accessorDeclaration(statement.local.symbolIdentity.value) : ""))
     }
 
     public emitAssignmentValue(

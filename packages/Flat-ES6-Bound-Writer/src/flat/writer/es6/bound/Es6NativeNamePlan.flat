@@ -245,7 +245,7 @@ class extends BoundTreeLoweringPass {
         }
     }
 
-    public scopeFor(BoundStatement[] values, BoundLambdaExpression? lambda = null) -> Es6NativeScope =>
+    public scopeFor(BoundStatement[] values, BoundLambdaExpression? lambda = null) -> Es6NativeScope? =>
         scopes.firstOrNull((candidate) => candidate.matches(values, lambda))
 
     public referenceName(String identity, Es6NativeScope? scope) -> String {
@@ -327,14 +327,14 @@ class extends BoundTreeLoweringPass {
 /** Private implementation records: no caller-owned mutable naming state. */
 class Es6NativeScope {
     var BoundStatement[] values
-    var BoundLambdaExpression lambda
+    var BoundLambdaExpression? lambda
     visible Es6NativeScope parent
     public construct(BoundStatement[] values, BoundLambdaExpression? lambda = null, Es6NativeScope? parent = null) {
         this.parent = parent
         this.values = BoundStatement[]:addAll(values)
         this.lambda = lambda
     }
-    public matches(BoundStatement[] other, BoundLambdaExpression lambda) -> Bool {
+    public matches(BoundStatement[] other, BoundLambdaExpression? lambda) -> Bool {
         if (this.lambda != lambda || values.count != other.count) return false
         // Immutable nodes survive defensive list copies; identity is not a source-range guess.
         var Int index
