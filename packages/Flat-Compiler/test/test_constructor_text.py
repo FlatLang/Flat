@@ -37,10 +37,10 @@ class ConstructorText(unittest.TestCase):
         method = '    public emitConstructorCall(' + WRITER.read_text().split('    public emitConstructorCall(')[1].split('\n    }', 1)[0] + '\n    }'
         if selection:
             writer = WRITER.with_name('Es6ExpressionOrchestrator.flat').read_text()
-            selector = writer.split('let selected = constructorName', 1)[1].split('return emitSelectedConstructor', 1)[0]
+            selector = writer.split('                : null\n            var String selected = owner', 1)[1].split('return emitSelectedConstructor', 1)[0]
             method = method.split('    ) -> String {')[0] + '''    ) -> String {
         let owner = ownerName
-        let selected = constructorName''' + selector + 'return selected\n    }'
+        var String selected = owner''' + selector + 'return selected\n    }'
         if bad:
             method = method.split('    ) -> String {')[0] + '    ) -> String {\n' + bad + '\n    }'
         with tempfile.TemporaryDirectory() as tmp:

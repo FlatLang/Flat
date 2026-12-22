@@ -465,7 +465,11 @@ class {
                 "constructor-overload"
                 ? Es6NameMangler.mangle(identity)
                 : null
-            let selected = constructorName ? owner + "." + constructorName : owner
+            var String selected = owner
+            if (constructorName) {
+                let factory = constructorName
+                selected = owner + "." + factory
+            }
             return emitSelectedConstructor(expression, owner, selected, argumentText,
                 calls.emitConstructorCall(owner, argumentText, constructorName))
         }
