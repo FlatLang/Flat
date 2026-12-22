@@ -223,6 +223,37 @@ testable class {
         }
     }
 
+    async test `configured static overloads bind getter arguments in structured assertion chains`() {
+        let sources = ["class Test<X> { public construct(visible X data) {} public toBe(X other, String? message = null) => true\n public static expect<T>(T obj) => Test<T>(obj)\n public static expect(func()) => Test<func()>(func) }",
+            "class Matcher { visible Bool partial => false }",
+            "class Result { visible Bool emitted => true }",
+            "class Consumer { public run() { let matcher = Matcher(); let ordinary = Result(); expect(matcher.partial).toBe(false); expect(ordinary.emitted).toBe(true); } }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:default-getter:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let defaults = PrimitiveDefaultImport[]
+            if (contexts.count == 3) defaults.add(PrimitiveDefaultImport("library/Test", true))
+            contexts.add(PrimitiveSourceBindingContext(contexts.isEmpty ? "library" : "app", snapshot, [syntax],
+                defaultImports: defaults))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let consumer = units.firstOrNull({ _.identity.name == "Consumer" })
+            let body = consumer.functionUnits().firstOrNull({ _.name == "run" }).statements()
+            for (position in 2..4) {
+                Object source = body[position]
+                BoundExpressionStatement statement = (BoundExpressionStatement)source
+                let assertion = (BoundCallExpression)statement.expression
+                let selected = (BoundCallExpression)assertion.receiver
+                expect(selected.target.name).toBe("expect")
+                expect(selected.argumentValues().first.semanticType.value()).toBe(SemanticTypes.boolType().value())
+            }
+        }
+    }
+
     async test `imported extension receives the guarded generic local as a static argument`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:extension-call"), "one")
         let stream = Lexer().lex("class Bag<T> { construct(visible T item) {} } extension class Tools { public read<T>(Bag<T> this) -> T { return this.item; } } class Client { static run(Bag<Int>? input) -> Int { let box = input; if (!box) return 0; return box.read(); } }")
