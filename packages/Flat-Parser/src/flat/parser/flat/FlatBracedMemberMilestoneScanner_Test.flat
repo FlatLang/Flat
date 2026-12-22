@@ -108,6 +108,14 @@ testable class {
         expect(header.name).toBe(null)
     }
 
+    async test `accessor recognition follows each successive member kind`() {
+        let result = collectResults("String value { get { read() } } public run() { get() } public this[Int index] -> String { get { read() } }")
+        expect(result.count).toBe(10)
+        expect(result[1].class).toBe(AccessorHeaderSyntaxIsland.class)
+        expect(result[5].class).toBe(BracedMemberBodySyntaxIsland.class)
+        expect(result[7].class).toBe(AccessorHeaderSyntaxIsland.class)
+    }
+
     async test `publishes property braced member`() {
         let result = collectResults("visible String value { get { read() } set(String next) { write() } }")
         var BracedMemberHeaderSyntaxIsland header
