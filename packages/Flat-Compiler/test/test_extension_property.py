@@ -59,6 +59,27 @@ class ExtensionProperty(unittest.TestCase):
     def test_property_and_call(self):
         self.check()
 
+    def test_structured_condition(self):
+        box = 'package lib\nclass Box { public construct(visible Int count) {} }\n'
+        owner = ('package lib\nextension class Tools { public empty(Box this) -> Bool '
+                 '{ if (count == 0) return true; return false; } }\n')
+        client = '''package app
+import lib/Box
+import lib/Tools
+class Main {
+    public static main() {
+        let empty = Box(0).empty()
+        let full = Box(1).empty()
+        external { console.log(#{empty}, #{full}); }
+    }
+}
+'''
+        self.check(client, owner, matcher=box)
+        self.check(client, owner, matcher=box.replace('visible', 'private'), line=2,
+                   error='binding.inaccessible-field', span=(62, 67, 17, 18))
+        self.check(client, owner.replace('count', 'absent'), matcher=box, line=2,
+                   error='binding.unresolved-member', span=(62, 68, 17, 18))
+
     def test_sibling_defaults(self):
         owner = '''package lib
 extension class Tools {

@@ -1210,6 +1210,12 @@ class {
                     value.range, field.semanticType, receiver, field.name, field.identity
                 )
             }
+            if (!receiver && currentTypeResolver?.declarationContext?.lexicalType?.extensionModifierRange &&
+                locals.any((input) => input.name == "this" && input.identity.symbolKind == "parameter")) {
+                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
+                    callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
+                    currentAvailableFields, currentHierarchy)
+            }
             let properties = callables.filter((candidate) =>
                 candidate.callableKind.value == "instance-method" && receiver &&
                 candidate.ownerType.value() == receiver.semanticType.value() &&
