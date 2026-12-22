@@ -36,13 +36,19 @@ testable class {
         let second = Es6ArtifactFragment("second", 1, "second")
 
         expect(spool.accept(first)).toBe(null)
-        expect(spool.accept(duplicate).code).toBe("es6.spool-capacity")
+        let capacity = spool.accept(duplicate)
+        if (capacity) {
+            expect(capacity.code).toBe("es6.spool-capacity")
+        } else throw Exception("Expected spool capacity diagnostic")
         spool.cleanup()
         let duplicateParts = File(root, "duplicate")
         Es6ArtifactFiles.ensureDirectory(duplicateParts)
         let duplicateSpool = Es6FragmentSpool(duplicateParts, 2)
         expect(duplicateSpool.accept(first)).toBe(null)
-        expect(duplicateSpool.accept(duplicate).code).toBe("es6.fragment-order")
+        let order = duplicateSpool.accept(duplicate)
+        if (order) {
+            expect(order.code).toBe("es6.fragment-order")
+        } else throw Exception("Expected duplicate ordinal diagnostic")
         expect(duplicateSpool.accept(second)).toBe(null)
         duplicateSpool.cleanup()
         expect(root.exists).toBe(true)

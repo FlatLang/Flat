@@ -17,7 +17,7 @@ class {
         if (!directory.exists) throw Exception("ES6 fragment spool directory must exist")
     }
 
-    public accept(Es6ArtifactFragment fragment) -> Es6BackendDiagnostic {
+    public accept(Es6ArtifactFragment fragment) -> Es6BackendDiagnostic? => null {
         if (!fragment) throw Exception("ES6 fragment spool cannot accept null")
         if (acceptedOrdinals.count >= maxFragments) {
             return Es6BackendDiagnostic(
@@ -33,7 +33,6 @@ class {
         }
         Es6ArtifactFiles.write(fragmentFile(fragment.ordinal), fragment.code)
         acceptedOrdinals.add(fragment.ordinal)
-        return null
     }
 
     public assembleAndCleanup() -> Es6AssemblyResult {
