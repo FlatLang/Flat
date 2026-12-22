@@ -223,6 +223,34 @@ testable class {
         }
     }
 
+    async test `applied member array parameters contextualize sibling elements before optional defaults`() {
+        let sources = ["class Test<X> { public construct(visible X data) {} public toBe(X other, String? message = null) => true\n public static expect<T>(T obj) => Test<T>(obj)\n public static expect(func()) => Test<func()>(func) }",
+            "class Item {}", "class Left extends Item {}", "class Right extends Item {}",
+            "class Producer { public items() -> Item[] => [Item()] }",
+            "class Consumer { public run() { let producer = Producer(); expect(producer.items()).toBe([Left(), Right()]); } }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:member-array:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let defaults = PrimitiveDefaultImport[]
+            if (contexts.count == 5) defaults.add(PrimitiveDefaultImport("library/Test", true))
+            contexts.add(PrimitiveSourceBindingContext(contexts.isEmpty ? "library" : "app", snapshot, [syntax],
+                defaultImports: defaults))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let consumer = units.firstOrNull({ _.identity.name == "Consumer" })
+            let body = consumer.functionUnits().firstOrNull({ _.name == "run" }).statements()
+            Object source = body[1]
+            BoundExpressionStatement statement = (BoundExpressionStatement)source
+            let assertion = (BoundCallExpression)statement.expression
+            expect(assertion.target.name).toBe("toBe")
+            expect(assertion.argumentValues().first.semanticType.value()).toBe(assertion.target.parameterTypes().first.value())
+        }
+    }
+
     async test `configured static overloads bind getter and inherited call arguments in structured assertion chains`() {
         let sources = ["class Test<X> { public construct(visible X data) {} public toBe(X other, String? message = null) => true\n public static expect<T>(T obj) => Test<T>(obj)\n public static expect(func()) => Test<func()>(func) }",
             "class Base { public generateNodes() => false }",
