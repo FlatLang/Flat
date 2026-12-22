@@ -35,6 +35,9 @@ class RequiredCode(unittest.TestCase):
         expressions = WRITER.with_name('Es6ExpressionEmitter.flat').read_text()
         declaration = expressions.split('public emitDeclarationValue(', 1)[1].split('\n    }', 1)[0]
         accesses['declaration'] = 'result.' + declaration.split('"(" + local.', 1)[1].split(' + ', 1)[0]
+        orchestration = WRITER.with_name('Es6ExpressionOrchestrator.flat').read_text()
+        location = orchestration.split('" = " + location.', 1)[1].split(' + ', 1)[0]
+        accesses['postfix'] = 'result.' + location
         accesses['unchecked'] = 'result.code'
         with tempfile.TemporaryDirectory() as tmp:
             files = []
