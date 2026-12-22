@@ -4,6 +4,15 @@ import flat/exception
 import flat/datastruct/list
 
 testable class {
+    test `filterNull preserves the list element type and order`() {
+        let List<String?> values = ["first", null, "", "last"]
+        let List<String?> kept = values.filterNull()
+        expect(kept.count).toBe(3)
+        expect(kept.toArray()[0]).toBe("first")
+        expect(kept.toArray()[1]).toBe("")
+        expect(kept.toArray()[2]).toBe("last")
+    }
+
     test `exception frames own independent catch lists and retain soft flags`() {
         let frame = ExceptionData()
         let other = ExceptionData()

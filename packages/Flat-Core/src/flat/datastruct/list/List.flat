@@ -331,7 +331,9 @@ trait<Type> implements Iterable<Type> {
         return list
     }
 
-    public filterNull() => filter({ _ != null })
+    public filterNull() -> List<Type> {
+        return filter({ _ != null })
+    }
 
     public uniqueBy(prop(Type x) -> Object) -> List<Type> {
         let list = Type[]
