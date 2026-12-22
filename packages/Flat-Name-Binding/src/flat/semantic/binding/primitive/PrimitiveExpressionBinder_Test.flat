@@ -530,6 +530,24 @@ testable class {
         expect((arrayNode(second.argumentValues().first)).elementValues().count).toBe(0)
     }
 
+    test `only effect free array arguments inherit guarded parameter reads`() {
+        let range = arrayRange("guarded-array-argument")
+        let owner = DeclarationIdentity(SyntaxIslandIdentity(range.snapshot, "function", 0), "function", "run")
+        let type = SemanticTypes.stringType()
+        let storage = NullableSemanticType(type)
+        let branch = LocalBinding("branch", SymbolIdentity(owner, "parameter"), type, declaredType: storage)
+        let target = PrimitiveReferenceSyntax(range, "args")
+        let read = PrimitiveReferenceSyntax(range, "branch")
+        let literal = PrimitiveArraySyntax(range, [PrimitiveReferenceSyntax(range, "remote"), read])
+        let call = PrimitiveMemberCallSyntax(range, target, "addAll", [literal])
+        expect(PrimitiveNullableLocalFlow.expressionLocals(call, [branch]).first.semanticType).toBe(type)
+        let effect = PrimitiveCallSyntax(range, "change", PrimitiveExpressionSyntax[])
+        let unsafe = PrimitiveArraySyntax(range, [effect, read])
+        let changed = PrimitiveMemberCallSyntax(range, target, "addAll", [unsafe])
+        expect(PrimitiveNullableLocalFlow.expressionLocals(changed, [branch]).first.semanticType).toBe(storage)
+        expect(PrimitiveNullableLocalFlow.stable(literal)).toBe(false)
+    }
+
     test `invalid array element ranges`() {
         let range = arrayRange("invalid-array-element")
         let badRange = SourceRange(range.snapshot, 7, 8,

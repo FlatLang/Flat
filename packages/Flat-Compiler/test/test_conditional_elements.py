@@ -32,7 +32,7 @@ class Main {
 
 
 class ConditionalElements(unittest.TestCase):
-    def check(self, main=MAIN, error=None):
+    def check(self, main=MAIN, error=None, expected='1 0\n'):
         with tempfile.TemporaryDirectory() as tmp:
             src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'Array.flat'
             src.write_text(main)
@@ -47,7 +47,7 @@ class ConditionalElements(unittest.TestCase):
                     if not error:
                         self.assertEqual(result.returncode, 0, log[-900:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
-                                         '1 0\n')
+                                         expected)
                         continue
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(out.exists())
@@ -66,6 +66,22 @@ class ConditionalElements(unittest.TestCase):
     def test_guarded(self):
         self.check()
         self.check(MAIN.replace('types.add(value)', 'types.addAll([value])'))
+
+    def test_guarded_array_argument(self):
+        main = MAIN.replace('Main value, Bool show', 'Main remote, Main? branch').replace(
+            'if (show) types.add(value)', 'if (branch != null) { types.addAll([remote, branch]); }').replace(
+            'run(Main(), true)', 'run(Main(), Main())').replace('run(Main(), false)', 'run(Main(), null)')
+        self.check(main, expected='2 0\n')
+        for before, after, column, token in [
+            ('branch != null', 'true', 43, 44),
+            ('branch != null', 'branch == null', 53, 46),
+            ('types.addAll', 'branch = null; types.addAll', 68, 50),
+            ('[remote, branch]', '[Main(), branch]', 53, 48),
+            ('types.addAll', 'types.addAll([remote, branch]); types.addAll', 85, 57),
+        ]:
+            with self.subTest(after=after):
+                self.check(main.replace(before, after), ('type.array-element-conversion',
+                           "Array element 'nullable:class:", column, column + 6, token, token + 1))
 
     def test_strict_elements(self):
         # addAll expects Main[], so a bad literal element fails before overload selection.

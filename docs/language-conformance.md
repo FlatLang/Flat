@@ -467,6 +467,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Lists, arrays and indexers
 
+- bind: primitive/PrimitiveExpressionBinder: only effect free array arguments inherit guarded parameter reads
+
 - README: Nullable declared array arguments
 - bind: primitive/PrimitiveCanonicalTextConversion: named data constructor adapts text by inherited slot across an omitted default
 - bind: primitive/PrimitiveCanonicalTextConversion: generic block callback joins early interpolation with declared String

@@ -64,6 +64,15 @@ class {
         return false
     }
 
+    // A sole array argument reads its elements before constructing the array.
+    // Construction itself can call user code, so it is not stable for later arguments.
+    static stableArrayArgument(PrimitiveExpressionSyntax[] arguments) -> Bool {
+        if (arguments.count != 1) return false
+        let argument = arguments.first
+        if (!argument.class.isOfType(PrimitiveArraySyntax.class)) return false
+        return ((PrimitiveArraySyntax)argument).elementValues().all((item) => stable(item))
+    }
+
     /** Evaluate a call's effect-free receiver/arguments under current facts;
      * the enclosing sequence discards facts after the call has executed. */
     public static expressionLocals(PrimitiveExpressionSyntax syntax, LocalBinding[] locals) -> LocalBinding[] {
@@ -78,15 +87,17 @@ class {
         }
         if (syntax.class.isOfType(PrimitiveCallSyntax.class)) {
             let value = (PrimitiveCallSyntax)syntax
-            return value.argumentValues().all((argument) => stable(argument)) &&
+            let arguments = value.argumentValues()
+            return (stableArrayArgument(arguments) || arguments.all((argument) => stable(argument))) &&
                 value.namedArgumentValues().isEmpty ? locals : afterCall(locals)
         }
         if (syntax.class.isOfType(PrimitiveMemberCallSyntax.class)) {
             let value = (PrimitiveMemberCallSyntax)syntax
             // Creating a callback does not execute its body. Keep the receiver
             // proof until selection; callback captures are checked without it.
-            return stable(value.receiver) && value.argumentValues().all((argument) =>
-                stable(argument) || argument.class.isOfType(PrimitiveLambdaSyntax.class)) &&
+            let arguments = value.argumentValues()
+            return stable(value.receiver) && (stableArrayArgument(arguments) || arguments.all((argument) =>
+                stable(argument) || argument.class.isOfType(PrimitiveLambdaSyntax.class))) &&
                 value.namedArgumentValues().isEmpty ? locals : afterCall(locals)
         }
         if (syntax.class.isOfType(PrimitiveAssignmentValueSyntax.class))
