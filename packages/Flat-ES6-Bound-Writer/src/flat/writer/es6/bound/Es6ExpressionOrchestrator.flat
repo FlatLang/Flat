@@ -392,9 +392,10 @@ class {
         if (!declaration) return Es6CodeResult(code: "")
         let instance = owner.parentInstance
         if (!instance) return missingParentInstance()
+        let parameters = declaration.genericParameters()
         let types = instance.typeArguments()
         var String getters = ""
-        for (parameter in declaration.genericParameters()) {
+        for (parameter in parameters) {
             if (!parameter.runtimeReified) continue
             let token = runtimeArgument(types[parameter.ordinal])
             if (!token.emitted) return token
