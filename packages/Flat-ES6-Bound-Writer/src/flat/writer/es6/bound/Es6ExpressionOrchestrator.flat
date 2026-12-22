@@ -143,8 +143,8 @@ class {
                 if (!location.emitted) return location
                 let previous = freshTemporary()
                 let delta = value.updateOperator == "++" ? "+ 1" : "- 1"
-                return Es6CodeResult(code: previous, setup: plan.code + location.setup + "let " + previous + " = " + location.code + ";\n" +
-                    location.code + " = String.fromCharCode(" + previous + ".charCodeAt(0) " + delta + ");\n")
+                return Es6CodeResult(code: previous, setup: plan.code + location.setup + "let " + previous + " = " + location.requireCode() + ";\n" +
+                    location.requireCode() + " = String.fromCharCode(" + previous + ".charCodeAt(0) " + delta + ");\n")
             }
             return expressions.emitPostfixUpdate(
                 value, emit(value.target)
@@ -198,14 +198,15 @@ class {
             if (value.statementValues().isNotEmpty) {
                 let body = Es6StatementOrchestrator(expressions: nested).emitAll(value.statementValues(), includePrelude: false)
                 if (!body.emitted) return body
-                bodyCode = body.code
+                bodyCode = body.requireCode()
             } else {
                 var Es6CodeResult body = nested.emit(value.body)
-                if (nested.returnDeclaration && nested.returnDeclaration.kind() == "generic-parameter") {
+                let declaration = nested.returnDeclaration
+                if (declaration && declaration.kind() == "generic-parameter") {
                     body = expressions.emitGenericResult(functionType.returnType, body, value.resultBoxingConstructor)
                 }
                 if (!body.emitted) return body
-                bodyCode = body.setup + "return " + body.code + ";\n"
+                bodyCode = body.setup + "return " + body.requireCode() + ";\n"
             }
             return Es6CodeResult(code: prefix + "(" + parameters.join(", ") + ") => {\n" + nested.scopePrelude(value.statementValues(), value) + defaults + bodyCode + "}")
         }
