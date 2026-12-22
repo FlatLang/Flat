@@ -98,8 +98,13 @@ class {
     constructArgument(CallableSignature selected, String arguments) -> String {
         let target = selected.identity.declaration
         let owner = selected.ownerType
-        if (!owner) throw Exception("Selected argument constructor requires an owner")
-        let wrapper = Es6NameMangler.mangle(owner.declarationIdentity.value)
+        var String wrapper
+        if (owner) {
+            let selectedOwner = owner
+            wrapper = Es6NameMangler.mangle(selectedOwner.declarationIdentity.value)
+        } else {
+            throw Exception("Selected argument constructor requires an owner")
+        }
         let factory = target.syntaxIdentity.kind == "constructor-overload" ?
             Es6NameMangler.mangle(target.value) : null
         return Es6CallEmitter().emitConstructorCall(wrapper, arguments, factory)

@@ -54,6 +54,7 @@ class EntryAdapter(unittest.TestCase):
         prefix = prefix.replace('return failure("es6.entrypoint-signature", "Entrypoint arguments require exactly String[]")', 'return -1')
         prefix = prefix.replace('return failure("es6.entrypoint-adapter", "Array constructor requires an owner")', 'return -2')
         owner = writer.split('let target = selected.identity.declaration', 1)[1].split('let factory =', 1)[0].replace('Es6NameMangler.', 'Main.').replace('throw Exception("Selected argument constructor requires an owner")', 'throw Exception()')
+        owner = owner.replace('var String wrapper', 'var Int wrapper')
         with tempfile.TemporaryDirectory() as tmp:
             main, model = Path(tmp, 'Main.flat'), Path(tmp, 'Model.flat')
             model.write_text(MODEL)
