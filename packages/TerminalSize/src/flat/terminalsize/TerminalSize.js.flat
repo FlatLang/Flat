@@ -4,7 +4,7 @@ import flat/io
 
 class {
     public static getTerminalSize() -> Dimensions => null {
-        let native native_array Int[] values = getTerminalSize_native()
+        let native native_array Int[]? values = getTerminalSize_native()
 
         if (values) {
             return Dimensions(
