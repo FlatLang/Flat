@@ -248,9 +248,13 @@ class extends BoundTreeLoweringPass {
     public scopeFor(BoundStatement[] values, BoundLambdaExpression? lambda = null) -> Es6NativeScope =>
         scopes.firstOrNull((candidate) => candidate.matches(values, lambda))
 
-    public referenceName(String identity, Es6NativeScope scope) -> String {
+    public referenceName(String identity, Es6NativeScope? scope) -> String {
         let slot = slots.firstOrNull({ _.identity == identity })
-        let reference = slot && slot.accessor && hidden(slot, scope) ? slot.accessor + ".value" : storageName(identity)
+        var String reference = storageName(identity)
+        if (scope) {
+            let active = scope
+            if (slot && slot.accessor && hidden(slot, active)) reference = slot.accessor + ".value"
+        }
         return slot && slot.lazyParameter ? reference + "()" : reference
     }
 
