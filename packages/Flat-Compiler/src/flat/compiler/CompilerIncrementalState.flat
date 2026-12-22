@@ -314,7 +314,8 @@ class extends CompilerSourceProvider {
         manifestBinding = CompilerArtifactLifecycleBinding(revision(), destination.name, destination.normalizedLocation)
         external js {
             const manifestCreationState = #{state};
-            try { #{temporaryPath} = manifestCreationState.fs.mkdtempSync(manifestCreationState.manifest+'.tmp-'); }
+            // Quarantining this lock after a crash must also isolate unpublished metadata.
+            try { #{temporaryPath} = manifestCreationState.fs.mkdtempSync(manifestCreationState.lock+'/manifest.tmp-'); }
             catch (error) {
                 delete manifestCreationState.manifestContents;
                 #{errorMessage} = error.message;
@@ -467,12 +468,18 @@ class extends CompilerSourceProvider {
                             throw new Error('Incremental owner reappeared during lock release');
                         } catch (error) { if (error.code !== 'ENOENT') throw error; }
                     }
-                    s.fs.rmdirSync(s.lock);
+                    // Pin the old inode across rmdir on POSIX: an immediate successor
+                    // can reuse the pathname (and otherwise even the inode number).
+                    const fd = process.platform === 'win32' ? null : s.fs.openSync(s.lock,'r');
                     try {
-                        s.fs.lstatSync(s.lock);
-                        throw new Error('Incremental lock remains after rmdir');
-                    } catch (error) { if (error.code !== 'ENOENT') throw error; }
-                    s.owned = false;
+                        s.fs.rmdirSync(s.lock);
+                        try {
+                            const remaining = s.fs.lstatSync(s.lock);
+                            if (remaining.dev === currentLock.dev && remaining.ino === currentLock.ino)
+                                throw new Error('Incremental lock remains after rmdir');
+                        } catch (error) { if (error.code !== 'ENOENT') throw error; }
+                        s.owned = false;
+                    } finally { if (fd !== null) s.fs.closeSync(fd); }
                 }
                 catch (error) { #{errorMessage}=error.message; }
             }
