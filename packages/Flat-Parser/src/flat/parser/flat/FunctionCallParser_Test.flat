@@ -52,7 +52,7 @@ testable class {
 
     test `does not completely match partial function call`() {
         let matcher = FunctionCallParser().matcher
-        let match = matcher.matchAll([
+        let TokenMatch? match = matcher.matchAll([
             Token(value: "test", type: Token.Type.IDENTIFIER),
             Token(value: "(", type: Token.Type.SYMBOL),
             Token(value: "value", type: Token.Type.IDENTIFIER)
@@ -110,7 +110,7 @@ testable class {
     test `can generate node for function call with empty lambda argument`() {
         let parser = FunctionCallParser()
         parser.context = ParseContext()
-        let result = parser.matchAll([
+        let TokenMatch? result = parser.matchAll([
             Token(value: "test", type: Token.Type.IDENTIFIER),
             Token(value: "(", type: Token.Type.SYMBOL),
             Token(value: "{", type: Token.Type.SYMBOL),
@@ -133,7 +133,7 @@ testable class {
     test `can generate child matches for function call with empty lambda argument`() {
         let parser = FunctionCallParser()
         parser.context = ParseContext()
-        let result = parser.matchAll([
+        let TokenMatch? result = parser.matchAll([
             Token(value: "test", type: Token.Type.IDENTIFIER),
             Token(value: "(", type: Token.Type.SYMBOL),
             Token(value: "{", type: Token.Type.SYMBOL),
@@ -180,7 +180,7 @@ testable class {
     test `can generate nodes for function call with simple lambda argument`() {
         let parser = FunctionCallParser()
         parser.context = ParseContext()
-        let result = parser.matchAll([
+        let TokenMatch? result = parser.matchAll([
             Token(value: "test", type: Token.Type.IDENTIFIER),
             Token(value: "(", type: Token.Type.SYMBOL),
             Token(value: "{", type: Token.Type.SYMBOL),

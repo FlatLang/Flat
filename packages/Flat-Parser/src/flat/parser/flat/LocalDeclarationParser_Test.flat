@@ -18,7 +18,7 @@ testable class {
         )
 
         let matcher = parser.matcher
-        let result = matcher.matchAll([
+        let TokenMatch? result = matcher.matchAll([
             Token(value: "test", type: Token.Type.IDENTIFIER)
         ], context).last
 
@@ -38,7 +38,7 @@ testable class {
         )
 
         let matcher = parser.matcher
-        let result = matcher.matchAll([
+        let TokenMatch? result = matcher.matchAll([
             Token(value: "String", type: Token.Type.IDENTIFIER),
             Token(value: "test", type: Token.Type.IDENTIFIER)
         ], context).last
@@ -60,7 +60,7 @@ testable class {
         )
 
         let matcher = parser.matcher
-        let result = matcher.matchAll([
+        let TokenMatch? result = matcher.matchAll([
             Token(value: "String", type: Token.Type.IDENTIFIER),
             Token(value: "[", type: Token.Type.SYMBOL),
             Token(value: "]", type: Token.Type.SYMBOL),
@@ -84,7 +84,7 @@ testable class {
         let context = ParseContext()
 
         let matcher = parser.matcher
-        let result = matcher.matchAll([
+        let TokenMatch? result = matcher.matchAll([
             Token(value: "String", type: Token.Type.IDENTIFIER),
             Token(value: "test", type: Token.Type.IDENTIFIER)
         ], context).last
@@ -104,7 +104,7 @@ testable class {
         let context = ParseContext()
 
         let matcher = parser.matcher
-        let result = matcher.matchAll([
+        let TokenMatch? result = matcher.matchAll([
             Token(value: "String", type: Token.Type.IDENTIFIER),
             Token(value: "[", type: Token.Type.SYMBOL),
             Token(value: "]", type: Token.Type.SYMBOL),
