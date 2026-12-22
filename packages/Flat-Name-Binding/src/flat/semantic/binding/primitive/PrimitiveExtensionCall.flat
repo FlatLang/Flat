@@ -31,7 +31,7 @@ class {
             owner.arrayOverrideValues(), owner.constructorValues(), owner.parentType, owner.extensionModifierRange,
             owner.genericParameters(), owner.enclosingPath, owner.nestedClasses(), owner.nestedPublicRange,
             owner.nestedStaticRange, owner.testableRange, owner.tests(), owner.suiteMembers(),
-            owner.externalDeclarations(), owner.nestedPrivateRange)
+            owner.externalDeclarations(), owner.nestedPrivateRange, dataClass: owner.dataClass)
     }
 
     /** Infer against a matching applied edge, then check conversions from the original operand. */

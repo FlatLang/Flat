@@ -632,7 +632,7 @@ class {
             range(start, index), name, genericParameterName, parentName,
             fields, constructorValue, methods, implementedTypeNames, abstractClass,
             arrayOverrides, constructorValues, parentType, extensionModifierRange, parameters, enclosingPath, children, nestedPublicRange, nestedStaticRange,
-            testableRange, cases, members, foreignDeclarations, nestedPrivateRange
+            testableRange, cases, members, foreignDeclarations, nestedPrivateRange, dataClass
         )
     }
 

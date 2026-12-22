@@ -1186,7 +1186,7 @@ class {
             syntax.parentName, fields, syntax.constructorValue, methods,
             syntax.implementedTypeNames(), syntax.abstractClass,
             syntax.arrayOverrideValues(), syntax.constructorValues(), syntax.parentType, syntax.extensionModifierRange, syntax.genericParameters(), syntax.enclosingPath, syntax.nestedClasses(), syntax.nestedPublicRange, syntax.nestedStaticRange,
-            nestedPrivateRange: syntax.nestedPrivateRange)
+            nestedPrivateRange: syntax.nestedPrivateRange, dataClass: syntax.dataClass)
     }
 
     publishTraitStorage(PrimitiveClassSyntax syntax, String implementedName,

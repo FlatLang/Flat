@@ -6,6 +6,25 @@ import flat/parser/flat
  * Retain each input range for lexical type resolution. The direct parent owns
  * all inherited assignments, including those forwarded to its own parent. */
 class {
+    // An explicit data parent is a terminal forwarding edge, not another
+    // synthesized constructor. Only inherit a unique storage-shaped signature.
+    static forwardsStorage(PrimitiveClassSyntax parent) -> Bool {
+        if (!parent.dataClass || parent.constructorValues().count != 1) return false
+        let parameters = parent.constructorValue.parameterValues()
+        var Int index
+        for (field in parent.fieldValues()) {
+            if (field.visibleField && !field.staticField && !field.dataIgnoreRange && !field.initializer) {
+                if (index >= parameters.count) return false
+                let input = parameters[index]
+                if (input.name != field.name || input.typeName != field.typeName ||
+                    input.nativeArrayStorage != field.nativeArrayStorage ||
+                    input.nativeScalarStorage != field.nativeScalarStorage) return false
+                index++
+            }
+        }
+        return index > 0 && index == parameters.count
+    }
+
     public static expand(PrimitiveClassSyntax child, PrimitiveClassSyntax[] admitted,
         PrimitiveResolvedDeclarationContext? context = null) -> PrimitiveClassSyntax {
         let entry = child.constructorValue
@@ -16,13 +35,13 @@ class {
         while (current.parentName) {
             let name = current.parentName
             let parent = scope ? scope.classFor(scope.resolve(name, current.range)) : admitted.firstOrNull({ _.name == name })
-            if (!parent || !parent.constructorValue.implicitData) break
+            if (!parent || (!parent.constructorValue.implicitData && !forwardsStorage(parent))) break
             // Applied parents need substituted input types, never the free names
             // from the generic declaration. Preserve their existing parent edge.
             if (parent.genericParameters().isNotEmpty) break
             if (ancestors.contains(parent) || parent == child) throw Exception("Cyclic data constructor inheritance")
             ancestors.add(parent)
-            if (parent.constructorValue.parentArgumentValues().isNotEmpty) break
+            if (!parent.constructorValue.implicitData || parent.constructorValue.parentArgumentValues().isNotEmpty) break
             if (scope) scope = scope.scopeFor(scope.classIdentity(parent))
             current = parent
         }
@@ -48,6 +67,6 @@ class {
             child.arrayOverrideValues(), constructors, child.parentType, child.extensionModifierRange,
             child.genericParameters(), child.enclosingPath, child.nestedClasses(), child.nestedPublicRange,
             child.nestedStaticRange, child.testableRange, child.tests(), child.suiteMembers(),
-            child.externalDeclarations(), child.nestedPrivateRange)
+            child.externalDeclarations(), child.nestedPrivateRange, dataClass: child.dataClass)
     }
 }

@@ -48,7 +48,8 @@ data class {
         PrimitiveTestSyntax[] caseValues = PrimitiveTestSyntax[],
         PrimitiveReferenceSyntax[] memberValues = PrimitiveReferenceSyntax[],
         PrimitiveExternalDeclarationSyntax[] externalValues = PrimitiveExternalDeclarationSyntax[],
-        visible SourceRange? nestedPrivateRange = null
+        visible SourceRange? nestedPrivateRange = null,
+        visible Bool dataClass = false
     ) {
         if (!range || !name || name.trim().count == 0 ||
             (genericParameterName && genericParameterName.trim().count == 0) ||
@@ -232,7 +233,7 @@ data class {
             overlay.arrayOverrideValues().isNotEmpty ?
                 overlay.arrayOverrideValues() : arrayOverrideValues(),
             mergedConstructors, parentType, extensionModifierRange, parameters, enclosingPath, mergedChildren, nestedPublicRange, nestedStaticRange,
-            testableRange, cases, members, externalDeclarations():addAll(overlay.externalDeclarations()), nestedPrivateRange
+            testableRange, cases, members, externalDeclarations():addAll(overlay.externalDeclarations()), nestedPrivateRange, dataClass
         )
     }
 

@@ -2350,6 +2350,7 @@ testable class {
             let stream = Lexer().lex(source)
             stream.emit("start")
             let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            expect(syntax.dataClass).toBe(source != sources[1])
             expect(syntax.constructorValue.implicitData).toBe(source == sources.first)
         }
     }

@@ -41,7 +41,7 @@ class Main {
 
 
 class InheritedData(unittest.TestCase):
-    def check(self, sources, error=None):
+    def check(self, sources, error=None, expected='word 3 7 next 5 9 true 11\n'):
         with tempfile.TemporaryDirectory() as tmp:
             files = []
             for name, text in sources.items():
@@ -69,7 +69,23 @@ class InheritedData(unittest.TestCase):
                     else:
                         self.assertEqual(result.returncode, 0, log[-900:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
-                                         'word 3 7 next 5 9 true 11\n')
+                                         expected)
+
+    def test_explicit_data_parent(self):
+        parent = SOURCES['Lexeme'].replace('public data_ignore var Int cached', '''public data_ignore var Int cached
+    public construct(String value, Location location) {
+        this.value = value
+        this.location = location
+        external js { console.log('parent'); }
+    }''')
+        sources = dict(SOURCES, Lexeme=parent)
+        self.check(sources, expected='parent\nparent\nparent\nword 3 7 next 5 9 true 11\n')
+        for args, column, token in [('true, Location(5), 9', 49, 55), ('"next", 1, 9', 41, 52),
+                                    ('"next", Location(5), false', 55, 55), ('"next", Location(5), 9, 0', 54, 57)]:
+            with self.subTest(args=args):
+                main = SOURCES['Main'].replace('"next", Location(5), 9', args)
+                self.check(dict(sources, Main=main), dict(startLine=7, startColumn=22, endLine=7,
+                                                         endColumn=column, startTokenIndex=44, endTokenIndex=token))
 
     def test_named_and_positional(self):
         self.check(SOURCES)
