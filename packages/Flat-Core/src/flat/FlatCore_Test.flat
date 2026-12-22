@@ -4,6 +4,16 @@ import flat/exception
 import flat/datastruct/list
 
 testable class {
+    test `exception frames own independent catch lists and retain soft flags`() {
+        let frame = ExceptionData()
+        let other = ExceptionData()
+        frame.addCaught(Exception.class)
+        frame.addCaught(InvalidArgumentException.class, true)
+        expect(frame.caught.count).toBe(2)
+        expect(frame.caught.first.soft).toBe(false)
+        expect(frame.caught.last.soft).toBe(true)
+        expect(other.caught.count).toBe(0)
+    }
     test `captured character backing preserves absence count and content equality`() {
         let value = StringCharArray(['a'])
         let StringCharArray? absent = null
