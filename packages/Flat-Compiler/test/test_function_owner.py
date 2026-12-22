@@ -29,15 +29,45 @@ BODY
 
 
 class FunctionOwner(unittest.TestCase):
+    def test_parent(self):
+        writer = WRITER.with_name('Es6ExpressionOrchestrator.flat').read_text()
+        branch = writer.split('public emitParentTokens(BoundTypeUnit owner) -> Es6CodeResult {')[1].split('var String getters')[0]
+        branch = branch.replace('return Es6CodeResult(code: "")', 'return 0').replace('return missingParentInstance()', 'return -1')
+        model = '''package probe
+class Instance { public typeArguments() -> Int { return 42 } }
+class OwnerUnit { public construct(visible Instance? parentGenericDeclaration, visible Instance? parentInstance) {} }
+'''
+        source = '''package probe
+class Main {
+    public static render(OwnerUnit owner) -> Int {
+BODY
+        return types
+    }
+    public static main() {
+        let instance = Instance()
+        let ok = render(OwnerUnit(instance, instance))
+        let plain = render(OwnerUnit(null, null))
+        let missing = render(OwnerUnit(instance, null))
+        external { console.log(#{ok}, #{plain}, #{missing}); }
+    }
+}
+'''
+        self.check(source, model, branch, 'let types = owner.parentInstance.typeArguments()',
+                   "type.call-no-match: No overload of 'typeArguments'", '42 0 -1\n')
+
     def test_static(self):
         writer = WRITER.with_name('Es6ExpressionOrchestrator.flat').read_text()
         branch = writer.split('if (value.target.callableKind.value == "static-method") {', 1)[1].split('return Es6CodeResult(code: owner', 1)[0]
         branch = branch.replace('return missingCallOwner()', 'return "missing"')
+        self.check(MAIN, MODEL, branch, 'let owner = value.target.ownerType.declarationIdentity.value',
+                   "binding.unresolved-member: Unknown member 'declarationIdentity'", 'Box missing\n')
+
+    def check(self, source, fixture, branch, unchecked, diagnostic, expected):
         for invalid in (False, True):
             with tempfile.TemporaryDirectory() as tmp:
                 main, model = Path(tmp, 'Main.flat'), Path(tmp, 'Model.flat')
-                model.write_text(MODEL)
-                main.write_text(MAIN.replace('BODY', 'let owner = value.target.ownerType.declarationIdentity.value' if invalid else branch))
+                model.write_text(fixture)
+                main.write_text(source.replace('BODY', unchecked if invalid else branch))
                 for first, second in ((main, model), (model, main)):
                     with self.subTest(first=first.name, invalid=invalid):
                         out = first.with_suffix('.js')
@@ -45,9 +75,9 @@ class FunctionOwner(unittest.TestCase):
                         log = (run.stdout + run.stderr)[-1000:]
                         if invalid:
                             self.assertNotEqual(run.returncode, 0)
-                            self.assertIn("binding.unresolved-member: Unknown member 'declarationIdentity'", log)
+                            self.assertIn(diagnostic, log)
                             self.assertIn('Main.flat:4:', log)
                             self.assertFalse(out.exists())
                         else:
                             self.assertEqual(run.returncode, 0, log)
-                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'Box missing\n')
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), expected)
