@@ -106,7 +106,7 @@ class PrimitiveOpaqueCodeBinder {
                         continue
                     }
                     if (path.first == "this" && receiver && path.count >= 2) {
-                        let field = ownerField(
+                        let field = receiverField(
                             receiver.semanticType, path[1], fields, availableFields
                         )
                         if (!field) throw Exception("Unknown interpolation root")
@@ -127,9 +127,7 @@ class PrimitiveOpaqueCodeBinder {
                         continue
                     }
                     if (!receiver) throw Exception("Unknown interpolation root")
-                    let field = ownerField(
-                        receiver.semanticType, path.first, fields, availableFields
-                    )
+                    let field = receiverField(receiver.semanticType, path.first, fields, availableFields)
                     if (!field) throw Exception("Unknown interpolation root")
                     var BoundExpression value = BoundMemberAccessExpression(
                         piece.range, field.semanticType, receiver, field.name, field.identity
@@ -459,6 +457,25 @@ class PrimitiveOpaqueCodeBinder {
             data.semanticType.value() != ArraySemanticType(SemanticTypes.charType()).value()) return null
         let buffer = BoundMemberAccessExpression(value.range, chars.semanticType, value, chars.name, chars.identity)
         return BoundMemberAccessExpression(value.range, data.semanticType, buffer, data.name, data.identity)
+    }
+
+    // Only lexical receiver storage is eligible, never an unrelated published field.
+    receiverField(SemanticType ownerType, String name, BoundFieldUnit[] fields,
+        BoundFieldUnit[] availableFields) -> BoundFieldUnit? => null {
+        let own = ownerField(ownerType, name, fields, availableFields)
+        if (own) return own
+        let scope = currentTypeResolver?.declarationContext
+        if (!scope || ownerType.kind() != "user-class") return null
+        let owner = ((UserClassSemanticType)ownerType).declarationIdentity
+        let child = scope.classFor(owner)
+        if (!child || !child.parentName) return null
+        let parent = scope.resolve(child.parentName, child.range)
+        let field = fields.firstOrNull((candidate) => candidate.name == name && !candidate.staticField &&
+            candidate.canonicalOwner().value == parent.value)
+        if (!field || field.visibleField) return field
+        let enclosing = scope.classFor(parent)
+        if (enclosing && child.range.snapshot == enclosing.range.snapshot &&
+            child.enclosingPath == enclosing.declarationPath()) return field
     }
 
     ownerField(

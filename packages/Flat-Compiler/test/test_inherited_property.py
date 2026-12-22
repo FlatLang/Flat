@@ -198,6 +198,30 @@ class Main {
                         self.assertFalse(out.exists())
                         self.assertIn("Invalid interface result for 'iterator'", log)
 
+    def test_nested_external_receiver(self):
+        nested = FUTURE.replace('extends Future<U> {}', '''extends Future<U> {
+        public show() { external js { console.log(#{hidden}, #{completed}); } }
+    }''')
+        with tempfile.TemporaryDirectory() as tmp:
+            main, future = Path(tmp) / 'Main.flat', Path(tmp) / 'Future.flat'
+            main.write_text('package probe\nclass Main { public static main() { Future.create<Int>().show() } }')
+            outside = nested.replace('    public static class Child', '}\nclass Child').rstrip()[:-1]
+            for variant in (nested, nested.replace('#{hidden}', '#{missing}'), outside):
+                future.write_text(variant)
+                for files in ((main, future), (future, main)):
+                    out = main.with_suffix('.js')
+                    out.unlink(missing_ok=True)
+                    result = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                            cwd=tmp, capture_output=True, text=True, timeout=60)
+                    log = result.stdout + result.stderr
+                    if variant == nested:
+                        self.assertEqual(result.returncode, 0, log[-900:])
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'false true\n')
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(out.exists())
+                        self.assertIn('Unknown interpolation root', log)
+
     def test_nested_child(self):
         self.check()
 

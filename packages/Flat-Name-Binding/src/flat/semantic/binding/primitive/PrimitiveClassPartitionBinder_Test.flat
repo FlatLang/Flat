@@ -7380,6 +7380,26 @@ testable class {
         expect(returned.conversion.toType.value()).toBe(method.returnType.value())
     }
 
+    async test `external receiver reads applied parent storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:external-parent"), "one")
+        let stream = Lexer().lex("class Base<A> { visible var A item }\nclass Child<T> extends Base<T> { public show() { external js { console.log(" + '#' + "{item}); } } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("probe", snapshot, classes)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let child = units.firstOrNull({ _.identity.name == "Child" })
+        let method = child.functionUnits().firstOrNull({ _.name == "show" })
+        let statement = method.statements().first
+        let externalBody = (BoundExternalStatement)statement
+        let segment = externalBody.segmentValues().firstOrNull({ _.value != null })
+        let access = (BoundMemberAccessExpression)segment.value
+        expect(access.memberIdentity.value).toBe(units.firstOrNull({ _.identity.name == "Base" }).fieldUnits().first.identity.value)
+        expect(access.receiver.semanticType.value()).toBe(child.semanticType.value())
+    }
+
     async test `implicit inherited storage uses applied parent slots`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:implicit-inherited"), "one")
         let stream = Lexer().lex("class Base<A,B> { visible var B item\nvisible B result => item }\nclass Child<T> extends Base<Bool,T> { override visible T result => item }")
