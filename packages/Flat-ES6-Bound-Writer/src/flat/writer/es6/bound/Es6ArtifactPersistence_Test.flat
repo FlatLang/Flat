@@ -69,7 +69,7 @@ testable class {
             Es6ArtifactFiles.remove(missing)
             expect(missing.exists).toBe(false)
 
-            var String failure = ""
+            var String? failure = ""
             try {
                 spool.assembleAndCleanup()
             } catch (Exception error) {
@@ -210,7 +210,7 @@ testable class {
                 fs.rmSync = () => { throw new Error('controlled-remove'); };
             }
         }
-        var String failure = ""
+        var String? failure = ""
         var ArtifactCommitReceipt receipt
         try {
             try {
@@ -220,7 +220,11 @@ testable class {
                         throw Exception("legacy facade hid cleanup failure")
                     } catch (PublishedArtifactCleanupException error) {
                         expect(error.published).toBe(true)
-                        expect(error.message.contains("already published")).toBe(true)
+                        let message = error.message
+                        if (message != null) {
+                            let published = message.contains("already published")
+                            expect(published).toBe(true)
+                        } else throw Exception("Missing publication failure message")
                         receipt = error.receipt
                     }
                 } else {
