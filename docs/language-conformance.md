@@ -354,6 +354,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: collection literal projection
 - bind: primitive/PrimitiveClassPartitionBinder: constructor label supplies array storage
 - bind: primitive/PrimitiveClassPartitionBinder: structured static labels use lexical locals
+- bind: primitive/PrimitiveClassPartitionBinder: same owner static labels inside constructor operands preserve argument errors
 - bind: primitive/PrimitiveClassPartitionBinder: qualified static named calls retain optional slots in both source orders
 - bind: primitive/PrimitiveClassPartitionBinder: sparse static inference uses supplied slots
 - ir: BoundParentEvidence: static method slots survive lowering and cannot skip required inputs

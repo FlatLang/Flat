@@ -54,6 +54,47 @@ class InitializerMetadata(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, log)
                 self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true true 1\n')
 
+    def test_constructor_operand(self):
+        template = """package probe
+class Main {
+    static pick(Int a, Int: extra = 0) -> Int => a + extra
+    static make() -> Box { return Box(OPERAND) }
+    public static main() { let n = make().n; external js { console.log(#{n}); } }
+}
+"""
+        for operand, code, message, span in [
+            ('pick(40, extra: 2)', None, None, None),
+            ('pick(40, extra: false)', 'type.call-no-match', "No overload of 'pick'", (55, 60, 39, 40)),
+            ('1 + true', 'binding.constructor-argument', "Operator '+' is invalid", (39, 47, 33, 36)),
+        ]:
+            with self.subTest(operand=operand), tempfile.TemporaryDirectory() as tmp:
+                main, box = Path(tmp, 'Main.flat'), Path(tmp, 'Box.flat')
+                box.write_text('package probe\nclass Box { public construct(visible Int n) {} }\n')
+                main.write_text(template.replace('OPERAND', operand))
+                for order in ((main, box), (box, main)):
+                    with self.subTest(first=order[0].name):
+                        out = order[0].with_suffix('.js')
+                        result = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main', 'probe/Main',
+                                                 '-o', out], cwd=tmp, text=True, capture_output=True, timeout=60)
+                        log = result.stdout + result.stderr
+                        self.assertFalse(Path(str(out) + '.flat-incremental.json.lock').exists())
+                        if not code:
+                            self.assertEqual(result.returncode, 0, log[-800:])
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42\n')
+                            continue
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(out.exists())
+                        report, = (json.loads(line) for line in log.splitlines()
+                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        self.assertTrue(report['complete'] and report['cleanupSettled'], report)
+                        record, = report['records']
+                        self.assertEqual(record['code'], code)
+                        self.assertIn(message, record['message'])
+                        self.assertEqual(Path(record['source']).resolve(), main.resolve())
+                        first, end, start_token, end_token = span
+                        self.assertEqual(record['range'], dict(startLine=4, endLine=4, startColumn=first,
+                            endColumn=end, startTokenIndex=start_token, endTokenIndex=end_token))
+
     def test_nullable_constructor_argument(self):
         for threads in (1, 3):
             self.check(SOURCE, threads=threads)

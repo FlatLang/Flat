@@ -3628,8 +3628,9 @@ class {
                 let statics = constructors.filter((candidate) => candidate.name == value.name &&
                     candidate.callableKind.value == "static-method" && boundType &&
                     candidate.ownerType.value() == boundType.value())
-                if (statics.any({ _.lazyParameters().isNotEmpty }) && !locals.any({ _.name == value.name }) &&
-                    implicitInstanceCandidates(value.name, receiver).isEmpty) {
+                if (statics.isNotEmpty && !locals.any({ _.name == value.name }) &&
+                    (!receiver || (statics.any({ _.lazyParameters().isNotEmpty }) &&
+                        implicitInstanceCandidates(value.name, receiver).isEmpty))) {
                     return bindNamedStaticDefault(value, statics, receiver, fields, locals)
                 }
                 if (!receiver) throw Exception(
@@ -3744,8 +3745,15 @@ class {
                         boundArgument = expression(argument, receiver, fields, locals, requiredArgumentType,
                             originalCallbackContract: scopedTypeResolver && contextualInstanceCandidates.count == 1 ?
                                 scopedTypeResolver.defaultCallbackContract(contextualInstanceCandidates.first, suppliedIndex) : null)
-                    } catch (PrimitiveContextBindingException error) {
-                        let failure = error.diagnostic
+                    } catch (Exception error) {
+                        if (!error.class.isOfType(PrimitiveContextBindingException.class)) {
+                            if (!constructorCall) throw error
+                            throw PrimitiveContextBindingException(BindingDiagnostic(
+                                "binding.constructor-argument", error.message,
+                                SyntaxIslandIdentity(argument.range.snapshot, "constructor-argument",
+                                    argument.range.startTokenIndex), argument.range))
+                        }
+                        let failure = ((PrimitiveContextBindingException)error).diagnostic
                         if (!constructorCall || failure.code != "binding.type-unresolved" ||
                             !argument.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
                             ((PrimitiveMemberAccessSyntax)argument).memberName != "class") throw error
