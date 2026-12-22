@@ -5,6 +5,23 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `cancelling inside an accessor discards the open member and stays terminal`() {
+        let subject = scanner(32)
+        var Int index
+        for (token in lex("String value { get { return value")) {
+            subject.accept(token, index)
+            index++
+        }
+        let ordinal = subject.nextOrdinal
+        expect(ordinal).toBe(22)
+        subject.cancel()
+        subject.cancel()
+        expect(subject.finished).toBe(true)
+        expect(subject.retainedHeaderTokenCount).toBe(0)
+        expect(subject.accept(lex("}").first, index).isEmpty).toBe(true)
+        expect(subject.end().isEmpty).toBe(true)
+        expect(subject.nextOrdinal).toBe(ordinal)
+    }
     async test `absent pending classification falls back to header validation`() {
         let subject = scanner(32)
         expect(subject.pendingClassification).toBe(null)
