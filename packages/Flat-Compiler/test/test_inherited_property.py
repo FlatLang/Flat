@@ -60,6 +60,51 @@ class InheritedProperty(unittest.TestCase):
                     self.assertEqual((span['startLine'], span['startColumn'], span['endColumn']),
                                      (4, 31, 42 + len(name)))
 
+    def test_inherited_iterator_storage(self):
+        base = '''package probe
+class Cursor<E> {
+    public construct(visible E item) {}
+    visible E stepNext => item
+}
+class Base<A,B> { public construct(visible Cursor<B> iterator) {} }
+'''
+        child = '''package probe
+class Take<T> extends Base<Bool,T> {
+    public construct(Cursor<T> input) => super(input)
+    visible T stepNext => iterator.stepNext
+}
+class Main {
+    public static main() {
+        let take = Take<Int>(Cursor<Int>(42))
+        let result = take.stepNext
+        external js { console.log(#{result}); }
+    }
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            parent, main = Path(tmp) / 'Base.flat', Path(tmp) / 'Main.flat'
+            parent.write_text(base)
+            for source, error in [(child, None), (child.replace('visible T stepNext', 'visible Bool stepNext'), 'type.return'),
+                                  (child.replace('Cursor<Int>(42)', 'Cursor<Bool>(false)'), 'type.call-no-match')]:
+                main.write_text(source)
+                for files in ((parent, main), (main, parent)):
+                    out = files[0].with_suffix('.js')
+                    out.unlink(missing_ok=True)
+                    result = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                            cwd=tmp, capture_output=True, text=True, timeout=60)
+                    log = result.stdout + result.stderr
+                    if error:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(out.exists())
+                        report = next(json.loads(line) for line in log.splitlines()
+                                      if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        record, = report['records']
+                        self.assertEqual(record['code'], error)
+                        self.assertEqual(record['range']['startLine'], 4 if error == 'type.return' else 8)
+                    else:
+                        self.assertEqual(result.returncode, 0, log[-1100:])
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42\n')
+
     def test_nested_child(self):
         self.check()
 

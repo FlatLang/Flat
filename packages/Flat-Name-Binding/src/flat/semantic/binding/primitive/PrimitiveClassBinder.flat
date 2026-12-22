@@ -390,22 +390,36 @@ class {
                 fieldIndex++
             }
         }
+        // Only the child lookup view changes. Initializers remain on the
+        // declaring parent and are evaluated by its constructor, never here.
+        var BoundFieldUnit[] parentFields = inheritedFields
+        if (parentInstance && parentDeclaration && inheritedFields.isNotEmpty) {
+            let storage = GenericSubstitution(parentDeclaration.genericParameters(), parentInstance.typeArguments())
+            parentFields = inheritedFields.map((field) => {
+                if (field.staticField) return field
+                let applied = storage.apply(field.semanticType)
+                if (applied.value() == field.semanticType.value()) return field
+                return BoundFieldUnit(field.name, field.identity, applied, field.range, field.visibleField,
+                    mutableField: field.mutableField, nativeArrayStorage: field.nativeArrayStorage,
+                    ownerIdentity: field.ownerIdentity, readOnlyField: field.readOnlyField)
+            })
+        }
         let functions = BoundFunctionUnit[]
         var Int constructorIndex
         while (constructorIndex < syntax.constructorValues().count) {
             functions.add(bindConstructor(
                 syntax, syntax.constructorValues()[constructorIndex], constructorIndex,
-                typeIdentity, type, fields, parentConstructor, inheritedFields
+                typeIdentity, type, fields, parentConstructor, parentFields
             ))
             constructorIndex++
         }
         for (override in syntax.arrayOverrideValues()) {
             if (arrayGetter) functions.add(bindArrayOverrideAccessor(
-                override, arrayGetter, typeIdentity, type, fields, inheritedFields,
+                override, arrayGetter, typeIdentity, type, fields, parentFields,
                 override.getterValues(), false
             ))
             if (arraySetter) functions.add(bindArrayOverrideAccessor(
-                override, arraySetter, typeIdentity, type, fields, inheritedFields,
+                override, arraySetter, typeIdentity, type, fields, parentFields,
                 override.setterValues(), true
             ))
         }
@@ -433,7 +447,7 @@ class {
                 }
                 try {
                     let boundMethod = bindMethod(method, typeIdentity, type,
-                        fields, inheritedFields, methodIndex)
+                        fields, parentFields, methodIndex)
                     if (boundMethod.returnType.kind() == "unknown") {
                         for (statement in boundMethod.statements()) {
                             if (!statement.class.isOfType(BoundReturnStatement.class)) continue
@@ -1477,7 +1491,10 @@ class {
 
     inheritedFieldBindings(BoundFieldUnit[] fields) -> LocalBinding[] {
         let result = LocalBinding[]
+        // Applied instance storage must bind through the receiver, not a synthetic local.
+        let parent = boundSyntax.parentType
         for (field in fields) {
+            if (!field.staticField && parent && parent.typeArguments().isNotEmpty) continue
             result.add(LocalBinding(field.name, field.identity, field.semanticType))
         }
         return result

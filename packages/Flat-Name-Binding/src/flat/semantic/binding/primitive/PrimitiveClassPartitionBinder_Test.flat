@@ -7335,6 +7335,26 @@ testable class {
         expect(access.semanticType.value()).toBe(SemanticTypes.intType().value())
     }
 
+    async test `implicit inherited storage uses applied parent slots`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:implicit-inherited"), "one")
+        let stream = Lexer().lex("class Base<A,B> { visible var B item }\nclass Child<T> extends Base<Bool,T> { visible T result => item }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes)]).typeUnits()
+        let child = units.firstOrNull({ _.identity.name == "Child" })
+        let method = child.functionUnits().firstOrNull({ _.name == "result" })
+        let statement = method.statements().first
+        let returned = (BoundReturnStatement)statement
+        let item = units.firstOrNull({ _.identity.name == "Base" }).fieldUnits().first
+        let access = (BoundMemberAccessExpression)returned.value
+        expect(access.memberIdentity.value).toBe(item.identity.value)
+        expect(returned.value.semanticType.value()).toBe(method.returnType.value())
+        expect(item.semanticType.value()).toNotBe(method.returnType.value())
+    }
+
     async test `applied child reads inherited field and getter through substituted parent`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-property"), "one")
         let stream = Lexer().lex("class Base<A,B> {\nvisible var B item\nvisible var Bool completed\nvisible B result => item\n}\nclass Child<T> extends Base<Bool,T> {}\nclass Use { read(Child<Int> child) -> Int { return child.item; } status(Child<Int> child) -> Bool { return child.completed; } getResult(Child<Int> child) -> Int { return child.result; } }")
