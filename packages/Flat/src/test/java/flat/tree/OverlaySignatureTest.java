@@ -55,6 +55,7 @@ public final class OverlaySignatureTest {
             throw new IllegalArgumentException("Unknown test group: " + group);
         }
         if (group.equals("all") || group.equals("lookup")) {
+            nullableIndexResult();
             nullableClassLookup(object);
             importNames(object);
         }
@@ -182,6 +183,18 @@ public final class OverlaySignatureTest {
         nonnull.setOverloadIDs(new MethodDeclaration[] {nonnull, replacement});
         check(controller.errors.isEmpty(), "nullable distinction is not a duplicate");
         check(nonnull.overloadID != replacement.overloadID, "nullable overload IDs distinct");
+    }
+
+    private static void nullableIndexResult() {
+        ClassDeclaration owner = clazz("Index.flat", "Index");
+        ArrayBracketOverload index = ArrayBracketOverload.decodeStatement(owner,
+            "this[Int key] -> Object?", LOCATION, true);
+        owner.addChild(index);
+        check(index.explicitlyNullable && "Object".equals(index.getType()),
+            "index result separates nullable suffix from declaration name");
+        ArrayAccessorMethod getter = ArrayAccessorMethod.decodeStatement(index, "get", LOCATION, true);
+        check(getter.explicitlyNullable && getter.getDataType() == Value.POINTER,
+            "indexed getter retains nullable result");
     }
 
     private static void nullableClassLookup(ClassDeclaration object) {

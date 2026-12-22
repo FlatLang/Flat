@@ -583,6 +583,15 @@ public class TreeGenerator implements Runnable {
             }
         }
 
+        // An indexed result suffix closes the declaration, not a ternary condition.
+        if (source.charAt(currentEnd) == '{' && prevCharIndex >= 0
+            && source.charAt(prevCharIndex) == '?' && source.startsWith("this[", statementStartIndex)) {
+            int end = StringUtils.findEndingMatch(source, statementStartIndex + 4, '[', ']');
+            if (end > statementStartIndex && end < prevCharIndex
+                && source.startsWith("->", StringUtils.findNextNonWhitespaceIndex(source, end + 1))) {
+                return currentEnd;
+            }
+        }
         return calculateReturnValue(currentEnd, nextCharIndex, prevCharIndex);
     }
 

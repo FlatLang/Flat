@@ -119,7 +119,12 @@ public class ArrayBracketOverload extends IValue implements ShorthandAccessible 
 
                     String type = rest.substring(2).trim();
 
-                    n.setType(type);
+                    boolean nullable = type.endsWith("?");
+                    n.setType(nullable ? type.substring(0, type.length() - 1) : type);
+                    if (nullable) {
+                        n.explicitlyNullable = true;
+                        n.setDataType(Value.POINTER);
+                    }
                 }
 
                 return n;
