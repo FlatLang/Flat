@@ -29,6 +29,35 @@ BODY
 
 
 class FunctionOwner(unittest.TestCase):
+    def test_slots(self):
+        writer = WRITER.with_name('Es6ExpressionOrchestrator.flat').read_text()
+        branch = writer.split('normal default path.\n')[1].split('                let slots = String[]')[0]
+        branch = branch.replace('parameterSlots[prefix]', 'parameterSlots.at(prefix)').replace('positions[prefix]', 'positions.at(prefix)')
+        model = '''package probe
+class Slots<T> {
+    public construct(visible T item) {}
+    visible Int count => 1
+    public at(Int index) -> T { return item }
+}
+class Target {}
+'''
+        source = '''package probe
+class Main {
+    public static render(Slots<Int>? parameterSlots, Target? target = null) -> Int {
+BODY
+        return -1
+    }
+    public static main() {
+        let ok = render(Slots<Int>(0))
+        let permuted = render(Slots<Int>(1))
+        let plain = render(null)
+        external { console.log(#{ok}, #{permuted}, #{plain}); }
+    }
+}
+'''
+        self.check(source, model, branch + 'return 0\n            }\n            return prefix\n        }',
+                   'return parameterSlots.count', "binding.unresolved-member: Unknown member 'count'", '1 0 -1\n')
+
     def test_parent(self):
         writer = WRITER.with_name('Es6ExpressionOrchestrator.flat').read_text()
         branch = writer.split('public emitParentTokens(BoundTypeUnit owner) -> Es6CodeResult {')[1].split('var String getters')[0]
