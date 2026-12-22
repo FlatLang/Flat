@@ -33,13 +33,16 @@ testable class {
         expect(ordinary.emitted).toBe(true)
         expect(immediate.emitted).toBe(true)
         expect(planned.emitted).toBe(true)
-        expect(immediate.code.contains("\\r\\t\\u2028\\u2029")).toBe(true)
-        expect(planned.setup.contains("\\r\\t\\u2028\\u2029")).toBe(true)
+        let directCode = immediate.requireCode()
+        let directEscaped = directCode.contains("\\r\\t\\u2028\\u2029")
+        let setupEscaped = planned.setup.contains("\\r\\t\\u2028\\u2029")
+        expect(directEscaped).toBe(true)
+        expect(setupEscaped).toBe(true)
         execute("let events=[]; function read(v){events.push(v);return v;} function setup(){events.push('setup');}\n" +
             "const prefix=String.fromCharCode(97,13,9,8232,8233);\n" +
-            "const ordinary=" + ordinary.code + "; if(ordinary!==prefix) throw Error('ordinary controls');\n" +
-            "const direct=" + immediate.code + "; if(direct!==prefix+'AB'||events.join(',')!=='A,B') throw Error('direct');\n" +
-            "events=[];\n" + planned.setup + "const planned=" + planned.code + ";\n" +
+            "const ordinary=" + ordinary.requireCode() + "; if(ordinary!==prefix) throw Error('ordinary controls');\n" +
+            "const direct=" + directCode + "; if(direct!==prefix+'AB'||events.join(',')!=='A,B') throw Error('direct');\n" +
+            "events=[];\n" + planned.setup + "const planned=" + planned.requireCode() + ";\n" +
             "if(planned!==prefix+'AB'||events.join(',')!=='setup,A,B') throw Error('planned'); console.log('ok');\n")
     }
     async test `evaluation local default captures are fresh on every loop occurrence`() {
@@ -55,7 +58,7 @@ testable class {
         let emitted = Es6ExpressionOrchestrator().emit(expression)
         expect(emitted.emitted).toBe(true)
         execute("const callbacks=[];for(let iteration=0;iteration<2;iteration++){\n" + emitted.setup +
-            "callbacks.push(" + emitted.code + ");}\n" +
+            "callbacks.push(" + emitted.requireCode() + ");}\n" +
             "if(callbacks[0]()!==0 || callbacks[1]()!==1) throw new Error('reused default capture'); console.log('ok');\n")
     }
 
@@ -84,14 +87,16 @@ testable class {
                 let emitted = Es6ExpressionOrchestrator().emit(call)
                 expect(emitted.emitted).toBe(true)
                 let repeated = Es6ExpressionOrchestrator().emit(call)
-                expect(repeated.code).toBe(emitted.code)
+                let repeatedCode = repeated.requireCode()
+                let originalCode = emitted.requireCode()
+                expect(repeatedCode).toBe(originalCode)
                 expect(repeated.setup).toBe(emitted.setup)
                 execute("let events = []; class " + owner + " {}\n" +
                     "Object.defineProperty(" + owner + ", '" + method + "', {configurable: true, get() { " +
                     "events.push('lookup'); return " + (asyncCall ? "async " : "") + "function(a,b) { " +
                     "if (this !== " + owner + ") throw new Error('static owner'); events.push('call'); return a+b; }; }});\n" +
                     "function left(){events.push('L');return 10;} function right(){events.push('R');return 20;}\n" +
-                    "(async () => {\n" + emitted.setup + "const result = " + emitted.code + ";\n" +
+                    "(async () => {\n" + emitted.setup + "const result = " + emitted.requireCode() + ";\n" +
                     "if ((result instanceof Promise) !== " + (asyncCall && preservePromise ? "true" : "false") +
                     ") throw new Error('await policy'); if (await result !== 30 || " +
                     "events.join(',') !== 'lookup,L,setup,R,call') throw new Error('static LR once');\n" +
@@ -127,7 +132,7 @@ testable class {
                     "Object.defineProperty(" + owner + ", '" + factory + "', {configurable:true, get(){events.push('lookup');" +
                     "return function(value){if(this !== Original) throw new Error('factory owner');return new this(value);};}});\n" : "") +
                 "function read(){events.push('R');return 37;}\n" + emitted.setup +
-                "const result = " + emitted.code + "; if (!(result instanceof Original) || result.value !== 37 || " +
+                "const result = " + emitted.requireCode() + "; if (!(result instanceof Original) || result.value !== 37 || " +
                 "events.join(',') !== '" + (overloaded ? "lookup," : "") +
                 "setup,R,construct') throw new Error('constructor order'); console.log('ok');\n")
         }
@@ -141,7 +146,7 @@ testable class {
         let emitted = Es6ExpressionOrchestrator().emit(BoundNativeArrayDataExpression(fixture.range(), receiver))
         expect(emitted.emitted).toBe(true)
         execute("let events=[]; const values=[1,2]; function readArray(){events.push('read');return values;}\n" +
-            emitted.setup + "const storage=" + emitted.code + "; storage[0]=9;\n" +
+            emitted.setup + "const storage=" + emitted.requireCode() + "; storage[0]=9;\n" +
             "if(storage !== values || values[0] !== 9 || events.join(',') !== 'setup,read') " +
             "throw new Error('backing projection copied or repeated'); console.log('ok');\n")
     }
@@ -168,7 +173,7 @@ testable class {
         let produce = Es6NameMangler.mangle(producer.identity.declaration.value)
         execute("let events=[], boxes=0, release; class " + owner + " {constructor(value){boxes++;this.value=value;}}\n" +
             "async function " + produce + "(){events.push('produce');await new Promise(resolve => {release=resolve;});return 19;}\n" +
-            "const callback=" + emitted.code + "; if(events.length || boxes) throw new Error('eager callback');\n" +
+            "const callback=" + emitted.requireCode() + "; if(events.length || boxes) throw new Error('eager callback');\n" +
             "const pending=callback(); if(!(pending instanceof Promise) || boxes || events.join(',') !== 'body,produce') " +
             "throw new Error('callback ownership'); release(); pending.then(result => {\n" +
             "if(!(result instanceof " + owner + ") || result.value !== 19 || boxes !== 1) " +
@@ -187,7 +192,8 @@ testable class {
             Es6ArtifactCommitter().commit(destination, code)
             let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
             if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-            expect(response.stdout.join("")).toBe("ok\n")
+            let output = response.stdout.join("")
+            expect(output).toBe("ok\n")
         } finally { Es6ArtifactFiles.remove(root) }
     }
 }
