@@ -58,7 +58,7 @@ class {
         if (!local || !value) throw Exception("ES6 declaration value requires local and value")
         if (!local.emitted) return local
         if (!value.emitted) return value
-        return Es6CodeResult(code: "(" + local.code + " = " + value.code + ")")
+        return Es6CodeResult(code: "(" + local.requireCode() + " = " + value.requireCode() + ")")
     }
 
     public emitPostfixUpdate(
@@ -69,7 +69,7 @@ class {
             throw Exception("ES6 postfix update requires expression and target")
         }
         if (!target.emitted) return target
-        return Es6CodeResult(code: "(" + target.code + expression.updateOperator + ")")
+        return Es6CodeResult(code: "(" + target.requireCode() + expression.updateOperator + ")")
     }
 
     public emitAssignmentValue(
@@ -79,7 +79,7 @@ class {
         if (!target || !value) throw Exception("ES6 assignment value requires target and value")
         if (!target.emitted) return target
         if (!value.emitted) return value
-        return Es6CodeResult(code: "(" + target.code + " = " + value.code + ")")
+        return Es6CodeResult(code: "(" + target.requireCode() + " = " + value.requireCode() + ")")
     }
 
     public emitLiteral(BoundLiteralExpression expression) -> Es6CodeResult {
@@ -157,7 +157,7 @@ class {
         if (!operand.emitted) return operand
         // Parenthesize the operand: -(-x) must not become the update token --x.
         let numeric = expression.operator != "!" && expression.operand.semanticType.value() == "primitive:Char" ?
-            "(" + operand.code + ").charCodeAt(0)" : operand.code
+            "(" + operand.requireCode() + ").charCodeAt(0)" : operand.requireCode()
         return Es6CodeResult(code: "(" + expression.operator + "(" + numeric + "))")
     }
 
@@ -184,8 +184,8 @@ class {
         // its code unit; text concatenation and same-Char equality remain text.
         let numeric = (TypeConversions.isIntegral(expression.left.semanticType) || TypeConversions.isFloating(expression.left.semanticType)) &&
             (TypeConversions.isIntegral(expression.right.semanticType) || TypeConversions.isFloating(expression.right.semanticType))
-        let a = numeric && expression.left.semanticType.value() == "primitive:Char" ? "(" + left.code + ").charCodeAt(0)" : left.code
-        let b = numeric && expression.right.semanticType.value() == "primitive:Char" ? "(" + right.code + ").charCodeAt(0)" : right.code
+        let a = numeric && expression.left.semanticType.value() == "primitive:Char" ? "(" + left.requireCode() + ").charCodeAt(0)" : left.requireCode()
+        let b = numeric && expression.right.semanticType.value() == "primitive:Char" ? "(" + right.requireCode() + ").charCodeAt(0)" : right.requireCode()
         let result = "(" + a + " " + expression.operator + " " + b + ")"
         if (expression.operator == "&" && expression.semanticType.value() == "primitive:UInt") {
             return Es6CodeResult(code: "(" + result + " >>> 0)")
@@ -203,8 +203,8 @@ class {
         }
         if (!target.emitted) return target
         if (!value.emitted) return value
-        return Es6CodeResult(code: "(" + target.code + " " +
-            expression.operator + "= " + value.code + ")")
+        return Es6CodeResult(code: "(" + target.requireCode() + " " +
+            expression.operator + "= " + value.requireCode() + ")")
     }
 
     public emitMemberAccess(
@@ -215,7 +215,7 @@ class {
             throw Exception("ES6 member emission requires expression and receiver")
         }
         if (!receiver.emitted) return receiver
-        let String receiverCode = receiver.code
+        let String receiverCode = receiver.requireCode()
         let member = Es6NameMangler.mangle(expression.memberIdentity.value)
         if (expression.safeAccess) {
             return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
@@ -244,7 +244,7 @@ class {
             expression.projection.dispatchIdentity ?: expression.projection.identity.declaration.value)
         return Es6CodeResult(code: "((value) => { if (value === null || !(value instanceof " + owner +
             ")) throw new TypeError('Invalid numeric unboxing cast'); return " +
-            numericConversionCode(conversion, "value." + getter + "()") + "; })(" + value.code + ")")
+            numericConversionCode(conversion, "value." + getter + "()") + "; })(" + value.requireCode() + ")")
     }
 
     public emitConversion(
@@ -271,10 +271,10 @@ class {
             let target = (UserClassSemanticType)expression.semanticType
             let name = Es6NameMangler.mangle(target.declarationIdentity.value)
             return Es6CodeResult(code: "((value) => { if (value === null || value instanceof " + name +
-                ") return value; throw new TypeError('Invalid checked reference cast'); })(" + value.code + ")")
+                ") return value; throw new TypeError('Invalid checked reference cast'); })(" + value.requireCode() + ")")
         }
         if (expression.conversion.conversionKind == "numeric-cast" || expression.conversion.conversionKind == "numeric-widening") {
-            return Es6CodeResult(code: numericConversionCode(expression.conversion, value.code))
+            return Es6CodeResult(code: numericConversionCode(expression.conversion, value.requireCode()))
         }
         if (expression.conversion.conversionKind == "numeric-unboxing") {
             return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
