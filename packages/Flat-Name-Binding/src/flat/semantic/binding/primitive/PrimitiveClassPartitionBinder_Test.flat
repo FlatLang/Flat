@@ -7335,6 +7335,26 @@ testable class {
         expect(access.semanticType.value()).toBe(SemanticTypes.intType().value())
     }
 
+    async test `class implements applied trait without Array in scope`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-upcast"), "one")
+        let traitStream = Lexer().lex("trait Cursor<E> { visible E next => null }")
+        traitStream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
+        let stream = Lexer().lex("class Source<A,B> implements Cursor<B> { visible B next => item\nvisible var B item\npublic view(Source<Bool,Int> value) -> Cursor<Int> { return value; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 100)
+        let context = PrimitiveSourceBindingContext("probe", snapshot, [syntax], [contract])
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let unit = units.firstOrNull({ _.identity.name == "Source" })
+        let getter = unit.functionUnits().firstOrNull({ _.name == "next" })
+        expect(getter.dispatchIdentity).toNotBe(null)
+        let method = unit.functionUnits().firstOrNull({ _.name == "view" })
+        let statement = method.statements().first
+        let returned = (BoundReturnStatement)statement
+        expect(returned.conversion.applicable).toBe(true)
+        expect(returned.conversion.toType.value()).toBe(method.returnType.value())
+    }
+
     async test `implicit inherited storage uses applied parent slots`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:implicit-inherited"), "one")
         let stream = Lexer().lex("class Base<A,B> { visible var B item\nvisible B result => item }\nclass Child<T> extends Base<Bool,T> { override visible T result => item }")

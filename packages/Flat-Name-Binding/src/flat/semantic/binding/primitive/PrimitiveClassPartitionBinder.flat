@@ -388,6 +388,12 @@ class {
                         let parent = resolver.resolveReference(declaredParent)
                         templates.add((GenericInstanceSemanticType)parent)
                     }
+                    let traitResolver = PrimitiveStructuralTypeResolver(syntaxes: syntaxes, classGenericParameters: genericParameters,
+                        interfaces: interfaces, declarationContext: scope, lookupRange: syntax.range)
+                    addAppliedInterfaces(syntax, traitResolver, syntaxes, null, contextHierarchy, publishedTraits, templates, scope)
+                    for (template in templates) {
+                        if (parents.none({ _.value() == template.declarationType.value() })) parents.add(template.declarationType)
+                    }
                     addPlainInterfaces(syntax, scope, syntaxes, contextHierarchy, publishedTraits, parents)
                     contextHierarchy.add(TypeHierarchyDeclaration(type, "class", parents,
                         genericParameters: genericParameters, genericParents: templates))
@@ -1053,17 +1059,7 @@ class {
             let concreteResolver = PrimitiveStructuralTypeResolver(syntaxes: syntaxes, snapshot: snapshot,
                 classGenericParameters: concreteGeneric, interfaces: interfaces, declarationContext: scope, lookupRange: syntax.range)
             let concreteParents = GenericInstanceSemanticType[]
-            for (name in syntax.implementedTypeNames()) {
-                let resolved = concreteResolver.resolve(name)
-                if (resolved.kind() != "generic-instance") continue
-                let instance = (GenericInstanceSemanticType)resolved
-                let contract = scope ? scope.interfaceFor(instance.declarationType.declarationIdentity) :
-                    interfaces.firstOrNull({ _.name == instance.declarationType.declarationIdentity.name })
-                if (!contract) continue
-                publishInterface(contract, instance.declarationType, syntaxes, snapshot, hierarchy, published,
-                    scope ? scope.scopeFor(instance.declarationType.declarationIdentity) : null)
-                concreteParents.add(instance)
-            }
+            addAppliedInterfaces(syntax, concreteResolver, syntaxes, snapshot, hierarchy, published, concreteParents, scope)
             let directParents = UserClassSemanticType[]
             if (syntax.parentName) {
                 // Parent edges identify source declarations, not expression types.
@@ -1101,6 +1097,22 @@ class {
             throw Exception("Invalid array interface hierarchy: #{diagnostic.code} #{diagnostic.semanticType.value()}: #{diagnostic.message}")
         }
         return hierarchy
+    }
+
+    addAppliedInterfaces(PrimitiveClassSyntax syntax, PrimitiveStructuralTypeResolver concreteResolver,
+        PrimitiveClassSyntax[] syntaxes, SourceSnapshotIdentity? snapshot, TypeHierarchyComponent hierarchy,
+        String[] published, GenericInstanceSemanticType[] concreteParents, PrimitiveResolvedDeclarationContext? scope) {
+        for (name in syntax.implementedTypeNames()) {
+            let resolved = concreteResolver.resolve(name)
+            if (resolved.kind() != "generic-instance") continue
+            let instance = (GenericInstanceSemanticType)resolved
+            let contract = scope ? scope.interfaceFor(instance.declarationType.declarationIdentity) :
+                interfaces.firstOrNull({ _.name == instance.declarationType.declarationIdentity.name })
+            if (!contract) continue
+            publishInterface(contract, instance.declarationType, syntaxes, snapshot, hierarchy, published,
+                scope ? scope.scopeFor(instance.declarationType.declarationIdentity) : null)
+            concreteParents.add(instance)
+        }
     }
 
     // Non-applied traits have a declaration edge but no substitution template.

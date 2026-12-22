@@ -105,6 +105,56 @@ class Main {
                         self.assertEqual(result.returncode, 0, log[-1100:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42\n')
 
+    def test_real_take_iterator(self):
+        packages = CLI.parents[3]
+        stream = packages / 'Stream/src/flat/stream'
+        production = [packages / 'Flat-Core/src/flat/datastruct/list/Iterator.flat',
+                      stream / 'StreamIterator.flat', stream / 'TakeIterator.flat']
+        source = '''package flat/stream
+import flat/datastruct/list
+class Source<T> implements Iterator<T> {
+    public construct(visible T item) {}
+    visible T stepNext => item
+    visible Bool hasNext => true
+}
+class Main {
+    public static main() {
+        let Iterator<Int> src = Source<Int>(42)
+        let take = TakeIterator<Int>(src, 1)
+        let value = take.stepNext
+        external js { console.log(#{value}); }
+    }
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            main = Path(tmp) / 'Main.flat'
+            files = [main, *production]
+            fixed = source.replace('Source<T> implements Iterator<T>', 'Source implements Iterator<Int>').replace(
+                'visible T ', 'visible Int ').replace('Source<Int>', 'Source')
+            for variant, error in [(source, None), (fixed, None),
+                    (source.replace('(src, 1)', '(Source<Int>(42), 1)'), None),
+                    (source.replace('Source<Int>(42)', 'Source<Bool>(false)'), 'binding.local-initializer-type'),
+                    (source.replace(' implements Iterator<T>', ''), 'binding.local-initializer-type'),
+                    (source.replace('(src, 1)', '(Source<Bool>(false), 1)'), 'type.call-no-match')]:
+                main.write_text(variant)
+                for inputs in (files, files[::-1]):
+                    out = main.with_suffix('.js')
+                    out.unlink(missing_ok=True)
+                    result = subprocess.run(['node', CLI, *inputs, '-target', 'es6', '-main', 'flat/stream/Main', '-o', out],
+                                            cwd=tmp, capture_output=True, text=True, timeout=60)
+                    log = result.stdout + result.stderr
+                    if error:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(out.exists())
+                        report = next(json.loads(line) for line in log.splitlines()
+                                      if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        record, = report['records']
+                        self.assertEqual(record['code'], error)
+                        self.assertEqual(record['range']['startLine'], 11 if error == 'type.call-no-match' else 10)
+                    else:
+                        self.assertEqual(result.returncode, 0, log[-900:])
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42\n')
+
     def test_nested_child(self):
         self.check()
 

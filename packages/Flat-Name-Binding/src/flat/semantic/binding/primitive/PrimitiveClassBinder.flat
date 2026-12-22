@@ -17,6 +17,7 @@ class {
     var CallableSignature? arrayGetter
     var CallableSignature? arraySetter
     var BoundFieldUnit[] publishedFields
+    var GenericInstanceSemanticType[] appliedTraits = GenericInstanceSemanticType[]
     var PrimitiveClassSyntax boundSyntax
     var PrimitiveInterfaceSyntax[] interfaces = PrimitiveInterfaceSyntax[]
     var TypeHierarchyComponent typeHierarchy
@@ -89,6 +90,19 @@ class {
         boundType = type
         classParameters = PrimitiveClassParameters.bind(syntax, typeIdentity,
             declarationContext: declarationContext, callables: availableConstructors)
+        appliedTraits = GenericInstanceSemanticType[]
+        if (typeHierarchy && declarationContext && syntax.implementedTypeNames().isNotEmpty) {
+            let resolver = PrimitiveStructuralTypeResolver(callables: availableConstructors,
+                classGenericParameters: classParameters, receiverType: type, interfaces: interfaceSyntaxValues,
+                declarationContext: declarationContext, lookupRange: syntax.range, hierarchy: typeHierarchy)
+            for (name in syntax.implementedTypeNames()) {
+                if (!name.contains("<")) continue
+                let resolved = resolver.resolve(name)
+                if (resolved.kind() != "generic-instance") continue
+                let edge = (GenericInstanceSemanticType)resolved
+                if (edge.declarationType.declarationIdentity.declarationKind == "interface") appliedTraits.add(edge)
+            }
+        }
         var GenericInstanceSemanticType? parentInstance = null
         var GenericDeclaration? parentDeclaration = null
         let declaredParent = syntax.parentType
@@ -1222,9 +1236,31 @@ class {
                 TypeConversions.classify(selfType(type), returnType, hierarchy: typeHierarchy)
             ))
         }
+        // A read through the applied trait selects its declaration slot. Only
+        // share it with a matching zero-argument implementation on this owner.
+        var String? traitSlot = null
+        if (!syntax.staticMethod && parameters.isEmpty && syntax.genericParameterNames().isEmpty) {
+            for (applied in appliedTraits) {
+                let owner = applied.declarationType
+                for (candidate in constructors) {
+                    if (candidate.name != syntax.name || candidate.callableKind.value != "instance-method" ||
+                        !candidate.ownerType || candidate.ownerType.value() != owner.value() ||
+                        candidate.parameterTypes().isNotEmpty || candidate.genericParameters().isNotEmpty ||
+                        candidate.asyncFunction != syntax.asyncMethod || !candidate.ownerGenericDeclaration) continue
+                    // Copied defaults already carry the interface identity.
+                    if (candidate.identity.declaration.value == identity.value) continue
+                    let expected = candidate.instantiateReceiver(applied).returnType
+                    if (expected.kind() == "unknown") continue
+                    if (expected.value() != returnType.value()) throw Exception("Invalid interface result for '#{syntax.name}'")
+                    let slot = candidate.identity.declaration.value
+                    if (traitSlot && traitSlot != slot) throw Exception("Ambiguous interface slot for '#{syntax.name}'")
+                    traitSlot = slot
+                }
+            }
+        }
         return BoundFunctionUnit(
             identity, syntax.name, returnType, statements, syntax.range, parameters,
-            staticFunction: syntax.staticMethod,
+            staticFunction: syntax.staticMethod, dispatchIdentity: traitSlot,
             asyncFunction: syntax.asyncMethod,
             externalName: syntax.externalName,
             abstractFunction: syntax.abstractMethod,
