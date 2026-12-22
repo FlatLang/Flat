@@ -384,11 +384,17 @@ class {
 
     // Class getters live on the derived prototype before either allocation path runs.
     // Defer concrete references until use, and resolve forwarded slots on the receiver.
+    missingParentInstance() -> Es6CodeResult => Es6CodeResult(diagnostic: Es6BackendDiagnostic(
+        "es6.missing-parent-instance", "Generic parent requires selected type arguments"))
+
     public emitParentTokens(BoundTypeUnit owner) -> Es6CodeResult {
-        if (!owner.parentGenericDeclaration) return Es6CodeResult(code: "")
-        let types = owner.parentInstance.typeArguments()
+        let declaration = owner.parentGenericDeclaration
+        if (!declaration) return Es6CodeResult(code: "")
+        let instance = owner.parentInstance
+        if (!instance) return missingParentInstance()
+        let types = instance.typeArguments()
         var String getters = ""
-        for (parameter in owner.parentGenericDeclaration.genericParameters()) {
+        for (parameter in declaration.genericParameters()) {
             if (!parameter.runtimeReified) continue
             let token = runtimeArgument(types[parameter.ordinal])
             if (!token.emitted) return token
