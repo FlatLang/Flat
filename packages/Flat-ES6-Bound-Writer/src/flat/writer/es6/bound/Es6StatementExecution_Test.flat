@@ -60,7 +60,7 @@ testable class {
             SourceIdentity("memory:statement-execute"), "revision:one"
         )
         let syntax = PrimitiveControlStatementParser().parse([
-            token("let", Token.Type.IDENTIFIER, 1), token("value", Token.Type.IDENTIFIER, 5),
+            token("var", Token.Type.IDENTIFIER, 1), token("value", Token.Type.IDENTIFIER, 5),
             token("=", Token.Type.SYMBOL, 11), token("1", Token.Type.INTEGER, 13),
             token(";", Token.Type.SYMBOL, 14),
             token("if", Token.Type.IDENTIFIER, 16), token("(", Token.Type.SYMBOL, 19),

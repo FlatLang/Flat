@@ -1866,7 +1866,7 @@ testable class {
 
     async test `declared reference null branch executes under Node`() {
         let stream = Lexer().lex(
-            "class Value { substring(Bool invalid) -> Value { " +
+            "class Value { substring(Bool invalid) -> Value? { " +
                 "if (invalid) { return null; } return this; } }"
         )
         stream.emit("start")
