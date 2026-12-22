@@ -28,11 +28,11 @@ class Main {
 
 
 class InheritedCallback(unittest.TestCase):
-    def check(self, source=MAIN, error=None):
+    def check(self, source=MAIN, error=None, model=FUTURE):
         with tempfile.TemporaryDirectory() as tmp:
             main, future = Path(tmp, 'Main.flat'), Path(tmp, 'Future.flat')
             main.write_text(source)
-            future.write_text(FUTURE)
+            future.write_text(model)
             for first, second in ((main, future), (future, main)):
                 with self.subTest(first=first.name, error=error):
                     out = first.with_suffix('.js')
@@ -52,6 +52,14 @@ class InheritedCallback(unittest.TestCase):
                         self.assertEqual(result.returncode, 0, log[-900:])
                         self.assertEqual(subprocess.check_output(['node', out], cwd=tmp, text=True,
                                                                  timeout=10), 'cancel\n7\n')
+
+    def test_direct_callback_beats_ancestor_with_wider_parameter(self):
+        model = FUTURE.replace('public static class Child<U> extends Future<U> {}', '''
+    public pick(fn(Int n, Future<T> owner) -> Int) -> Int { return 8 }
+    public static class Child<U> extends Future<U> {
+        public pick(fn(Int n, Child<U> owner) -> Int) -> Int { return 7 }
+    }''')
+        self.check(MAIN.replace('completion.run(6, { _ + 1 })', 'completion.pick({ 7 })'), model=model)
 
     def test_inherited_calls(self):
         self.check()
