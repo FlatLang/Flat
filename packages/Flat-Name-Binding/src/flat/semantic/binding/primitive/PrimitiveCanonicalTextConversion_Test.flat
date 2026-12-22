@@ -66,6 +66,23 @@ testable class {
         expect(wrapped.target.ownerType.declarationIdentity.value).toBe(units.firstOrNull({ _.identity.name == "String" }).identity.value)
     }
 
+    async test `structured nullable text returns construct canonical storage before lift`() {
+        let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
+            defaultSource("flat", "Scanner", "class Scanner { public name(Bool present) -> String? => null { if (present) return \"this\"; return null; } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Scanner" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "name" })
+            Object first = method.statements().first
+            BoundIfStatement branch = (BoundIfStatement)first
+            Object value = branch.thenValues().first
+            BoundReturnStatement returned = (BoundReturnStatement)value
+            let declared = units.firstOrNull({ _.identity.name == "String" }).semanticType.value()
+            expect(textCall(returned.value).target.ownerType.value()).toBe(declared)
+            expect(method.returnType.kind()).toBe("nullable")
+        }
+    }
+
     async test `parent source text constructs canonical storage before nullable lift`() {
         let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
             defaultSource("flat", "Exception", "class Exception { public construct(visible String? message = \"\") {} }"),
