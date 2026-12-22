@@ -27,18 +27,30 @@ class {
             candidates = CallableSignature[]
             candidates.add(explicitTarget)
         }
-        let selected = candidates.filter((candidate) => candidate.callableKind.value == "constructor" &&
-            !candidate.asyncFunction && candidate.optionalParameterCount == 0 && candidate.ownerType != null && candidate.parameterTypes().count == 1 &&
-            candidate.parameterTypes().first.value() == concreteType.value() &&
-            candidate.returnType.value() == candidate.ownerType.value())
-        if (selected.count != 1) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
-            "es6.generic-result-boxing-evidence", "Generic primitive result requires one resolved canonical boxing constructor"))
+        let selected = candidates.filter((candidate) => matchesBoxing(candidate, concreteType))
+        if (selected.count != 1) return missingBoxing()
         let target = selected.first
-        let owner = Es6NameMangler.mangle(target.ownerType.declarationIdentity.value)
+        let wrapper = target.ownerType
+        if (!wrapper) return missingBoxing()
+        let owner = Es6NameMangler.mangle(wrapper.declarationIdentity.value)
         let overload = target.identity.declaration.syntaxIdentity.kind == "constructor-overload"
             ? Es6NameMangler.mangle(target.identity.declaration.value) : null
-        return Es6CodeResult(code: Es6CallEmitter().emitConstructorCall(owner, value.code, overload), setup: value.setup)
+        return Es6CodeResult(code: Es6CallEmitter().emitConstructorCall(owner, value.requireCode(), overload), setup: value.setup)
     }
+
+    matchesBoxing(CallableSignature candidate, SemanticType concreteType) -> Bool {
+        let owner = candidate.ownerType
+        if (!owner) return false
+        let resolved = owner
+        return candidate.callableKind.value == "constructor" && !candidate.asyncFunction &&
+            candidate.optionalParameterCount == 0 && candidate.parameterTypes().count == 1 &&
+            candidate.parameterTypes().first.value() == concreteType.value() &&
+            candidate.returnType.value() == resolved.value()
+    }
+
+    missingBoxing() -> Es6CodeResult => Es6CodeResult(diagnostic: Es6BackendDiagnostic(
+        "es6.generic-result-boxing-evidence", "Generic primitive result requires one resolved canonical boxing constructor"))
+
     public emitDeclarationValue(
         Es6CodeResult local,
         Es6CodeResult value
