@@ -1450,6 +1450,21 @@ testable class {
         expect(call.range.snapshot).toBe(snapshot)
     }
 
+    async test `static interpolation retains canonical field owner`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:color"), "one")
+        let stream = Lexer().lex("class Color { static String prefix = \"red\"; static format() => \"" + '#' + "{prefix}!\" }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let type = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let statement = type.functionUnits().firstOrNull({ _.name == "format" }).statements().first
+        let returned = (BoundReturnStatement)statement
+        let text = (BoundInterpolatedStringExpression)returned.value
+        let hole = text.segmentValues().firstOrNull({ _.expression != null })
+        let read = (BoundReferenceExpression)hole.expression
+        expect(read.staticOwner.value).toBe(type.identity.value)
+        expect(read.symbolIdentity.value).toBe(type.fieldUnits().first.identity.value)
+    }
+
     async test `binds interpolated String repeat intrinsic`() {
         var String source = "class Char { static repeat(Char value, Int times) => \""
         source += '#'

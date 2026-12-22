@@ -2193,7 +2193,11 @@ class {
                             )
                         } else {
                             let field = fields.firstOrNull({ _.name == parts.first })
-                            if (field) {
+                            if (field && field.staticField) {
+                                boundValue = BoundReferenceExpression(path.range, field.semanticType,
+                                    field.name, field.identity, staticOwner: field.canonicalOwner(),
+                                    fieldOwnerIdentity: field.canonicalOwner())
+                            } else if (field) {
                                 if (!receiver) throw Exception("Static method cannot interpolate instance fields")
                                 boundValue = BoundMemberAccessExpression(
                                     path.range, field.semanticType, receiver, field.name, field.identity
