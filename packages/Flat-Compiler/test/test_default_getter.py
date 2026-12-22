@@ -18,10 +18,13 @@ class Main {
 }
 '''
 MATCHER = '''package app
-class Matcher { visible Bool partial => false }
+class Matcher extends Result { visible Bool partial => false }
 '''
 RESULT = '''package app
-class Result { visible Bool emitted => true }
+class Result {
+    visible Bool emitted => true
+    public generateNodes() => false
+}
 '''
 TEST = '''package library
 class Test<X> {
@@ -66,6 +69,13 @@ class DefaultGetter(unittest.TestCase):
 
     def test_default_getters(self):
         self.check()
+
+    def test_inherited_member_call(self):
+        source = MAIN.replace('matcher.partial', 'matcher.generateNodes()')
+        self.check(source)
+        self.check(source.replace('generateNodes()', 'generateNodes(1)'), (7, 9, 41, 36, 45))
+        self.check(source.replace('generateNodes()', 'missing()'), (7, 9, 34, 36, 44))
+        self.check(source.replace('false', '1'), (7, 9, 40, 36, 44))
 
     def test_invalid_inputs(self):
         for old, new, span in [
