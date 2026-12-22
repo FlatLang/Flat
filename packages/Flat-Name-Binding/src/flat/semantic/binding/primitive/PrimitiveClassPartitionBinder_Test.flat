@@ -251,12 +251,12 @@ testable class {
         }
     }
 
-    async test `configured static overloads bind getter and inherited call arguments in structured assertion chains`() {
+    async test `configured static overloads bind getters calls and binary operands in structured assertion chains`() {
         let sources = ["class Test<X> { public construct(visible X data) {} public toBe(X other, String? message = null) => true\n public static expect<T>(T obj) => Test<T>(obj)\n public static expect(func()) => Test<func()>(func) }",
             "class Base { public generateNodes() => false }",
             "class Matcher extends Base { visible Bool partial => false }",
             "class Result { visible Bool emitted => true }",
-            "class Consumer { public run() { let matcher = Matcher(); let ordinary = Result(); expect(matcher.partial).toBe(false); expect(ordinary.emitted).toBe(true); expect(matcher.generateNodes()).toBe(false); } }"]
+            "class Consumer { public run() { let matcher = Matcher(); let ordinary = Result(); expect(matcher.partial).toBe(false); expect(ordinary.emitted).toBe(true); expect(matcher.generateNodes()).toBe(false); expect(matcher.partial != ordinary.emitted).toBe(true); } }"]
         let contexts = PrimitiveSourceBindingContext[]
         for (source in sources) {
             let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:default-getter:#{contexts.count}"), "one")
@@ -272,7 +272,7 @@ testable class {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
             let consumer = units.firstOrNull({ _.identity.name == "Consumer" })
             let body = consumer.functionUnits().firstOrNull({ _.name == "run" }).statements()
-            for (position in 2..5) {
+            for (position in 2..6) {
                 Object source = body[position]
                 BoundExpressionStatement statement = (BoundExpressionStatement)source
                 let assertion = (BoundCallExpression)statement.expression

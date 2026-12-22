@@ -95,6 +95,13 @@ class Main {
     def test_default_getters(self):
         self.check()
 
+    def test_comparison_operands(self):
+        source = MAIN.replace('matcher.partial', 'Keys.key(1) == Keys.key(2)').replace(
+            'ordinary.emitted', 'matcher.partial != ordinary.emitted')
+        fixture = {'Test': TEST, 'Matcher': MATCHER, 'Result': RESULT,
+                   'Keys': 'package app\nclass Keys { public static key(Int value) -> Int => value }'}
+        self.check(source, fixture=fixture)
+
     def test_inherited_member_call(self):
         source = MAIN.replace('matcher.partial', 'matcher.generateNodes()')
         self.check(source)

@@ -1092,6 +1092,15 @@ class {
             candidate.canonicalOwner().name == receiver.symbolIdentity.declaration.name)
     }
 
+    needsMemberScope(PrimitiveExpressionSyntax argument) -> Bool {
+        if (argument.class.isOfType(PrimitiveBinarySyntax.class)) {
+            let binary = (PrimitiveBinarySyntax)argument
+            return needsMemberScope(binary.left) || needsMemberScope(binary.right)
+        }
+        return argument.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
+            argument.class.isOfType(PrimitiveMemberCallSyntax.class)
+    }
+
     classExpression(
         PrimitiveExpressionSyntax syntax,
         BoundReferenceExpression? receiver,
@@ -1888,8 +1897,7 @@ class {
             // for configured static calls just as for explicit static imports.
             if (currentTypeResolver && currentTypeResolver.declarationContext && !locals.any({ _.name == value.name }) &&
                 (currentTypeResolver.declarationContext.hasStaticImports() ||
-                    (value.argumentValues().any((argument) => argument.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
-                        argument.class.isOfType(PrimitiveMemberCallSyntax.class)) &&
+                    (value.argumentValues().any({ needsMemberScope(_) }) &&
                         currentTypeResolver.declarationContext.staticDefaultOwners(value.name, value.range).isNotEmpty))) {
                 return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
