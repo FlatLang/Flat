@@ -35,7 +35,7 @@ data class Item { visible Int value }'''
 
 
 class IfLetCall(unittest.TestCase):
-    def check(self, source=READER, error=None, span=None):
+    def check(self, source=READER, error=None, span=None, expected='next\nemit\nnext\n17 0\n'):
         with tempfile.TemporaryDirectory() as tmp:
             files = [Path(tmp, name + '.flat') for name in ('Reader', 'Sink', 'Item')]
             for path, text in zip(files, (source, SINK, ITEM)):
@@ -48,7 +48,7 @@ class IfLetCall(unittest.TestCase):
                     log = result.stdout + result.stderr
                     if not error:
                         self.assertEqual(result.returncode, 0, log[-900:])
-                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'next\nemit\nnext\n17 0\n')
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), expected)
                         continue
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(out.exists())
@@ -63,6 +63,13 @@ class IfLetCall(unittest.TestCase):
 
     def test_single_evaluation_and_presence(self):
         self.check()
+
+    def test_nested_present_snapshots(self):
+        source = READER.replace('sink.emit(found)\n            let n = found.value\n            return n', '''if (let second = input) {
+                sink.emit(found)
+                return found.value + second.value
+            }''')
+        self.check(source, expected='next\nemit\nnext\n34 0\n')
 
     def test_nested_loop(self):
         self.check(READER.replace('let n = found.value', '''var Int n = 0
