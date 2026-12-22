@@ -1,7 +1,7 @@
 """Opt-in offline Node toolchain. Use a dedicated private directory, POSIX only.
 
 python3 tools/offline_toolchain.py PAIR package WORKSPACE
-python3 tools/offline_toolchain.py ROOT install PAIR/airship.js PAIR/index.js  # repeat to upgrade
+python3 tools/offline_toolchain.py ROOT install PIN PAIR/airship.js PAIR/index.js  # repeat to upgrade
 python3 tools/offline_toolchain.py ROOT airship help
 python3 tools/offline_toolchain.py ROOT flatc ...
 python3 tools/offline_toolchain.py ROOT rollback
@@ -35,7 +35,14 @@ import tempfile
 ASSETS = ('airship.js', 'index.js')
 
 
+def check_entries(directory):
+    if (directory.is_symlink() or not directory.is_dir()
+            or {p.name for p in directory.iterdir()} != set(ASSETS)):
+        raise ValueError(f'expected only airship.js and index.js: {directory}')
+
+
 def identity(directory):
+    check_entries(directory)
     hashes = []
     for name in ASSETS:
         path = directory / name
@@ -93,6 +100,11 @@ def probe(stage, release):
 
 
 def stage_pair(stage, args, pin=None):
+    if pin is not None:
+        pair = Path(args[0]).parent
+        if tuple(map(Path, args)) != tuple(pair / name for name in ASSETS):
+            raise ValueError('expected both assets from one pair directory')
+        check_entries(pair)
     candidate = stage / 'candidate'
     candidate.mkdir()
     for source, name in zip(map(Path, args), ASSETS):
@@ -101,7 +113,7 @@ def stage_pair(stage, args, pin=None):
         shutil.copyfile(source, candidate / name)
     key = identity(candidate)
     if pin is not None and pin != key:
-        raise ValueError('repair pair does not match pin')
+        raise ValueError('pair does not match expected pin')
     probe(stage, candidate)
     verified_candidate = identity(candidate)
     if verified_candidate != key:
@@ -117,8 +129,6 @@ def package_pair(output, workspace):
         raise ValueError(f'output already exists: {output}')
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         candidate, pin = stage_pair(Path(tmp), sources)
-        if candidate.is_symlink() or {p.name for p in candidate.iterdir()} != set(ASSETS):
-            raise ValueError('unexpected package contents after probe')
         candidate.chmod(0o700)
         if os.path.lexists(output):
             raise ValueError(f'output already exists: {output}')
@@ -140,8 +150,8 @@ def main():
         print(package_pair(root, Path(args[0])))
         return
     if command == 'install':
-        if len(args) != 2:
-            parser.error('install requires local airship.js and compiler index.js')
+        if len(args) != 3 or not re.fullmatch('[0-9a-f]{64}', args[0]):
+            parser.error('install requires an independent pin, airship.js and index.js')
         root.mkdir(mode=0o700, exist_ok=True)
     if root.is_symlink() or root.stat().st_mode & 0o077 or root.stat().st_uid != os.getuid():
         parser.error('expected a private directory owned by this user')
@@ -165,33 +175,36 @@ def main():
             print(update(root, state, Path(tmp), command, args))
 
 
+def restore_pair(root, stage, args):
+    candidate, key = stage_pair(stage, args[1:], args[0])
+    release = root / key
+    if release.is_symlink():
+        raise ValueError('refusing redirected release')
+    if release.exists():
+        if not release.is_dir():
+            raise ValueError('expected a release directory')
+        try:
+            return verified(root, key)
+        except ValueError:
+            # A retry can fill the gap between renames from the same pinned pair.
+            release.rename(stage / 'damaged')
+    candidate.rename(release)
+    return verified(root, key)
+
+
 def update(root, state, stage, command, args):
     current, previous = json.loads(state.read_text()) if state.exists() else (None, None)
     if command == 'install':
         if current is not None:
             verified(root, current)  # Don't displace a good backup with damaged files.
-        candidate, key = stage_pair(stage, args)
-        if not (root / key).exists():
-            candidate.rename(root / key)
+        key = restore_pair(root, stage, args).name
         if key != current:
             current, previous = key, current
     elif command == 'repair':
         if (len(args) != 3 or previous is not None or args[0] != current
                 or not re.fullmatch('[0-9a-f]{64}', args[0])):
             raise ValueError('repair requires the sole selection pin and two local assets')
-        candidate, key = stage_pair(stage, args[1:], current)
-        release = root / key
-        if release.is_symlink():
-            raise ValueError('refusing redirected release')
-        if release.exists():
-            try:
-                return verified(root, key)  # Retry after successful publication.
-            except ValueError:
-                # Only a broken directory can be moved aside. A kill between
-                # renames leaves the pin intact and the same repair retryable.
-                release.rename(stage / 'damaged')
-        candidate.rename(release)
-        return verified(root, key)
+        return restore_pair(root, stage, args)
     else:
         if args or not previous:
             raise ValueError('rollback takes no arguments and requires a previous release')

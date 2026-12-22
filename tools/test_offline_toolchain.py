@@ -22,8 +22,10 @@ class RecoveryTests(unittest.TestCase):
         (self.home / 'node').symlink_to(shutil.which('node'))
         self.env = dict(PATH=tmp.name, HOME=tmp.name, TMPDIR=tmp.name,
                         FLAT_HOME=str(self.home / 'flat'))
-        self.airship = self.home / 'airship.js'
-        self.compiler = self.home / 'index.js'
+        pair = self.home / 'pair'
+        pair.mkdir()
+        self.airship = pair / 'airship.js'
+        self.compiler = pair / 'index.js'
         # State-machine double only. The local_dist test uses unmodified real tools.
         self.airship.write_text(r"""
 console.log("A");
@@ -44,8 +46,52 @@ if (process.argv.includes('install')) {
         self.assertEqual(result.returncode == 0, success, result.stderr + result.stdout)
         return result.stdout.strip()
 
+    def pin(self):
+        return hashlib.sha256(b''.join(hashlib.sha256(p.read_bytes()).digest()
+                                       for p in (self.airship, self.compiler))).hexdigest()
+
     def install(self, success=True):
-        return Path(self.cli('install', self.airship, self.compiler, success=success))
+        return Path(self.cli('install', self.pin(), self.airship, self.compiler, success=success))
+
+    def test_pin_required_before_execution(self):
+        marker = self.home / 'executed'
+        self.compiler.write_text(f"require('fs').writeFileSync({str(marker)!r}, 'x')")
+        for args in ((), ('bad',), ('0' * 64,)):
+            self.cli('install', *args, self.airship, self.compiler, success=False)
+            self.assertFalse(marker.exists())
+            self.assertFalse((self.root / 'releases.json').exists())
+        self.install()
+        self.assertTrue(marker.exists())
+
+    def test_pin_checks_exact_entries(self):
+        extra = self.compiler.parent / 'package.json'
+        extra.write_text('{}')
+        self.install(success=False)
+        extra.unlink()
+        self.compiler.write_text("require('fs').mkdirSync(__dirname + '/extra')")
+        self.install(success=False)
+        self.compiler.write_text('console.log("1")')
+        first = self.install()
+        (first / '.hidden').touch()
+        self.cli('flatc', success=False)
+        self.install(success=False)
+        self.cli('repair', first.name, self.airship, self.compiler)
+        self.assertFalse((first / '.hidden').exists())
+
+    def test_pin_reinstalls_damaged_inactive_pair_after_rollback(self):
+        first = self.install()
+        self.compiler.write_text('console.log("2")')
+        pin = self.pin()
+        second = self.install()
+        (second / 'index.js').unlink()
+        self.assertEqual(Path(self.cli('rollback')), first)
+        self.cli('install', first.name, self.airship, self.compiler, success=False)
+        self.assertEqual(self.cli('flatc'), '1')
+        self.assertFalse((second / 'index.js').exists())
+        self.assertEqual(Path(self.cli('install', pin, self.airship, self.compiler)), second)
+        self.assertEqual(self.cli('flatc'), '2')
+        self.assertEqual(Path(self.cli('rollback')), first)
+        self.assertEqual(self.cli('flatc'), '1')
 
     def generated(self):
         packages = self.home / 'packages'
@@ -205,7 +251,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         first = self.install()
         self.compiler.write_text('console.log("2")')
         for phase, expected in [('before', '1'), ('after', '2')]:
-            self.interrupt(phase, 'install', self.airship, self.compiler)
+            self.interrupt(phase, 'install', self.pin(), self.airship, self.compiler)
             self.assertEqual(self.cli('flatc'), expected)
             self.install()
             self.assertEqual(self.cli('flatc'), '2')
@@ -226,7 +272,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         shutil.copyfile(self.root / 'airship.js', self.airship)
         shutil.copyfile(self.root / 'index.js', self.compiler)
         self.root = install_root
-        first = self.install()
+        first = Path(self.cli('install', pin, self.airship, self.compiler))
         self.assertEqual(first.name, pin)
         original = self.compiler.read_bytes()
         for invalid in ('process.exit(0)', 'throw Error("incompatible")'):

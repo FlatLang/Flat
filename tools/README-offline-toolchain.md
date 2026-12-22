@@ -1,6 +1,6 @@
 # Private offline Airship and Flat compiler pair
 
-This opt-in POSIX helper needs Python 3, Node on `PATH`, and two trusted,
+This opt-in POSIX prototype needs Python 3, Node on `PATH`, and two trusted,
 already generated files in one workspace:
 
 - `packages/Airship/dist/airship.js`
@@ -23,18 +23,27 @@ private="$HOME/flat-private"
 mkdir "$private"
 pair="$private/pair-1"
 root="$private/installed"
-pin=$(python3 "$tool" "$pair" package "$PWD")
-printf 'Retain this pin separately: %s\n' "$pin"
-release=$(python3 "$tool" "$root" install "$pair/airship.js" "$pair/index.js")
+python3 "$tool" "$pair" package "$PWD"
+```
+
+Record the printed pin separately at trusted packaging time. At installation,
+retrieve the expected pin from that independent record, not by hashing the
+incoming files or reading a pin shipped with them. For example, with a trusted
+one-line record in `PIN_FILE`:
+
+```sh
+pin=$(cat "$PIN_FILE")
+release=$(python3 "$tool" "$root" install "$pin" "$pair/airship.js" "$pair/index.js")
 test "${release##*/}" = "$pin"
 ```
 
 `package` writes only `airship.js` and `index.js` to a new directory. It does
 not activate them. `install` creates or updates a dedicated, user-owned private
-root and prints the selected directory. The comparison above checks the
-selection **after** activation; install does not accept an expected pin.
-Stop on mismatch. Keep an independent record of the pin and a trusted backup
-of those exact bytes for each release.
+root and prints the selected directory. Both install and repair require those
+exact filenames in one directory with no other entries (even hidden files).
+They compare the staged bytes to the required pin **before** executing the
+probe or changing the selection. Extra entries also invalidate staged and
+installed pairs. Keep a trusted backup outside the root for each pin.
 
 The pin is lowercase hex SHA-256 of the concatenated **raw** SHA-256 digests
 (Airship first, compiler second). It detects changed bytes, not authorship or
@@ -58,11 +67,16 @@ and its installed `--flatc-script`. Do not supply compiler overrides. Use
 pair is offline: packages may still need dependencies, other tools or network
 access. The wrapper does not isolate ordinary commands from your environment.
 
-For an upgrade, package into a fresh path, repeat install, and compare the
-new pin. A distinct upgrade keeps one previous selection. If the active pair
+For an upgrade, package into a fresh path and repeat install with its own
+independently retained pin. A distinct upgrade keeps one previous selection. If the active pair
 breaks and a previous selection exists, use `python3 "$tool" "$root" rollback`.
 Rollback probes the previous pair and consumes that rollback slot. Old release
 directories remain on disk; they are not a multi-step rollback history.
+
+If B is damaged, roll back to healthy A. To try B again, repeat `install`
+with B's saved pin and clean backup. This replaces the damaged inactive B
+and keeps A available for rollback. Install refuses to displace a damaged
+active pair. Retry an interrupted reinstall with the same pin and backup.
 
 If there is **no previous selection**, set `pin` to the independently saved
 pin of the sole current selection and `pair` to its matching backup:
