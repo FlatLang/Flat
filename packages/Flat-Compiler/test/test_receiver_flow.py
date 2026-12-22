@@ -27,7 +27,7 @@ class Main {
 
 
 class ReceiverFlow(unittest.TestCase):
-    def check(self, main=MAIN, error=None, tools=TOOLS, end_column=44):
+    def check(self, main=MAIN, error=None, tools=TOOLS, end_column=44, start_column=20, name="wrapLine"):
         with tempfile.TemporaryDirectory() as tmp:
             src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'Tools.flat'
             src.write_text(main)
@@ -51,10 +51,10 @@ class ReceiverFlow(unittest.TestCase):
                     self.assertTrue(report['complete'], report)
                     record, = report['records']
                     self.assertEqual(record['code'], error)
-                    self.assertIn("'wrapLine'", record['message'])
+                    self.assertIn(f"'{name}'", record['message'])
                     span = record['range']
                     self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
-                                     (6, 20, 6, end_column))
+                                     (6, start_column, 6, end_column))
 
     def test_chain(self):
         self.check()
@@ -73,3 +73,26 @@ class ReceiverFlow(unittest.TestCase):
         source = MAIN.replace('wrapLine(summary, width).join(width)', 'render("value=#{width}", summary).join(width)')
         tools = TOOLS.replace('public static wrapLine', 'public static render(String label, Tools value) -> Tools { return value } public static wrapLine')
         self.check(source, tools=tools)
+
+    def test_immutable_writes(self):
+        assignment = 'summary = Tools(40)'
+        for statement in (assignment, f'let saved = ({assignment})'):
+            for setup, close in [('let summary = Tools(40)', ''),
+                                 ('if (let summary = description) { while (summary.n > 0) {', ' } }')]:
+                source = MAIN.replace('if (let summary = description) {', setup).replace(
+                    'return wrapLine(summary, width).join(width)\n        }', statement + close)
+                start = 13 + statement.index(assignment)
+                with self.subTest(statement=statement, setup=setup):
+                    self.check(source, error='binding.immutable-local', name='summary',
+                               start_column=start, end_column=start + len(assignment))
+
+    def test_mutable_writes(self):
+        self.check(MAIN.replace('return wrapLine(summary, width).join(width)', """var item = summary
+            item = Tools(39)
+            let stored = (item = Tools(item.n + 1))
+            return item.join(width)"""))
+
+    def test_immutable_guard_on_backedge(self):
+        self.check(MAIN.replace('return wrapLine(summary, width).join(width)', """var n = 38
+            while (n < summary.n) { n++; }
+            return n + width"""))

@@ -95,7 +95,7 @@ testable class {
             SourceIdentity("memory:primitive-statements"), "revision:one"
         )
         let syntax = PrimitiveStatementParser().parse([
-            token("let", Token.Type.IDENTIFIER, 1),
+            token("var", Token.Type.IDENTIFIER, 1),
             token("value", Token.Type.IDENTIFIER, 5),
             token("=", Token.Type.SYMBOL, 11),
             token("1", Token.Type.INTEGER, 13),
@@ -124,7 +124,7 @@ testable class {
             SourceIdentity("memory:primitive-compound-binding"), "revision:one"
         )
         let syntax = PrimitiveStatementParser().parse([
-            token("let", Token.Type.IDENTIFIER, 1), token("number", Token.Type.IDENTIFIER, 5),
+            token("var", Token.Type.IDENTIFIER, 1), token("number", Token.Type.IDENTIFIER, 5),
             token("=", Token.Type.SYMBOL, 12), token("20", Token.Type.INTEGER, 14),
             token(";", Token.Type.SYMBOL, 16), token("number", Token.Type.IDENTIFIER, 18),
             token("/=", Token.Type.SYMBOL, 25), token("10", Token.Type.INTEGER, 28),

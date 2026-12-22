@@ -2,6 +2,7 @@ package flat/semantic/binding/primitive
 
 import flat/compiler/models
 import flat/semantic/types
+import flat/semantic/binding/BindingDiagnostic
 
 data class {
     public construct(
@@ -23,5 +24,13 @@ data class {
             identity.symbolKind == "field")) {
             throw Exception("Local read refinement requires exact nullable storage and a lexical symbol")
         }
+    }
+
+    public requireWritable(SourceRange range) {
+        if (mutableStorage || identity.symbolKind == "field") return
+        if (identity.symbolKind == "parameter") throw Exception("Cannot assign lazy parameter '#name'")
+        throw PrimitiveContextBindingException(BindingDiagnostic(
+            "binding.immutable-local", "Cannot assign immutable local '#name'",
+            SyntaxIslandIdentity(range.snapshot, "local-assignment", range.startTokenIndex), range))
     }
 }

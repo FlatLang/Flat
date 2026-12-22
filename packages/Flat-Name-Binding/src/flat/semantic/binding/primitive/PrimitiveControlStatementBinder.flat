@@ -672,8 +672,7 @@ class {
             } else if (statement.class.isOfType(PrimitiveAssignmentSyntax.class)) {
                 let value = (PrimitiveAssignmentSyntax)statement
                 let local = scopeLocals.reverse().firstOrNull({ _.name == value.name })
-                if (local && local.identity.symbolKind == "parameter" && !local.mutableStorage)
-                    throw Exception("Cannot assign lazy parameter '#{value.name}'")
+                if (local) local.requireWritable(value.range)
                 var BoundReferenceExpression staticTarget
                 if (!local || local.identity.symbolKind == "field") {
                     var BoundFieldUnit field = fields.firstOrNull({ _.name == value.name })
@@ -1517,6 +1516,7 @@ class {
             let value = (PrimitiveAssignmentValueSyntax)syntax
             let local = locals.reverse().firstOrNull({ _.name == value.name })
             if (!local) throw Exception("Unknown assignment local '#{value.name}'")
+            local.requireWritable(value.range)
             let target = BoundReferenceExpression(
                 value.range, local.semanticType, local.name, local.identity
             )

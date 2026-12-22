@@ -5015,7 +5015,7 @@ testable class {
     }
 
     async test `structured native String construction covers initializer and value assignment`() {
-        let bodies = ["String output = \"initial\"; while (false) { output = \"next\"; } return output;",
+        let bodies = ["var String output = \"initial\"; while (false) { output = \"next\"; } return output;",
             "var output = this; while ((output = \"next\") != this) { return output; } return output;"]
         for (body in bodies) {
             let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:string-storage-paths"), "one")
@@ -7395,6 +7395,30 @@ testable class {
         try { PrimitiveClassPartitionBinder().bind(syntaxes, snapshot) }
         catch (Exception error) { failure = error.message }
         if (!failure) throw Exception("Incompatible static generic callback accepted")
+    }
+
+    async test `immutable locals reject direct and embedded stores on while backedges`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:immutable-write"), "one")
+        let bodies = [
+            "let item = other; item = other;",
+            "let item = other; let saved = (item = other);",
+            "if (let item = input) { while (item.value > 0) { item = other; } }",
+            "if (let item = input) { while (item.value > 0) { let saved = (item = other); } }"
+        ]
+        for (body in bodies) {
+            let syntaxes = PrimitiveClassSyntax[]
+            let sources = ["class Reader { read(Item? input, Item other) { #{body} } }", "data class Item { visible Int value }"]
+            for (source in sources) {
+                let stream = Lexer().lex(source)
+                stream.emit("start")
+                syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+            }
+            var PrimitiveContextBindingException failure
+            try { PrimitiveClassPartitionBinder().bind(syntaxes, snapshot) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            expect(failure.diagnostic.code).toBe("binding.immutable-local")
+            expect(failure.diagnostic.name).toBe("Cannot assign immutable local 'item'")
+        }
     }
 
     async test `if let retains immutable presence across a call in the true branch`() {

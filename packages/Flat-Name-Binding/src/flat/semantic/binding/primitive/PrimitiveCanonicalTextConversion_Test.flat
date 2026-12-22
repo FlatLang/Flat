@@ -320,7 +320,7 @@ testable class {
     async test `explicit nullable locals and parameters retain absence only at annotated boundaries`() {
         let sources = textSources("Int")
         sources.add(textSource("app", "OptionalText",
-            "class OptionalText { static accept(String? value = null) -> String { return value ?: \"fallback\"; } static run() { let String? absent = null; let String? present = \"text\"; absent = \"updated\"; absent = null; let result = accept(absent); accept(); accept(null); accept(\"boundary\"); let declared = \"nonnull\"; accept(declared); } }"))
+            "class OptionalText { static accept(String? value = null) -> String { return value ?: \"fallback\"; } static run() { var String? absent = null; let String? present = \"text\"; absent = \"updated\"; absent = null; let result = accept(absent); accept(); accept(null); accept(\"boundary\"); let declared = \"nonnull\"; accept(declared); } }"))
         let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
         let owner = units.firstOrNull({ _.identity.name == "OptionalText" })
         let text = units.firstOrNull({ _.identity.name == "String" })
@@ -2228,7 +2228,7 @@ testable class {
     async test `static field writes preserve lexical shadowing and instance method access`() {
         let sources = textSources("Int")
         sources.add(textSource("app", "Trace",
-            "class Trace { static String trace = \"\"; public construct() {} public append() { trace = \"I\"; trace += \"N\"; } static shadow() { let String trace = \"local\"; trace = \"S\"; trace += \"L\"; } }"))
+            "class Trace { static String trace = \"\"; public construct() {} public append() { trace = \"I\"; trace += \"N\"; } static shadow() { var String trace = \"local\"; trace = \"S\"; trace += \"L\"; } }"))
         let owner = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits().firstOrNull({ _.identity.name == "Trace" })
         let field = owner.fieldUnits().firstOrNull({ _.name == "trace" })
         let append = owner.functionUnits().firstOrNull({ _.name == "append" })

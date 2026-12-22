@@ -592,6 +592,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Locals, assignments and loops
 
+- Java: annotations/FinalAnnotation.validate
+- bind: primitive/PrimitiveClassPartitionBinder: immutable locals reject direct and embedded stores on while backedges
+
 - README: Primitive local defaults
 - bind: primitive/PrimitiveStatementBinder: typed primitive locals carry defaults but references reserve storage
 

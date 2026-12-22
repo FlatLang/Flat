@@ -64,14 +64,6 @@ class {
         return false
     }
 
-    // Interpolation can invoke user code, but cannot replace an immutable
-    // condition binding while the enclosing expression is evaluated.
-    static argumentLocals(LocalBinding[] locals) -> LocalBinding[] {
-        return locals.map((local) => !local.mutableStorage &&
-            (local.identity.declaration.declarationKind == "local" ||
-             local.identity.declaration.declarationKind == "declaration-value") ? local : withoutProof(local))
-    }
-
     /** Evaluate a call's effect-free receiver/arguments under current facts;
      * the enclosing sequence discards facts after the call has executed. */
     public static expressionLocals(PrimitiveExpressionSyntax syntax, LocalBinding[] locals) -> LocalBinding[] {
@@ -82,12 +74,12 @@ class {
             // not return updated local facts between segments, so an effectful
             // interpolation must not inherit mutable refinements.
             return value.segmentValues().all((segment) => segment.literal() || stable(segment.expression)) ?
-                locals : argumentLocals(locals)
+                locals : afterCall(locals)
         }
         if (syntax.class.isOfType(PrimitiveCallSyntax.class)) {
             let value = (PrimitiveCallSyntax)syntax
             return value.argumentValues().all((argument) => stable(argument)) &&
-                value.namedArgumentValues().isEmpty ? locals : argumentLocals(locals)
+                value.namedArgumentValues().isEmpty ? locals : afterCall(locals)
         }
         if (syntax.class.isOfType(PrimitiveMemberCallSyntax.class)) {
             let value = (PrimitiveMemberCallSyntax)syntax
@@ -95,7 +87,7 @@ class {
             // proof until selection; callback captures are checked without it.
             return stable(value.receiver) && value.argumentValues().all((argument) =>
                 stable(argument) || argument.class.isOfType(PrimitiveLambdaSyntax.class)) &&
-                value.namedArgumentValues().isEmpty ? locals : argumentLocals(locals)
+                value.namedArgumentValues().isEmpty ? locals : afterCall(locals)
         }
         if (syntax.class.isOfType(PrimitiveAssignmentValueSyntax.class))
             return forget(locals, ((PrimitiveAssignmentValueSyntax)syntax).name)

@@ -1001,6 +1001,7 @@ class {
             let value = (PrimitiveAssignmentValueSyntax)syntax
             let local = locals.reverse().firstOrNull({ _.name == value.name })
             if (!local) throw Exception("Unknown assignment local '#{value.name}'")
+            local.requireWritable(value.range)
             let target = BoundReferenceExpression(
                 value.range, local.semanticType, local.name, local.identity
             )
