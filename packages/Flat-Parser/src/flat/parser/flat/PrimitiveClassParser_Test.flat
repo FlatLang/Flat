@@ -491,6 +491,18 @@ testable class {
         expect(failure.diagnostic.code).toBe("invalid-class-syntax")
     }
 
+    async test `async constructor callback retains generic storage signature`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:deferred"), "one")
+        let stream = Lexer().lex("class Deferred { construct(async work()) {} Box<async func()> action }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 40)
+        let parameter = parsed.constructorValue.parameterValues().first
+        expect(parameter.name).toBe("work")
+        expect(parameter.typeName).toBe("async func()")
+        expect(parameter.range.startTokenIndex).toBe(45)
+        expect(parsed.fieldValues().first.typeName).toBe("Box<async func()>")
+    }
+
     async test `constructor callback preserves inputs and default boundaries`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callbacks"), "one")
         let stream = Lexer().lex("class Options { construct(visible Int limit, check(Int a, Int b) -> Bool, cancelled() -> Bool = { false }, Int depth = 1) {} }")

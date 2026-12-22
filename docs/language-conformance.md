@@ -398,6 +398,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Applied types in explicit lambda parameters
 - Web: posts/first-class-functions: HOW FIRST-CLASS FUNCTIONS WORK
 - Java: lambda/LambdaExpression.decodeStatement
+- parse: PrimitiveClassParser: async constructor callback retains generic storage signature
 - parse: PrimitiveClassParser: constructor callback preserves inputs and default boundaries
 - parse: PrimitiveClassParser: constructor callback missing return type points to equals
 - parse: PrimitiveExpressionParser: single name arrow owns one generic member argument

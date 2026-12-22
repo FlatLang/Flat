@@ -912,8 +912,9 @@ class {
                 else nativeModifier = true
                 index++
             }
-            if (index == start && index + 1 < tokens.count &&
-                tokens[index].type == Token.Type.IDENTIFIER && tokens[index + 1].value == "(") {
+            let callbackName = index < tokens.count && tokens[index].value == "async" ? index + 1 : index
+            if (index == start && callbackName + 1 < tokens.count &&
+                tokens[callbackName].type == Token.Type.IDENTIFIER && tokens[callbackName + 1].value == "(") {
                 let callback = PrimitiveFunctionParser().parseConstructorCallback(tokens, snapshot, tokenIndexOffset, start)
                 if (result.any({ _.name == callback.name })) syntax("Duplicate parameter '#{callback.name}'", start)
                 result.add(callback)

@@ -493,6 +493,11 @@ class {
                     require(",", "Expected generic type argument separator")
                     result += ","
                 }
+                if (index + 2 < tokens.count && tokens[index].value == "async" &&
+                    tokens[index + 1].type == Token.Type.IDENTIFIER && tokens[index + 2].value == "(") {
+                    result += "async "
+                    index++
+                }
                 result += parseTypeName("Expected generic type argument")
                 firstGeneric = false
             }

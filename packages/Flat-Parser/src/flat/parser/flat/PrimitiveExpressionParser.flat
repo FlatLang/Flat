@@ -650,6 +650,9 @@ class {
                 if (name.isEmpty) return String[]
                 arguments.add(name)
                 name = ""
+            } else if (value == "async" && cursor + 2 < tokens.count &&
+                tokens[cursor + 1].type == Token.Type.IDENTIFIER && tokens[cursor + 2].value == "(") {
+                name += "async "
             } else name += value
             cursor++
         }
