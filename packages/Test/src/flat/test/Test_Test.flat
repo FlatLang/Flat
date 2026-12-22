@@ -4,6 +4,23 @@ import static flat/test/Test
 import flat/time/Timer
 
 testable class {
+    test `sync assertions invoke only on demand and propagate unexpected failures`() {
+        var Int calls
+        let TestSync assertion = expect({ calls++; throw TestException("caught") })
+        expect(calls).toBe(0)
+        assertion.toThrow(TestException.class)
+        assertion.toThrowWithMessage(TestException.class, "caught")
+        assertion.toNotThrowWithMessage(TestException.class, "other")
+        expect(calls).toBe(3)
+        expect({ calls++ }).toNotThrow(TestException.class)
+        expect(calls).toBe(4)
+        let unexpected = Exception("original")
+        var Bool propagated = false
+        try { expect({ throw unexpected }).toThrow(TestException.class) }
+        catch (Exception error) { propagated = Object.referenceEquals(error, unexpected) }
+        expect(propagated).toBe(true)
+    }
+
     test `assertion messages preserve absence empty overrides and strict comparisons`() {
         expect(InvalidAssertionException().message == null).toBe(true)
         expect(InvalidAssertionException("").message).toBe("")

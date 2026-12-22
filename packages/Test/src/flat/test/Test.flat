@@ -6,7 +6,7 @@ import flat/primitive/number/RealNumber
 class Test<X> {
     visible static FancyOutputStream out = FancyOutputStream()
 
-    X data
+    visible X data
 
     public construct(this X data) {}
 
@@ -69,77 +69,13 @@ class Test<X> {
         }
     }
 
-    public toThrow(
-        Class exceptionType,
-        String? customMessage = null,
-        Bool soft = false
-    ) {
-        let func() = data
-
-        if (!Exception.catchType(func, exceptionType, soft)) {
-            let message = customMessage ?: "Did not throw exception type #exceptionType"
-
-            throw InvalidAssertionException(message)
-        }
-    }
-
-    public toNotThrow(
-        Class exceptionType,
-        String? customMessage = null,
-        Bool soft = false
-    ) {
-        let func() = data
-
-        if (Exception.catchType(func, exceptionType, soft)) {
-            let message = customMessage ?: "Threw exception type #exceptionType"
-
-            throw InvalidAssertionException(message)
-        }
-    }
-
-    public toThrowWithMessage(
-        Class exceptionType,
-        String expectedMessage,
-        String? customMessage = null,
-        Bool soft = false
-    ) {
-        let func() = data
-        let e = Exception.catchType(func, exceptionType, soft)
-
-        if (e == null) {
-            let message = customMessage ?: "Did not throw exception type #exceptionType"
-
-            throw InvalidAssertionException(message)
-        } else if (e.message != expectedMessage) {
-            let message = customMessage ?: "Exception message of '#e.message' did not match '#expectedMessage'"
-
-            throw InvalidAssertionException(message)
-        }
-    }
-
-    public toNotThrowWithMessage(
-        Class exceptionType,
-        String expectedMessage,
-        String? customMessage = null,
-        Bool soft = false
-    ) {
-        let func() = data
-        let e = Exception.catchType(func, exceptionType, soft)
-
-        if (e != null && e.message == expectedMessage) {
-            let message = customMessage ?: "Threw exception type #exceptionType"
-
-            throw InvalidAssertionException(message)
-        }
-    }
-
     public static fail(String message = "Failure") {
         throw InvalidAssertionException(message)
     }
 
     public static expect<T>(T obj) => Test<T>(obj)
 
-    public static expect(func()) => Test<func()>(func)
+    public static expect(func()) => TestSync(func)
 
     public static expectAsync(async func()) => TestAsync(func)
 

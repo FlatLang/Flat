@@ -1,0 +1,74 @@
+package flat/test
+
+/** Only callback expectations may invoke the supplied value. */
+class TestSync {
+    Test<func()> action
+
+    public construct(func()) {
+        action = Test<func()>(func)
+    }
+
+    public toThrow(
+        Class exceptionType,
+        String? customMessage = null,
+        Bool soft = false
+    ) {
+        let func() = action.data
+
+        if (!Exception.catchType(func, exceptionType, soft)) {
+            let message = customMessage ?: "Did not throw exception type #exceptionType"
+
+            throw InvalidAssertionException(message)
+        }
+    }
+
+    public toNotThrow(
+        Class exceptionType,
+        String? customMessage = null,
+        Bool soft = false
+    ) {
+        let func() = action.data
+
+        if (Exception.catchType(func, exceptionType, soft)) {
+            let message = customMessage ?: "Threw exception type #exceptionType"
+
+            throw InvalidAssertionException(message)
+        }
+    }
+
+    public toThrowWithMessage(
+        Class exceptionType,
+        String expectedMessage,
+        String? customMessage = null,
+        Bool soft = false
+    ) {
+        let func() = action.data
+        let e = Exception.catchType(func, exceptionType, soft)
+
+        if (e == null) {
+            let message = customMessage ?: "Did not throw exception type #exceptionType"
+
+            throw InvalidAssertionException(message)
+        } else if (e.message != expectedMessage) {
+            let message = customMessage ?: "Exception message of '#e.message' did not match '#expectedMessage'"
+
+            throw InvalidAssertionException(message)
+        }
+    }
+
+    public toNotThrowWithMessage(
+        Class exceptionType,
+        String expectedMessage,
+        String? customMessage = null,
+        Bool soft = false
+    ) {
+        let func() = action.data
+        let e = Exception.catchType(func, exceptionType, soft)
+
+        if (e != null && e.message == expectedMessage) {
+            let message = customMessage ?: "Threw exception type #exceptionType"
+
+            throw InvalidAssertionException(message)
+        }
+    }
+}
