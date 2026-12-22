@@ -48,11 +48,11 @@ class Main {
 
 
 class QualifiedStaticTests(unittest.TestCase):
-    def check_call(self, call=CALL, error=None, span=None):
+    def check_call(self, call=CALL, error=None, span=None, program=MAIN):
         with tempfile.TemporaryDirectory() as tmp:
             owner, main = (Path(tmp) / name for name in ('TypeConversions.flat', 'Main.flat'))
             owner.write_text(OWNER)
-            source = MAIN.replace(CALL, call)
+            source = program.replace(CALL, call)
             main.write_text(source)
             for i, inputs in enumerate(((owner, main), (main, owner))):
                 out = Path(tmp) / f'out{i}.js'
@@ -75,6 +75,14 @@ class QualifiedStaticTests(unittest.TestCase):
 
     def test_defaults_order_overloads_and_shadowing(self):
         self.check_call()
+
+    def test_structured_return(self):
+        program = MAIN.replace('return ' + CALL, 'let n = 40; if (n == 0) return 0; return ' + CALL)
+        call = CALL.replace('40', 'n')
+        self.check_call(call, program=program)
+        for invalid, span in [('wrong: hierarchy', 'wrong: hierarchy'), ('hierarchy: false', 'false'),
+                              ('a: 3', 'a: 3')]:
+            self.check_call(call.replace('hierarchy: hierarchy', invalid), 'type.call-no-match', span, program)
 
     def test_rejected_inputs(self):
         for args, code, span in [

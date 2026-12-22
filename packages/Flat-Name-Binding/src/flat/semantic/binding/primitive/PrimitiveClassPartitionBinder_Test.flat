@@ -2971,6 +2971,26 @@ testable class {
         }
     }
 
+    async test `structured static labels use lexical locals`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class TypeConversions { public static classify(Int a, Int b, Bool explicit = false, Consumer? hierarchy = null) -> Int { return a + b; } }",
+            "class Consumer { static check(Consumer? hierarchy) -> Int { let n = 40; if (n == 0) return 0; return TypeConversions.classify(n, 2, hierarchy: hierarchy); } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:structured-label:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let method = units.firstOrNull({ _.identity.name == "Consumer" }).functionUnits().firstOrNull({ _.name == "check" })
+            expect(method.returnType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
     async test `configured static calls map supplied named arguments before checking overloads`() {
         String[] calls = ["combine(right: 2, left: 1)", "combine(1, right: 2)"]
         for (call in calls) {

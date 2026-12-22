@@ -1705,7 +1705,10 @@ class {
                         candidate.ownerType.declarationIdentity.name == ownerName &&
                         candidate.name == value.memberName)
                     if (candidates.isNotEmpty) {
-                        if (value.namedArgumentValues().isNotEmpty) throw Exception("Structured static named calls require argument mapping")
+                        if (value.namedArgumentValues().isNotEmpty) {
+                            return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                                currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
+                        }
                         if (value.typeArgumentNames().isNotEmpty) {
                             let types = value.typeArgumentNames().map({ currentTypeResolver.resolve(_) })
                             candidates = candidates.filter({ _.genericParameters().count == types.count }).map((candidate) => {
