@@ -460,7 +460,12 @@ class {
         throw Exception("Missing braced member or accessor kind")
     }
 
-    supportsAccessors() => activeKind == "field" || activeKind == "array-override"
+    supportsAccessors() -> Bool {
+        if (let kind = activeKind) {
+            return kind == "field" || kind == "array-override"
+        }
+        return false
+    }
 
     clearAccessor() {
         accessorHeaderTokens = Token[]
