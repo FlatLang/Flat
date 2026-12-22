@@ -1,4 +1,5 @@
 """Check scheduling and async callback contracts through the public compiler."""
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -41,8 +42,22 @@ class Main {
                                                              text=True, timeout=10), 'cleanup\ntrue\n')
                 else:
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("No overload of 'from'", result.stdout + result.stderr)
                     self.assertFalse(output.exists())
+                    log = result.stdout + result.stderr
+                    if body == 'return false':
+                        report, = (json.loads(line) for line in log.splitlines()
+                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        self.assertTrue(report['complete'], report)
+                        self.assertEqual(report['diagnosticCount'], 1)
+                        record, = report['records']
+                        self.assertEqual(record['code'], 'type.callback-return')
+                        self.assertEqual(Path(record['source']).resolve(), source.resolve())
+                        self.assertEqual(record['range'], {
+                            'startLine': 8, 'startColumn': 26, 'endLine': 8, 'endColumn': 31,
+                            'startTokenIndex': 59, 'endTokenIndex': 60,
+                        })
+                    else:
+                        self.assertIn("No overload of 'from'", log)
 
     def test_deferred_invocation_capture_and_rejection(self):
         with tempfile.TemporaryDirectory() as tmp:
