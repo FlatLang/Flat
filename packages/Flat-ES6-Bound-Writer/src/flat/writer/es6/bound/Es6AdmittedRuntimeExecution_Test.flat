@@ -72,8 +72,9 @@ testable class {
         Bool[] promiseChoices = [false, true]
         for (asyncCall in asyncChoices) {
             for (preservePromise in promiseChoices) {
+                let SemanticType[] parameterTypes = [intType, intType]
                 let target = CallableSignature(fixture.symbol("method", "selected", 402), "selected",
-                    CallableKind("static-method"), [intType, intType], intType, ownerType,
+                    CallableKind("static-method"), parameterTypes, intType, ownerType,
                     asyncFunction: asyncCall)
                 let method = Es6NameMangler.mangle(target.identity.declaration.value)
                 let left = BoundLiteralExpression(range, intType, "left()")
