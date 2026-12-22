@@ -6,16 +6,16 @@ import flat/primitive/number/RealNumber
 class {
     visible static FancyOutputStream out = FancyOutputStream()
 
-    Object data
+    Test<async func()> action
 
-    public construct(this Object data) {}
+    public construct(async func()) { action = Test<async func()>(func) }
 
     public async toThrow(
         Class exceptionType,
         String? customMessage = null,
         Bool soft = false
     ) {
-        let async func() = data
+        let async func() = action.data
 
         if (!Exception.catchTypeAsync(func, exceptionType, soft)) {
             let message = customMessage ?: "Did not throw exception type #exceptionType"
@@ -29,7 +29,7 @@ class {
         String? customMessage = null,
         Bool soft = false
     ) {
-        let async func() = data
+        let async func() = action.data
 
         if (Exception.catchTypeAsync(func, exceptionType, soft)) {
             let message = customMessage ?: "Threw exception type #exceptionType"
@@ -38,21 +38,19 @@ class {
         }
     }
 
-    public async toThrowWithMessage<TExceptionType>(
-        Class<TExceptionType> exceptionType,
+    public async toThrowWithMessage(
+        Class exceptionType,
         String? customMessage = null,
         Bool soft = false
     ) -> Test<String?> {
-        let async func() = data
+        let async func() = action.data
         let e = Exception.catchTypeAsync(func, exceptionType, soft)
 
-        if (e == null) {
-            let message = customMessage ?: "Did not throw exception type #exceptionType"
-
-            throw InvalidAssertionException(message)
+        if (e != null) {
+            return Test<String?>(e.message)
         }
-
-        return Test<String?>(e.message)
+        let message = customMessage ?: "Did not throw exception type #exceptionType"
+        throw InvalidAssertionException(message)
     }
 
     public async toNotThrowWithMessage(
@@ -61,7 +59,7 @@ class {
         String? customMessage = null,
         Bool soft = false
     ) {
-        let async func() = data
+        let async func() = action.data
         let e = Exception.catchTypeAsync(func, exceptionType, soft)
 
         if (e != null && e.message == expectedMessage) {
