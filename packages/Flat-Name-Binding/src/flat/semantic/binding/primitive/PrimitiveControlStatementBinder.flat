@@ -1121,7 +1121,8 @@ class {
                 currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy,
                 storageTarget: destination)
         }
-        if (syntax.class.isOfType(PrimitiveArmValueSyntax.class) ||
+        if (syntax.class.isOfType(PrimitiveRegexSyntax.class) ||
+            syntax.class.isOfType(PrimitiveArmValueSyntax.class) ||
             syntax.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class) ||
             (syntax.class.isOfType(PrimitiveConstructionSyntax.class) &&
                 (((PrimitiveConstructionSyntax)syntax).namedArgumentValues().isNotEmpty ||

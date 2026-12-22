@@ -1,0 +1,57 @@
+"""Regex literals use scoped Pattern construction and retain backslashes."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+CLI = Path(__file__).resolve().parents[1] / 'dist/es6/index.js'
+PATTERN = '''package lib
+class Pattern { public construct(visible String pattern) {} }
+'''
+MAIN = r'''package app
+import lib/Pattern
+class Main {
+    public static main() {
+        let regex = /a\.b/;
+        let text = regex.pattern
+        external { console.log(#{text}); }
+    }
+}
+'''
+
+
+class RegexLiteral(unittest.TestCase):
+    def check(self, client=MAIN, owner=PATTERN, error=None, span=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            main, pattern = Path(tmp, 'Main.flat'), Path(tmp, 'Pattern.flat')
+            main.write_text(client)
+            pattern.write_text(owner)
+            for i, order in enumerate(((main, pattern), (pattern, main))):
+                out = Path(tmp, f'{i}.js')
+                result = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main', 'app/Main', '-o', out],
+                                        cwd=tmp, capture_output=True, text=True, timeout=60)
+                log = result.stdout + result.stderr
+                if error is None:
+                    self.assertEqual(result.returncode, 0, log[-800:])
+                    self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'a\\.b\n')
+                    continue
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(out.exists())
+                report = next(json.loads(line) for line in log.splitlines() if 'diagnostics.v1' in line)
+                self.assertTrue(report['complete'])
+                record, = report['records']
+                self.assertEqual(record['code'], error)
+                self.assertEqual(Path(record['source']).resolve(), main.resolve())
+                start, end, first, last = span
+                self.assertEqual(record['range'], dict(startLine=5, endLine=5, startColumn=start,
+                                                       endColumn=end, startTokenIndex=first, endTokenIndex=last))
+
+    def test_literal(self):
+        self.check()
+
+    def test_literal_errors(self):
+        self.check(client=MAIN.replace('b/;', 'b/i;'), error='binding.regex-flags', span=(21, 28, 18, 25))
+        self.check(client=MAIN.replace('import lib/Pattern', ''),
+                   error='binding.type-unresolved', span=(21, 27, 14, 20))
+        self.check(owner=PATTERN.replace('String', 'Int'), error='type.call-no-match', span=(21, 27, 18, 24))

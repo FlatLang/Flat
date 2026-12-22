@@ -3413,6 +3413,18 @@ class {
             throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
                 SyntaxIslandIdentity(value.range.snapshot, "unresolved-reference", value.range.startTokenIndex), diagnostic.range))
         }
+        if (syntax.class.isOfType(PrimitiveRegexSyntax.class)) {
+            let regex = (PrimitiveRegexSyntax)syntax
+            if (regex.flagSource.isNotEmpty) throw PrimitiveContextBindingException(BindingDiagnostic(
+                "binding.regex-flags", "Pattern literals do not support flags",
+                SyntaxIslandIdentity(regex.range.snapshot, "regex", regex.range.startTokenIndex), regex.range))
+            // Pattern consumes the raw regex body, not a decoded Flat string.
+            let escaped = regex.patternSource.replace("\\", "\\\\").replace("\"", "\\\"")
+            let text = PrimitiveLiteralSyntax(regex.range, Token.Type.STRING, "\"" + escaped + "\"")
+            let operands = PrimitiveExpressionSyntax[]
+            operands.add(text)
+            return expression(PrimitiveConstructionSyntax(regex.range, "Pattern", operands), receiver, fields, locals)
+        }
         if (syntax.class.isOfType(PrimitiveConstructionSyntax.class)) {
             let value = (PrimitiveConstructionSyntax)syntax
             let typeArguments = value.typeArgumentNames()

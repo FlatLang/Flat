@@ -549,6 +549,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Strings and interpolation
 
+- parse: PrimitiveExpressionParser: regex in operand position leaves division infix
+- bind: primitive/PrimitiveClassPartitionBinder: regex literal constructs the scoped Pattern with escaped text
 - bind: primitive/PrimitiveClassBinder: static interpolation retains canonical field owner
 
 - ir: BoundIR: interpolation segments require exactly one payload
