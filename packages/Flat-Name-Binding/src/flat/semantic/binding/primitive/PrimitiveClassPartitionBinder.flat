@@ -298,6 +298,10 @@ class {
                             implementation.nativeArrayReturnModifierRange ? memberResolver.resolveNativeArrayStorage(implementation.returnTypeName) :
                             implementation.nativeReturnModifierRange && implementation.returnTypeName == "String" ? SemanticTypes.stringType() :
                             memberResolver.resolve(implementation.returnTypeName)
+                        if (returnType.kind() == "unknown" && parameters.isNotEmpty && implementation.parameterValues().isEmpty) {
+                            let forwarded = forwardedContractResult(contract, implementation, memberResolver)
+                            if (forwarded) returnType = forwarded
+                        }
                         if (returnType.kind() == "unknown") {
                             var CallableSignature published
                             for (candidate in signatures) {
@@ -514,6 +518,24 @@ class {
         }
         storageUnits.addAll(units)
         return PrimitiveClassPartitionBindingResult(storageUnits)
+    }
+
+    forwardedContractResult(PrimitiveInterfaceSyntax contract, PrimitiveFunctionSyntax method,
+        PrimitiveStructuralTypeResolver resolver) -> SemanticType? => null {
+        let body = method.statements()
+        if (body.count != 1 || !body.first.class.isOfType(PrimitiveReturnSyntax.class)) return null
+        let statement = (Object)body.first
+        let expression = ((PrimitiveReturnSyntax)statement).value
+        if (!expression || !expression.class.isOfType(PrimitiveCallSyntax.class)) return null
+        let call = (PrimitiveCallSyntax)expression
+        let matches = contract.methodValues().filter({ _.name == call.name })
+        if (matches.count != 1) return null
+        let target = matches.first.declaration()
+        if (!target || target.inferredReturnType || target.genericParameterNames().isNotEmpty ||
+            target.asyncMethod || target.nativeArrayReturnModifierRange || target.nativeReturnModifierRange ||
+            target.returnTypeName == "this" || target.parameterValues().count != call.argumentValues().count ||
+            call.namedArgumentValues().isNotEmpty) return null
+        return resolver.resolve(target.returnTypeName)
     }
 
     // Follow only unique forwarding edges; leave cycles and ambiguity to typed binding.
