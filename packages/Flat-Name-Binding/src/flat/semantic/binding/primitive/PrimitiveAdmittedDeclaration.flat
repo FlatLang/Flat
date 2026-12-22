@@ -1,0 +1,15 @@
+package flat/semantic/binding/primitive
+
+import flat/compiler/models
+import flat/parser/flat
+
+/** One source declaration, shared by the component's ordered lookup views. */
+class {
+    visible String key
+
+    public construct(visible PrimitiveSourceBindingContext source, visible DeclarationIdentity identity,
+        visible String qualified, visible PrimitiveClassSyntax? syntax = null,
+        visible PrimitiveInterfaceSyntax? contract = null) {
+        key = identity.value
+    }
+}

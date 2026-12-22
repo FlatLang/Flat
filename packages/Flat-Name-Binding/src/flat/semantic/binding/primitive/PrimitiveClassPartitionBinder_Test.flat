@@ -600,6 +600,36 @@ testable class {
         }
     }
 
+    async test `component shares exact identities but not result arrays or private access`() {
+        let library = SourceSnapshotIdentity(SourceIdentity("lib/Outer.flat"), "one")
+        let stream = Lexer().lex("class Outer { private static class Secret {} }")
+        stream.emit("start")
+        let outer = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), library)
+        let source = PrimitiveSourceBindingContext("lib", library, [outer])
+        let app = SourceSnapshotIdentity(SourceIdentity("app/Main.flat"), "one")
+        let other = Lexer().lex("class Main {}")
+        other.emit("start")
+        let main = PrimitiveClassParser().parse(other.consumeAll<Token>("data"), app)
+        let consumer = PrimitiveSourceBindingContext("app", app, [main],
+            importValues: [PrimitiveBindingImport("lib/Outer", main.range)])
+        let context = PrimitiveResolvedDeclarationContext(consumer, [consumer, source])
+        let root = context.resolve("Outer", main.range)
+        let inside = context.scopeFor(root)
+        let secret = inside.resolve("Outer.Secret", outer.range)
+        expect(secret.value).toBe(context.classIdentity(outer.nestedClasses().first).value)
+        var PrimitiveContextBindingException failure
+        try { context.resolve("Outer.Secret", main.range) }
+        catch (PrimitiveContextBindingException error) { failure = error }
+        if (!failure) throw Exception("Private nested class escaped its owner")
+        expect(failure.diagnostic.code).toBe("binding.import-private")
+        expect(failure.diagnostic.range).toBe(main.range)
+        let result = inside.candidates("lib/Outer")
+        result.add(secret)
+        let again = inside.scopeForSnapshot(app).candidates("lib/Outer")
+        expect(again.count).toBe(1)
+        expect(Object.referenceEquals(root, again.first)).toBe(true)
+    }
+
     async test `dotted import selects the exact nested identity in either source order`() {
         let library = SourceSnapshotIdentity(SourceIdentity("lib/Outer.flat"), "one")
         let stream = Lexer().lex("class Outer { class Inner { class Error {} } }")
@@ -5851,20 +5881,29 @@ testable class {
         let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
         let method = units.firstOrNull({ _.identity.name == "Use" }).functionUnits().firstOrNull({ _.name == "run" })
         expect(method.returnType.value()).toBe(units.first.semanticType.value())
-        let conflicting = PrimitiveSourceBindingContext("consumer", snapshot, [syntaxes[3]],
-            importValues: [PrimitiveBindingImport("library", syntaxes[3].range),
-                PrimitiveBindingImport("other/First", syntaxes[3].range)])
-        let conflicts = PrimitiveSourceBindingContext[]
-        conflicts.add(contexts[0])
-        conflicts.add(contexts[1])
-        conflicts.add(conflicting)
-        var PrimitiveContextBindingException failure
-        try { PrimitiveClassPartitionBinder().bindContexts(conflicts) }
-        catch (PrimitiveContextBindingException error) { failure = error }
-        if (!failure) throw Exception("Namespace collision accepted")
-        expect(failure.diagnostic.code).toBe("binding.import-ambiguous")
-        expect(failure.diagnostic.range).toBe(syntaxes[3].range)
-        expect(failure.diagnostic.candidateValues.count).toBe(2)
+        let imports = [PrimitiveBindingImport("library", syntaxes[3].range),
+            PrimitiveBindingImport("other/First", syntaxes[3].range)]
+        let scope = PrimitiveResolvedDeclarationContext(contexts.first, contexts)
+        let identities = [scope.classIdentity(syntaxes[0]).value, scope.classIdentity(syntaxes[2]).value]
+        let expected = identities.sort({ _a.compareTo(_b) })
+        let orders = [false, true]
+        for (reversed in orders) {
+            let conflicting = PrimitiveSourceBindingContext("consumer", snapshot, [syntaxes[3]],
+                importValues: reversed ? imports.reverse() : imports)
+            let conflicts = PrimitiveSourceBindingContext[]
+            conflicts.add(contexts[0])
+            conflicts.add(contexts[1])
+            conflicts.add(conflicting)
+            var PrimitiveContextBindingException failure
+            try { PrimitiveClassPartitionBinder().bindContexts(reversed ? conflicts.reverse() : conflicts) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            if (!failure) throw Exception("Namespace collision accepted")
+            expect(failure.diagnostic.code).toBe("binding.import-ambiguous")
+            expect(failure.diagnostic.range).toBe(syntaxes[3].range)
+            expect(failure.diagnostic.candidateValues.count).toBe(2)
+            expect(failure.diagnostic.candidateValues.first).toBe(expected.first)
+            expect(failure.diagnostic.candidateValues.last).toBe(expected.last)
+        }
     }
 
     async test `retains declared collection result through namespace binding`() {

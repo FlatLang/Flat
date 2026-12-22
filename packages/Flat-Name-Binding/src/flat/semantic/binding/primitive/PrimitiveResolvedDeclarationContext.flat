@@ -7,59 +7,48 @@ import flat/semantic/binding/BindingDiagnostic
 
 /** One immutable owner-local declaration view within a finite admitted component. */
 class {
+    var PrimitiveDeclarationLookup lookup
     var PrimitiveSourceBindingContext[] sources
     var PrimitiveSourceBindingContext[] lexicalSources
     visible PrimitiveSourceBindingContext owner
+    visible PrimitiveClassSyntax? lexicalType
 
     public construct(PrimitiveSourceBindingContext owner, PrimitiveSourceBindingContext[] contexts,
         PrimitiveSourceBindingContext[] lexicalSources = PrimitiveSourceBindingContext[],
-        visible PrimitiveClassSyntax? lexicalType = null) {
+        PrimitiveClassSyntax? lexicalType = null) {
         if (!owner || !contexts || contexts.any({ !_ })) throw Exception("Resolved declaration scope requires sources")
+        this.lexicalType = lexicalType
         this.owner = owner
         sources = PrimitiveSourceBindingContext[]:addAll(contexts)
+        lookup = PrimitiveDeclarationLookup(sources)
         this.lexicalSources = PrimitiveSourceBindingContext[]:addAll(lexicalSources)
         if (this.lexicalSources.isEmpty) this.lexicalSources.add(owner)
     }
 
-    public classIdentity(PrimitiveClassSyntax syntax) -> DeclarationIdentity => DeclarationIdentity(
-        SyntaxIslandIdentity(syntax.range.snapshot, "class", syntax.range.startTokenIndex), "class", syntax.name)
-
-    public interfaceIdentity(PrimitiveInterfaceSyntax syntax) -> DeclarationIdentity => DeclarationIdentity(
-        SyntaxIslandIdentity(syntax.range.snapshot, "interface", syntax.range.startTokenIndex), "interface", syntax.name)
-
-    public candidates(String qualifiedName) -> DeclarationIdentity[] {
-        let result = DeclarationIdentity[]
-        for (source in sources) {
-            for (syntax in source.allClassValues()) {
-                let qualified = source.qualifiedClassName(syntax)
-                if (qualified == qualifiedName) {
-                    let identity = classIdentity(syntax)
-                    if (result.none((existing) => existing.value == identity.value)) result.add(identity)
-                }
-            }
-            for (syntax in source.interfaceValues()) {
-                let qualified = source.namespaceName.isEmpty ? syntax.name : "#{source.namespaceName}/#{syntax.name}"
-                if (qualified == qualifiedName) {
-                    let identity = interfaceIdentity(syntax)
-                    if (result.none((existing) => existing.value == identity.value)) result.add(identity)
-                }
-            }
-        }
-        return result.sort({ _a.value.compareTo(_b.value) })
+    private construct(PrimitiveResolvedDeclarationContext component, PrimitiveSourceBindingContext owner,
+        PrimitiveSourceBindingContext lexical, PrimitiveClassSyntax? lexicalType) {
+        this.lexicalType = lexicalType
+        this.owner = owner
+        sources = component.sources
+        lookup = component.lookup
+        lexicalSources = [lexical]
     }
+
+    public scopeForSource(PrimitiveSourceBindingContext source, PrimitiveClassSyntax? syntax = null) -> PrimitiveResolvedDeclarationContext =>
+        PrimitiveResolvedDeclarationContext(this, source, source, syntax)
+
+    public classIdentity(PrimitiveClassSyntax syntax) -> DeclarationIdentity => PrimitiveDeclarationLookup.classIdentity(syntax)
+
+    public interfaceIdentity(PrimitiveInterfaceSyntax syntax) -> DeclarationIdentity => PrimitiveDeclarationLookup.interfaceIdentity(syntax)
+
+    public candidates(String qualifiedName) -> DeclarationIdentity[] => lookup.candidates(qualifiedName)
 
     /** Match a class first, otherwise expand exactly the admitted namespace, as Flat imports do. */
     importCandidates(String importedName, SourceRange? importRange = null) -> DeclarationIdentity[] {
         if (importedName.contains(".")) return nestedImportCandidates(importedName, importRange)
         let exact = candidates(importedName)
         if (exact.isNotEmpty) return exact
-        let result = DeclarationIdentity[]
-        for (source in sources) {
-            if (source.namespaceName != importedName) continue
-            for (syntax in source.namespaceClasses()) result.add(classIdentity(syntax))
-            for (syntax in source.interfaceValues()) result.add(interfaceIdentity(syntax))
-        }
-        return result.sort({ _a.value.compareTo(_b.value) })
+        return lookup.candidates(importedName, namespaceOnly: true)
     }
 
     // Slashes select a namespace; dots walk only children of the selected root.
@@ -275,16 +264,8 @@ class {
 
     /** Canonical spelling is used only while transporting already-resolved syntax type edges. */
     public qualifiedName(DeclarationIdentity identity) -> String {
-        for (source in sources) {
-            for (syntax in source.allClassValues()) {
-                if (classIdentity(syntax).value == identity.value)
-                    return source.qualifiedClassName(syntax)
-            }
-            for (syntax in source.interfaceValues()) {
-                if (interfaceIdentity(syntax).value == identity.value)
-                    return source.namespaceName.isEmpty ? syntax.name : source.namespaceName + "/" + syntax.name
-            }
-        }
+        let entry = lookup.declaration(identity)
+        if (entry) return entry.qualified
         throw Exception("Declaration identity is not admitted in this context")
     }
 
@@ -319,21 +300,9 @@ class {
         return found.first
     }
 
-    public classFor(DeclarationIdentity identity) -> PrimitiveClassSyntax {
-        for (source in sources) {
-            let syntax = source.allClassValues().firstOrNull({ classIdentity(_).value == identity.value })
-            if (syntax) return syntax
-        }
-        return null
-    }
+    public classFor(DeclarationIdentity identity) -> PrimitiveClassSyntax => lookup.declaration(identity)?.syntax
 
-    public interfaceFor(DeclarationIdentity identity) -> PrimitiveInterfaceSyntax {
-        for (source in sources) {
-            let syntax = source.interfaceValues().firstOrNull({ interfaceIdentity(_).value == identity.value })
-            if (syntax) return syntax
-        }
-        return null
-    }
+    public interfaceFor(DeclarationIdentity identity) -> PrimitiveInterfaceSyntax => lookup.declaration(identity)?.contract
 
     public scopeForSnapshot(SourceSnapshotIdentity snapshot) -> PrimitiveResolvedDeclarationContext {
         let source = sources.firstOrNull({ _.snapshot == snapshot })
@@ -342,16 +311,14 @@ class {
         // and configured defaults are lexical to the source that wrote this member.
         // Merging target declarations must never merge their import namespaces.
         if (lexicalType && source.namespaceName == owner.namespaceName) {
-            return PrimitiveResolvedDeclarationContext(owner, sources, [source], lexicalType)
+            return PrimitiveResolvedDeclarationContext(this, owner, source, lexicalType)
         }
-        return PrimitiveResolvedDeclarationContext(source, sources)
+        return scopeForSource(source)
     }
 
     public scopeFor(DeclarationIdentity identity) -> PrimitiveResolvedDeclarationContext {
-        let source = sources.firstOrNull((candidate) =>
-            candidate.allClassValues().any((syntax) => classIdentity(syntax).value == identity.value) ||
-            candidate.interfaceValues().any((syntax) => interfaceIdentity(syntax).value == identity.value))
-        if (!source) throw Exception("Resolved declaration requires an admitted owner")
-        return PrimitiveResolvedDeclarationContext(source, sources, lexicalType: classFor(identity))
+        let entry = lookup.declaration(identity)
+        if (!entry) throw Exception("Resolved declaration requires an admitted owner")
+        return scopeForSource(entry.source, entry.syntax)
     }
 }

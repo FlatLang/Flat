@@ -1,0 +1,77 @@
+package flat/semantic/binding/primitive
+
+import flat/compiler/models
+import flat/parser/flat
+
+/** Built once from admitted declarations. No lexical decisions or query keys are retained. */
+class {
+    var PrimitiveAdmittedDeclaration[] exact
+    var PrimitiveAdmittedDeclaration[] identities
+    var PrimitiveAdmittedDeclaration[] exports
+
+    public construct(PrimitiveSourceBindingContext[] sources) {
+        let entries = PrimitiveAdmittedDeclaration[]
+        let roots = PrimitiveAdmittedDeclaration[]
+        for (source in sources) {
+            let namespaceRoots = source.namespaceClasses()
+            for (syntax in source.allClassValues()) {
+                let entry = PrimitiveAdmittedDeclaration(source, classIdentity(syntax),
+                    source.qualifiedClassName(syntax), syntax)
+                entries.add(entry)
+                if (!syntax.enclosingPath && namespaceRoots.any({ Object.referenceEquals(_, syntax) })) roots.add(entry)
+            }
+            for (contract in source.interfaceValues()) {
+                let qualified = source.namespaceName.isEmpty ? contract.name : source.namespaceName + "/" + contract.name
+                let entry = PrimitiveAdmittedDeclaration(source, interfaceIdentity(contract), qualified, contract: contract)
+                entries.add(entry)
+                roots.add(entry)
+            }
+        }
+        identities = PrimitiveAdmittedDeclaration[]:addAll(entries)
+        identities = identities.sort({ _a.key.compareTo(_b.key) })
+        exact = entries.sort({ _a.qualified.compareTo(_b.qualified) })
+        exports = roots.sort({ _a.source.namespaceName.compareTo(_b.source.namespaceName) })
+    }
+
+    public static classIdentity(PrimitiveClassSyntax syntax) -> DeclarationIdentity => DeclarationIdentity(
+        SyntaxIslandIdentity(syntax.range.snapshot, "class", syntax.range.startTokenIndex), "class", syntax.name)
+
+    public static interfaceIdentity(PrimitiveInterfaceSyntax syntax) -> DeclarationIdentity => DeclarationIdentity(
+        SyntaxIslandIdentity(syntax.range.snapshot, "interface", syntax.range.startTokenIndex), "interface", syntax.name)
+
+    public declaration(DeclarationIdentity identity) -> PrimitiveAdmittedDeclaration {
+        let key = identity.value
+        var Int low = 0
+        var Int high = identities.count
+        while (low < high) {
+            let mid = low + (high - low) / 2
+            if (identities[mid].key.compareTo(key) < 0) low = mid + 1
+            else high = mid
+        }
+        if (low < identities.count && identities[low].key == key) return identities[low]
+        return null
+    }
+
+    // Return fresh arrays: lexical lookup may append imports to an empty exact result.
+    public candidates(String name, Bool namespaceOnly = false) -> DeclarationIdentity[] {
+        let entries = namespaceOnly ? exports : exact
+        var Int low = 0
+        var Int high = entries.count
+        while (low < high) {
+            let mid = low + (high - low) / 2
+            let entry = entries[mid]
+            let key = namespaceOnly ? entry.source.namespaceName : entry.qualified
+            if (key.compareTo(name) < 0) low = mid + 1
+            else high = mid
+        }
+        let result = DeclarationIdentity[]
+        while (low < entries.count) {
+            let entry = entries[low++]
+            let key = namespaceOnly ? entry.source.namespaceName : entry.qualified
+            if (key != name) break
+            if (namespaceOnly || result.none({ _.value == entry.key })) result.add(entry.identity)
+        }
+        if (result.count < 2) return result
+        return result.sort({ _a.value.compareTo(_b.value) })
+    }
+}
