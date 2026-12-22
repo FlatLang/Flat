@@ -609,6 +609,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - driver: CompilerEvidence: partial diagnostic evidence preserves exact typed ranges without claiming completeness
 - bind: primitive/PrimitiveCanonicalTextConversion: throwing absent branch proves the continuing local read
 - bind: primitive/PrimitiveCanonicalTextConversion: guarded throw reads a proved local without changing storage
+- bind: primitive/PrimitiveCanonicalTextConversion: nested condition captures retain immutable outer snapshots
 - driver: CompilerPackage: explicit nullable local guards fallback and parameter execute absent and present paths
 - driver: CompilerPackage: nullable guard cannot authorize reassigned or unguarded dereference or nonnullable argument
 - driver: CompilerPackage: safe nullable callback skips null receiver arguments and evaluates live receiver once

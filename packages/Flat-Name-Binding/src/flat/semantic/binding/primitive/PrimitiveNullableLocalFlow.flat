@@ -247,8 +247,8 @@ class {
         let locals = available(syntax, incomingLocals, truth ? 1 : 2)
         if (syntax.class.isOfType(PrimitiveDeclarationValueSyntax.class)) {
             // This test observes fresh local storage, never a stable field fact.
-            // Initialization may have effects: discard all older proofs first.
-            let cleared = clear(locals)
+            // An initializer can affect mutable storage, not earlier immutable snapshots.
+            let cleared = afterCall(locals)
             var BoundExpression observed = checked
             if (observed.class.isOfType(BoundBinaryExpression.class)) {
                 let comparison = (BoundBinaryExpression)observed
