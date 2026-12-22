@@ -2130,6 +2130,18 @@ testable class {
         expect(rejected).toBe(true)
     }
 
+    async test `structured qualified static calls construct source text after a local argument`() {
+        let sources = textSources("Int")
+        sources.add(textSource("flat", "Sink",
+            "class Sink { public static write(Int key, String text) {} }"))
+        sources.add(textSource("flat", "Caller",
+            "class Caller { public run(Int key) { if (key > 0) { Sink.write(key, \"previous\"); } } }"))
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Caller" })
+        let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+        expect(method.statements().count).toBe(1)
+    }
+
     async test `production static text call constructs literal arguments without changing declared input`() {
         let sources = textSources("Int")
         sources.add(textSource("core/workloads", "ProductionCoreWorkload",
