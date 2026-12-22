@@ -15,14 +15,14 @@ extension class {
         return output
     }
 
-    public startsWith(String this, Pattern search) => indexOf(search) == 0
-    public contains(String this, Pattern search) => indexOf(search) >= 0
-    public endsWith(String this, Pattern search) => count > 0 && indexOf(search) == count - search.pattern.count
+    public startsWith(String this, Pattern search) => Regex.firstMatchIndex(search, this) == 0
+    public contains(String this, Pattern search) => Regex.firstMatchIndex(search, this) >= 0
+    public endsWith(String this, Pattern search) => this.count > 0 && Regex.firstMatchIndex(search, this) == this.count - search.pattern.count
 
     public matches(String this, Pattern pattern) -> Bool {
     	var matches = Regex.getMatches(pattern, this)
 
-    	return matches.count == 1 && matches[0].start == 0 && matches[0].end == count
+        return matches.count == 1 && matches[0].start == 0 && matches[0].end == this.count
     }
 
     /// Get the first index at or after the start index that the given pattern occurs.
@@ -32,11 +32,6 @@ extension class {
     /// direction: The direction to search in, positive = to the right, negative = to the left.
     /// defaultReturnValue: The default value returned if no match is met.
     /// return: The index of the match.
-    public indexOf(String this, Pattern search, Int start = 0, Int direction = 1, Int defaultReturnValue = -1) => defaultReturnValue {
-    	var first = Regex.getMatches(search, this).first
-
-    	if (first) {
-    		return first.start
-    	}
-    }
+    public indexOf(String this, Pattern search, Int start = 0, Int direction = 1, Int defaultReturnValue = -1) =>
+        Regex.firstMatchIndex(search, this, defaultReturnValue)
 }

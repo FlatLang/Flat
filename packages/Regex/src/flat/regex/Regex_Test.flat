@@ -1,8 +1,20 @@
 package flat/regex
 
 import flat/regex/Regex
+import flat/regex/RegexStringExtensions
 
 testable class {
+    [Target js]
+    test `pattern predicates use regex positions and reject misses`() {
+        let pattern = Pattern("a+")
+        expect("aab".startsWith(pattern)).toBe(true)
+        expect("baa".startsWith(pattern)).toBe(false)
+        expect("baa".contains(pattern)).toBe(true)
+        expect("bbb".contains(pattern)).toBe(false)
+        expect("ba".endsWith(Pattern("a"))).toBe(true)
+        expect("ab".endsWith(Pattern("a"))).toBe(false)
+        expect("aa".matches(pattern)).toBe(true)
+    }
     [Target js]
     test `string and pattern searches return the same match counts`() {
         let pattern = Pattern("a+")
