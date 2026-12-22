@@ -55,8 +55,10 @@ class NestedStatic(unittest.TestCase):
                     if error:
                         self.assertNotEqual(result.returncode, 0)
                         self.assertFalse(out.exists())
-                        report = next(json.loads(line) for line in log.splitlines() if 'diagnostics.v1' in line)
+                        report, = (json.loads(line) for line in log.splitlines()
+                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
                         self.assertTrue(report['complete'], log[-650:])
+                        self.assertEqual(report['diagnosticCount'], 1)
                         record, = report['records']
                         self.assertEqual(Path(record['source']).resolve(), files[-1].resolve())
                         code, first, column, start, end = error
@@ -75,7 +77,8 @@ class NestedStatic(unittest.TestCase):
             ('visible static', 'static', 'binding.inaccessible-field', 57, 23),
             ('visible static', 'visible', 'binding.unresolved-member', 57, 23),
             ('class Type', 'private class Type', 'binding.import-private', 52, 21),
-            ('class Type', 'class Different', 'binding.unresolved-reference', 47, 19),
+            # Token resolves via the import; only Token.Type is missing.
+            ('class Type', 'class Different', 'binding.unresolved-member', 52, 21),
             ('CODE', 'MISSING', 'binding.unresolved-member', 57, 23),
         ]:
             with self.subTest(after=after):

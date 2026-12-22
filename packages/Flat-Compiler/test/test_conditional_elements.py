@@ -51,21 +51,28 @@ class ConditionalElements(unittest.TestCase):
                         continue
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(out.exists())
-                    report = next(json.loads(row) for row in log.splitlines()
-                                  if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                    report, = (json.loads(row) for row in log.splitlines()
+                               if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
                     self.assertTrue(report['complete'], report)
+                    self.assertEqual(report['diagnosticCount'], 1)
                     record, = report['records']
-                    self.assertEqual(record['code'], error[0])
-                    self.assertIn(error[1], record['message'])
-                    span = record['range']
-                    self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
-                                     error[2])
+                    self.assertEqual(Path(record['source']).resolve(), src.resolve())
+                    code, message, first, column, start, end = error
+                    self.assertEqual(record['code'], code)
+                    self.assertIn(message, record['message'])
+                    self.assertEqual(record['range'], dict(startLine=5, endLine=5, startColumn=first,
+                                                           endColumn=column, startTokenIndex=start, endTokenIndex=end))
 
     def test_guarded(self):
         self.check()
         self.check(MAIN.replace('types.add(value)', 'types.addAll([value])'))
 
     def test_strict_elements(self):
-        for element in ('show ? value : null', 'true'):
-            self.check(MAIN.replace('if (show) types.add(value)', f'types.addAll([{element}])'),
-                       ('type.call-no-match', "'addAll'", (5, 9, 5, 14)))
+        # addAll expects Main[], so a bad literal element fails before overload selection.
+        for element, kind, column, end in [('show ? value : null', 'nullable:class:', 42, 41),
+                                           ('true', 'primitive:Bool', 27, 37)]:
+            with self.subTest(element=element):
+                self.check(MAIN.replace('if (show) types.add(value)', f'types.addAll([{element}])'),
+                           ('type.array-element-conversion', f"Array element '{kind}", 23, column, 36, end))
+        self.check(MAIN.replace('if (show) types.add(value)', 'types.addAll(value)'),
+                   ('type.call-no-match', "'addAll'", 9, 14, 31, 32))
