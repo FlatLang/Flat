@@ -32,6 +32,9 @@ class RequiredCode(unittest.TestCase):
             source = WRITER.with_name(emitter + '.flat').read_text()
             operand = source.split('name + " = " + ', 1)[1].split(' + ', 1)[0]
             accesses[emitter] = 'result.' + operand.split('.', 1)[1]
+        expressions = WRITER.with_name('Es6ExpressionEmitter.flat').read_text()
+        declaration = expressions.split('public emitDeclarationValue(', 1)[1].split('\n    }', 1)[0]
+        accesses['declaration'] = 'result.' + declaration.split('"(" + local.', 1)[1].split(' + ', 1)[0]
         accesses['unchecked'] = 'result.code'
         with tempfile.TemporaryDirectory() as tmp:
             files = []
