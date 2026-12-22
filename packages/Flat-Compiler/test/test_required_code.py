@@ -38,6 +38,9 @@ class RequiredCode(unittest.TestCase):
         orchestration = WRITER.with_name('Es6ExpressionOrchestrator.flat').read_text()
         location = orchestration.split('" = " + location.', 1)[1].split(' + ', 1)[0]
         accesses['postfix'] = 'result.' + location
+        for label, prefix in [('size', '"new Array(" + size.'), ('callee', '"(" + functionValue.'),
+                              ('lazy', 'value.setup + "return " + value.'), ('token', '"() { return " + token.')]:
+            accesses[label] = 'result.' + orchestration.split(prefix, 1)[1].split(' + ', 1)[0]
         accesses['unchecked'] = 'result.code'
         with tempfile.TemporaryDirectory() as tmp:
             files = []
