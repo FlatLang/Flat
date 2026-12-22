@@ -352,6 +352,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: static method default binds qualified property
 - bind: primitive/PrimitiveClassPartitionBinder: structured static labels use lexical locals
 - bind: primitive/PrimitiveClassPartitionBinder: qualified static named calls retain optional slots in both source orders
+- bind: primitive/PrimitiveClassPartitionBinder: sparse static inference uses supplied slots
 - ir: BoundParentEvidence: static method slots survive lowering and cannot skip required inputs
 - type: OverloadResolver: exact arity outranks otherwise identical defaulted overload
 - ir: BoundIR: selected call snapshots checked arguments and preserves widening through lowering

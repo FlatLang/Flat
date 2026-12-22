@@ -4637,12 +4637,27 @@ class {
             let sparse = positions.last >= inputs.count
             var CallCheckResult checked
             if (sparse) {
-                // A gap must not contribute invented evidence to generic inference.
-                if (candidate.genericParameters().isNotEmpty) continue
+                // Infer from supplied slots only, then specialize the full signature
+                // so default and lazy slots retain their declaration indices.
+                var CallableSignature target = candidate
+                let generics = candidate.genericParameters()
+                if (generics.isNotEmpty) {
+                    if (generics.any({ _.runtimeReified })) continue
+                    let inference = GenericInference.infer(GenericDeclaration(candidate.identity.declaration,
+                        generics, candidate.returnType), positions.map((slot) => types[slot]),
+                        ordered.map({ _.semanticType }), value.range, typeHierarchy)
+                    if (!inference.inferred) continue
+                    let substitution = inference.substitution
+                    if (!substitution) continue
+                    let arguments = substitution.typeArguments()
+                    if (arguments.any((type) => type.kind() == "unknown" || type.kind() == "error" || type.kind() == "null")) continue
+                    target = appliedMethod(candidate, arguments)
+                }
+                let specialized = target.parameterTypes()
                 let evidence = TypeConversion[]
                 for (slot in positions) {
                     let input = inputs[slots.indexOf(slot)]
-                    let conversion = TypeConversions.classify(input.semanticType, types[slot], hierarchy: typeHierarchy)
+                    let conversion = TypeConversions.classify(input.semanticType, specialized[slot], hierarchy: typeHierarchy)
                     if (!conversion.applicable) {
                         failureRange = input.range
                         break
@@ -4650,7 +4665,7 @@ class {
                     evidence.add(conversion)
                 }
                 if (evidence.count != inputs.count) continue
-                checked = CallCheckResult(candidate, evidence, candidate.returnType)
+                checked = CallCheckResult(target, evidence, target.returnType)
             } else {
                 checked = CallTypeChecker.check(candidate, null, ordered.map({ _.semanticType }),
                     value.range, typeHierarchy, positional.count)

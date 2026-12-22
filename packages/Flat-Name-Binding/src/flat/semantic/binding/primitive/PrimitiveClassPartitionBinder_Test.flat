@@ -421,6 +421,27 @@ testable class {
         }
     }
 
+    async test `sparse static inference uses supplied slots`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:sparse-static"), "one")
+        let stream = Lexer().lex("class Util { public static pick<T>(T value, Bool flag = false, Int count = 1) -> T { return value; } } " +
+            "class Main { public static run(Int n) -> Int { return Util.pick(n, count: 2); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, classes)]).typeUnits()
+        let main = units.firstOrNull({ _.identity.name == "Main" })
+        let statement = main.functionUnits().firstOrNull({ _.name == "run" }).statements().first
+        let returned = (BoundReturnStatement)statement
+        let evaluation = (BoundEvaluationExpression)returned.value
+        let call = (BoundCallExpression)evaluation.value
+        expect(evaluation.setup().count).toBe(2)
+        expect(call.constructorSlots() ?: Int[]).toBe([0, 2])
+        expect(call.target.parameterTypes().map({ _.value() })).toBe(["primitive:Int", "primitive:Bool", "primitive:Int"])
+        expect(call.semanticType.value()).toBe("primitive:Int")
+    }
+
     async test `explicit generic construction keeps a hole before the last label`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:sparse-record"), "one")
         let stream = Lexer().lex("class Owner { class Record<T> { construct(T first, Int middle = 2, Int last = 0) {} } " +
