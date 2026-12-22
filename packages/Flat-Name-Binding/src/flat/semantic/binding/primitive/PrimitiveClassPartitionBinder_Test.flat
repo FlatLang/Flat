@@ -223,11 +223,12 @@ testable class {
         }
     }
 
-    async test `configured static overloads bind getter arguments in structured assertion chains`() {
+    async test `configured static overloads bind getter and inherited call arguments in structured assertion chains`() {
         let sources = ["class Test<X> { public construct(visible X data) {} public toBe(X other, String? message = null) => true\n public static expect<T>(T obj) => Test<T>(obj)\n public static expect(func()) => Test<func()>(func) }",
-            "class Matcher { visible Bool partial => false }",
+            "class Base { public generateNodes() => false }",
+            "class Matcher extends Base { visible Bool partial => false }",
             "class Result { visible Bool emitted => true }",
-            "class Consumer { public run() { let matcher = Matcher(); let ordinary = Result(); expect(matcher.partial).toBe(false); expect(ordinary.emitted).toBe(true); } }"]
+            "class Consumer { public run() { let matcher = Matcher(); let ordinary = Result(); expect(matcher.partial).toBe(false); expect(ordinary.emitted).toBe(true); expect(matcher.generateNodes()).toBe(false); } }"]
         let contexts = PrimitiveSourceBindingContext[]
         for (source in sources) {
             let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:default-getter:#{contexts.count}"), "one")
@@ -235,7 +236,7 @@ testable class {
             stream.emit("start")
             let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
             let defaults = PrimitiveDefaultImport[]
-            if (contexts.count == 3) defaults.add(PrimitiveDefaultImport("library/Test", true))
+            if (contexts.count == 4) defaults.add(PrimitiveDefaultImport("library/Test", true))
             contexts.add(PrimitiveSourceBindingContext(contexts.isEmpty ? "library" : "app", snapshot, [syntax],
                 defaultImports: defaults))
         }
@@ -243,7 +244,7 @@ testable class {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
             let consumer = units.firstOrNull({ _.identity.name == "Consumer" })
             let body = consumer.functionUnits().firstOrNull({ _.name == "run" }).statements()
-            for (position in 2..4) {
+            for (position in 2..5) {
                 Object source = body[position]
                 BoundExpressionStatement statement = (BoundExpressionStatement)source
                 let assertion = (BoundCallExpression)statement.expression
