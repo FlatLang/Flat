@@ -83,6 +83,9 @@ class {
         return emitReduced(expression)
     }
 
+    missingCallOwner() -> Es6CodeResult => Es6CodeResult(diagnostic: Es6BackendDiagnostic(
+        "es6.call-owner-missing", "ES6 static methods and constructors require a declared owner"))
+
     emitReduced(BoundExpression expression) -> Es6CodeResult {
         if (!expression) throw Exception("ES6 expression orchestration requires expression")
         let capability = Es6TargetCapabilities.diagnoseExpression(expression.expressionKind())
@@ -215,9 +218,9 @@ class {
             let method = value.target.externalName ?: Es6NameMangler.mangle(
                 value.target.dispatchIdentity ?: value.target.identity.declaration.value)
             if (value.target.callableKind.value == "static-method") {
-                let owner = Es6NameMangler.mangle(
-                    value.target.ownerType.declarationIdentity.value
-                )
+                let declared = value.target.ownerType
+                if (!declared) return missingCallOwner()
+                let owner = Es6NameMangler.mangle(declared.declarationIdentity.value)
                 return Es6CodeResult(code: owner + "." + method)
             }
             return Es6CodeResult(code: method)
@@ -444,12 +447,13 @@ class {
         if (kind == "function") {
             return selectedCall(expression, calls.emitFunctionCall(name, argumentText))
         }
-        if (kind == "static-method") {
-            let owner = Es6NameMangler.mangle(expression.target.ownerType.declarationIdentity.value)
-            return selectedCall(expression, calls.emitStaticCall(owner, name, argumentText))
-        }
-        if (kind == "constructor") {
-            let owner = Es6NameMangler.mangle(expression.target.ownerType.declarationIdentity.value)
+        if (kind == "static-method" || kind == "constructor") {
+            let declared = expression.target.ownerType
+            if (!declared) return missingCallOwner()
+            let owner = Es6NameMangler.mangle(declared.declarationIdentity.value)
+            if (kind == "static-method") {
+                return selectedCall(expression, calls.emitStaticCall(owner, name, argumentText))
+            }
             let constructorName = expression.target.identity.declaration.syntaxIdentity.kind ==
                 "constructor-overload"
                 ? Es6NameMangler.mangle(identity)
