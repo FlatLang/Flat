@@ -3531,6 +3531,19 @@ testable class {
         expect(parsed.constructorValue.parameterValues().first.name).toBe("data")
     }
 
+    test `nullable indexed result retains suffix`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-index"), "one")
+        let parsed = PrimitiveClassParser().parse([
+            token("class", false, 1), token("Root", false, 7), token("{", true, 12),
+            token("this", false, 14), token("[", true, 18), token("Int", false, 19),
+            token("key", false, 23), token("]", true, 26), token("->", true, 28),
+            token("Root", false, 31), token("?", true, 35), token("{", true, 37),
+            token("get", false, 39), token("{", true, 43), token("return", false, 45),
+            token("null", false, 52), token("}", true, 57), token("}", true, 59), token("}", true, 61)
+        ], snapshot)
+        expect(parsed.arrayOverrideValues().first.elementTypeName).toBe("Root?")
+    }
+
     test `parses typed array override getter and setter bodies`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:array-override"), "revision:one"

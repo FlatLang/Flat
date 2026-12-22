@@ -734,7 +734,11 @@ class {
             )
         }
         require("->")
-        let elementTypeName = identifier("Expected array override element type")
+        var String elementTypeName = identifier("Expected array override element type")
+        if (index < tokens.count && tokens[index].value == "?") {
+            elementTypeName += "?"
+            index++
+        }
         require("{")
         let getter = PrimitiveStatementSyntax[]
         let setter = PrimitiveStatementSyntax[]
