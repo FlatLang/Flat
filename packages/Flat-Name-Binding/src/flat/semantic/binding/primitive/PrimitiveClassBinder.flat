@@ -1251,7 +1251,11 @@ class {
                     if (candidate.identity.declaration.value == identity.value) continue
                     let expected = candidate.instantiateReceiver(applied).returnType
                     if (expected.kind() == "unknown") continue
-                    if (expected.value() != returnType.value()) throw Exception("Invalid interface result for '#{syntax.name}'")
+                    if (expected.value() != returnType.value()) {
+                        let conversion = TypeConversions.classify(returnType, expected, hierarchy: typeHierarchy)
+                        if (!conversion.applicable || !conversion.implicit || conversion.conversionKind != "reference-upcast")
+                            throw Exception("Invalid interface result for '#{syntax.name}'")
+                    }
                     let slot = candidate.identity.declaration.value
                     if (traitSlot && traitSlot != slot) throw Exception("Ambiguous interface slot for '#{syntax.name}'")
                     traitSlot = slot

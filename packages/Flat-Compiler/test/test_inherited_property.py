@@ -155,6 +155,49 @@ class Main {
                         self.assertEqual(result.returncode, 0, log[-900:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42\n')
 
+    def test_covariant_iterator_result(self):
+        contracts = '''package probe
+trait Cursor<T> { visible T stepNext => null }
+trait Sequence<T> { visible Cursor<T> iterator }
+'''
+        body = '''package probe
+class Concrete<E> implements Cursor<E> {
+    public construct(visible E item) {}
+    visible E stepNext => item
+}
+class Values<E> implements Sequence<E> {
+    public construct(visible E item) {}
+    visible Concrete<E> iterator => Concrete<E>(item)
+}
+class Main {
+    public static main() {
+        let Sequence<Int> values = Values<Int>(42)
+        let result = values.iterator.stepNext
+        external js { console.log(#{result}); }
+    }
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            main, traits = Path(tmp) / 'Main.flat', Path(tmp) / 'Traits.flat'
+            traits.write_text(contracts)
+            for variant in (body, body.replace(' implements Cursor<E>', ''),
+                            body.replace('Concrete<E> iterator => Concrete<E>(item)',
+                                         'Concrete<Bool> iterator => Concrete<Bool>(false)')):
+                main.write_text(variant)
+                for files in ((main, traits), (traits, main)):
+                    out = main.with_suffix('.js')
+                    out.unlink(missing_ok=True)
+                    result = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                            cwd=tmp, capture_output=True, text=True, timeout=60)
+                    log = result.stdout + result.stderr
+                    if variant == body:
+                        self.assertEqual(result.returncode, 0, log[-900:])
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42\n')
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(out.exists())
+                        self.assertIn("Invalid interface result for 'iterator'", log)
+
     def test_nested_child(self):
         self.check()
 

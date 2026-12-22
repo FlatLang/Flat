@@ -7335,6 +7335,31 @@ testable class {
         expect(access.semanticType.value()).toBe(SemanticTypes.intType().value())
     }
 
+    async test `covariant iterator result keeps concrete type`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-result"), "one")
+        let cursor = Lexer().lex("trait Cursor<T> { visible T stepNext => null }")
+        cursor.emit("start")
+        let sequence = Lexer().lex("trait Sequence<T> { visible Cursor<T> iterator }")
+        sequence.emit("start")
+        let firstContract = PrimitiveInterfaceParser().parse(cursor.consumeAll<Token>("data"), snapshot)
+        let secondContract = PrimitiveInterfaceParser().parse(sequence.consumeAll<Token>("data"), snapshot, 50)
+        let contracts = [firstContract, secondContract]
+        let stream = Lexer().lex("class Concrete<E> implements Cursor<E> { visible E stepNext => item\nvisible var E item }\n" +
+            "class Values<E> implements Sequence<E> { visible Concrete<E> iterator => Concrete<E>() }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, 100 + part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("probe", snapshot, classes, contracts)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Values" })
+        let getter = owner.functionUnits().firstOrNull({ _.name == "iterator" })
+        expect(getter.dispatchIdentity).toNotBe(null)
+        let applied = (GenericInstanceSemanticType)getter.returnType
+        expect(applied.declarationType.declarationIdentity.name).toBe("Concrete")
+    }
+
     async test `class implements applied trait without Array in scope`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-upcast"), "one")
         let traitStream = Lexer().lex("trait Cursor<E> { visible E next => null }")
