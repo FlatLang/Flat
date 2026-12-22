@@ -100,6 +100,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: class implements applied trait without Array in scope
 - bind: primitive/PrimitiveClassPartitionBinder: external receiver reads applied parent storage
 - bind: primitive/PrimitiveClassPartitionBinder: implicit inherited storage uses applied parent slots
+- bind: primitive/PrimitiveClassPartitionBinder: applied child callback retains the selected ancestor and substituted input
 - bind: primitive/PrimitiveClassPartitionBinder: applied child reads inherited field and getter through substituted parent
 - Web: docs/class-types: traits and interfaces cannot have formal constructors
 - Java: Trait.decodeStatement

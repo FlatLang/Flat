@@ -2618,12 +2618,14 @@ class {
                 (contextOwner.kind() == "user-class" || contextOwner.kind() == "generic-instance")) {
                 let instance = contextOwner.kind() == "generic-instance" ?
                     (GenericInstanceSemanticType)contextOwner : null
-                let candidates = constructors.filter((candidate) =>
-                    candidate.callableKind.value == "instance-method" &&
-                    candidate.name == value.memberName &&
-                    candidate.ownerType.value() == (instance ? instance.declarationType.value() : contextOwner.value()) &&
-                    candidate.parameterTypes().count == value.argumentValues().count
-                ).map({ instance ? _.instantiateReceiver(instance) : _ })
+                // Resolve the receiver before contextualizing each lambda, just
+                // as for non-callback calls. Keep the declaring owner identity.
+                let methods = instance ? appliedInstanceCandidates(instance, value.memberName, constructors, typeHierarchy) :
+                    typeHierarchy ? inheritedInstanceCandidates(contextOwner, value.memberName, constructors,
+                        typeHierarchy, declarationContext) :
+                    constructors.filter((method) => method.callableKind.value == "instance-method" &&
+                        method.name == value.memberName && method.ownerType.value() == contextOwner.value())
+                let candidates = methods.filter({ _.parameterTypes().count == value.argumentValues().count })
                 let explicitTypes = value.typeArgumentNames().map({ typeOf(_) })
                 let checks = CallCheckResult[]
                 let boundCalls = BoundCallExpression[]
@@ -2699,8 +2701,8 @@ class {
                                 NullableSemanticType(checked.semanticType) : checked.semanticType
                             boundCalls.add(BoundCallExpression(value.range, resultType, checked.target,
                                 owner, arguments, checked.argumentConversions(), safeAccess: value.safeAccess,
-                                receiverConversion: TypeConversions.classify(contextOwner,
-                                    checked.target.receiverType(), hierarchy: typeHierarchy)))
+                                receiverConversion: TypeConversions.classifyReceiver(contextOwner,
+                                    checked.target.receiverType(), typeHierarchy)))
                         }
                     } catch (Exception error) {
                         // Contextual failure rejects this candidate, not unrelated overloads.

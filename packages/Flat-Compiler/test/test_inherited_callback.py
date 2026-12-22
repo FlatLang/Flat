@@ -11,6 +11,7 @@ class Future<T> {
     public onCancel(action()) { action() }
     public cancel() { external { console.log('cancel'); } }
     public run(T item, fn(T value) -> Int) -> Int { return fn(item) }
+    public static create<U>() => Child<U>()
     public static class Child<U> extends Future<U> {}
 }
 '''
@@ -21,7 +22,7 @@ class Main {
         let n = completion.run(6, { _ + 1 })
         external { console.log(#{n}); }
     }
-    public static main() { submit(Future.Child<Int>(), Future<Bool>()) }
+    public static main() { submit(Future.create<Int>(), Future<Bool>()) }
 }
 '''
 
