@@ -14,6 +14,12 @@ class {
         let methods = PrimitiveFunctionSyntax[]
         for (method in owner.methodValues()) {
             let inputs = method.parameterValues()
+            // Keep the source property parameterless. Only its published static
+            // signature and body need the explicit lexical receiver.
+            let property = method.extensionReceiver
+            if (property && inputs.isEmpty) {
+                inputs.add(PrimitiveFunctionParameterSyntax(property.range, property.name, "this"))
+            }
             if (method.staticMethod || inputs.isEmpty || inputs.first.name != "this") {
                 methods.add(method)
                 continue
@@ -37,12 +43,12 @@ class {
     /** Infer against a matching applied edge, then check conversions from the original operand. */
     public static bind(PrimitiveMemberCallSyntax source, BoundExpression receiver, BoundExpression[] arguments,
         PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
-        TypeHierarchyComponent? hierarchy) -> BoundCallExpression {
+        TypeHierarchyComponent? hierarchy, Bool propertyRead = false) -> BoundCallExpression {
         if (!context || source.safeAccess || source.typeArgumentNames().isNotEmpty ||
             source.namedArgumentValues().isNotEmpty) return null
         let candidates = callables.filter((candidate) => candidate.name == source.memberName &&
             candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
-            candidate.parameterNames().first == "this" && context.importsExtension(candidate))
+            candidate.parameterNames().first == "this" && context.importsExtension(candidate, propertyRead))
         if (candidates.isEmpty) return null
         let operands = BoundExpression[]
         operands.add(receiver)

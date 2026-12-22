@@ -1448,6 +1448,7 @@ testable class {
         expect(property.name).toBe("isReady")
         expect(property.returnTypeName).toBe("Bool")
         expect(property.parameterValues().count).toBe(0)
+        expect(property.publicMethod).toBe(true)
         expect(property.extensionReceiver.name).toBe("String")
         let receiverRange = property.extensionReceiver.range
         var Int start
@@ -1460,6 +1461,7 @@ testable class {
         let overlay = Lexer().lex("extension class Properties { Bool Other.isReady => false }")
         overlay.emit("start")
         let merged = parsed.mergedWith(PrimitiveClassParser().parse(overlay.consumeAll<Token>("data"), snapshot))
+        expect(merged.methodValues().last.publicMethod).toBe(false)
         expect(merged.methodValues().map({ _.extensionReceiver.name })).toBe(["String", "Other"])
     }
 

@@ -157,12 +157,13 @@ class {
     }
 
     /** Match the exact exported declaration, never a same-named sibling overload. */
-    public importsExtension(CallableSignature candidate) -> Bool {
+    public importsExtension(CallableSignature candidate, Bool propertyRead = false) -> Bool {
         let identity = candidate.ownerType.declarationIdentity
         let syntax = classFor(identity)
         if (!syntax || !syntax.extensionModifierRange) return false
         let origin = candidate.identity.declaration.syntaxIdentity
         if (!syntax.methodValues().any((method) => method.publicMethod && method.name == candidate.name &&
+            (method.extensionReceiver != null) == propertyRead &&
             method.range.snapshot.value == origin.snapshot.value && method.range.startTokenIndex == origin.ordinal)) return false
         for (source in lexicalSources) {
             for (value in source.importValues()) {

@@ -4156,6 +4156,13 @@ class {
                     inherited.name, inherited.identity
                 )
             }
+            if (!access.safeAccess && declarationContext) {
+                let read = PrimitiveMemberCallSyntax(access.range, access.receiver, access.memberName,
+                    PrimitiveExpressionSyntax[])
+                let extension = PrimitiveExtensionCall.bind(read, projectedReceiver, BoundExpression[],
+                    declarationContext, constructors, typeHierarchy, propertyRead: true)
+                if (extension) return extension
+            }
             throw memberFailure(access, "binding.unresolved-member",
                 "Unknown member '#{access.memberName}' on '#{projectedReceiver.semanticType.value()}' at #{access.range.startTokenIndex}")
         }

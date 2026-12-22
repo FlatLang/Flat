@@ -542,7 +542,7 @@ class {
                     range(propertyStart, end), propertyName,
                     PrimitiveFunctionParameterSyntax[], returnType,
                     [PrimitiveReturnSyntax(range(expressionStart, expressionEnd), value)],
-                    extensionReceiver: receiver
+                    extensionReceiver: receiver, publicMethod: receiver != null && propertyStart > 0 && tokens[propertyStart - 1].value == "public"
                 ))
                 index = end
                 visibleField = false
