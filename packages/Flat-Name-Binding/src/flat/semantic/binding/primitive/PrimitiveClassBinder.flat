@@ -2632,7 +2632,9 @@ class {
                         typeHierarchy, declarationContext) :
                     constructors.filter((method) => method.callableKind.value == "instance-method" &&
                         method.name == value.memberName && method.ownerType.value() == contextOwner.value())
-                let candidates = methods.filter({ _.parameterTypes().count == value.argumentValues().count })
+                let supplied = value.argumentValues().count
+                let candidates = methods.filter((method) => supplied <= method.parameterTypes().count &&
+                    supplied >= method.parameterTypes().count - method.optionalParameterCount)
                 let explicitTypes = value.typeArgumentNames().map({ typeOf(_) })
                 let checks = CallCheckResult[]
                 let boundCalls = BoundCallExpression[]

@@ -248,6 +248,24 @@ testable class {
         }
     }
 
+    async test `contextual instance callback preserves omitted trailing default`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-default"), "one")
+        let stream = Lexer().lex("class Items { public all(check(Int x) -> Bool, Bool stop = true) -> Bool { return stop && check(42); } } class Client { public read(Items items) -> Bool { return items.all({ _ == 42 }); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("lib", snapshot, classes)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let client = units.firstOrNull({ _.identity.name == "Client" })
+        let statement = client.functionUnits().firstOrNull({ _.name == "read" }).statements().first
+        let returned = (BoundReturnStatement)statement
+        let call = (BoundCallExpression)returned.value
+        expect(call.target.optionalParameterCount).toBe(1)
+        expect(call.argumentValues().count).toBe(1)
+    }
+
     async test `extension field can receive a method call`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:extension-field-call"), "one")
         let stream = Lexer().lex("class Chars { public measure() -> Int { return 42; } } class Box { public construct(visible Chars chars) {} } extension class Tools { public sizeOf(Box this) -> Int { return chars.measure(); } }")

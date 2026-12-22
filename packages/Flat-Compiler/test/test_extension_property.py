@@ -59,6 +59,27 @@ class ExtensionProperty(unittest.TestCase):
     def test_property_and_call(self):
         self.check()
 
+    def test_instance_callback_default(self):
+        owner = '''package lib
+class Items { public all(check(Int x) -> Bool, Bool stop = true) -> Bool { return stop && check(42); } }
+'''
+        client = '''package app
+import lib/Items
+class Main { public static main() {
+    let items = Items()
+    let a = items.all({ _ == 42 })
+    let b = items.all({ _ == 42 }, false)
+    external { console.log(#{a}, #{b}); }
+} }
+'''
+        self.check(client, owner)
+        for source, declaration, span in (
+            (client, owner.replace(' = true', ''), (13, 35, 24, 34)),
+            (client.replace('_ == 42', '_', 1), owner, (13, 29, 24, 32)),
+            (client.replace('})', '}, true, true)', 1), owner, (13, 47, 24, 38)),
+        ):
+            self.check(source, declaration, error='type.call-no-match', span=span, line=5)
+
     def test_field_call_receiver(self):
         box = '''package lib
 class Chars { public measure() -> Int { return 42; } }

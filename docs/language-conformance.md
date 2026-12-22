@@ -381,6 +381,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: condition waits for an imported predicate on a parameter field
 - bind: primitive/PrimitiveClassPartitionBinder: negation waits for the imported extension predicate result
 - bind: primitive/PrimitiveClassPartitionBinder: extension property calls imported method on lexical receiver
+- bind: primitive/PrimitiveClassPartitionBinder: contextual instance callback preserves omitted trailing default
 - bind: primitive/PrimitiveClassPartitionBinder: extension field can receive a method call
 - bind: primitive/PrimitiveClassPartitionBinder: structured extension condition reads lexical receiver storage
 - bind: primitive/PrimitiveClassPartitionBinder: extension getter supplies this before omitted sibling defaults
