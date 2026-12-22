@@ -88,6 +88,22 @@ testable class {
         expect(value.substring(1, 3)).toBe("bc")
     }
 
+    test `substring validates before empty and full range shortcuts`() {
+        let value = "abc"
+        expect(value.substring()).toBe(value)
+        expect(value.substring(1)).toBe("bc")
+        expect(value.substring(1, 1)).toBe("")
+        expect("".substring()).toBe("")
+        var Int rejected = 0
+        try { value.substring(4, 4) }
+        catch (Exception error) { rejected++ }
+        try { value.substring(2, 1) }
+        catch (Exception error) { rejected++ }
+        try { value.substring(0, 4) }
+        catch (Exception error) { rejected++ }
+        expect(rejected).toBe(3)
+    }
+
     test `grouped characters stop at the requested end`() {
         expect("aaaa".getGroupedChars(['a'], 0, 2)).toBe("aa")
         expect("aaaa".getGroupedChars(['a'])).toBe("aaaa")
