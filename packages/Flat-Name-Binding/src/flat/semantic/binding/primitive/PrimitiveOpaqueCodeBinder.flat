@@ -336,8 +336,22 @@ class PrimitiveOpaqueCodeBinder {
                     callables, typeResolver: currentTypeResolver, availableFields: currentAvailableFields,
                     hierarchy: currentHierarchy)
             }
+            // Static holes have a lexical owner but no implicit instance. Do not
+            // search unrelated classes or bypass a shadowing value.
+            if (!receiver && !function && !suppressAwait && currentTypeResolver &&
+                currentTypeResolver.receiverType && !fields.any({ _.name == call.name })) {
+                let owner = currentTypeResolver.receiverType
+                if (callables.any((candidate) => candidate.callableKind.value == "static-method" &&
+                    candidate.ownerType && candidate.ownerType.value() == owner.value() && candidate.name == call.name)) {
+                    return PrimitiveClassBinder().bindScopedExpression(call, receiver, fields, locals,
+                        callables, typeResolver: currentTypeResolver, availableFields: currentAvailableFields,
+                        hierarchy: currentHierarchy)
+                }
+            }
             if (!function || function.semanticType.kind() != "function") {
-                throw Exception("Unknown external interpolation function '#{call.name}'")
+                throw PrimitiveContextBindingException(BindingDiagnostic("binding.external-function",
+                    "Unknown external interpolation function '#{call.name}'",
+                    SyntaxIslandIdentity(call.range.snapshot, "external-call", call.range.startTokenIndex), call.range))
             }
             let typeObject = (Object)function.semanticType
             var FunctionSemanticType functionType

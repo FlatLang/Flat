@@ -819,6 +819,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: suite rejects a non testable member before publishing its runner
 - node: Es6ExceptionExecution: typed catch admits subclasses and rethrows unrelated values by identity
 - bind: primitive/PrimitiveOpaqueCodeBinder: bare call holes retain receiver identity
+- bind: primitive/PrimitiveOpaqueCodeBinder: bare static holes select the lexical owner
 - bind: primitive/PrimitiveOpaqueCodeBinder: external constructor calls respect local shadowing
 - driver: Compiler: generated test result formats missing empty and multiline stacks without losing messages
 - driver: Compiler: generated test suite awaits cases reports four results and propagates exceptions
