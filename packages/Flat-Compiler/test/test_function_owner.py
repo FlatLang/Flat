@@ -29,6 +29,35 @@ BODY
 
 
 class FunctionOwner(unittest.TestCase):
+    def test_fragment_parent(self):
+        writer = WRITER.with_name('Es6FragmentAssembler.flat').read_text()
+        branch = writer.split('previous++\n            }\n', 1)[1].split('return failure("es6.type-parent-missing"', 1)[0]
+        model = '''package probe
+class Identity { public construct(visible Int value) {} }
+class Section { public construct(visible Int identity, visible Identity? parentIdentity = null) {} }
+class Sections {
+    public any(predicate(Section entry) -> Bool) -> Bool { return predicate(Section(7)) }
+}
+'''
+        source = '''package probe
+class Main {
+    public static check(Section section, Sections ordered) -> Bool {
+BODY
+        return true
+    }
+    public static main() {
+        let ordered = Sections()
+        let root = check(Section(1), ordered)
+        let child = check(Section(2, Identity(7)), ordered)
+        let orphan = check(Section(3, Identity(8)), ordered)
+        external { console.log(#{root}, #{child}, #{orphan}); }
+    }
+}
+'''
+        self.check(source, model, branch + 'return false\n            }',
+                   'return ordered.any({ _.identity == section.parentIdentity.value })',
+                   "type.call-no-match: No overload of 'any'", 'true true false\n')
+
     def test_slots(self):
         writer = WRITER.with_name('Es6ExpressionOrchestrator.flat').read_text()
         branch = writer.split('normal default path.\n')[1].split('                let slots = String[]')[0]
