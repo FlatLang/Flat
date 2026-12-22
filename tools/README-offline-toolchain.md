@@ -88,5 +88,7 @@ python3 "$tool" "$root" repair "$pin" "$pair/airship.js" "$pair/index.js"
 Repair requires both the recorded selection and the supplied bytes to match
 that pin. Retry the same command after an interrupted repair. It cannot recover
 lost selection metadata or replace a release with different bytes. If state
-is lost, use a fresh private root with trusted assets. Run only one writer at
+is lost or both selections are damaged, install a trusted backup into a fresh
+private root using its independently retained pin. Keep the damaged root
+separate until the new installation passes verification. Run only one writer at
 a time; a competing update can fail rather than wait.
