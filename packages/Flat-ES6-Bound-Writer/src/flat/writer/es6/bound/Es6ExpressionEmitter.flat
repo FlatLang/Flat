@@ -145,8 +145,9 @@ class {
     public emitReference(BoundReferenceExpression expression, Es6NativeNamePlan? namePlan = null, Es6NativeScope? scope = null) -> Es6CodeResult {
         if (!expression) throw Exception("ES6 reference emission requires an expression")
         let field = namePlan ? namePlan.referenceName(expression.symbolIdentity.value, scope) : Es6NameMangler.mangle(expression.symbolIdentity.value)
-        return Es6CodeResult(code: expression.staticOwner ?
-            Es6NameMangler.mangle(expression.staticOwner.value) + "." + field : field)
+        let owner = expression.staticOwner
+        return Es6CodeResult(code: owner ?
+            Es6NameMangler.mangle(owner.value) + "." + field : field)
     }
 
     public emitUnary(
