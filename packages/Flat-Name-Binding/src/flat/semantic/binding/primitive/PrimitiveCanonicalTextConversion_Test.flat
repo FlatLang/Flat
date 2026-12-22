@@ -1823,6 +1823,15 @@ testable class {
         }
     }
 
+    async test `throwing absent branch proves the continuing local read`() {
+        let sources = [defaultSource("app", "Box",
+            "class Box { visible Int count; static read(Box? input, Box failure) -> Int { let value = input; if (!value) { throw failure; } return value.count; } }")]
+        let owner = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits().first
+        let method = owner.functionUnits().firstOrNull({ _.name == "read" })
+        expect(method.parameterValues().first.semanticType.kind()).toBe("nullable")
+        expect(method.statements().last.unitKind()).toBe("return")
+    }
+
     async test `guarded throw reads a proved local without changing storage`() {
         let sources = [defaultSource("app", "Box",
             "class Box { static run(Box? value) { if (value != null) { throw value; } } }")]

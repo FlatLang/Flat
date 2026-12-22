@@ -303,7 +303,7 @@ class {
     public static exits(PrimitiveStatementSyntax[] statements) -> Bool {
         if (statements.isEmpty) return false
         let last = statements.last
-        if (last.class.isOfType(PrimitiveReturnSyntax.class)) return true
+        if (last.class.isOfType(PrimitiveReturnSyntax.class) || last.class.isOfType(PrimitiveThrowSyntax.class)) return true
         if (last.class.isOfType(PrimitiveIfSyntax.class)) {
             let value = (PrimitiveIfSyntax)last
             return exits(value.thenValues()) && exits(value.elseValues())

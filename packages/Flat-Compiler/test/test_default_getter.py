@@ -68,6 +68,30 @@ class DefaultGetter(unittest.TestCase):
                     self.assertEqual(record['range'], dict(startLine=line, startColumn=column, endLine=line,
                                                           endColumn=end, startTokenIndex=first, endTokenIndex=last))
 
+    def test_throw_guard_continuation(self):
+        source = '''package app
+class Main {
+    public static main() { Main().run() }
+    public run() {
+        let marker = Failure("controlled-remove")
+        check(marker, marker)
+        try { check(null, marker) }
+        catch (Object caught) { external js { console.log(#{caught} === #{marker}); } }
+    }
+    public check(Failure? input, Failure marker) {
+        let cleanupError = input
+        if (!cleanupError) { throw marker }
+        expect(cleanupError.message).toBe("controlled-remove")
+    }
+}
+'''
+        fixture = {'Failure': 'package app\nclass Failure { public construct(visible String? message) {} }\n', 'Test': TEST}
+        self.check(source, fixture=fixture, expected='controlled-remove\ntrue\n')
+        for guard, first in (('', 74), ('if (cleanupError) { throw marker }', 82),
+                             ('if (!cleanupError) { if (input) { throw marker } }', 89)):
+            self.check(source.replace('if (!cleanupError) { throw marker }', guard),
+                       (13, 9, 37, first, first + 6), fixture=fixture)
+
     def test_default_getters(self):
         self.check()
 

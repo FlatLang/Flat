@@ -605,6 +605,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - emit: Es6UnitOrchestrator: writer results distinguish empty success from absent payloads and reject inconsistent pairs
 - driver: CompilerPackageReuse: clean terminal predicate rejects partial cleanup and typed failures
 - driver: CompilerEvidence: partial diagnostic evidence preserves exact typed ranges without claiming completeness
+- bind: primitive/PrimitiveCanonicalTextConversion: throwing absent branch proves the continuing local read
 - bind: primitive/PrimitiveCanonicalTextConversion: guarded throw reads a proved local without changing storage
 - driver: CompilerPackage: explicit nullable local guards fallback and parameter execute absent and present paths
 - driver: CompilerPackage: nullable guard cannot authorize reassigned or unguarded dereference or nonnullable argument
