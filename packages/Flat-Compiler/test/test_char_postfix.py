@@ -68,7 +68,7 @@ class CharPostfixTests(unittest.TestCase):
     def test_invalid_postfix_never_emits(self):
         self.check_orders(MAIN.replace('var Char', 'let Char'), 'Postfix update requires mutable local')
         self.check_orders(MAIN.replace("var Char c = 'A'", 'var Bool c = true'),
-                          'Postfix update requires a numeric local')
+                          'Postfix update requires a numeric local or field at 20')
         self.check_orders(MAIN.replace('(c++) + 1', '(missing++) + 1'), "Unknown postfix update local 'missing'")
 
 
