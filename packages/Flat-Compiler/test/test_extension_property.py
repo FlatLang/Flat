@@ -27,7 +27,7 @@ class Main {
 
 
 class ExtensionProperty(unittest.TestCase):
-    def check(self, client=MAIN, owner=TOOLS, error=None, span=None, matcher=None):
+    def check(self, client=MAIN, owner=TOOLS, error=None, span=None, matcher=None, owner_error=False, line=4):
         with tempfile.TemporaryDirectory() as tmp:
             main, tools = Path(tmp, 'Main.flat'), Path(tmp, 'Tools.flat')
             main.write_text(client)
@@ -51,13 +51,27 @@ class ExtensionProperty(unittest.TestCase):
                 self.assertTrue(report['complete'])
                 record, = report['records']
                 self.assertEqual(record['code'], error)
-                self.assertEqual(Path(record['source']).resolve(), (tools if matcher else main).resolve())
+                self.assertEqual(Path(record['source']).resolve(), (tools if matcher or owner_error else main).resolve())
                 start, end, first, last = span
-                self.assertEqual(record['range'], dict(startLine=4, endLine=4, startColumn=start,
+                self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=start,
                                                        endColumn=end, startTokenIndex=first, endTokenIndex=last))
 
     def test_property_and_call(self):
         self.check()
+
+    def test_sibling_defaults(self):
+        owner = '''package lib
+extension class Tools {
+    public Bool String.ready => check()
+    public check(String this, Int start = 0, Int step = 1) -> Bool { return this == "go" && step == 1; }
+    public ready(String this) -> Bool { return check(step: 2); }
+}
+'''
+        self.check(owner=owner)
+        self.check(owner=owner.replace('check()', 'check(false)'), owner_error=True, line=3,
+                   error='type.call-no-match', span=(33, 45, 12, 16))
+        self.check(owner=owner.replace('step: 2', 'step: false'), owner_error=True, line=5,
+                   error='type.call-no-match', span=(60, 65, 58, 59))
 
     def test_imported_implicit_call(self):
         matcher = '''package lib

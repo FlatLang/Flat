@@ -248,6 +248,21 @@ testable class {
         }
     }
 
+    async test `extension getter supplies this before omitted sibling defaults`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:words"), "one")
+        let methods = Lexer().lex("extension class Words { public Bool String.ready => check()\n public check(String this, Int start = 0) -> Bool { return start == 0; } }")
+        methods.emit("start")
+        let words = PrimitiveClassParser().parse(methods.consumeAll<Token>("data"), snapshot)
+        let context = PrimitiveSourceBindingContext("lib", snapshot, [words])
+        let unit = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first
+        let statement = unit.functionUnits().firstOrNull({ _.name == "ready" }).statements().first
+        let returned = (BoundReturnStatement)statement
+        let call = (BoundCallExpression)returned.value
+        expect(call.target.name).toBe("check")
+        expect(call.argumentValues().count).toBe(1)
+        expect(call.argumentValues().first.semanticType.value()).toBe(SemanticTypes.stringType().value())
+    }
+
     async test `qualified extension property publishes one lexical receiver`() {
         let library = SourceSnapshotIdentity(SourceIdentity("memory:quote-library"), "one")
         let client = SourceSnapshotIdentity(SourceIdentity("memory:quote-client"), "one")

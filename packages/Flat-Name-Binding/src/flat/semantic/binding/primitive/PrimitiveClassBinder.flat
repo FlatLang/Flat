@@ -3589,6 +3589,37 @@ class {
                     return calls.firstOrNull({ _.target.identity.value == resolution.selected.identity.value })
                 }
             }
+            // A sibling extension is published as a static method. Bind its leading
+            // receiver before mapping the original positional and named arguments.
+            if (!receiver && boundType && declarationContext?.lexicalType?.extensionModifierRange &&
+                !locals.any({ _.name == value.name }) && locals.any((local) =>
+                    local.name == "this" && local.identity.symbolKind == "parameter")) {
+                let siblings = constructors.filter((candidate) => candidate.name == value.name &&
+                    candidate.callableKind.value == "static-method" && candidate.ownerType &&
+                    candidate.ownerType.value() == boundType.value())
+                if (siblings.isNotEmpty && siblings.all((candidate) => candidate.parameterNames().isNotEmpty &&
+                    candidate.parameterNames().first == "this")) {
+                    let methods = declarationContext.lexicalType.methodValues()
+                    let targets = siblings.filter((candidate) => methods.any((method) =>
+                        !method.extensionReceiver && method.name == value.name &&
+                        method.range.startTokenIndex == candidate.identity.declaration.syntaxIdentity.ordinal &&
+                        method.range.snapshot.value == candidate.identity.declaration.syntaxIdentity.snapshot.value))
+                    if (targets.isNotEmpty) {
+                        let operands = PrimitiveExpressionSyntax[]
+                        operands.add(PrimitiveReferenceSyntax(value.range, "this"))
+                        operands.addAll(value.argumentValues())
+                        if (value.namedArgumentValues().isEmpty && !value.suppressImplicitAwait) {
+                            let supplied = BoundExpression[]
+                            for (operand in operands) supplied.add(expression(operand, receiver, fields, locals))
+                            return PrimitiveStringAdapter.call(value.name, targets, null, supplied,
+                                declarationContext, constructors, typeHierarchy, callRange: value.range,
+                                sourceArguments: operands, sourceTextOnly: true)
+                        }
+                        return bindNamedStaticDefault(PrimitiveCallSyntax(value.range, value.name, operands,
+                            value.namedArgumentValues(), value.suppressImplicitAwait), targets, receiver, fields, locals)
+                    }
+                }
+            }
             // In an extension body the receiver is a parameter, not the static owner.
             // Keep lexical declarations and constructors ahead of imported extensions.
             if (!receiver && declarationContext && declarationContext.lexicalType?.extensionModifierRange &&
