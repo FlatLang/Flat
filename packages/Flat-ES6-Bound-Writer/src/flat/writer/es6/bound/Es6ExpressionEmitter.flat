@@ -23,8 +23,9 @@ class {
         if (!value.emitted || concreteType.kind() != "primitive") return value
         var CallableSignature[] candidates = boxingTargets
         if (resultBoxingConstructor) {
+            let explicitTarget = resultBoxingConstructor
             candidates = CallableSignature[]
-            candidates.add(resultBoxingConstructor)
+            candidates.add(explicitTarget)
         }
         let selected = candidates.filter((candidate) => candidate.callableKind.value == "constructor" &&
             !candidate.asyncFunction && candidate.optionalParameterCount == 0 && candidate.ownerType != null && candidate.parameterTypes().count == 1 &&
