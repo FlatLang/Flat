@@ -46,6 +46,7 @@ class InheritedData(unittest.TestCase):
             files = []
             for name, text in sources.items():
                 path = Path(tmp, name + '.flat')
+                path.parent.mkdir(exist_ok=True)
                 path.write_text(text)
                 files.append(path)
             for i, order in enumerate((files, files[::-1])):
@@ -70,6 +71,51 @@ class InheritedData(unittest.TestCase):
                         self.assertEqual(result.returncode, 0, log[-900:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
                                          expected)
+
+    def test_inherited_storage_does_not_rebind_parent_default(self):
+        # Java synthesizes the child's size input from storage, not from Parent's default.
+        sources = {
+            'Parent': '''package model
+data class Parent {
+    visible Int size
+    public construct(Int size = 42) { this.size = size }
+}
+''',
+            'Child': 'package model\ndata class Child extends Parent { visible Int id }',
+            'Main': '''package probe
+import model/Parent
+import model/Child
+class Main {
+    public static main() {
+        let parent = Parent()
+        let child = Child(id: 7)
+        let named = Child(id: 8, size: 11)
+        let positional = Child(13, 9)
+        let a = parent.size
+        let b = child.size
+        let c = child.id
+        let d = named.size
+        let e = named.id
+        let f = positional.size
+        let g = positional.id
+        external js { console.log(#{a}, #{b}, #{c}, #{d}, #{e}, #{f}, #{g}); }
+    }
+}
+''',
+        }
+        expected = '42 0 7 11 8 13 9\n'
+        self.check(sources, expected=expected)
+
+        sources['original/Defaults'] = 'package original\nclass Defaults { public static amount() -> Int { return 42 } }'
+        sources['Parent'] = sources['Parent'].replace('data class', 'import original/Defaults\ndata class').replace(
+            'size = 42', 'size = Defaults.amount()')
+        with self.subTest(scope='parent-only'):
+            self.check(sources, expected=expected)
+
+        sources['other/Defaults'] = 'package other\nclass Defaults { public static amount() -> Int { return 99 } }'
+        sources['Child'] = sources['Child'].replace('data class', 'import other/Defaults\ndata class')
+        with self.subTest(scope='shadowed'):
+            self.check(sources, expected=expected)
 
     def test_explicit_data_parent(self):
         parent = SOURCES['Lexeme'].replace('public data_ignore var Int cached', '''public data_ignore var Int cached
