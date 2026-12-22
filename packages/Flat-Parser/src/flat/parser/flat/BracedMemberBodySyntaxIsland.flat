@@ -8,5 +8,5 @@ data class extends SyntaxIsland {
     visible SyntaxIslandIdentity containingTypeIdentity
     visible SyntaxIslandIdentity headerIdentity
     visible String memberKind
-    visible String name
+    visible String? name
 }

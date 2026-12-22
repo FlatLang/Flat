@@ -22,18 +22,18 @@ class {
     var Token[] accessorHeaderTokens = Token[]
     var Int[] accessorHeaderTokenIndexes = Int[]
     var Int accessorParenthesisDepth
-    var SyntaxIslandIdentity activeAccessorHeaderIdentity
-    var String activeAccessorKind
+    var SyntaxIslandIdentity? activeAccessorHeaderIdentity
+    var String? activeAccessorKind
     var Int accessorBodyStartTokenIndex
-    var Location accessorBodyStart
+    var Location? accessorBodyStart
     var Int lastTokenIndex = -1
     visible var Int nextOrdinal
-    var SyntaxIslandIdentity activeHeaderIdentity
-    var String activeKind
-    var String activeName
+    var SyntaxIslandIdentity? activeHeaderIdentity
+    var String? activeKind
+    var String? activeName
     var Int bodyStartTokenIndex
-    var Location bodyStart
-    var Location observedEnd
+    var Location? bodyStart
+    var Location? observedEnd
 
     visible var Bool finished
     visible Int retainedHeaderTokenCount => headerTokens.count + accessorHeaderTokens.count
@@ -119,21 +119,23 @@ class {
         } else if (isSymbol(token, "}") && nestedHeaderBraceDepth > 0) {
             nestedHeaderBraceDepth--
         } else if (isSymbol(token, "{") && parenthesisDepth == 0 && bracketDepth == 0) {
-            activeKind = pendingClassification?.memberKind ?: classifyMember()
+            var String kind = pendingClassification?.memberKind ?: classifyMember()
             if (headerTokens.any({ _.value == "(" }) &&
                 (headerTokens.any({ _.value == "native_array" }) ||
                  headerTokens.any({ _.value == "native" }))) {
-                activeKind = "function"
+                kind = "function"
             }
-            validateHeader(activeKind)
-            activeName = findMemberName(activeKind)
-            activeHeaderIdentity = identity("member-signature")
+            validateHeader(kind)
+            activeKind = kind
+            activeName = findMemberName(kind)
+            let memberIdentity = identity("member-signature")
+            activeHeaderIdentity = memberIdentity
 
             let memberHeader = BracedMemberHeaderSyntaxIsland(
-                activeHeaderIdentity,
+                memberIdentity,
                 headerRange(tokenIndex, token.location),
                 containingTypeIdentity,
-                activeKind,
+                kind,
                 activeName,
                 headerTokens.skipLast(1).map({ _.value }).join(" ")
             )
@@ -152,7 +154,7 @@ class {
     }
 
     acceptBody(Token token, Int tokenIndex) -> SyntaxIsland[] {
-        if (supportsAccessors() && bodyDepth == 1 && !activeAccessorHeaderIdentity &&
+        if (supportsAccessors() && bodyDepth == 1 && activeAccessorHeaderIdentity == null &&
             (!isSymbol(token, "}") || accessorHeaderTokens.isNotEmpty)) {
             return acceptAccessorHeader(token, tokenIndex)
         }
@@ -167,20 +169,21 @@ class {
             bodyDepth--
             if (bodyDepth < 0) rejectSyntax("Braced member body contains an unmatched closing brace")
 
-            if (activeAccessorHeaderIdentity && bodyDepth == 1) {
+            let accessorIdentity = activeAccessorHeaderIdentity
+            if (accessorIdentity != null && bodyDepth == 1) {
                 let body = AccessorBodySyntaxIsland(
                     identity("accessor-body"),
                     SourceRange(
                         snapshot,
                         accessorBodyStartTokenIndex,
                         tokenIndex,
-                        accessorBodyStart,
+                        requiredStart(accessorBodyStart),
                         token.location
                     ),
                     containingTypeIdentity,
-                    activeHeaderIdentity,
-                    activeAccessorHeaderIdentity,
-                    activeAccessorKind
+                    memberHeaderIdentity(),
+                    accessorIdentity,
+                    requiredKind(activeAccessorKind)
                 )
                 clearAccessor()
                 return [body]
@@ -193,12 +196,12 @@ class {
                         snapshot,
                         bodyStartTokenIndex,
                         tokenIndex,
-                        bodyStart,
+                        requiredStart(bodyStart),
                         token.location
                     ),
                     containingTypeIdentity,
-                    activeHeaderIdentity,
-                    activeKind,
+                    memberHeaderIdentity(),
+                    requiredKind(activeKind),
                     activeName
                 )
 
@@ -239,10 +242,12 @@ class {
             let validationTokens = accessorHeaderTokens.skipLast(1)
             if (!FlatAccessorMatcher().matches(validationTokens)) rejectSyntax("Invalid Flat accessor header")
 
-            activeAccessorKind = accessorHeaderTokens.first.value
-            activeAccessorHeaderIdentity = identity("accessor-signature")
+            let kind = accessorHeaderTokens.first.value
+            let accessorIdentity = identity("accessor-signature")
+            activeAccessorKind = kind
+            activeAccessorHeaderIdentity = accessorIdentity
             let header = AccessorHeaderSyntaxIsland(
-                activeAccessorHeaderIdentity,
+                accessorIdentity,
                 SourceRange(
                     snapshot,
                     accessorHeaderTokenIndexes.first,
@@ -251,8 +256,8 @@ class {
                     token.location
                 ),
                 containingTypeIdentity,
-                activeHeaderIdentity,
-                activeAccessorKind,
+                memberHeaderIdentity(),
+                kind,
                 accessorHeaderTokens.skipLast(1).map({ _.value }).join(" ")
             )
 
@@ -313,7 +318,7 @@ class {
         return "field"
     }
 
-    findMemberName(String kind) -> String => null {
+    findMemberName(String kind) -> String? => null {
         if (kind == "static-block") return null
         if (kind == "array-override") return "this"
 
@@ -416,7 +421,7 @@ class {
                 endLocation(accessorHeaderTokens.last)
             ),
             containingTypeIdentity,
-            activeHeaderIdentity,
+            memberHeaderIdentity(),
             kind,
             accessorHeaderTokens.map({ _.value }).join(" ")
         )
@@ -437,6 +442,22 @@ class {
             peakRetainedHeaderTokenCount,
             retainedHeaderTokenCount
         )
+    }
+
+    memberHeaderIdentity() -> SyntaxIslandIdentity {
+        let header = activeHeaderIdentity
+        if (header != null) return header
+        throw Exception("Missing braced member header")
+    }
+
+    requiredStart(Location? start) -> Location {
+        if (start != null) return start
+        throw Exception("Missing braced body start")
+    }
+
+    requiredKind(String? kind) -> String {
+        if (kind != null) return kind
+        throw Exception("Missing braced member or accessor kind")
     }
 
     supportsAccessors() => activeKind == "field" || activeKind == "array-override"
@@ -462,7 +483,7 @@ class {
     }
 
     rejectSyntax(String message) {
-        var SourceRange range
+        var SourceRange? range = null
         if (accessorHeaderTokens.isNotEmpty) {
             range = SourceRange(snapshot, accessorHeaderTokenIndexes.first,
                 accessorHeaderTokenIndexes.last + 1, accessorHeaderTokens.first.location,
@@ -471,9 +492,12 @@ class {
             range = SourceRange(snapshot, headerTokenIndexes.first,
                 headerTokenIndexes.last + 1, headerTokens.first.location,
                 endLocation(headerTokens.last))
-        } else if (state == BODY && bodyStart && observedEnd) {
-            range = SourceRange(snapshot, bodyStartTokenIndex, lastTokenIndex + 1,
-                bodyStart, observedEnd)
+        } else if (state == BODY) {
+            if (let start = bodyStart) {
+                if (let end = observedEnd) {
+                    range = SourceRange(snapshot, bodyStartTokenIndex, lastTokenIndex + 1, start, end)
+                }
+            }
         }
         let failure = ParseFailure(ParserDiagnostic("invalid-braced-member", message, snapshot, range))
         finished = true

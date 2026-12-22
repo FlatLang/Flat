@@ -7,6 +7,6 @@ import flat/compiler/models
 data class extends SyntaxIsland {
     visible SyntaxIslandIdentity containingTypeIdentity
     visible String memberKind
-    visible String name
+    visible String? name
     visible String headerText
 }
