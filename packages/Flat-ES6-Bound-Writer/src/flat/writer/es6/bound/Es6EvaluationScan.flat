@@ -5,6 +5,9 @@ import flat/semantic/types
 
 /** Read-only expression scan. A real lambda is a separate execution owner. */
 class extends BoundTreeLoweringPass {
+    // A standalone Char postfix already emits its own setup. Only its parents
+    // need sequencing: the plan captures the update by emitting it as a root.
+    var Bool nested = false
     visible var Bool suspends = false
     visible var Bool found = false
     override public name() => "es6-evaluation-scan"
@@ -14,7 +17,9 @@ class extends BoundTreeLoweringPass {
     override public lowerExpression(BoundExpression expression) -> BoundExpression {
         if (!expression) return null
         if (!Es6TargetCapabilities.supportsExpression(expression.expressionKind())) return expression
-        if (expression.class.isOfType(BoundEvaluationExpression.class)) {
+        if (expression.class.isOfType(BoundEvaluationExpression.class) ||
+            (nested && expression.class.isOfType(BoundPostfixUpdateExpression.class) &&
+                expression.semanticType.value() == "primitive:Char")) {
             found = true
         } else if (expression.class.isOfType(BoundCallExpression.class)) {
             let call = (BoundCallExpression)expression
@@ -26,6 +31,10 @@ class extends BoundTreeLoweringPass {
             if (type.asyncFunction && !invocation.suppressAwait) suspends = true
         }
         if (expression.class.isOfType(BoundLambdaExpression.class)) return expression
-        return super.lowerExpression(expression)
+        let previous = nested
+        nested = true
+        let result = super.lowerExpression(expression)
+        nested = previous
+        return result
     }
 }

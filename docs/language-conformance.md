@@ -630,6 +630,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Qualified field postfix updates
 - parse: PrimitiveControlStatementParser: member updates separate from preceding locals and following updates
 - bind: primitive/PrimitiveCanonicalTextConversion: qualified postfix selects the receiver field and preserves the operand range
+- node: Es6NativeExecution via executeStorage: nested Char postfix captures earlier reads and respects short circuit
 - README: Inline conditional assignments
 - bind: primitive/PrimitiveClassBinder: nested bare return needs no conversion in a unit method
 - parse: PrimitiveControlStatementParser: inline semicolon leaves same line return in the enclosing block
