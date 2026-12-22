@@ -3,7 +3,7 @@ package flat/exception
 class {
     visible ExceptionData parent
 
-    visible CaughtException[] caught
+    visible CaughtException[] caught = CaughtException[]
 
     public Exception thrownException
 
@@ -11,7 +11,7 @@ class {
         caught.add(CaughtException(type, soft))
     }
 
-    getDataByException(Exception exception, Bool soft = false) -> ExceptionData {
+    getDataByException(Exception exception, Bool soft = false) -> ExceptionData? => null {
         var data = this
 
         while (true) {
