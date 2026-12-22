@@ -63,7 +63,8 @@ testable class {
         expect(root["-t"]).toBe(null)
         expect(root["missing"]).toBe(null)
         expect(root["--TARGET"]).toBe(null)
-        root["--target"].value = "es6"
+        let selected = root["--target"]
+        if (selected) selected.value = "es6"
         expect(first.value).toBe("es6")
         expect(duplicate.values.isEmpty).toBe(true)
     }
@@ -72,8 +73,9 @@ testable class {
         let runtime = CliArg("runtime", wildcard: true, count: 1, required: true)
         let target = CliArg("--target", aliases: ["-t"], args: [runtime])
         let cli = FuCli("tool", [target])
-        expect(Object.referenceEquals(cli["--target"], target)).toBe(true)
-        expect(Object.referenceEquals(cli["--target"]["runtime"], runtime)).toBe(true)
+        let selected = cli["--target"]
+        expect(Object.referenceEquals(selected, target)).toBe(true)
+        if (selected) expect(Object.referenceEquals(selected["runtime"], runtime)).toBe(true)
         expect(cli["-t"]).toBe(null)
         expect(cli["missing"]).toBe(null)
         expect(target.enabled).toBe(false)

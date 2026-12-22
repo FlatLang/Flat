@@ -10,7 +10,7 @@ class {
     CliArg binaryArg
 
     visible String binaryName => binaryArg.name
-    this[String argName] -> CliArg {
+    this[String argName] -> CliArg? {
         get {
             return binaryArg[argName]
         }

@@ -10,7 +10,7 @@ class {
 
     visible var Bool enabled = false
 
-    this[String argName] -> CliArg {
+    this[String argName] -> CliArg? {
         get {
             let children = args
             if (!children) return null
