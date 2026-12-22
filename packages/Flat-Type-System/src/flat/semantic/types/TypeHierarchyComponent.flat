@@ -61,8 +61,9 @@ class {
 
     public concreteGenericDistance(UserClassSemanticType source, GenericInstanceSemanticType target) -> Int {
         requireValid()
-        let declaration = find(source)
-        if (!declaration) return -1
+        let found = find(source)
+        if (!found) return -1
+        let declaration = found
         var Int best = -1
         for (parent in declaration.concreteGenericParents()) {
             let distance = genericDistance(parent, target)
@@ -74,8 +75,10 @@ class {
     /** Direct applied edges with the receiver's actual type arguments substituted. */
     public appliedParents(GenericInstanceSemanticType receiver) -> SemanticType[] {
         requireValid()
-        let declaration = find(receiver.declarationType)
-        if (!declaration || declaration.genericArity != receiver.typeArguments().count) return SemanticType[]
+        let found = find(receiver.declarationType)
+        if (!found) return SemanticType[]
+        let declaration = found
+        if (declaration.genericArity != receiver.typeArguments().count) return SemanticType[]
         return declaration.instantiatedParents(receiver)
     }
 
@@ -89,8 +92,9 @@ class {
         String[] path) -> Int {
         if (source.value() == target.value()) return 0
         if (path.contains(source.declarationType.value())) return -1
-        let declaration = find(source.declarationType)
-        if (!declaration) return -1
+        let found = find(source.declarationType)
+        if (!found) return -1
+        let declaration = found
         let next = copy(path)
         next.add(source.declarationType.value())
         var Int best = -1
@@ -128,9 +132,7 @@ class {
             diagnosticValues.add(TypeHierarchyDiagnostic("type.hierarchy-missing-array", arrayDeclaration,
                 "Registered array declaration is not present in this component"))
         }
-        if (rootDeclaration && (!find(rootDeclaration) ||
-            find(rootDeclaration).declarationKind != "class" ||
-            find(rootDeclaration).directParents().isNotEmpty)) {
+        if (rootDeclaration && !isParentlessClass(find(rootDeclaration))) {
             diagnosticValues.add(TypeHierarchyDiagnostic("type.hierarchy-invalid-root", rootDeclaration,
                 "Registered root declaration must be a declared parentless class"))
         }
@@ -156,12 +158,16 @@ class {
         return result
     }
 
+    isParentlessClass(TypeHierarchyDeclaration? declaration) -> Bool {
+        if (!declaration) return false
+        let root = declaration
+        return root.declarationKind == "class" && root.directParents().isEmpty
+    }
+
     /** The sealed component identifies its source-declared root, not a type spelling. */
     public isRootClass(UserClassSemanticType type) -> Bool {
         requireValid()
-        let declaration = find(type)
-        return declaration && rootDeclaration && rootDeclaration.value() == type.value() &&
-            declaration.declarationKind == "class" && declaration.directParents().isEmpty
+        return isParentlessClass(find(type)) && rootDeclaration && rootDeclaration.value() == type.value()
     }
 
     /** Unique most-specific declared non-generic reference target admitted by
@@ -169,13 +175,13 @@ class {
      * generic erasure, primitive boxing, or nullable lifting is performed.
      * Materializes only one operand's finite declaration ancestry, not the
      * supplied component (which may contain unrelated project declarations). */
-    public commonReference(SemanticType left, SemanticType right) -> UserClassSemanticType {
+    public commonReference(SemanticType left, SemanticType right) -> UserClassSemanticType? => null {
         requireValid()
         if (!left || !right || !TypeConversions.isReference(left) ||
             !TypeConversions.isReference(right)) return null
         let candidates = UserClassSemanticType[]
         collectReferenceAncestors(left, candidates)
-        var UserClassSemanticType result
+        var UserClassSemanticType? result = null
         for (candidate in candidates) {
             if (!admitsCommonReference(left, right, find(candidate))) continue
             var Bool nearest = true
@@ -220,15 +226,18 @@ class {
 
     collectDeclaredAncestors(UserClassSemanticType declarationType, UserClassSemanticType[] result) {
         if (!declarationType || result.any({ _.value() == declarationType.value() })) return
-        let declaration = find(declarationType)
-        if (!declaration) return
+        let found = find(declarationType)
+        if (!found) return
+        let declaration = found
         result.add(declarationType)
         for (parent in declaration.directParents()) collectDeclaredAncestors(parent, result)
     }
 
     admitsCommonReference(SemanticType left, SemanticType right,
-        TypeHierarchyDeclaration declaration) -> Bool {
-        if (!declaration || declaration.genericArity != 0) return false
+        TypeHierarchyDeclaration? candidate) -> Bool {
+        if (!candidate) return false
+        let declaration = candidate
+        if (declaration.genericArity != 0) return false
         let leftConversion = TypeConversions.classify(left, declaration.semanticType, hierarchy: this)
         if (!leftConversion.applicable || !leftConversion.implicit) return false
         let rightConversion = TypeConversions.classify(right, declaration.semanticType, hierarchy: this)
@@ -252,8 +261,10 @@ class {
         if (!receiverType || !name || name.trim().count == 0) {
             throw Exception("Inherited member lookup requires receiver and name")
         }
-        if (!find(receiverType)) return InheritedMemberLookup(name, TypeMember[], -1)
-        let local = find(receiverType).members().filter({ _.name == name })
+        let found = find(receiverType)
+        if (!found) return InheritedMemberLookup(name, TypeMember[], -1)
+        let receiver = found
+        let local = receiver.members().filter({ _.name == name })
         if (local.isNotEmpty) {
             return InheritedMemberLookup(
                 name,
@@ -284,7 +295,7 @@ class {
         )
     }
 
-    find(UserClassSemanticType type) -> TypeHierarchyDeclaration {
+    find(UserClassSemanticType type) -> TypeHierarchyDeclaration? => null {
         if (!type) return null
         // seal() orders declarations by stable identity. Avoid a component-wide
         // scan for every ancestry edge after publication; no extra index needed.
@@ -307,8 +318,9 @@ class {
     }
 
     inCycle(UserClassSemanticType type) -> Bool {
-        let declaration = find(type)
-        if (!declaration) return false
+        let found = find(type)
+        if (!found) return false
+        let declaration = found
         for (parent in declaration.directParents()) {
             if (reaches(parent, type, String[])) return true
         }
@@ -324,8 +336,9 @@ class {
         if (path.contains(current.value())) return false
         let nextPath = copy(path)
         nextPath.add(current.value())
-        let declaration = find(current)
-        if (!declaration) return false
+        let found = find(current)
+        if (!found) return false
+        let declaration = found
         return declaration.directParents().any({ reaches(_, target, nextPath) })
     }
 
@@ -336,8 +349,9 @@ class {
     ) -> Int {
         if (current.value() == target.value()) return 0
         if (path.contains(current.value())) return -1
-        let declaration = find(current)
-        if (!declaration) return -1
+        let found = find(current)
+        if (!found) return -1
+        let declaration = found
         let nextPath = copy(path)
         nextPath.add(current.value())
         var Int best = -1

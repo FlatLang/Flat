@@ -184,6 +184,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: explicit generic construction keeps a hole before the last label
 - node: Es6GenericExecution: named generic construction evaluates supplied arguments in source order
 - type: GenericSemantics: owner evidence retention
+- type: GenericSemantics: lookup misses preserve the original parameter only when applied
 - bind: primitive/PrimitiveClassBinder: sparse named construction leaves lazy inputs out of setup
 - node: Es6RepresentationExecution via execute: sparse constructor plan defers slot two until each read
 - README: Constructor field inputs

@@ -209,14 +209,13 @@ class {
         return TypedOperationResult(memberType)
     }
 
-    static commonNumeric(SemanticType leftType, SemanticType rightType) -> SemanticType {
+    static commonNumeric(SemanticType leftType, SemanticType rightType) -> SemanticType? => null {
         if (!numeric(leftType) || !numeric(rightType)) return null
         let rightToLeft = TypeConversions.classify(rightType, leftType)
         let leftToRight = TypeConversions.classify(leftType, rightType)
         if (rightToLeft.applicable && leftToRight.applicable) return leftType
         if (rightToLeft.applicable) return leftType
         if (leftToRight.applicable) return rightType
-        return null
     }
 
     static numeric(SemanticType type) -> Bool {

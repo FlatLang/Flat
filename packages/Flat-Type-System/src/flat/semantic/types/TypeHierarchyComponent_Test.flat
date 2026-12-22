@@ -17,9 +17,9 @@ testable class {
         let bound = GenericParameterSemanticType(identity, "U", 1, base)
         let indirect = GenericParameterSemanticType(identity, "V", 2, bound)
         let scalar = GenericParameterSemanticType(identity, "W", 3, SemanticTypes.intType())
-        expect(hierarchy.commonReference(free, child).value()).toBe(root.value())
-        expect(hierarchy.commonReference(bound, child).value()).toBe(base.value())
-        expect(hierarchy.commonReference(child, bound).value()).toBe(base.value())
+        expect(hierarchy.commonReference(free, child)?.value()).toBe(root.value())
+        expect(hierarchy.commonReference(bound, child)?.value()).toBe(base.value())
+        expect(hierarchy.commonReference(child, bound)?.value()).toBe(base.value())
         expect(hierarchy.commonReference(indirect, child)).toBe(null)
         expect(hierarchy.commonReference(scalar, child)).toBe(null)
     }

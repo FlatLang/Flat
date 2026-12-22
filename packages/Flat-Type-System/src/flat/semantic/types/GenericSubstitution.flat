@@ -19,17 +19,16 @@ data class {
         arguments.addAll(typeArguments)
     }
 
-    public argumentFor(GenericParameterSemanticType parameter) -> SemanticType {
+    public argumentFor(GenericParameterSemanticType parameter) -> SemanticType? => null {
         var Int index = 0
         while (index < parameters.count) {
             if (parameters[index].value() == parameter.value()) return arguments[index]
             index++
         }
-        return null
     }
 
     public apply(SemanticType type) -> SemanticType {
-        if (!type) return null
+        if (!type) throw Exception("Generic substitution requires a type")
         if (type.kind() == "generic-parameter") {
             let parameter = (GenericParameterSemanticType)type
             return argumentFor(parameter) ?: type

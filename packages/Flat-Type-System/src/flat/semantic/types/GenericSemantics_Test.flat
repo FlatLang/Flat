@@ -309,7 +309,7 @@ testable class {
             fixture.range()
         )
         expect(result.inferred).toBe(true)
-        expect(result.substitution.argumentFor(output).value()).toBe("primitive:Int")
+        expect(result.substitution?.argumentFor(output)?.value()).toBe("primitive:Int")
         let different = GenericParameterSemanticType(fixture.functionIdentity("other", 20), "Type", 0)
         let rejected = GenericInference.infer(
             declaration,
@@ -318,6 +318,20 @@ testable class {
             fixture.range()
         )
         expect(rejected.inferred).toBe(false)
+    }
+
+    test `lookup misses preserve the original parameter only when applied`() {
+        let fixture = TypeSystem_TestFixture()
+        let owner = fixture.functionIdentity("map", 30)
+        let key = GenericParameterSemanticType(owner, "T", 0)
+        let equivalent = GenericParameterSemanticType(owner, "T", 0)
+        let other = GenericParameterSemanticType(fixture.functionIdentity("other", 31), "T", 0)
+        let argument = NullableSemanticType(SemanticTypes.intType())
+        let substitution = GenericSubstitution([key], [argument])
+        expect(substitution.argumentFor(equivalent)).toBe(argument)
+        expect(substitution.argumentFor(other)).toBe(null)
+        expect(substitution.apply(other)).toBe(other)
+        expect(substitution.apply(equivalent)).toBe(argument)
     }
 
     test `generic declarations and substitutions preserve nested structure`() {
@@ -339,7 +353,7 @@ testable class {
         expect(applied.value()).toBe(
             "function:(array:1:primitive:Int,nullable:builtin:String)->array:1:builtin:String"
         )
-        expect(substitution.argumentFor(input).value()).toBe("primitive:Int")
+        expect(substitution.argumentFor(input)?.value()).toBe("primitive:Int")
         expect(declaration.genericParameters().count).toBe(2)
     }
 
@@ -365,7 +379,7 @@ testable class {
         )
 
         expect(result.inferred).toBe(true)
-        expect(result.substitution.argumentFor(parameter).value()).toBe("builtin:String")
+        expect(result.substitution?.argumentFor(parameter)?.value()).toBe("builtin:String")
     }
 
     test `inference diagnoses conflicting unresolved and constrained parameters`() {

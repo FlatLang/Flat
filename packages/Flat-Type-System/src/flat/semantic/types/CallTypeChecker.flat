@@ -112,9 +112,8 @@ class {
             return CallCheckResult(target, TypeConversion[], SemanticTypes.errorType(), inference.diagnostic)
         }
         let substitution = inferredSubstitution(inference)
-        let instantiated = target.instantiateConstructor(declaration.genericParameters().map({
-            substitution.argumentFor(_)
-        }))
+        // Complete inference stores arguments in declaration order, not call-site order.
+        let instantiated = target.instantiateConstructor(substitution.typeArguments())
         return check(instantiated, receiverType, argumentTypes, range, hierarchy, positional)
     }
 
