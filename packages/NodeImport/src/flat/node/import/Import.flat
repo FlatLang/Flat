@@ -2,6 +2,6 @@ package flat/node/import
 
 class {
     public native static async import(String module) -> Object {
-        return null
+        throw Exception("Node module imports require JavaScript")
     }
 }

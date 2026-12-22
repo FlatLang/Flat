@@ -4,6 +4,30 @@ import flat/node/import/Import
 
 testable class {
     [Target js]
+    test async `null and absent defaults reject but false is a value`() {
+        var Bool rejectedNull = false
+        var Bool rejectedMissing = false
+        external {
+            try {
+                await #{Import.import("data:text/javascript,export default null")$};
+            } catch (error) {
+                #{rejectedNull} = error instanceof TypeError;
+            }
+            try {
+                await #{Import.import("data:text/javascript,export const x=1")$};
+            } catch (error) {
+                #{rejectedMissing} = error instanceof TypeError;
+            }
+        }
+        expect(rejectedNull).toBe(true)
+        expect(rejectedMissing).toBe(true)
+        let value = Import.import("data:text/javascript,export default false")
+        var Bool preserved = false
+        external { #{preserved} = #{value} === false; }
+        expect(preserved).toBe(true)
+    }
+
+    [Target js]
     test async `can import crypto`() {
         let crypto = Import.import("crypto")
 
