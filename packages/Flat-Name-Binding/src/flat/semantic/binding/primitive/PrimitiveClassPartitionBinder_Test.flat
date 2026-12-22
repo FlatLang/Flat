@@ -7490,6 +7490,27 @@ testable class {
         expect(access.receiver.semanticType.value()).toBe(child.semanticType.value())
     }
 
+    async test `applied cursor result preserves the element type`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-result"), "one")
+        let cursor = Lexer().lex("trait Cursor<T> { visible T next }")
+        cursor.emit("start")
+        let source = Lexer().lex("trait Source<T> { visible Cursor<T> iterator }")
+        source.emit("start")
+        let concrete = Lexer().lex("class Concrete<T> implements Cursor<T> { visible var T item\nvisible T next => item }")
+        concrete.emit("start")
+        let items = Lexer().lex("class Items<A,B> implements Source<B> { visible var Concrete<B> stored\noverride visible Concrete<B> iterator => stored }")
+        items.emit("start")
+        let concreteSyntax = PrimitiveClassParser().parse(concrete.consumeAll<Token>("data"), snapshot, 200)
+        let itemsSyntax = PrimitiveClassParser().parse(items.consumeAll<Token>("data"), snapshot, 300)
+        let contract = PrimitiveInterfaceParser().parse(cursor.consumeAll<Token>("data"), snapshot)
+        let provider = PrimitiveInterfaceParser().parse(source.consumeAll<Token>("data"), snapshot, 100)
+        let context = PrimitiveSourceBindingContext("probe", snapshot, [concreteSyntax, itemsSyntax], [contract, provider])
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let getter = units.firstOrNull({ _.identity.name == "Items" }).functionUnits().firstOrNull({ _.name == "iterator" })
+        expect(getter.dispatchIdentity).toNotBe(null)
+        expect(getter.returnType.value().contains("Concrete")).toBe(true)
+    }
+
     async test `implicit inherited storage uses applied parent slots`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:implicit-inherited"), "one")
         let stream = Lexer().lex("class Base<A,B> { visible var B item\nvisible B result => item }\nclass Child<T> extends Base<Bool,T> { override visible T result => item }")
