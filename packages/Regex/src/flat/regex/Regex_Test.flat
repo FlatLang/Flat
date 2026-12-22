@@ -14,6 +14,8 @@ testable class {
         expect("ba".endsWith(Pattern("a"))).toBe(true)
         expect("ab".endsWith(Pattern("a"))).toBe(false)
         expect("aa".matches(pattern)).toBe(true)
+        expect("x".indexOf(pattern, defaultReturnValue: 7)).toBe(7)
+        expect("a,,β,".split(Pattern(","))).toBe(["a", "", "β", ""])
     }
     [Target js]
     test `string and pattern searches return the same match counts`() {

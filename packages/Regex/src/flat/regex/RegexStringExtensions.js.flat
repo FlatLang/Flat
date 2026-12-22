@@ -1,30 +1,16 @@
 package flat/regex
 
-import flat/datastruct/list/StringCharArray
-
 extension class {
     public split(String this, Pattern regex) -> String[] {
-        native_array native Char[][] nativeStrs
-        native_array native Int count
-
+        let parts = String[]
+        native_array native var Char[] buf
         external {
-            #{nativeStrs} = #{this.chars.data}.split(RegExp(#{regex.pattern.chars.data}));
-            #{count} = #{nativeStrs}.length;
-        }
-
-        return Array(count).map({
-            native_array native Char[] buf
-            native_array native Int length
-
-            external {
-                #{buf} = #{nativeStrs[_2]};
-                #{length} = #{buf}.length;
+            for (const part of #{this.chars.data}.split(RegExp(#{regex.pattern.chars.data}))) {
+                #{buf} = part;
+                #{parts.add(String(buf))};
             }
-
-            let array = StringCharArray(buf, length)
-
-            return String(array)
-        })
+        }
+        return parts
     }
 
     public replace(String this, Pattern pattern, String replace) -> String {
