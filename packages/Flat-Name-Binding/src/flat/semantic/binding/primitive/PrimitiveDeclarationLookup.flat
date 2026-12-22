@@ -39,7 +39,7 @@ class {
     public static interfaceIdentity(PrimitiveInterfaceSyntax syntax) -> DeclarationIdentity => DeclarationIdentity(
         SyntaxIslandIdentity(syntax.range.snapshot, "interface", syntax.range.startTokenIndex), "interface", syntax.name)
 
-    public declaration(DeclarationIdentity identity) -> PrimitiveAdmittedDeclaration {
+    public declaration(DeclarationIdentity identity) -> PrimitiveAdmittedDeclaration? => null {
         let key = identity.value
         var Int low = 0
         var Int high = identities.count

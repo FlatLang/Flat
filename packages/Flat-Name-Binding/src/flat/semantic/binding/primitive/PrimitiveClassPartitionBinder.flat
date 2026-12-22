@@ -233,7 +233,11 @@ class {
             contracts.addAll(source.interfaceValues())
         }
         // Share only canonical membership, after this component passes capacity checks.
-        let component = ordered.isEmpty ? null : PrimitiveResolvedDeclarationContext(ordered.first, ordered)
+        if (ordered.isEmpty) {
+            if (arrayDeclaration) throw Exception("Selected Array declaration is outside the admitted component")
+            return PrimitiveClassPartitionBindingResult(BoundTypeUnit[])
+        }
+        let component = PrimitiveResolvedDeclarationContext(ordered.first, ordered)
         let signatures = CallableSignature[]
         let fields = BoundFieldUnit[]
         let effectiveSyntaxes = PrimitiveClassSyntax[]
@@ -451,6 +455,7 @@ class {
                     if (parentIdentity && !completed.contains(parentIdentity.value)) continue
                     if (parentIdentity) {
                         let parentSyntax = scope.classFor(parentIdentity)
+                        if (!parentSyntax) throw Exception("Reduced inheritance requires one declared root parent and matching child")
                         let parentUnit = units.firstOrNull({ _.identity.value == parentIdentity.value })
                         let inherited = PrimitiveInheritanceBinder().bind(parentSyntax, syntax,
                             availableConstructors: signatures, interfaceSyntaxValues: contracts,
@@ -537,7 +542,9 @@ class {
                     let scope = signatureContext.scopeFor(signatureContext.classIdentity(current)).scopeForSnapshot(method.range.snapshot)
                     let matches = scope.visibleCandidates(qualifier)
                     if (matches.count != 1) return null
-                    current = scope.classFor(matches.first)
+                    let selected = scope.classFor(matches.first)
+                    if (!selected) return null
+                    current = selected
                 } else current = syntaxes.firstOrNull({ _.name == qualifier })
                 if (!current || current.genericParameterName) return null
                 name = member.memberName

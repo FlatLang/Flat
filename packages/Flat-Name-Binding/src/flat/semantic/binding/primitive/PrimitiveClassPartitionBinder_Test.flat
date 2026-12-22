@@ -600,6 +600,59 @@ testable class {
         }
     }
 
+    async test `real declaration lookup preserves nullable misses through syntax projections`() {
+        let names = ["PrimitiveDeclarationLookup", "PrimitiveAdmittedDeclaration", "PrimitiveResolvedDeclarationContext"]
+        let types = PrimitiveClassSyntax[]
+        for (name in names) {
+            let path = "src/flat/semantic/binding/primitive/#{name}.flat"
+            let reader = FileReader(File(path))
+            let source = reader.readString()
+            reader.close()
+            let snapshot = SourceSnapshotIdentity(SourceIdentity(path), "lookup-contract")
+            let stream = Lexer().lexInterpolated(source)
+            stream.emit("start")
+            let partition = FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js").first
+            types.add(PrimitiveClassParser().parse(partition.tokenValues(), snapshot, partition.startTokenIndex, name))
+        }
+        // Bind the actual search body, including its null return. Supply only the
+        // fields and key comparison it uses, without pulling in Core String.
+        let declaration = types.first.methodValues().firstOrNull({ _.name == "declaration" })
+        let snapshot = types.first.range.snapshot
+        let dependencies = ["class DeclarationIdentity { visible Key value }",
+            "class PrimitiveAdmittedDeclaration { visible Key key }",
+            "class Key { compareTo(Key other) -> Int { return 0; } }",
+            "class PrimitiveDeclarationLookup { var PrimitiveAdmittedDeclaration[] identities }"]
+        let component = PrimitiveClassSyntax[]
+        for (text in dependencies) {
+            let stream = Lexer().lex(text)
+            stream.emit("start")
+            let owner = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot,
+                10000 + 100 * component.count)
+            if (owner.name == types.first.name) {
+                component.add(PrimitiveClassSyntax(owner.range, owner.name, owner.genericParameterName,
+                    owner.parentName, owner.fieldValues(), owner.constructorValue, [declaration]))
+            } else component.add(owner)
+        }
+        let units = PrimitiveClassPartitionBinder().bind(component, snapshot).typeUnits()
+        let lookup = units.firstOrNull({ _.identity.name == types.first.name })
+        expect(lookup.functionUnits().firstOrNull({ _.name == "declaration" }).returnType.kind()).toBe("nullable")
+        let parameters = types[1].constructorValue.parameterValues()
+        expect(parameters.firstOrNull({ _.name == "syntax" }).typeName).toBe("PrimitiveClassSyntax?")
+        expect(parameters.firstOrNull({ _.name == "contract" }).typeName).toBe("PrimitiveInterfaceSyntax?")
+        let methods = types.last.methodValues()
+        expect(methods.firstOrNull({ _.name == "classFor" }).returnTypeName).toBe("PrimitiveClassSyntax?")
+        expect(methods.firstOrNull({ _.name == "interfaceFor" }).returnTypeName).toBe("PrimitiveInterfaceSyntax?")
+
+        let admitted = PrimitiveSourceBindingContext("binding", types.first.range.snapshot, [types.first])
+        let scope = PrimitiveResolvedDeclarationContext(admitted, [admitted])
+        let present = scope.classIdentity(types.first)
+        let missing = scope.classIdentity(types.last)
+        expect(scope.classFor(present) == types.first).toBe(true)
+        expect(scope.interfaceFor(present) == null).toBe(true)
+        expect(scope.classFor(missing) == null).toBe(true)
+        expect(scope.interfaceFor(missing) == null).toBe(true)
+    }
+
     async test `component shares exact identities but not result arrays or private access`() {
         let library = SourceSnapshotIdentity(SourceIdentity("lib/Outer.flat"), "one")
         let stream = Lexer().lex("class Outer { private static class Secret {} }")
@@ -1634,6 +1687,7 @@ testable class {
             expect(overlayScope.scopeForSnapshot(baseSnapshot).resolve("Choice", syntaxes.first.range).syntaxIdentity.snapshot).toBe(leftSnapshot)
             // Type membership stays canonical despite lexical scope replacement.
             let owner = overlayScope.classFor(scope.classIdentity(merged))
+            if (!owner) throw Exception("Missing canonical overlay class")
             expect(owner.methodValues().map({ _.name })).toBe(["base", "overlay"])
             let bound = PrimitiveClassPartitionBinder().bindContexts(inputs).typeUnits().firstOrNull({ _.identity.name == "Owner" })
             expect(bound.functionUnits().any({ _.name == "overlay" })).toBe(true)

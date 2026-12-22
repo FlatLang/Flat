@@ -3397,7 +3397,9 @@ class {
                         owners.any({ _.value == candidate.ownerType.declarationIdentity.value }))
                     if (imported) {
                         // Visibility belongs to the declaration, not the entire overload set.
-                        let methods = declarationContext.classFor(imported).methodValues()
+                        let importedClass = declarationContext.classFor(imported)
+                        if (!importedClass) throw Exception("Validated static import requires an admitted class")
+                        let methods = importedClass.methodValues()
                         candidates = candidates.filter((candidate) => methods.any((method) =>
                             method.publicMethod && method.staticMethod && method.name == value.name &&
                             method.range.snapshot.value == candidate.identity.declaration.syntaxIdentity.snapshot.value &&

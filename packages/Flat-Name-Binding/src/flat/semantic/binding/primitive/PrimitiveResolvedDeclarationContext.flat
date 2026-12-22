@@ -62,7 +62,7 @@ class {
             if (source.namespaceName != namespaceName) continue
             for (root in source.namespaceClasses()) {
                 if (root.name != path.first) continue
-                var PrimitiveClassSyntax current = root
+                var PrimitiveClassSyntax? current = root
                 var Int index = 1
                 while (current && index < path.count) {
                     let segment = path[index++]
@@ -184,7 +184,7 @@ class {
 
     // A source imports members, not a namespace. Diagnose collisions only at a use,
     // after lexical lookup, and never let an inaccessible declaration hide an export.
-    public importedOwner(String name, SourceRange useRange, Bool call) -> DeclarationIdentity {
+    public importedOwner(String name, SourceRange useRange, Bool call) -> DeclarationIdentity? => null {
         let found = DeclarationIdentity[]
         var Bool hidden
         for (source in lexicalSources) {
@@ -192,6 +192,7 @@ class {
                 if (!value.staticImport) continue
                 let identity = staticOwner(value)
                 let syntax = classFor(identity)
+                if (!syntax) throw Exception("Validated static import requires an admitted class")
                 let exported = call ? syntax.methodValues().any((method) =>
                     method.name == name && method.staticMethod && method.publicMethod) :
                     syntax.fieldValues().any((field) => field.name == name && field.staticField && field.visibleField)
@@ -300,9 +301,9 @@ class {
         return found.first
     }
 
-    public classFor(DeclarationIdentity identity) -> PrimitiveClassSyntax => lookup.declaration(identity)?.syntax
+    public classFor(DeclarationIdentity identity) -> PrimitiveClassSyntax? => lookup.declaration(identity)?.syntax
 
-    public interfaceFor(DeclarationIdentity identity) -> PrimitiveInterfaceSyntax => lookup.declaration(identity)?.contract
+    public interfaceFor(DeclarationIdentity identity) -> PrimitiveInterfaceSyntax? => lookup.declaration(identity)?.contract
 
     public scopeForSnapshot(SourceSnapshotIdentity snapshot) -> PrimitiveResolvedDeclarationContext {
         let source = sources.firstOrNull({ _.snapshot == snapshot })
