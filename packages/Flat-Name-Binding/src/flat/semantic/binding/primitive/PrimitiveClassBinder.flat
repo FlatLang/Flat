@@ -2432,7 +2432,13 @@ class {
                 if (!conversion.applicable) throw Exception("Array add argument type mismatch")
                 return BoundArrayExpression(value.range, arrayType, [argument])
             }
-            if (value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
+            // In an extension body a bare call receiver may be storage on this.
+            // Neither static lookup nor the native fallback may consume that name.
+            let lexicalOwner = !receiver && value.receiver.class.isOfType(PrimitiveReferenceSyntax.class) &&
+                declarationContext?.lexicalType?.extensionModifierRange != null &&
+                locals.any((local) => local.name == "this" && local.identity.symbolKind == "parameter") &&
+                declarationContext.visibleCandidates(((PrimitiveReferenceSyntax)value.receiver).name, value.receiver.range).isEmpty
+            if (!lexicalOwner && value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let ownerName = ((PrimitiveReferenceSyntax)value.receiver).name
                 if (staticOwnerAvailable(ownerName, fields, locals)) {
                     var CallableSignature[] staticCandidates = qualifiedStaticMethods(ownerName, value)
@@ -2552,7 +2558,7 @@ class {
                     }
                 }
             }
-            if (!receiver && value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
+            if (!receiver && !lexicalOwner && value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let ownerName = ((PrimitiveReferenceSyntax)value.receiver).name
                 if (!implicitCallbackReceiver(ownerName) && !locals.any({ _.name == ownerName }) &&
                     !fields.any({ _.name == ownerName })) {

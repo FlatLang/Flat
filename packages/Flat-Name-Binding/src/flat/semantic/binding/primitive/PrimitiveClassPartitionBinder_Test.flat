@@ -248,6 +248,25 @@ testable class {
         }
     }
 
+    async test `extension field can receive a method call`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:extension-field-call"), "one")
+        let stream = Lexer().lex("class Chars { public measure() -> Int { return 42; } } class Box { public construct(visible Chars chars) {} } extension class Tools { public sizeOf(Box this) -> Int { return chars.measure(); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("lib", snapshot, classes)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let tools = units.firstOrNull({ _.identity.name == "Tools" })
+        let statement = tools.functionUnits().firstOrNull({ _.name == "sizeOf" }).statements().first
+        let returned = (BoundReturnStatement)statement
+        let call = (BoundCallExpression)returned.value
+        let field = (BoundMemberAccessExpression)call.receiver
+        let box = units.firstOrNull({ _.identity.name == "Box" })
+        expect(field.memberIdentity.value).toBe(box.fieldUnits().first.identity.value)
+    }
+
     async test `structured extension condition reads lexical receiver storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:extension-condition"), "one")
         let stream = Lexer().lex("class Box { public construct(visible Int count) {} } extension class Tools { public empty(Box this) -> Bool { if (count == 0) return true; return false; } }")

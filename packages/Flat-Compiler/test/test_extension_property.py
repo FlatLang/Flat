@@ -59,6 +59,29 @@ class ExtensionProperty(unittest.TestCase):
     def test_property_and_call(self):
         self.check()
 
+    def test_field_call_receiver(self):
+        box = '''package lib
+class Chars { public measure() -> Int { return 42; } }
+class Box { public construct(visible Chars chars) {} }
+'''
+        owner = '''package lib
+extension class Tools { public sizeOf(Box this) -> Int { return chars.measure(); } }
+'''
+        client = '''package app
+import lib/Box
+import lib/Chars
+import lib/Tools
+class Main { public static main() {
+    let n = Box(Chars()).sizeOf()
+    external { console.log(#{n} === 42, #{n} === 0); }
+} }
+'''
+        self.check(client, owner, matcher=box)
+        self.check(client, owner, matcher=box.replace('visible', 'private'), line=2,
+                   error='binding.inaccessible-field', span=(65, 70, 16, 17))
+        self.check(client, owner.replace('chars.measure', 'other.measure'), matcher=box, line=2,
+                   error='binding.unresolved-member', span=(65, 70, 16, 17))
+
     def test_structured_condition(self):
         box = 'package lib\nclass Box { public construct(visible Int count) {} }\n'
         owner = ('package lib\nextension class Tools { public empty(Box this) -> Bool '
