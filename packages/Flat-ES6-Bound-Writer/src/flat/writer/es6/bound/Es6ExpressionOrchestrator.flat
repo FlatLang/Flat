@@ -30,17 +30,26 @@ class {
     public setBreakTarget(String? target) { breakTarget = target }
     visible var Es6NativeNamePlan? namePlan = null
     visible var Es6NativeScope? lexicalScope
-    public storageName(String identity) -> String => namePlan ? namePlan.storageName(identity) : Es6NameMangler.mangle(identity)
+    public storageName(String identity) -> String {
+        let plan = namePlan
+        return plan ? plan.storageName(identity) : Es6NameMangler.mangle(identity)
+    }
     public setNamePlan(Es6NativeNamePlan? plan) { namePlan = plan }
     public prepareOwner(BoundFunctionUnit owner) -> Es6BackendDiagnostic {
         let plan = Es6NativeNamePlan(owner)
         setNamePlan(plan)
-        lexicalScope = plan.scopeFor(owner.constructorPlan ? owner.constructorPlan.preBaseStatements() : owner.statements())
+        let constructor = owner.constructorPlan
+        lexicalScope = plan.scopeFor(constructor ? constructor.preBaseStatements() : owner.statements())
         return plan.diagnostic
     }
-    public generatedName(String preferred) -> String => namePlan ? namePlan.generatedName(preferred) : preferred
-    public scopePrelude(BoundStatement[] values, BoundLambdaExpression? lambda = null) -> String =>
-        namePlan ? namePlan.prelude(values, lambda) : ""
+    public generatedName(String preferred) -> String {
+        let plan = namePlan
+        return plan ? plan.generatedName(preferred) : preferred
+    }
+    public scopePrelude(BoundStatement[] values, BoundLambdaExpression? lambda = null) -> String {
+        let plan = namePlan
+        return plan ? plan.prelude(values, lambda) : ""
+    }
     public resetOwner() {
         namePlan = null
         lexicalScope = null
@@ -165,9 +174,11 @@ class {
         if (expression.class.isOfType(BoundLambdaExpression.class)) {
             let value = (BoundLambdaExpression)expression
             let nested = Es6ExpressionOrchestrator(expressions, calls)
-            nested.setNamePlan(namePlan)
-            nested.lexicalScope = namePlan ? namePlan.scopeFor(value.statementValues(), value) : null
-            nested.setReturnDeclaration(value.declarationContract ? value.declarationContract.returnType : null)
+            let plan = namePlan
+            nested.setNamePlan(plan)
+            nested.lexicalScope = plan ? plan.scopeFor(value.statementValues(), value) : null
+            let contract = value.declarationContract
+            nested.setReturnDeclaration(contract ? contract.returnType : null)
             nested.setReturnBoxingConstructor(value.resultBoxingConstructor)
             let parameters = String[]
             var String defaults = ""
