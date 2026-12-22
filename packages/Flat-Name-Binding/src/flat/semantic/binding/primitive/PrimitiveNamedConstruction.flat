@@ -41,6 +41,39 @@ class {
         return slots
     }
 
+    // Give a literal its mapped destination only when all shape-compatible
+    // overloads agree. Ordinary call checking still selects the constructor.
+    public static arrayContext(PrimitiveConstructionSyntax site, CallableSignature[] candidates,
+        PrimitiveMixedNamedArgumentSyntax argument) -> SemanticType? => null {
+        if (!argument.value.class.isOfType(PrimitiveArraySyntax.class)) return null
+        let prefix = site.argumentValues()
+        let labels = site.namedArgumentValues()
+        var SemanticType? result = null
+        for (candidate in candidates) {
+            let names = candidate.parameterNames()
+            let types = candidate.parameterTypes()
+            if (names.count != types.count || prefix.count + labels.count > names.count) continue
+            let positional = candidate.positionalLimit < 0 ? prefix.count :
+                Math.min(prefix.count, candidate.positionalLimit)
+            let slots = slotsFor(names, prefix, labels, positional)
+            if (slots == null) continue
+            var Bool missing
+            for (required in 0..(types.count - candidate.optionalParameterCount)) {
+                if (!slots.contains(required)) missing = true
+            }
+            if (missing) continue
+            let type = types[names.indexOf(argument.name)]
+            if (result && result.value() != type.value()) return null
+            let storage = type.kind() == "nullable" ? ((NullableSemanticType)type).underlyingType : type
+            if (storage.kind() != "generic-instance" ||
+                ((GenericInstanceSemanticType)storage).declarationType.declarationIdentity.name != "Array") return null
+            if (candidate.genericParameters().isNotEmpty ||
+                (candidate.ownerGenericDeclaration && candidate.returnType.kind() != "generic-instance")) return null
+            result = type
+        }
+        return result
+    }
+
     static storageInputs(PrimitiveConstructionSyntax site, BoundExpression[] supplied, Int[] slots,
         CallableSignature candidate, PrimitiveResolvedDeclarationContext context,
         CallableSignature[] callables, TypeHierarchyComponent? hierarchy) -> BoundExpression[] {
