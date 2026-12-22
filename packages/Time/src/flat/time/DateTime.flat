@@ -232,7 +232,7 @@ class DateTime implements Comparable<DateTime>, LessThanOperator<DateTime>, Less
 
         public static getYearAndDay(Long millis) -> Int[] {
             var Int year = DateTime.EPOCH_YEAR
-            var Int day = millis / DateTime.SECS_DAY
+            var Int day = (Int)(millis / DateTime.SECS_DAY)
 
             while (day >= (let size = getYearSize(year))) {
                 day -= size

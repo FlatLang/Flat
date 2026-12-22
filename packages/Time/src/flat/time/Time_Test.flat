@@ -1,6 +1,20 @@
 package flat/time
 
 testable class {
+    test `millisecond constructor keeps whole days across year and leap boundaries`() {
+        let day = DateTime.SECS_DAY
+        let last = DateTime(millis: 365 * day - 1)
+        expect(last.year).toBe(1970)
+        expect(last.dayOfYear).toBe(365)
+        expect(last.hour).toBe(23)
+        expect(last.minute).toBe(59)
+        expect(last.second).toBe(59)
+        let leap = DateTime(millis: 789 * day)
+        expect(leap.year).toBe(1972)
+        expect(leap.month).toBe(2)
+        expect(leap.dayOfMonth).toBe(29)
+    }
+
     test `implicit date formats still fail for omitted and explicit null`() {
         let reason = "implicit formats not implemented yet"
         expect({ DateTime("2024-02-29") }).toThrowWithMessage(Exception.class, reason)
