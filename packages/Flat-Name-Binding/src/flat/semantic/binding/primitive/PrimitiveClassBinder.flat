@@ -3589,6 +3589,22 @@ class {
                     return calls.firstOrNull({ _.target.identity.value == resolution.selected.identity.value })
                 }
             }
+            // In an extension body the receiver is a parameter, not the static owner.
+            // Keep lexical declarations and constructors ahead of imported extensions.
+            if (!receiver && declarationContext && declarationContext.lexicalType?.extensionModifierRange &&
+                !locals.any({ _.name == value.name }) && locals.any((local) =>
+                    local.name == "this" && local.identity.symbolKind == "parameter") &&
+                !constructors.any((candidate) => candidate.name == value.name &&
+                    (candidate.callableKind.value == "constructor" ||
+                    (boundType && candidate.ownerType && candidate.ownerType.value() == boundType.value()))) &&
+                constructors.any((candidate) => candidate.name == value.name &&
+                    candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
+                    candidate.parameterNames().first == "this" && declarationContext.importsExtension(candidate))) {
+                return expression(PrimitiveMemberCallSyntax(value.range,
+                    PrimitiveReferenceSyntax(value.range, "this"), value.name, value.argumentValues(),
+                    value.namedArgumentValues(), suppressImplicitAwait: value.suppressImplicitAwait),
+                    receiver, fields, locals, requiredType)
+            }
             if (receiver && constructors.any((candidate) => candidate.name == value.name && candidate.genericParameters().isNotEmpty) &&
                 value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) }) &&
                 !locals.any({ _.name == value.name })) {

@@ -27,12 +27,16 @@ class Main {
 
 
 class ExtensionProperty(unittest.TestCase):
-    def check(self, client=MAIN, owner=TOOLS, error=None, span=None):
+    def check(self, client=MAIN, owner=TOOLS, error=None, span=None, matcher=None):
         with tempfile.TemporaryDirectory() as tmp:
             main, tools = Path(tmp, 'Main.flat'), Path(tmp, 'Tools.flat')
             main.write_text(client)
             tools.write_text(owner)
-            for i, order in enumerate(((main, tools), (tools, main))):
+            files = [main, tools]
+            if matcher:
+                files.append(Path(tmp, 'Matchers.flat'))
+                files[-1].write_text(matcher)
+            for i, order in enumerate((files, files[::-1])):
                 out = Path(tmp, f'{i}.js')
                 result = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main', 'app/Main', '-o', out],
                                         cwd=tmp, capture_output=True, text=True, timeout=60)
@@ -47,13 +51,22 @@ class ExtensionProperty(unittest.TestCase):
                 self.assertTrue(report['complete'])
                 record, = report['records']
                 self.assertEqual(record['code'], error)
-                self.assertEqual(Path(record['source']).resolve(), main.resolve())
+                self.assertEqual(Path(record['source']).resolve(), (tools if matcher else main).resolve())
                 start, end, first, last = span
                 self.assertEqual(record['range'], dict(startLine=4, endLine=4, startColumn=start,
                                                        endColumn=end, startTokenIndex=first, endTokenIndex=last))
 
     def test_property_and_call(self):
         self.check()
+
+    def test_imported_implicit_call(self):
+        matcher = '''package lib
+extension class Matchers { public matches(String this, Int n) -> Bool { return this == "go" && n == 1; } }
+'''
+        owner = TOOLS.replace('extension class', 'import lib/Matchers\nextension class').replace('this == "go"', 'matches(1)')
+        self.check(owner=owner, matcher=matcher)
+        self.check(owner=owner.replace('matches(1)', 'matches(false)'), matcher=matcher,
+                   error='type.call-no-match', span=(33, 47, 16, 20))
 
     def test_visibility_and_type(self):
         self.check(owner=TOOLS.replace('public Bool', 'private Bool'),

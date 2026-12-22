@@ -380,6 +380,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: switch assignment waits for the inferred positional extension overload
 - bind: primitive/PrimitiveClassPartitionBinder: condition waits for an imported predicate on a parameter field
 - bind: primitive/PrimitiveClassPartitionBinder: negation waits for the imported extension predicate result
+- bind: primitive/PrimitiveClassPartitionBinder: extension property calls imported method on lexical receiver
 - bind: primitive/PrimitiveClassPartitionBinder: qualified extension property publishes one lexical receiver
 - bind: primitive/PrimitiveClassPartitionBinder: ordinary owner import exposes public extensions with receiver and trailing defaults
 - node: Es6ReceiverOverloadExecution: ordinary extension import executes default and explicit arguments
