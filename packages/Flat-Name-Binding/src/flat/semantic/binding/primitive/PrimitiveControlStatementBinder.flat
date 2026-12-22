@@ -1867,8 +1867,12 @@ class {
                 let bound = currentExpressions.bindNested(syntax, locals, callables)
                 return bound.requireExpression()
             }
-            if (currentTypeResolver && currentTypeResolver.declarationContext &&
-                currentTypeResolver.declarationContext.hasStaticImports() && !locals.any({ _.name == value.name })) {
+            // Configured static calls need the same lexical member lookup as explicit
+            // static imports. The standalone expression binder cannot bind getters.
+            if (currentTypeResolver && currentTypeResolver.declarationContext && !locals.any({ _.name == value.name }) &&
+                (currentTypeResolver.declarationContext.hasStaticImports() ||
+                    (value.argumentValues().any({ _.class.isOfType(PrimitiveMemberAccessSyntax.class) }) &&
+                        currentTypeResolver.declarationContext.staticDefaultOwners(value.name, value.range).isNotEmpty))) {
                 return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
