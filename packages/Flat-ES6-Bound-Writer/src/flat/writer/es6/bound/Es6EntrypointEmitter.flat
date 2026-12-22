@@ -32,12 +32,16 @@ class {
             var SemanticType element
             if (type.kind() == "array" && !arrayConstructor && ((ArraySemanticType)type).dimensions == 1) {
                 element = ((ArraySemanticType)type).elementType
-            } else if (type.kind() == "generic-instance" && arrayConstructor) {
+            } else if (type.kind() == "generic-instance") {
                 let instance = (GenericInstanceSemanticType)type
-                let inputs = arrayConstructor.parameterTypes()
-                if (instance.typeArguments().count != 1 || arrayConstructor.callableKind.value != "constructor" ||
-                    arrayConstructor.ownerType.value() != instance.declarationType.value() ||
-                    arrayConstructor.returnType.value() != type.value() || inputs.count != 2 ||
+                if (!arrayConstructor) return failure("es6.entrypoint-signature", "Entrypoint arguments require exactly String[]")
+                let adapter = arrayConstructor
+                let inputs = adapter.parameterTypes()
+                let selectedOwner = adapter.ownerType
+                if (!selectedOwner) return failure("es6.entrypoint-adapter", "Array constructor requires an owner")
+                if (instance.typeArguments().count != 1 || adapter.callableKind.value != "constructor" ||
+                    selectedOwner.value() != instance.declarationType.value() ||
+                    adapter.returnType.value() != type.value() || inputs.count != 2 ||
                     inputs.first.value() != ArraySemanticType(instance.typeArguments().first).value() ||
                     inputs.last.value() != SemanticTypes.intType().value()) {
                     return failure("es6.entrypoint-adapter", "Array constructor must accept element storage and count")
@@ -52,16 +56,19 @@ class {
                     "Native String[] does not require a wrapper constructor")
                 arguments = "process.argv.slice(2)"
             } else {
-                if (!nativeStringConstructor || nativeStringConstructor.callableKind.value != "constructor" ||
-                    !nativeStringConstructor.ownerType ||
-                    nativeStringConstructor.ownerType.value() != element.value() ||
-                    nativeStringConstructor.returnType.value() != element.value() ||
-                    nativeStringConstructor.parameterTypes().count != 1 ||
-                    nativeStringConstructor.parameterTypes().first.value() != SemanticTypes.stringType().value()) {
+                if (!nativeStringConstructor) return failure("es6.entrypoint-signature",
+                    "Wrapper String[] requires the selected native-string constructor for its element type")
+                let wrapper = nativeStringConstructor
+                let wrapperOwner = wrapper.ownerType
+                if (!wrapperOwner || wrapper.callableKind.value != "constructor" ||
+                    wrapperOwner.value() != element.value() ||
+                    wrapper.returnType.value() != element.value() ||
+                    wrapper.parameterTypes().count != 1 ||
+                    wrapper.parameterTypes().first.value() != SemanticTypes.stringType().value()) {
                     return failure("es6.entrypoint-signature",
                         "Wrapper String[] requires the selected native-string constructor for its element type")
                 }
-                let adapted = constructArgument(nativeStringConstructor, "__flatArgument")
+                let adapted = constructArgument(wrapper, "__flatArgument")
                 arguments = "process.argv.slice(2).map(__flatArgument => " + adapted + ")"
             }
             if (arrayConstructor) {
@@ -90,7 +97,9 @@ class {
 
     constructArgument(CallableSignature selected, String arguments) -> String {
         let target = selected.identity.declaration
-        let wrapper = Es6NameMangler.mangle(selected.ownerType.declarationIdentity.value)
+        let owner = selected.ownerType
+        if (!owner) throw Exception("Selected argument constructor requires an owner")
+        let wrapper = Es6NameMangler.mangle(owner.declarationIdentity.value)
         let factory = target.syntaxIdentity.kind == "constructor-overload" ?
             Es6NameMangler.mangle(target.value) : null
         return Es6CallEmitter().emitConstructorCall(wrapper, arguments, factory)

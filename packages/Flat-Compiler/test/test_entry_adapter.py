@@ -41,8 +41,7 @@ class EntryAdapter(unittest.TestCase):
         branch = writer.split('} else if (type.kind() == "generic-instance"', 1)[1]
         condition = 'type.kind() == 1' + branch.split(') {', 1)[0]
         prefix = branch.split('let instance = (GenericInstanceSemanticType)type', 1)[1].split('if (instance.typeArguments()', 1)[0]
-        if 'let selectedOwner' not in prefix:
-            prefix += 'let selectedOwner = arrayConstructor.ownerType\nif (!selectedOwner) return -2\n'
+        prefix = prefix.replace('return failure("es6.entrypoint-signature", "Entrypoint arguments require exactly String[]")', 'return -1')
         prefix = prefix.replace('return failure("es6.entrypoint-adapter", "Array constructor requires an owner")', 'return -2')
         with tempfile.TemporaryDirectory() as tmp:
             main, model = Path(tmp, 'Main.flat'), Path(tmp, 'Model.flat')
