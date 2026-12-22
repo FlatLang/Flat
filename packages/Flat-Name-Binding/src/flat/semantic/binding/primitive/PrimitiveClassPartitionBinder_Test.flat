@@ -7389,6 +7389,26 @@ testable class {
         expect(applied.declarationType.declarationIdentity.name).toBe("Concrete")
     }
 
+    async test `covariant cursor result`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-result"), "one")
+        let cursors = Lexer().lex("trait Cursor<E> { visible E next => null }")
+        cursors.emit("start")
+        let cursor = PrimitiveInterfaceParser().parse(cursors.consumeAll<Token>("data"), snapshot)
+        let sources = Lexer().lex("trait Source<T> { visible Cursor<T> iterator }")
+        sources.emit("start")
+        let source = PrimitiveInterfaceParser().parse(sources.consumeAll<Token>("data"), snapshot, 50)
+        let items = Lexer().lex("class Items<A> implements Source<A> { visible Iter<A> iterator => Iter<A>() }")
+        items.emit("start")
+        let collection = PrimitiveClassParser().parse(items.consumeAll<Token>("data"), snapshot, 100)
+        let iter = Lexer().lex("class Iter<B> implements Cursor<B> { visible B next => item\nvisible var B item }")
+        iter.emit("start")
+        let implementation = PrimitiveClassParser().parse(iter.consumeAll<Token>("data"), snapshot, 200)
+        let context = PrimitiveSourceBindingContext("probe", snapshot, [collection, implementation], [source, cursor])
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let unit = units.firstOrNull({ _.identity.name == "Items" })
+        expect(unit.functionUnits().firstOrNull({ _.name == "iterator" }).dispatchIdentity).toNotBe(null)
+    }
+
     async test `class implements applied trait without Array in scope`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-upcast"), "one")
         let traitStream = Lexer().lex("trait Cursor<E> { visible E next => null }")

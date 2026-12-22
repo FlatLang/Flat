@@ -95,6 +95,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Inherited applied receiver
 - bind: primitive/PrimitiveClassPartitionBinder: declaring owner reads private applied storage with substitution
 - bind: primitive/PrimitiveClassPartitionBinder: covariant iterator result keeps concrete type
+- bind: primitive/PrimitiveClassPartitionBinder: covariant cursor result
 - bind: primitive/PrimitiveClassPartitionBinder: class implements applied trait without Array in scope
 - bind: primitive/PrimitiveClassPartitionBinder: external receiver reads applied parent storage
 - bind: primitive/PrimitiveClassPartitionBinder: implicit inherited storage uses applied parent slots
