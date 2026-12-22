@@ -14,24 +14,24 @@ class {
         lexicalScope = null
     }
 
-    visible var CallableSignature returnBoxingConstructor = null
-    public setReturnBoxingConstructor(CallableSignature target) { returnBoxingConstructor = target }
-    visible var SemanticType returnDeclaration = null
-    public setReturnDeclaration(SemanticType type) { returnDeclaration = type }
-    visible var String continueTarget = null
-    visible var String breakTarget = null
+    visible var CallableSignature? returnBoxingConstructor = null
+    public setReturnBoxingConstructor(CallableSignature? target) { returnBoxingConstructor = target }
+    visible var SemanticType? returnDeclaration = null
+    public setReturnDeclaration(SemanticType? type) { returnDeclaration = type }
+    visible var String? continueTarget = null
+    visible var String? breakTarget = null
     var Int temporaryOrdinal
     var String temporaryPrefix = "__flatEvaluation"
     public setTemporaryPrefix(String prefix) {
         temporaryPrefix = prefix
         temporaryOrdinal = 0
     }
-    public setContinueTarget(String target) { continueTarget = target }
-    public setBreakTarget(String target) { breakTarget = target }
-    visible var Es6NativeNamePlan namePlan = null
-    visible var Es6NativeScope lexicalScope
+    public setContinueTarget(String? target) { continueTarget = target }
+    public setBreakTarget(String? target) { breakTarget = target }
+    visible var Es6NativeNamePlan? namePlan = null
+    visible var Es6NativeScope? lexicalScope
     public storageName(String identity) -> String => namePlan ? namePlan.storageName(identity) : Es6NameMangler.mangle(identity)
-    public setNamePlan(Es6NativeNamePlan plan) { namePlan = plan }
+    public setNamePlan(Es6NativeNamePlan? plan) { namePlan = plan }
     public prepareOwner(BoundFunctionUnit owner) -> Es6BackendDiagnostic {
         let plan = Es6NativeNamePlan(owner)
         setNamePlan(plan)
