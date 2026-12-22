@@ -4015,6 +4015,34 @@ testable class {
         expect(call.target.identity.declaration.name).toBe("hashCodeLong")
     }
 
+    async test `structured array returns materialize the declared base element storage`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = ["class Array<E> { public construct(native_array E[] data, Int size) {} }",
+            "class Island {}", "class Header extends Island {}",
+            "class Scanner { public read(Bool active) -> Island[] { let header = Header(); if (active) { return [header]; } return [Island()]; } }"]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:return-array:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let scanner = units.firstOrNull({ _.identity.name == "Scanner" })
+            let method = scanner.functionUnits().firstOrNull({ _.name == "read" })
+            Object statement = method.statements()[1]
+            BoundIfStatement branch = (BoundIfStatement)statement
+            Object first = branch.thenValues().first
+            BoundReturnStatement returned = (BoundReturnStatement)first
+            Object result = returned.value
+            BoundCallExpression collection = (BoundCallExpression)result
+            expect(collection.target.name).toBe("Array")
+            expect(collection.semanticType.value()).toBe(method.returnType.value())
+            expect(collection.argumentValues().first.semanticType.kind()).toBe("array")
+        }
+    }
+
     async test `field stores materialize declared array literals and preserve native storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-array-literal"), "one")
         let arrayStream = Lexer().lex("class Array<E> { construct(native_array E[] data, Int size) {} }")
