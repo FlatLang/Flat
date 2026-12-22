@@ -16,6 +16,10 @@
           "static": true
         },
         {
+          "location": "flat/test/TestSync",
+          "static": true
+        },
+        {
           "location": "flat/test/TestAsync",
           "static": true
         }
