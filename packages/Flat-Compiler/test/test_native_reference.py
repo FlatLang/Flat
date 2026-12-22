@@ -35,6 +35,61 @@ BODY
 
 
 class NativeReference(unittest.TestCase):
+    def test_reset(self):
+        writer = WRITER.with_name('Es6ExpressionOrchestrator.flat').read_text()
+        fields = '\n'.join(line for line in writer.splitlines() if line.startswith('    visible var '))
+        reset = writer.split('    public resetOwner() {')[1].split('\n    }')[0]
+        fixture = '''package probe
+class Es6NativeScope {}
+class Es6NativeNamePlan {}
+class CallableSignature {}
+class SemanticType {}
+'''
+        source = '''package probe
+class Main {
+FIELDS
+    var Int temporaryOrdinal
+    var String temporaryPrefix = "tmp"
+    public construct() { lexicalScope = null }
+    public resetOwner() {
+RESET
+    }
+    public run() -> Bool {
+        lexicalScope = Es6NativeScope()
+        namePlan = Es6NativeNamePlan()
+        continueTarget = "continue"
+        breakTarget = "break"
+        returnDeclaration = SemanticType()
+        returnBoxingConstructor = CallableSignature()
+        resetOwner()
+        return !lexicalScope && !namePlan && !continueTarget && !breakTarget && !returnDeclaration && !returnBoxingConstructor
+    }
+    public static main() {
+        let cleared = Main().run()
+        external { console.log(#{cleared}); }
+    }
+}
+'''
+        for invalid in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                main, model = Path(tmp, 'Main.flat'), Path(tmp, 'Model.flat')
+                model.write_text(fixture)
+                selected = fields.replace('Es6NativeScope?', 'Es6NativeScope') if invalid else fields
+                main.write_text(source.replace('FIELDS', selected).replace('RESET', reset))
+                for first, second in ((main, model), (model, main)):
+                    with self.subTest(first=first.name, invalid=invalid):
+                        out = first.with_suffix('.js')
+                        run = subprocess.run(['node', CLI, first, second, '-target', 'es6', '-main', 'probe/Main', '-o', out], cwd=tmp, capture_output=True, text=True, timeout=60)
+                        log = (run.stdout + run.stderr)[-1100:]
+                        if invalid:
+                            self.assertNotEqual(run.returncode, 0)
+                            self.assertIn('Constructor Main token', log)
+                            self.assertIn('Field assignment type mismatch', log)
+                            self.assertFalse(out.exists())
+                        else:
+                            self.assertEqual(run.returncode, 0, log)
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true\n')
+
     def test_scope(self):
         plan = WRITER.with_name('Es6NativeNamePlan.flat').read_text()
         scope = plan.split('public referenceName(String identity, ')[1].split(' scope)')[0]
