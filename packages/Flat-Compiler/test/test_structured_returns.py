@@ -1,0 +1,89 @@
+"""Branch returns retain declared storage and check the original source operand."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+PACKAGE = Path(__file__).resolve().parents[1]
+CLI = PACKAGE / 'dist/es6/index.js'
+ARRAY = '''package probe
+import flat/datastruct/list/Array
+class Main {
+    public read(Bool active) -> Island[] {
+        let header = Header()
+        if (active) { return [header] }
+        return [Island(), header]
+    }
+    public static main() {
+        let owner = Main()
+        let a = owner.read(true).count
+        let b = owner.read(false).count
+        external js { console.log(#{a}, #{b}); }
+    }
+}
+'''
+TEXT = '''package probe
+import flat/String
+class Main {
+    public name(Bool present) -> String? => null {
+        if (present) return "this"
+        return null
+    }
+    public static main() {
+        let owner = Main()
+        let a = owner.name(true)
+        let b = owner.name(false)
+        external js { console.log(#{a} !== null, #{b} === null); }
+    }
+}
+'''
+STRING = '''package flat
+class String { public construct(native String text) { external js { console.log(#{text}); } } }
+'''
+
+
+class StructuredReturns(unittest.TestCase):
+    def check(self, source, dependencies, expected=None, error=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            files = []
+            for name, text in dict(Main=source, **dependencies).items():
+                path = Path(tmp, name + '.flat')
+                path.write_text(text)
+                files.append(path)
+            for index, order in enumerate((files, files[::-1])):
+                with self.subTest(first=order[0].name):
+                    out = Path(tmp, f'{index}.js')
+                    result = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main', 'probe/Main',
+                                             '-o', out], cwd=tmp, capture_output=True, text=True, timeout=60)
+                    log = result.stdout + result.stderr
+                    if not error:
+                        self.assertEqual(result.returncode, 0, log[-800:])
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), expected)
+                        continue
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(out.exists())
+                    report = next(json.loads(line) for line in log.splitlines() if 'diagnostics.v1' in line)
+                    self.assertTrue(report['complete'])
+                    record, = report['records']
+                    code, line, start, end, token = error
+                    self.assertEqual(record['code'], code)
+                    self.assertEqual(Path(record['source']).resolve(), files[0].resolve())
+                    self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=start,
+                                                          endColumn=end, startTokenIndex=token, endTokenIndex=token+1))
+
+    def test_declared_array(self):
+        deps = dict(Array=(PACKAGE / 'test-fixtures/field-array-literal/Array.flat').read_text(),
+                    Island='package probe\nclass Island {}', Header='package probe\nclass Header extends Island {}')
+        self.check(ARRAY, deps, '1 2\n')
+        for bad in ('true', '1', 'null'):
+            self.check(ARRAY.replace('[header]', f'[{bad}]'), deps,
+                       error=('type.array-element-conversion', 6, 31, 31 + len(bad), 37))
+
+    def test_nullable_text(self):
+        deps = dict(String=STRING)
+        self.check(TEXT, deps, 'this\ntrue true\n')
+        for bad in ('true', '1'):
+            self.check(TEXT.replace('"this"', bad), deps, error=('type.return', 5, 29, 29 + len(bad), 26))
+        native = TEXT.replace('"this"', 'raw').replace('if (present)', 'native String raw = "wrong"\n        if (present)')
+        self.check(native, deps, error=('type.return', 6, 29, 32, 31))

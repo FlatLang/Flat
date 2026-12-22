@@ -926,6 +926,10 @@ class {
                         returned = classExpression(returnValue, receiver, fields, scopeLocals, callables,
                             destination: target && (returnValue.class.isOfType(PrimitiveArraySyntax.class) ||
                                 PrimitiveClassBinder.contextualConstruction(returnValue, target)) ? target : null)
+                        if (target && target.kind() == "nullable" && returned.semanticType.kind() == "string") {
+                            returned = PrimitiveStringAdapter.storageText(returnValue, returned, target,
+                                currentTypeResolver?.declarationContext, callables, currentHierarchy)
+                        }
                     }
                     result.add(BoundReturnStatement(
                         value.range, returned.semanticType, returned,
