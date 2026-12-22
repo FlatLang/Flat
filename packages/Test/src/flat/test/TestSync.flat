@@ -50,7 +50,8 @@ class TestSync {
 
             throw InvalidAssertionException(message)
         } else if (e.message != expectedMessage) {
-            let message = customMessage ?: "Exception message of '#e.message' did not match '#expectedMessage'"
+            let actualMessage = e.message ?: "null"
+            let message = customMessage ?: "Exception message of '#actualMessage' did not match '#expectedMessage'"
 
             throw InvalidAssertionException(message)
         }

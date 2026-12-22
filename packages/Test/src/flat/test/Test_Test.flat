@@ -4,6 +4,26 @@ import static flat/test/Test
 import flat/time/Timer
 
 testable class {
+    test `suite views flatten runners and cases in order without aliasing`() {
+        let first = TestCase("A", "one")
+        let second = TestCase("B", "two")
+        let a = TestRunnerModel([first])
+        let b = TestRunnerModel([second])
+        let suites = TestSuite[]
+        let model = TestSuiteRunnerModel(suites)
+        expect(model.testCases.count).toBe(0)
+        expect(model.testRunners.count).toBe(0)
+        suites.add(TestSuite([a, b]))
+        suites.add(TestSuite(TestRunnerModel[]))
+        suites.add(TestSuite([a]))
+        expect(model.testCases).toBe([first, second, first])
+        expect(model.testRunners).toBe([a, b, a])
+        model.testCases.removeLast()
+        model.testRunners.removeLast()
+        expect(model.testCases.count).toBe(3)
+        expect(model.testRunners.count).toBe(3)
+    }
+
     test `sync assertions invoke only on demand and propagate unexpected failures`() {
         var Int calls
         let TestSync assertion = expect({ calls++; throw TestException("caught") })
@@ -19,6 +39,21 @@ testable class {
         try { expect({ throw unexpected }).toThrow(TestException.class) }
         catch (Exception error) { propagated = Object.referenceEquals(error, unexpected) }
         expect(propagated).toBe(true)
+    }
+
+    test `message mismatch distinguishes absent and empty text`() {
+        var Int failures
+        try { expect({ throw TestException() }).toThrowWithMessage(TestException.class, "x") }
+        catch (InvalidAssertionException error) {
+            expect(error.message).toBe("Exception message of 'null' did not match 'x'")
+            failures++
+        }
+        try { expect({ throw TestException("") }).toThrowWithMessage(TestException.class, "x") }
+        catch (InvalidAssertionException error) {
+            expect(error.message).toBe("Exception message of '' did not match 'x'")
+            failures++
+        }
+        expect(failures).toBe(2)
     }
 
     test `assertion messages preserve absence empty overrides and strict comparisons`() {

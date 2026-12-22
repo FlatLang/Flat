@@ -1,9 +1,25 @@
 package flat/test
 
 class TestSuiteRunnerModel extends TestRunnerModel {
-    visible TestCase[] testCases => testRunners.reduce({ _ + _.testCases }, TestCase[])
+    visible TestCase[] testCases {
+        get {
+            let cases = TestCase[]
+            for (runner in this.testRunners) {
+                for (item in runner.testCases) { cases.add(item) }
+            }
+            return cases
+        }
+    }
 
-    visible TestRunnerModel[] testRunners => testSuites.reduce({ _ + _.testRunners }, TestRunnerModel[])
+    visible TestRunnerModel[] testRunners {
+        get {
+            let runners = TestRunnerModel[]
+            for (suite in this.testSuites) {
+                for (runner in suite.testRunners) { runners.add(runner) }
+            }
+            return runners
+        }
+    }
 
     visible TestSuite[] testSuites
 
