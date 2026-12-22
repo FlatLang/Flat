@@ -61,8 +61,10 @@ class {
                 if (ordered[previous].identity == section.identity) return failure("es6.type-identity", "Duplicate ES6 type section identity: " + section.identity)
                 previous++
             }
-            if (section.parentIdentity && !ordered.any({ _.identity == section.parentIdentity.value })) {
-                return failure("es6.type-parent-missing", "Missing ES6 superclass declaration for: " + section.identity)
+            let parent = section.parentIdentity
+            if (parent) {
+                let required = parent.value
+                if (!ordered.any({ _.identity == required })) return failure("es6.type-parent-missing", "Missing ES6 superclass declaration for: " + section.identity)
             }
             index++
         }
@@ -73,8 +75,9 @@ class {
             var Es6TypeSections selected
             for (section in ordered) {
                 checkpoint()
+                let parent = section.parentIdentity
                 if (!selected && !ready.contains(section.identity) &&
-                    (!section.parentIdentity || ready.contains(section.parentIdentity.value))) selected = section
+                    (!parent || ready.contains(parent.value))) selected = section
             }
             if (!selected) return failure("es6.type-declaration-cycle", "ES6 superclass declaration cycle")
             declarations.add(selected)
