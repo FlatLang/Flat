@@ -34,6 +34,33 @@ testable class {
         }
     }
 
+    async test `pull and status distinguish clean and changed local clones`() {
+        let root = File("#{System.workingDirectory}/.git-pull-#{Time.currentTimeMillis}")
+        let source = File(root, "source")
+        let copy = File(root, "copy")
+        try {
+            root.mkdirs()
+            Git.init(source.location, silent: true)
+            let commit = System.executeExact(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.com",
+                "commit", "--allow-empty", "-m", "Initial"], source.location, silent: true, shell: false)
+            expect(commit.exitCode).toBe(0)
+            Git.clone(source.location, outputDirectory: copy.location, silent: true)
+            let git = Git(copy)
+            expect(git.getOriginUrl(silent: true).value).toBe(source.location)
+            let pulled = git.pull(silent: true)
+            expect(pulled.success).toBe(true)
+            expect(pulled.upToDate).toBe(true)
+            expect(git.status(silent: true).clean).toBe(true)
+            FileWriter(File(copy, "untracked")).writeLine("changed")
+            expect(git.status(silent: true).clean).toBe(false)
+            let failed = Git.pull(workingDirectory: source.location, silent: true)
+            expect(failed.success).toBe(false)
+            expect(failed.upToDate).toBe(false)
+        } finally {
+            root.delete(recursive: true, force: true)
+        }
+    }
+
     async test `can fetch remote info`() {
         let fixture = createRemoteFixture()
         let info = Git.remoteInfo(fixture.location, silent: true)

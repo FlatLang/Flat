@@ -515,6 +515,12 @@ class {
         silent
     )
 
+    static pullUpToDate(String[] output, Bool success) -> Bool {
+        if (!success || output.count == 0) return false
+        let message = output.first.trim()
+        return message == "Already up to date." || message.endsWith("is up to date.")
+    }
+
     public static async pull(
         String: workingDirectory = System.workingDirectory,
         Bool: silent = false
@@ -527,15 +533,12 @@ class {
         try {
             let executionResponse = System.execute(args, workingDirectory, silent, shell: false)
             let success = executionResponse.exitCode == 0
-            let upToDate = success && (
-                executionResponse.stdout.first?.trim() == "Already up to date." ||
-                executionResponse.stdout.first?.trim().endsWith("is up to date.")
-            )
+            let upToDate = pullUpToDate(executionResponse.stdout, success)
 
             return PullResponse(
-                upToDate,
-                success,
-                executionResponse
+                upToDate: upToDate,
+                success: success,
+                executionResponse: executionResponse
             )
         } catch (Exception e) {
             return PullResponse(
@@ -566,7 +569,7 @@ class {
     public static async status(
         String: workingDirectory = System.workingDirectory,
         Bool: silent = false
-    ) -> StatusResponse => null {
+    ) -> StatusResponse {
         let response = System.execute(
             ["git", "status"],
             workingDirectory,
@@ -574,8 +577,9 @@ class {
         )
 
         let success = response.exitCode == 0
-        let nothingToCommit = success && response.stdout.last?.trim()?.contains("nothing to commit")
-        let clean = nothingToCommit && response.stdout.last?.trim()?.endsWith("nothing to commit, working tree clean")
+        let lastLine = success && response.stdout.count > 0 ? response.stdout.last.trim() : ""
+        let nothingToCommit = lastLine.contains("nothing to commit")
+        let clean = nothingToCommit && lastLine.endsWith("nothing to commit, working tree clean")
         return StatusResponse(
             nothingToCommit: nothingToCommit,
             clean: clean,
@@ -607,7 +611,7 @@ class {
         String remoteUrl,
         String: workingDirectory = System.workingDirectory,
         Bool: silent = false
-    ) -> RemoteInfoResponse => null {
+    ) -> RemoteInfoResponse {
         let response = System.execute(
             ["git", "remote", "show", remoteUrl],
             workingDirectory,
@@ -659,7 +663,7 @@ class {
         String remote = "origin",
         String: workingDirectory = System.workingDirectory,
         Bool: silent = false
-    ) -> LsTagsResponse => null {
+    ) -> LsTagsResponse {
         let response = System.execute(
             ["git", "ls-remote", "--tags", remote],
             workingDirectory,
@@ -728,16 +732,16 @@ class {
         String configValue,
         String: workingDirectory = System.workingDirectory,
         Bool: silent = false
-    ) -> GetConfigValueResponse => null {
+    ) -> GetConfigValueResponse {
         let response = System.execute(
             ["git", "config", "--get", configValue],
             workingDirectory,
             silent: silent
         )
 
-        if (response.exitCode == 0) {
+        if (response.exitCode == 0 && response.stdout.count > 0) {
             return GetConfigValueResponse(
-                value: response.stdout.first?.trim(),
+                value: response.stdout.first.trim(),
                 success: response.exitCode == 0,
                 executionResponse: response
             )
