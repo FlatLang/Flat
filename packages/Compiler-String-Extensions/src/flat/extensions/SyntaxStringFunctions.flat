@@ -9,17 +9,17 @@ import flat/datastruct/list/Stack
 import flat/regex/RegexStringExtensions
 
 extension class {
-    public static Char[] WHITESPACE = " \t\n\r".chars.toCharArray()
+    public static Char[] WHITESPACE = [' ', '\t', '\n', '\r']
 
-    static Char[] EITHER_STATEMENT_END_CHARS = "\n;{}".chars.toCharArray()
+    static Char[] EITHER_STATEMENT_END_CHARS = ['\n', ';', '{', '}']
 
-    static Char[] SYMBOLS_CHARS = "-+~!=%^&|*/\\><,\"'[]{};:?()".chars.toCharArray()
-    static Char[] ALL_SYMBOLS_CHARS = "-+~!=%^&|*/\\><,\"'[]{};:?().\#$".chars.toCharArray()
-    static Char[] STMT_PRE_CONT_CHARS = "-+~!=%^&|*/\\><,.[".chars.toCharArray()
-    static Char[] STMT_POST_CONT_CHARS = "-+~!=%^&|*/\\><,.]".chars.toCharArray()
-    static Char[] INVALID_DECLARATION_CHARS = "-+~!=%^|/\"\\'{};()".chars.toCharArray()
+    static Char[] SYMBOLS_CHARS = ['-', '+', '~', '!', '=', '%', '^', '&', '|', '*', '/', '\\', '>', '<', ',', '"', '\'', '[', ']', '{', '}', ';', ':', '?', '(', ')']
+    static Char[] ALL_SYMBOLS_CHARS = ['-', '+', '~', '!', '=', '%', '^', '&', '|', '*', '/', '\\', '>', '<', ',', '"', '\'', '[', ']', '{', '}', ';', ':', '?', '(', ')', '.', '#', '$']
+    static Char[] STMT_PRE_CONT_CHARS = ['-', '+', '~', '!', '=', '%', '^', '&', '|', '*', '/', '\\', '>', '<', ',', '.', '[']
+    static Char[] STMT_POST_CONT_CHARS = ['-', '+', '~', '!', '=', '%', '^', '&', '|', '*', '/', '\\', '>', '<', ',', '.', ']']
+    static Char[] INVALID_DECLARATION_CHARS = ['-', '+', '~', '!', '=', '%', '^', '|', '/', '"', '\\', '\'', '{', '}', ';', '(', ')']
 
-    static Char[] WORD_BOUNDARIES = " \t\n\r-+~!=%^&|*/\\><,\"'[]{};:?()".chars.toCharArray()
+    static Char[] WORD_BOUNDARIES = [' ', '\t', '\n', '\r', '-', '+', '~', '!', '=', '%', '^', '&', '|', '*', '/', '\\', '>', '<', ',', '"', '\'', '[', ']', '{', '}', ';', ':', '?', '(', ')']
 
     public Bool String.isIdentifier => count > 0 && matches(/[A-Za-z_][A-Za-z0-9_]*/)
     public Bool String.isNumber => count > 0 && matches(/-?[0-9]+(\.[0-9]+)?/)

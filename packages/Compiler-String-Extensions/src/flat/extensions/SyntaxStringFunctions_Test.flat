@@ -3,6 +3,14 @@ package flat/extensions
 import flat/extensions/SyntaxStringFunctions
 
 testable class {
+    test `syntax tables retain whitespace order and escaped punctuation`() {
+        expect(SyntaxStringFunctions.WHITESPACE).toBe([' ', '\t', '\n', '\r'])
+        expect("\t\n\r abc".nextNonWhitespaceIndex()).toBe(4)
+        expect("a\rb".nextWhitespaceIndex()).toBe(1)
+        expect("\\\"'[]{};:?().\#$".isSymbol()).toBe(true)
+        expect("+a".isSymbol()).toBe(false)
+    }
+
     test `dot split preserves missing and supplied arrays and ignores nested dots`() {
         expect("plain".splitAtDotOperator() == null).toBe(true)
         expect("".splitAtDotOperator(null) == null).toBe(true)
