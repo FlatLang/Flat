@@ -40,10 +40,11 @@ class Test<X> {
 
 
 class DefaultGetter(unittest.TestCase):
-    def check(self, source=MAIN, span=None):
+    def check(self, source=MAIN, span=None, *, fixture=None, expected='false\ntrue\n', code='type.call-no-match'):
         with tempfile.TemporaryDirectory() as tmp:
-            files = [Path(tmp, name + '.flat') for name in ('Main', 'Matcher', 'Result', 'Test')]
-            for path, text in zip(files, (source, MATCHER, RESULT, TEST)):
+            sources = {'Main': source, **(fixture or {'Matcher': MATCHER, 'Result': RESULT, 'Test': TEST})}
+            files = [Path(tmp, name + '.flat') for name in sources]
+            for path, text in zip(files, sources.values()):
                 path.write_text(text)
             for index, order in enumerate((files, files[::-1])):
                 with self.subTest(first=order[0].name):
@@ -54,7 +55,7 @@ class DefaultGetter(unittest.TestCase):
                     log = result.stdout + result.stderr
                     if span is None:
                         self.assertEqual(result.returncode, 0, log[-900:])
-                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'false\ntrue\n')
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), expected)
                         continue
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(out.exists())
@@ -62,7 +63,7 @@ class DefaultGetter(unittest.TestCase):
                     self.assertTrue(report['complete'])
                     record, = report['records']
                     self.assertEqual(Path(record['source']).resolve(), files[0].resolve())
-                    self.assertEqual(record['code'], 'type.call-no-match')
+                    self.assertEqual(record['code'], code)
                     line, column, end, first, last = span
                     self.assertEqual(record['range'], dict(startLine=line, startColumn=column, endLine=line,
                                                           endColumn=end, startTokenIndex=first, endTokenIndex=last))
@@ -87,3 +88,35 @@ class DefaultGetter(unittest.TestCase):
                 ('ordinary.emitted', 'ordinary.emitted, false', (8, 9, 40, 47, 55))]:
             with self.subTest(replacement=new):
                 self.check(MAIN.replace(old, new), span)
+
+    def test_applied_array_argument(self):
+        source = '''package app
+class Main {
+    public static main() { Main().run() }
+    public run() {
+        let producer = Producer()
+        expect(producer.items()).toBe([Left(), Right()])
+    }
+}
+'''
+        fixture = {
+            'Item': 'package app\nclass Item {}',
+            'Left': 'package app\nclass Left extends Item { public construct() { external js { console.log(1); } } }',
+            'Right': 'package app\nclass Right extends Item { public construct() { external js { console.log(2); } } }',
+            'Other': 'package app\nclass Other {}',
+            'Producer': 'package app\nclass Producer { public items() -> Item[] => [Item()] }',
+            'Test': '''package library
+class Test<X> {
+    public construct(visible X data) {}
+    public toBe(X other, String? message = null) => true {
+        external js { console.log(#{other}.length); }
+    }
+    public static expect<T>(T obj) => Test<T>(obj)
+    public static expect(func()) => Test<func()>(func)
+}
+'''}
+        self.check(source, fixture=fixture, expected='1\n2\n2\n')
+        for invalid, end, last in [('Other()', 55, 49), ('null', 52, 47), ('1', 49, 47), ('false', 53, 47)]:
+            with self.subTest(element=invalid):
+                self.check(source.replace('Right()', invalid), (6, 48, end, 46, last), fixture=fixture,
+                           code='type.array-element-conversion')

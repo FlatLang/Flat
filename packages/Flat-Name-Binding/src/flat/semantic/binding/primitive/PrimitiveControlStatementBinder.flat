@@ -1756,11 +1756,25 @@ class {
                     callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
                     currentAvailableFields, currentHierarchy)
             }
+            let candidates = instanceCandidates(owner.semanticType, value.memberName, callables)
             let arguments = BoundExpression[]
-            for (argument in value.argumentValues()) {
-                arguments.add(classExpression(
-                    argument, receiver, fields, locals, callables
-                ))
+            let supplied = value.argumentValues()
+            for (argument in supplied) {
+                // Only a unique, applied signature may supply element storage before overload checking.
+                var SemanticType? expected = null
+                if (argument.class.isOfType(PrimitiveArraySyntax.class) && candidates.count == 1 &&
+                    candidates.first.genericParameters().isEmpty) {
+                    let parameters = candidates.first.parameterTypes()
+                    if (supplied.count <= parameters.count &&
+                        supplied.count >= parameters.count - candidates.first.optionalParameterCount) {
+                        let slot = parameters[arguments.count]
+                        if (slot.kind() == "array" || (slot.kind() == "generic-instance" &&
+                            ((GenericInstanceSemanticType)slot).declarationType.declarationIdentity.name == "Array")) {
+                            expected = slot
+                        }
+                    }
+                }
+                arguments.add(classExpression(argument, receiver, fields, locals, callables, expected))
             }
             if (owner.semanticType.kind() == "array" &&
                 value.memberName == "set" && arguments.count == 2) {
@@ -1801,7 +1815,6 @@ class {
                     "contains", arguments
                 )
             }
-            let candidates = instanceCandidates(owner.semanticType, value.memberName, callables)
             if (candidates.isEmpty && !owner.class.isOfType(BoundMemberAccessExpression.class)) {
                 let extension = PrimitiveExtensionCall.bind(value, owner, arguments,
                     currentTypeResolver?.declarationContext, callables, currentHierarchy)
