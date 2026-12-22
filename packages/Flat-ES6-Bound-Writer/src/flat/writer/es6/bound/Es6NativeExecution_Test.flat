@@ -286,6 +286,29 @@ testable class {
             "if(callback()!==21 || events.join(',')!=='31') throw new Error('live mutation after closure');console.log('ok');\n")
     }
 
+    async test `nested Char postfix captures earlier reads and respects short circuit`() {
+        let fixture = Es6BoundWriter_TestFixture()
+        let range = fixture.range()
+        let type = SemanticTypes.charType()
+        let local = fixture.reference("local", "letter", 820, type)
+        let name = Es6NameMangler.mangle(local.symbolIdentity.value)
+        let update = BoundPostfixUpdateExpression(range, type, local, "++")
+        let emitter = Es6ExpressionOrchestrator()
+        let one = BoundLiteralExpression(range, SemanticTypes.intType(), "1")
+        let sum = emitter.emit(BoundBinaryExpression(range,
+            TypeOperations.binary("+", type, one.semanticType, range).semanticType, "+", update, one))
+        var String code = "let " + name + "='A';\n" + sum.setup +
+            "if (" + sum.requireCode() + "!==66 || " + name + "!=='B') throw Error('sum');\n"
+        let boolean = SemanticTypes.boolType()
+        let same = BoundBinaryExpression(range, boolean, "==", local, update)
+        let ordered = emitter.emit(same)
+        code += ordered.setup + "if (!" + ordered.requireCode() + " || " + name + "!=='C') throw Error('order');\n"
+        let skipped = emitter.emit(BoundBinaryExpression(range, boolean, "||",
+            BoundLiteralExpression(range, boolean, "true"), same))
+        code += skipped.setup + "if (!" + skipped.requireCode() + " || " + name + "!=='C') throw Error('skip');\n"
+        executeStorage(code + "console.log('ok');\n")
+    }
+
     async test `Char code unit casts arithmetic and updates preserve string storage`() {
         let fixture = Es6BoundWriter_TestFixture()
         let range = fixture.range()
