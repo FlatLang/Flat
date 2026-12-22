@@ -78,7 +78,7 @@ class {
             if (plan.diagnostic) return Es6CodeResult(diagnostic: plan.diagnostic)
             let emitted = emit(result)
             if (!emitted.emitted) return emitted
-            return Es6CodeResult(code: emitted.code, setup: plan.code)
+            return Es6CodeResult(code: emitted.requireCode(), setup: plan.code)
         }
         return emitReduced(expression)
     }
@@ -230,11 +230,11 @@ class {
             if (value.allocationSize) {
                 let size = emit(value.allocationSize)
                 if (!size.emitted) return size
-                return Es6CodeResult(code: "new Array(" + size.code + ").fill(null)")
+                return Es6CodeResult(code: "new Array(" + size.requireCode() + ").fill(null)")
             }
             let elements = emitArguments(value.elementValues())
             if (!elements.emitted) return elements
-            return Es6CodeResult(code: "[" + elements.code + "]")
+            return Es6CodeResult(code: "[" + elements.requireCode() + "]")
         }
         if (expression.class.isOfType(BoundNativeArrayDataExpression.class)) {
             // ABI flat-es6-abi-1 stores reduced arrays in their native representation already.
@@ -246,7 +246,7 @@ class {
             let value = (BoundArrayLengthExpression)expression
             let receiver = emit(value.receiver)
             if (!receiver.emitted) return receiver
-            return Es6CodeResult(code: receiver.code + ".length")
+            return Es6CodeResult(code: receiver.requireCode() + ".length")
         }
         if (expression.class.isOfType(BoundArrayAccessExpression.class)) {
             let value = (BoundArrayAccessExpression)expression
@@ -254,7 +254,7 @@ class {
             if (!receiver.emitted) return receiver
             let index = emit(value.index)
             if (!index.emitted) return index
-            return Es6CodeResult(code: receiver.code + "[" + index.code + "]")
+            return Es6CodeResult(code: receiver.requireCode() + "[" + index.requireCode() + "]")
         }
         if (expression.class.isOfType(BoundTypeMetadataExpression.class)) {
             let value = (BoundTypeMetadataExpression)expression
@@ -271,7 +271,7 @@ class {
             // only after successful construction, on the referenced owner alone.
             return Es6CodeResult(code: "(Object.prototype.hasOwnProperty.call(" + owner +
                 ", '__flatClassValue') ? " + owner + ".__flatClassValue : (" + owner +
-                ".__flatClassValue = " + init.code + "))")
+                ".__flatClassValue = " + init.requireCode() + "))")
         }
         if (expression.class.isOfType(BoundTypeTestExpression.class)) {
             let value = (BoundTypeTestExpression)expression
@@ -287,17 +287,17 @@ class {
                     "if (!Object.prototype.hasOwnProperty.call(__flatOwner, '__flatType')) continue; " +
                     "const __flatInterfaces = __flatOwner.__flatType.interfaceIdentities; " +
                     "if (__flatInterfaces && __flatInterfaces.includes(" + metadataLiteral(identity) + ")) return true; " +
-                    "} return false; })(" + tested.code + ")")
+                    "} return false; })(" + tested.requireCode() + ")")
             }
             let token = value.typeMetadata.runtimeParameter ? runtimeToken(value.typeMetadata.runtimeParameter) :
                 Es6NameMangler.mangle(value.typeMetadata.referencedType.declarationIdentity.value)
-            return Es6CodeResult(code: "(" + tested.code + " instanceof " + token + ")")
+            return Es6CodeResult(code: "(" + tested.requireCode() + " instanceof " + token + ")")
         }
         if (expression.class.isOfType(BoundClassNameExpression.class)) {
             let value = (BoundClassNameExpression)expression
             let receiver = emit(value.receiver)
             if (!receiver.emitted) return receiver
-            return Es6CodeResult(code: receiver.code + ".constructor." +
+            return Es6CodeResult(code: receiver.requireCode() + ".constructor." +
                 Es6RuntimeAbi().typeMetadataProperty + ".name")
         }
         if (expression.class.isOfType(BoundConditionalExpression.class)) {
@@ -308,8 +308,8 @@ class {
             if (!whenTrue.emitted) return whenTrue
             let whenFalse = emit(value.whenFalse)
             if (!whenFalse.emitted) return whenFalse
-            return Es6CodeResult(code: "(" + condition.code + " ? " +
-                whenTrue.code + " : " + whenFalse.code + ")")
+            return Es6CodeResult(code: "(" + condition.requireCode() + " ? " +
+                whenTrue.requireCode() + " : " + whenFalse.requireCode() + ")")
         }
         if (expression.class.isOfType(BoundIntrinsicMemberCallExpression.class)) {
             let value = (BoundIntrinsicMemberCallExpression)expression
@@ -320,7 +320,7 @@ class {
             let arguments = emitArguments(value.argumentValues())
             if (!arguments.emitted) return arguments
             return Es6CodeResult(code: calls.emitIntrinsicMemberCall(
-                receiver.code, value.memberName, arguments.code
+                receiver.requireCode(), value.memberName, arguments.requireCode()
             ))
         }
         if (expression.class.isOfType(BoundFunctionInvocationExpression.class)) {
@@ -332,8 +332,8 @@ class {
             let calleeType = value.functionValue.semanticType
             let functionType = (FunctionSemanticType)calleeType
             let callee = value.functionValue.class.isOfType(BoundLambdaExpression.class) ?
-                "(" + functionValue.code + ")" : functionValue.code
-            let invocation = callee + "(" + arguments.code + ")"
+                "(" + functionValue.requireCode() + ")" : functionValue.requireCode()
+            let invocation = callee + "(" + arguments.requireCode() + ")"
             return Es6CodeResult(code: functionType.asyncFunction && !value.suppressAwait ? "(await " + invocation + ")" : invocation)
         }
         if (expression.class.isOfType(BoundCallExpression.class)) {
@@ -360,7 +360,7 @@ class {
             "es6.lazy-suspension", "Lazy parameter operands cannot suspend", operand.range))
         let value = emit(operand)
         if (!value.emitted) return value
-        return Es6CodeResult(code: "() => {\n" + value.setup + "return " + value.code + ";\n}")
+        return Es6CodeResult(code: "() => {\n" + value.setup + "return " + value.requireCode() + ";\n}")
     }
 
     runtimeSlot(GenericParameterSemanticType parameter) -> String =>
@@ -392,7 +392,7 @@ class {
             if (!parameter.runtimeReified) continue
             let token = runtimeArgument(types[parameter.ordinal])
             if (!token.emitted) return token
-            getters += "get " + runtimeSlot(parameter) + "() { return " + token.code + "; }\n"
+            getters += "get " + runtimeSlot(parameter) + "() { return " + token.requireCode() + "; }\n"
         }
         return Es6CodeResult(code: getters)
     }
@@ -414,7 +414,7 @@ class {
             if (!parameter.runtimeReified) continue
             let token = runtimeArgument(types[parameter.ordinal])
             if (!token.emitted) return token
-            slots.add(runtimeSlot(parameter) + ": { value: " + token.code + " }")
+            slots.add(runtimeSlot(parameter) + ": { value: " + token.requireCode() + " }")
         }
         let allocation = "Object.assign(function() {}, { prototype: Object.create(" + owner +
             ".prototype, { " + slots.join(", ") + " }) })"
@@ -443,7 +443,7 @@ class {
         let identity = expression.target.identity.declaration.value
         let name = expression.target.externalName ?: Es6NameMangler.mangle(
             expression.target.dispatchIdentity ?: identity)
-        let String argumentText = arguments.code
+        let String argumentText = arguments.requireCode()
         if (kind == "function") {
             return selectedCall(expression, calls.emitFunctionCall(name, argumentText))
         }
@@ -472,7 +472,7 @@ class {
             }
             let receiver = emit(expression.receiver)
             if (!receiver.emitted) return receiver
-            return selectedCall(expression, calls.emitInstanceCall(receiver.code, name, argumentText))
+            return selectedCall(expression, calls.emitInstanceCall(receiver.requireCode(), name, argumentText))
         }
         return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
             "es6.unsupported-call-kind",
@@ -495,7 +495,7 @@ class {
     emitNativeCall(BoundNativeCallExpression expression) -> Es6CodeResult {
         let arguments = emitArguments(expression.argumentValues())
         if (!arguments.emitted) return arguments
-        return Es6CodeResult(code: calls.emitNativeCall(expression.nativeName, arguments.code))
+        return Es6CodeResult(code: calls.emitNativeCall(expression.nativeName, arguments.requireCode()))
     }
 
     public emitArguments(BoundExpression[] values, Int[]? parameterSlots = null, CallableSignature? target = null) -> Es6CodeResult {
@@ -512,7 +512,7 @@ class {
                     let emitted = emit(value)
                     if (!emitted.emitted) return emitted
                     let name = freshTemporary()
-                    setup += emitted.setup + "const " + name + " = " + emitted.code + ";\n"
+                    setup += emitted.setup + "const " + name + " = " + emitted.requireCode() + ";\n"
                     let slot = parameterSlots[index++]
                     while (slots.count <= slot) slots.add("void 0")
                     slots[slot] = name
@@ -534,14 +534,14 @@ class {
             if (target && target.lazyAt(arguments.count)) {
                 let deferred = emitDeferred(value)
                 if (!deferred.emitted) return deferred
-                arguments.add(deferred.code)
+                arguments.add(deferred.requireCode())
                 continue
             }
             let selected = scan.found ? plan.lowerExpression(value) : value
             if (plan.diagnostic) return Es6CodeResult(diagnostic: plan.diagnostic)
             let emitted = emit(selected)
             if (!emitted.emitted) return emitted
-            arguments.add(emitted.code)
+            arguments.add(emitted.requireCode())
         }
         return Es6CodeResult(code: calls.joinArguments(arguments), setup: plan.code)
     }
