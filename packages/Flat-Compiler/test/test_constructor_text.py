@@ -33,8 +33,14 @@ METHOD
 
 
 class ConstructorText(unittest.TestCase):
-    def check(self, bad=None):
+    def check(self, bad=None, selection=False):
         method = '    public emitConstructorCall(' + WRITER.read_text().split('    public emitConstructorCall(')[1].split('\n    }', 1)[0] + '\n    }'
+        if selection:
+            writer = WRITER.with_name('Es6ExpressionOrchestrator.flat').read_text()
+            selector = writer.split('let selected = constructorName', 1)[1].split('return emitSelectedConstructor', 1)[0]
+            method = method.split('    ) -> String {')[0] + '''    ) -> String {
+        let owner = ownerName
+        let selected = constructorName''' + selector + 'return selected\n    }'
         if bad:
             method = method.split('    ) -> String {')[0] + '    ) -> String {\n' + bad + '\n    }'
         with tempfile.TemporaryDirectory() as tmp:
@@ -58,7 +64,10 @@ class ConstructorText(unittest.TestCase):
                     else:
                         self.assertEqual(result.returncode, 0, log)
                         self.assertEqual(subprocess.check_output(['node', out], cwd=tmp, text=True, timeout=10),
-                                         'Box.create(x) new Box(y)\n')
+                                         'Box.create Box\n' if selection else 'Box.create(x) new Box(y)\n')
+
+    def test_selected_constructor(self):
+        self.check(selection=True)
 
     def test_writer(self):
         self.check()
