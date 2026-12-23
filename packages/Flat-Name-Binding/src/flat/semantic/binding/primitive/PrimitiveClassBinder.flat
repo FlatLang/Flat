@@ -723,17 +723,35 @@ class {
         } else statements.addAll(bodyBinding.statements())
         if (delegationSyntax) {
             let value = (PrimitiveConstructorDelegationSyntax)delegationSyntax
-            let arguments = BoundExpression[]
-            for (argumentSyntax in value.argumentValues()) {
-                arguments.add(expression(argumentSyntax, receiver, fields, locals))
-            }
+            let supplied = value.argumentValues()
+            let named = value.namedArgumentValues()
             let candidates = constructors.filter((candidate) =>
                 candidate.callableKind.value == "constructor" &&
                 candidate.ownerType.value() == type.value() &&
                 candidate.identity.declaration.value != identity.value &&
-                (candidate.positionalLimit < 0 || arguments.count <= candidate.positionalLimit)
+                (candidate.positionalLimit < 0 || supplied.count <= candidate.positionalLimit)
             )
-            let named = value.namedArgumentValues()
+            let arguments = BoundExpression[]
+            for (argumentSyntax in supplied) {
+                var SemanticType? expected = null
+                // Never let declaration order choose an array element type.
+                if (argumentSyntax.class.isOfType(PrimitiveArraySyntax.class)) {
+                    for (candidate in candidates) {
+                        let types = candidate.parameterTypes()
+                        let count = supplied.count + named.count
+                        if (count > types.count || count < types.count - candidate.optionalParameterCount) continue
+                        let slot = types[arguments.count]
+                        if (slot.kind() != "array" && (slot.kind() != "generic-instance" ||
+                            ((GenericInstanceSemanticType)slot).declarationType.declarationIdentity.name != "Array")) continue
+                        if (expected && expected.value() != slot.value()) {
+                            expected = null
+                            break
+                        }
+                        expected = slot
+                    }
+                }
+                arguments.add(expression(argumentSyntax, receiver, fields, locals, expected))
+            }
             if (named.isNotEmpty || arguments.any({ _.semanticType.kind() == "string" })) {
                 for (label in named) arguments.add(expression(label.value, receiver, fields, locals))
                 delegation = constructorEdge(owner.name, candidates, arguments, named, value.range, value.argumentValues())

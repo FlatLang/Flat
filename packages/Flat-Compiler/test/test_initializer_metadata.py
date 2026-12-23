@@ -68,33 +68,54 @@ class Main {
     }
 }
 """
-        for static in (False, True):
-            with tempfile.TemporaryDirectory() as tmp:
-                main, box = Path(tmp, 'Main.flat'), Path(tmp, 'Box.flat')
-                main.write_text(source.replace('visible Box', 'static Box') if static else source)
-                box.write_text('package probe\nclass Box { public construct(visible Main owner, visible Int value) {} }\n')
-                for files in ((main, box), (box, main)):
-                    with self.subTest(static=static, first=files[0].name):
-                        out = files[0].with_suffix('.js')
-                        result = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main',
-                                                 '-o', out], cwd=tmp, capture_output=True, text=True, timeout=60)
-                        log = result.stdout + result.stderr
-                        report, = (json.loads(line) for line in log.splitlines()
-                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
-                        self.assertTrue(report['complete'] and report['cleanupSettled'], report)
-                        self.assertFalse(Path(str(out) + '.flat-incremental.json.lock').exists())
-                        if not static:
-                            self.assertEqual(result.returncode, 0, log[-800:])
-                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true 42\n')
-                            continue
-                        self.assertNotEqual(result.returncode, 0)
-                        self.assertFalse(out.exists())
-                        record, = report['records']
-                        self.assertEqual(record['code'], 'binding.constructor-argument')
-                        self.assertEqual(record['message'], "Static method cannot reference 'this'")
-                        self.assertEqual(Path(record['source']).resolve(), main.resolve())
-                        self.assertEqual(record['range'], dict(startLine=4, endLine=4, startColumn=26,
-                            endColumn=30, startTokenIndex=16, endTokenIndex=17))
+        box = 'package probe\nclass Box { public construct(visible Main owner, visible Int value) {} }\n'
+        self.check_construction(source, box, 'true 42\n')
+        self.check_construction(source.replace('visible Box', 'static Box'), box, None,
+                                ('binding.constructor-argument', "Static method cannot reference 'this'", 26, 30, 16))
+
+    def test_delegated_array(self):
+        source = """package probe
+import flat/String
+class Main {
+    public construct(String s) { this(["-f", s]) }
+    public construct(String[] values) { external { console.log(#{values}.length); } }
+    public construct(Int unrelated) {}
+    public static main() { let a = Main("pkg") }
+}
+"""
+        text = 'package flat\nclass String { public construct(native String text) {} }\n'
+        self.check_construction(source, text, '2\n')
+        self.check_construction(source.replace('"-f", s', '"-f", false'), text, None,
+                                ('type.array-element-conversion', "Array element 'primitive:Bool'", 46, 51, 21))
+
+    def check_construction(self, source, support, expected, failure=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            main, box = Path(tmp, 'Main.flat'), Path(tmp, 'Support.flat')
+            main.write_text(source)
+            box.write_text(support)
+            for files in ((main, box), (box, main)):
+                with self.subTest(failure=failure, first=files[0].name):
+                    out = files[0].with_suffix('.js')
+                    result = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main',
+                                             '-o', out], cwd=tmp, capture_output=True, text=True, timeout=60)
+                    log = result.stdout + result.stderr
+                    report, = (json.loads(line) for line in log.splitlines()
+                               if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                    self.assertTrue(report['complete'] and report['cleanupSettled'], report)
+                    self.assertFalse(Path(str(out) + '.flat-incremental.json.lock').exists())
+                    if not failure:
+                        self.assertEqual(result.returncode, 0, log[-800:])
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), expected)
+                        continue
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(out.exists())
+                    record, = report['records']
+                    code, message, start, end, token = failure
+                    self.assertEqual(record['code'], code)
+                    self.assertIn(message, record['message'])
+                    self.assertEqual(Path(record['source']).resolve(), main.resolve())
+                    self.assertEqual(record['range'], dict(startLine=4, endLine=4, startColumn=start,
+                        endColumn=end, startTokenIndex=token, endTokenIndex=token + 1))
 
     def test_constructor_operand(self):
         template = """package probe

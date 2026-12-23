@@ -3267,6 +3267,17 @@ testable class {
         }
     }
 
+    async test `delegation context checks array elements against the target constructor`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:delegated-array"), "one")
+        let stream = Lexer().lex("class Main { public construct(Int n) { this([n, false]); } public construct(Int[] values) {} }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        var String code
+        try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [syntax])]) }
+        catch (PrimitiveContextBindingException error) { code = error.diagnostic.code }
+        expect(code).toBe("type.array-element-conversion")
+    }
+
     async test `constructor operands in instance initializers see this and earlier fields`() {
         let sources = ["class Box { public construct(visible Main owner, visible Int value) {} }",
             "class Main { visible Int n = 42; visible Box box = Box(this, n); public construct() {} }"]
