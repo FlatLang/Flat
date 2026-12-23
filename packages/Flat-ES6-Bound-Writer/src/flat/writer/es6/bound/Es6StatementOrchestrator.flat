@@ -270,7 +270,8 @@ class {
             let naming = expressions.namePlan
             if (naming && value.class.isOfType(BoundLocalDeclarationStatement.class)) {
                 let local = (BoundLocalDeclarationStatement)value
-                if (naming.opensScope(local.local.symbolIdentity.value)) {
+                let active = naming
+                if (active.opensScope(local.local.symbolIdentity.value)) {
                     // The initializer still sees the previous lexical binding. Open
                     // the shadow's lifetime only after its initializer completes.
                     var String initializer = ""
@@ -285,7 +286,7 @@ class {
                         initializer = " = " + temporary
                     }
                     code += "{\nlet " + expressions.storageName(local.local.symbolIdentity.value) + initializer + ";\n" +
-                        naming.accessorDeclaration(local.local.symbolIdentity.value)
+                        active.accessorDeclaration(local.local.symbolIdentity.value)
                     continue
                 }
             }
