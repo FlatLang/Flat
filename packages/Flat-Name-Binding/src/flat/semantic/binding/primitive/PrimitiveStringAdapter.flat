@@ -93,7 +93,7 @@ class {
         if (instance.declarationType.declarationIdentity.declarationKind == "interface") {
             if (!hierarchy || hierarchy.arrayDistance(type, instance) >= 0) return value
             let implementation = hierarchy.arrayImplementation(instance)
-            if (!implementation) return value
+            if (implementation == null) return value
             instance = implementation
         } else if (instance.declarationType.declarationIdentity.name != "Array") return value
         if (instance.typeArguments().count != 1 ||

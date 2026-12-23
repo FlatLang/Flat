@@ -282,7 +282,7 @@ class {
         } else if (storageType && storageType.kind() == "generic-instance") {
             let instance = (GenericInstanceSemanticType)storageType
             if (instance.typeArguments().count == 1 && (instance.declarationType.declarationIdentity.name == "Array" ||
-                (hierarchy && hierarchy.arrayImplementation(instance)))) elementType = instance.typeArguments().first
+                (hierarchy && hierarchy.arrayImplementation(instance) != null))) elementType = instance.typeArguments().first
         }
         let contextualElement = elementType != null
         let elements = BoundExpression[]

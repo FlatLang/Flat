@@ -1257,20 +1257,26 @@ class {
                 TypeConversions.classify(selfType(type), returnType, hierarchy: typeHierarchy)
             ))
         }
-        // A read through the applied trait selects its declaration slot. Only
-        // share it with a matching zero-argument implementation on this owner.
+        // Share only slots with identical substituted parameter types.
         var String? traitSlot = null
-        if (!syntax.staticMethod && parameters.isEmpty && syntax.genericParameterNames().isEmpty) {
+        if (!syntax.staticMethod && syntax.genericParameterNames().isEmpty) {
             for (applied in appliedTraits) {
-                let owner = applied.declarationType
-                for (candidate in constructors) {
-                    if (candidate.name != syntax.name || candidate.callableKind.value != "instance-method" ||
-                        !candidate.ownerType || candidate.ownerType.value() != owner.value() ||
-                        candidate.parameterTypes().isNotEmpty || candidate.genericParameters().isNotEmpty ||
-                        candidate.asyncFunction != syntax.asyncMethod || !candidate.ownerGenericDeclaration) continue
+                for (signature in appliedInstanceCandidates(applied, syntax.name, constructors, typeHierarchy)) {
+                    if (signature.parameterTypes().count != parameters.count || signature.genericParameters().isNotEmpty ||
+                        signature.asyncFunction != syntax.asyncMethod || !signature.ownerGenericDeclaration) continue
                     // Copied defaults already carry the interface identity.
-                    if (candidate.identity.declaration.value == identity.value) continue
-                    let expected = candidate.instantiateReceiver(applied).returnType
+                    if (signature.identity.declaration.value == identity.value) continue
+                    if (signature.parameterTypes().map({ _.value() }) != parameters.map({ _.semanticType.value() })) continue
+                    if (parameters.isNotEmpty) {
+                        // The result of an inferred default can still be pending. Only
+                        // attach parameterized overrides to explicit contracts.
+                        let contract = declarationContext.interfaceFor(signature.ownerType.declarationIdentity)
+                        let memberOrdinal = signature.identity.declaration.syntaxIdentity.ordinal
+                        if (!contract) continue
+                        let member = contract.methodValues().firstOrNull({ _.range.startTokenIndex == memberOrdinal })
+                        if (!member || member.declaration()?.inferredReturnType) continue
+                    }
+                    let expected = signature.returnType
                     if (expected.kind() == "unknown") continue
                     if (expected.value() != returnType.value()) {
                         let conversion = TypeConversions.classify(returnType, expected, hierarchy: typeHierarchy)
@@ -1279,7 +1285,7 @@ class {
                                 "type.interface-result", "Invalid interface result for '#{syntax.name}'",
                                 SyntaxIslandIdentity(syntax.range.snapshot, "interface-result", syntax.range.startTokenIndex), syntax.range))
                     }
-                    let slot = candidate.identity.declaration.value
+                    let slot = signature.identity.declaration.value
                     if (traitSlot && traitSlot != slot) throw Exception("Ambiguous interface slot for '#{syntax.name}'")
                     traitSlot = slot
                 }

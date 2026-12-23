@@ -61,7 +61,7 @@ class {
     }
 
     /** Allocation evidence for literals, not a conversion from raw storage. */
-    public arrayImplementation(GenericInstanceSemanticType contract) -> GenericInstanceSemanticType {
+    public arrayImplementation(GenericInstanceSemanticType contract) -> GenericInstanceSemanticType? => null {
         requireValid()
         if (!arrayDeclaration || contract.typeArguments().count != 1) return null
         if (!arrayContracts.contains(contract.declarationType.value())) return null

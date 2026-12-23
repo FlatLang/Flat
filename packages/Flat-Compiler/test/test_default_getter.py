@@ -127,6 +127,33 @@ class Main {
         self.check(source, fixture=fixture, expected='1\n')
         self.check(source.replace('"-t"', 'true'), (8, 9, 38, 54, 67), fixture=fixture)
 
+    def test_array_parent_and_parameter_dispatch(self):
+        main = """package app
+import flat/datastruct/list/List
+class Main {
+    public parse(List<Int> keys) { let result = keys.probe(5); external js { console.log(#{result}); } }
+    public static main() {
+        let cli = Main()
+        if (true) cli.parse([1, 2])
+    }
+}
+"""
+        fixture = {
+            'Iterable': 'package flat/datastruct/list\ntrait Iterable<T> { public size() -> Int }',
+            'List': 'package flat/datastruct/list\ntrait List<T> implements Iterable<T> { public probe(T value) -> Int }',
+            'Array': ('package flat/datastruct/list\nclass Array<E> implements List<E> '
+                      '{ public construct(native_array E[] data, visible Int n) {} public size() -> Int { return n; } '
+                      'public probe(E value) -> Int { return n; } }'),
+            'Test': TEST,
+        }
+        self.check(main, fixture=fixture, expected='2\n')
+        self.check(main.replace('keys.probe(5)', 'keys.size()'), fixture=fixture, expected='2\n')
+        for change in ('public size() -> Int { return n; }', 'public probe(E value) -> Int { return n; }'):
+            invalid = dict(fixture, Array=fixture['Array'].replace(change, ''))
+            self.check(main, (7, 19, 22, 55, 56), fixture=invalid)
+        mismatch = dict(fixture, Array=fixture['Array'].replace('probe(E value)', 'probe(Bool value)'))
+        self.check(main, (7, 19, 22, 55, 56), fixture=mismatch)
+
     def test_indexed_argument(self):
         source = """package app
 class Main {

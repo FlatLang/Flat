@@ -1017,6 +1017,42 @@ class {
         return true
     }
 
+    /** Check the effective class (including copied defaults) against each
+     * substituted parent. An implements clause alone supplies no runtime slots. */
+    arrayImplements(PrimitiveClassSyntax array, String applied, PrimitiveInterfaceSyntax contract,
+        PrimitiveResolvedDeclarationContext? scope, String[] path) -> Bool {
+        let key = contract.range.snapshot.value + ":#{contract.range.startTokenIndex}"
+        if (path.contains(key)) return false
+        let methods = array.methodValues()
+        for (member in contract.methodValues()) {
+            if (member.storageProperty && array.fieldValues().any((field) =>
+                !field.staticField && field.name == member.name && field.typeName == member.returnTypeName)) continue
+            let declaration = member.declaration()
+            if (methods.none((method) => !method.staticMethod && !method.abstractMethod &&
+                method.name == member.name && ((method.range.snapshot == member.range.snapshot &&
+                    method.range.startTokenIndex == member.range.startTokenIndex && member.implementation()) ||
+                (method.genericParameterNames().isEmpty && method.asyncMethod == (declaration?.asyncMethod ?: false) &&
+                    (method.parameterValues().isEmpty || (declaration && !declaration.inferredReturnType)) &&
+                    overridesTraitMethod(array, applied, contract, method, member))))) return false
+        }
+        let visited = String[]:addAll(path)
+        visited.add(key)
+        let open = applied.indexOf("<", defaultReturnValue: -1)
+        if (open < 0) return false
+        let arguments = splitOverrideTypes(applied.substring(open + 1, applied.count - 1))
+        for (parent in contract.parentTypeNames()) {
+            let start = parent.indexOf("<", defaultReturnValue: -1)
+            if (start < 0) return false
+            let name = parent.substring(0, start)
+            let identity = scope ? scope.resolve(name, contract.range) : null
+            let inherited = scope ? scope.interfaceFor(identity) : interfaces.firstOrNull({ _.name == name })
+            if (!inherited || !arrayImplements(array, substituteTraitTypeNames(parent,
+                contract.genericParameterNames(), arguments), inherited,
+                scope ? scope.scopeFor(identity) : null, visited)) return false
+        }
+        return true
+    }
+
     /** Seals the selected array's direct interface component, not the whole package. */
     arrayHierarchy(PrimitiveClassSyntax array, PrimitiveClassSyntax[] syntaxes,
         SourceSnapshotIdentity? snapshot, Bool registerArray = true,
@@ -1047,14 +1083,10 @@ class {
             if (!contract || instance.typeArguments().count != contract.genericParameterNames().count) {
                 throw Exception("Array interface type argument count must match its declaration")
             }
-            // Only direct zero-argument slots are shared by bindMethodBody. An
-            // implements edge alone does not prove that a runtime method exists.
-            if (registerArray && !array.abstractClass && contract.parentTypeNames().isEmpty &&
-                contract.methodValues().all((member) => array.methodValues().any((method) =>
-                    !method.staticMethod && !method.abstractMethod && method.parameterValues().isEmpty &&
-                    method.asyncMethod == (member.declaration()?.asyncMethod ?: false) &&
-                    overridesTraitMethod(array, name, contract, method, member)))) {
-                hierarchy.registerArrayContract(declaration, contract.methodValues().isEmpty)
+            if (registerArray && !array.abstractClass && arrayImplements(array, name, contract,
+                context ? context.scopeFor(declaration.declarationIdentity) : null, String[])) {
+                hierarchy.registerArrayContract(declaration,
+                    contract.methodValues().isEmpty && contract.parentTypeNames().isEmpty)
             }
             if (!parents.any({ _.value() == declaration.value() })) {
                 publishInterface(contract, declaration, syntaxes, snapshot, hierarchy, published,
