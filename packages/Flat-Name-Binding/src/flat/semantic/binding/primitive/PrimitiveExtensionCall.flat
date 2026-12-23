@@ -42,16 +42,19 @@ class {
 
     /** Keep structured and expression bodies on the same implicit lookup path. */
     public static hasImplicitImport(String name, LocalBinding[] locals, CallableSignature[] callables,
-        PrimitiveResolvedDeclarationContext context, SemanticType owner) -> Bool {
-        return context && context.lexicalType?.extensionModifierRange &&
-            !locals.any({ _.name == name }) && locals.any((local) =>
+        PrimitiveResolvedDeclarationContext? context, SemanticType? owner) -> Bool {
+        if (!context) return false
+        let scope = context
+        if (!scope.lexicalType?.extensionModifierRange) return false
+        let ownerValue = owner ? owner.value() : null
+        return !locals.any({ _.name == name }) && locals.any((local) =>
                 local.name == "this" && local.identity.symbolKind == "parameter") &&
             !callables.any((candidate) => candidate.name == name &&
                 (candidate.callableKind.value == "constructor" ||
-                (owner && candidate.ownerType && candidate.ownerType.value() == owner.value()))) &&
+                (ownerValue != null && candidate.ownerType?.value() == ownerValue))) &&
             callables.any((candidate) => candidate.name == name &&
                 candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
-                candidate.parameterNames().first == "this" && context.importsExtension(candidate))
+                candidate.parameterNames().first == "this" && scope.importsExtension(candidate))
     }
 
     /** Infer against a matching applied edge, then check conversions from the original operand. */

@@ -329,6 +329,12 @@ testable class {
         expect(method.returnType.value()).toBe(SemanticTypes.boolType().value())
     }
 
+    async test `implicit extension lookup accepts an unscoped resolver`() {
+        let resolver = PrimitiveStructuralTypeResolver()
+        expect(PrimitiveExtensionCall.hasImplicitImport("matches", LocalBinding[], CallableSignature[],
+            resolver.declarationContext, resolver.receiverType)).toBe(false)
+    }
+
     async test `implicit extension conditions prefer siblings before imported methods`() {
         let library = SourceSnapshotIdentity(SourceIdentity("memory:matchers"), "one")
         let client = SourceSnapshotIdentity(SourceIdentity("memory:words"), "one")
