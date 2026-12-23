@@ -97,15 +97,29 @@ class {
             if (implementation == null) return value
             instance = implementation
         } else if (instance.declarationType.declarationIdentity.name != "Array") return value
-        if (instance.typeArguments().count != 1 ||
-            instance.typeArguments().first.value() != type.elementType.value()) return value
+        if (instance.typeArguments().count != 1) return value
+        let element = instance.typeArguments().first
+        var BoundExpression input = storage
+        if (element.value() != type.elementType.value()) {
+            // Only fresh literal elements can acquire the bare descriptor view.
+            // Existing arrays remain invariant, including arrays of Class<T>.
+            if (!hierarchy || element.kind() != "user-class" || type.elementType.kind() != "generic-instance" ||
+                !hierarchy.isMetadataView((GenericInstanceSemanticType)type.elementType, (UserClassSemanticType)element)) return value
+            let elements = BoundExpression[]
+            for (item in storage.elementValues()) {
+                let conversion = TypeConversions.classify(item.semanticType, element, hierarchy: hierarchy)
+                if (!conversion.applicable || !conversion.implicit) return value
+                elements.add(BoundConversionExpression(item.range, element, item, conversion))
+            }
+            input = BoundArrayExpression(value.range, ArraySemanticType(element), elements)
+        }
         let candidates = callables.filter((candidate) => candidate.callableKind.value == "constructor" &&
             candidate.ownerType.value() == instance.declarationType.value() && candidate.ownerGenericDeclaration &&
             candidate.parameterTypes().count == 2 && candidate.parameterTypes().first.kind() == "array"
         ).map({ _.instantiateConstructor(instance.typeArguments()) })
         let count = BoundLiteralExpression(value.range, SemanticTypes.intType(), "#{storage.elementValues().count}")
         let resolution = OverloadResolver.resolve(instance.declarationType.declarationIdentity.name, candidates, null,
-            [value.semanticType, count.semanticType], value.range, hierarchy)
+            [input.semanticType, count.semanticType], value.range, hierarchy)
         if (!resolution.resolved) throw PrimitiveContextBindingException(BindingDiagnostic(
             resolution.diagnostic.code, resolution.diagnostic.message,
             SyntaxIslandIdentity(value.range.snapshot, "array-constructor", value.range.startTokenIndex), value.range))
@@ -116,9 +130,9 @@ class {
             hierarchy, context, PrimitiveClassSyntax[], value.range.snapshot)
         PrimitiveClassParameters.requireTokens(declaration, arguments, value.range, receiver)
         let checked = CallTypeChecker.check(resolution.selected, null,
-            [value.semanticType, count.semanticType], value.range, hierarchy)
+            [input.semanticType, count.semanticType], value.range, hierarchy)
         if (!checked.valid) throw Exception(checked.diagnostic.message)
-        return BoundCallExpression(value.range, checked.semanticType, checked.target, [value, count], checked.argumentConversions())
+        return BoundCallExpression(value.range, checked.semanticType, checked.target, [input, count], checked.argumentConversions())
     }
 
     public static sourceTextReceiver(PrimitiveExpressionSyntax syntax, BoundExpression value,

@@ -1,6 +1,27 @@
 package flat/semantic/types
 
 testable class {
+    test `only registered metadata projects to its own bare descriptor`() {
+        let fixture = TypeSystem_TestFixture()
+        let descriptor = fixture.userType("Class", 1)
+        let shadow = fixture.userType("Class", 2)
+        let hierarchy = TypeHierarchyComponent()
+        hierarchy.add(TypeHierarchyDeclaration(descriptor, "class", UserClassSemanticType[],
+            genericParameters: [GenericParameterSemanticType(descriptor.declarationIdentity, "T", 0)]))
+        hierarchy.add(TypeHierarchyDeclaration(shadow, "class", UserClassSemanticType[],
+            genericParameters: [GenericParameterSemanticType(shadow.declarationIdentity, "T", 0)]))
+        hierarchy.registerMetadataDeclaration(descriptor)
+        hierarchy.seal()
+        let applied = GenericInstanceSemanticType(descriptor, [SemanticTypes.intType()])
+        let other = GenericInstanceSemanticType(descriptor, [SemanticTypes.boolType()])
+        let fake = GenericInstanceSemanticType(shadow, [SemanticTypes.intType()])
+        expect(TypeConversions.classify(applied, descriptor, hierarchy: hierarchy).conversionKind).toBe("reference-upcast")
+        expect(TypeConversions.classify(applied, other, hierarchy: hierarchy).applicable).toBe(false)
+        expect(TypeConversions.classify(descriptor, applied, hierarchy: hierarchy).applicable).toBe(false)
+        expect(TypeConversions.classify(fake, shadow, hierarchy: hierarchy).applicable).toBe(false)
+        expect(TypeConversions.classify(applied, shadow, hierarchy: hierarchy).applicable).toBe(false)
+    }
+
     test `common ancestors require concrete reference bounds or an unconstrained root`() {
         let fixture = TypeSystem_TestFixture()
         let root = fixture.userType("Object", 1)

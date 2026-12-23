@@ -124,7 +124,9 @@ class {
         if (hierarchy) {
             let evidence = hierarchy
             if (fromType.kind() == "generic-instance" && toType.kind() == "user-class") {
-                // Project only to a proven ancestor declaration. Generic targets
+                if (evidence.isMetadataView((GenericInstanceSemanticType)fromType, (UserClassSemanticType)toType))
+                    return TypeConversion(fromType, toType, "reference-upcast", true, true, false, 11)
+                // Otherwise project only to a proven ancestor declaration. Generic targets
                 // still use substituted invariant arguments, never this projection.
                 let distance = evidence.distance(
                     ((GenericInstanceSemanticType)fromType).declarationType,

@@ -40,6 +40,36 @@ class Test<X> {
 
 
 class DefaultGetter(unittest.TestCase):
+    def test_metadata_contract_literal(self):
+        source = '''package app
+import flat/meta/Class
+import flat/datastruct/list/Array
+class Main {
+    public static main() {
+        let base = Class<Int>()
+        let derived = Class<Main>(base, [base])
+        let count = derived.size()
+        external js { console.log(#{count}); }
+    }
+}
+'''
+        fixture = {'Test': TEST,
+                   'Array': '''package flat/datastruct/list
+class Array<E> { public construct(native_array E[] values, visible Int count) {} }
+''', 'Class': '''package flat/meta
+import flat/datastruct/list/Array
+class Class<T> {
+    visible var Int count
+    public construct() {}
+    public construct(Class parent, Class[] contracts) { count = contracts.count; }
+    public size() -> Int { return count; }
+}
+'''}
+        self.check(source, fixture=fixture, expected='1\n')
+        for old, new in [('Class parent', 'Class<Bool> parent'), ('Class[] contracts', 'Class<Bool>[] contracts')]:
+            with self.subTest(slot=new):
+                self.check(source, (7, 23, 48, 37, 48), fixture=dict(fixture, Class=fixture['Class'].replace(old, new)))
+
     def test_nested_callback_result(self):
         source = '''package app
 import flat/datastruct/list/Array

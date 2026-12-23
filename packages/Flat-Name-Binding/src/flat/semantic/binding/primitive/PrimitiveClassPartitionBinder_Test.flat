@@ -7518,6 +7518,29 @@ testable class {
         expect(bound.last.functionUnits().filter({ _.name == "indexOf" }).count).toBe(2)
     }
 
+    async test `metadata constructor accepts a fresh heterogeneous contract list`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:metadata-list"), "one")
+        let stream = Lexer().lex("class Array<E> { public construct(native_array E[] values, Int count) {} }")
+        stream.emit("start")
+        let array = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let metaStream = Lexer().lex("class Class<T> { public construct(Class parent, Class[] contracts) {} }")
+        metaStream.emit("start")
+        let meta = PrimitiveClassParser().parse(metaStream.consumeAll<Token>("data"), snapshot, 100)
+        let ownerStream = Lexer().lex("class Owner { run(Class<Int> base) -> Class<Bool> { return Class<Bool>(base, [base]); } }")
+        ownerStream.emit("start")
+        let owner = PrimitiveClassParser().parse(ownerStream.consumeAll<Token>("data"), snapshot, 200)
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [array]),
+            PrimitiveSourceBindingContext("flat/meta", snapshot, [meta, owner])
+        ]).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Owner" }).functionUnits().firstOrNull({ _.name == "run" })
+        Object statement = method.statements().first
+        Object result = ((BoundReturnStatement)statement).value
+        let call = (BoundCallExpression)result
+        expect(call.argumentConversions().first.conversionKind).toBe("reference-upcast")
+        expect(call.argumentValues().last.semanticType.kind()).toBe("generic-instance")
+    }
+
     async test `infers method output from declared array returned by block callback`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:block-output"), "one")
         let stream = Lexer().lex("class Array<E> { public construct() {} public flatMap<Out>(f(E x) -> Out[]) -> Out[] { return null; } }")

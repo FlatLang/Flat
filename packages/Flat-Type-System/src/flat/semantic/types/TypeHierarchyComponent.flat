@@ -35,6 +35,22 @@ class {
         return -1
     }
 
+    // The descriptor argument identifies the described type. Its bare metadata
+    // view does not expose that argument as a writable storage contract.
+    var UserClassSemanticType metadataDeclaration
+
+    public registerMetadataDeclaration(UserClassSemanticType declaration) {
+        if (sealed || !declaration || metadataDeclaration) throw Exception("Register metadata once before sealing")
+        metadataDeclaration = declaration
+    }
+
+    public isMetadataView(GenericInstanceSemanticType source, UserClassSemanticType destination) -> Bool {
+        requireValid()
+        return metadataDeclaration && destination.value() == metadataDeclaration.value() &&
+            source.declarationType.value() == destination.value() && source.typeArguments().count == 1 &&
+            find(destination) != null
+    }
+
     /** Registers the source-declared universal root of this component. */
     public registerRootDeclaration(UserClassSemanticType declaration) {
         if (sealed || !declaration || rootDeclaration) throw Exception("Root declaration must be registered once before sealing")

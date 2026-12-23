@@ -188,8 +188,14 @@ class {
      * No pending work queue or interruptible cancellation is introduced.
      */
     /** Register only exact source-qualified Core identities before sealing the component. */
-    registerScalarDeclarations(TypeHierarchyComponent hierarchy, PrimitiveResolvedDeclarationContext scope) {
+    registerCoreDeclarations(TypeHierarchyComponent hierarchy, PrimitiveResolvedDeclarationContext scope) {
         if (!scope) return
+        let metadata = scope.candidates("flat/meta/Class")
+        if (metadata.count == 1) {
+            let descriptor = scope.classFor(metadata.first)
+            if (descriptor && descriptor.genericParameters().count == 1)
+                hierarchy.registerMetadataDeclaration(UserClassSemanticType(metadata.first))
+        }
         let names = ["Byte", "Short", "Int", "Long", "Float", "Double", "Char"]
         for (name in names) {
             let declarations = scope.candidates("flat/primitive/number/#name")
@@ -409,7 +415,7 @@ class {
                     }
                 }
             }
-            registerScalarDeclarations(contextHierarchy, component)
+            registerCoreDeclarations(contextHierarchy, component)
             contextHierarchy.seal()
             if (!contextHierarchy.valid) throw Exception("Invalid source component hierarchy")
         }
@@ -1173,7 +1179,7 @@ class {
             hierarchy.add(TypeHierarchyDeclaration(UserClassSemanticType(identity), "class", directParents,
                 genericParameters: declaredGenerics, genericParents: concreteParents))
         }
-        registerScalarDeclarations(hierarchy, context)
+        registerCoreDeclarations(hierarchy, context)
         hierarchy.seal()
         if (!hierarchy.valid) {
             let diagnostic = hierarchy.diagnostics().first
