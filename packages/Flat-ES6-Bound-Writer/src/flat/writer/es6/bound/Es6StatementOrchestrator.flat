@@ -246,10 +246,11 @@ class {
         var String code = ""
         let naming = expressions.namePlan
         if (!naming) return code
+        let active = naming
         for (value in values) {
             if (!value.class.isOfType(BoundLocalDeclarationStatement.class)) continue
             let local = (BoundLocalDeclarationStatement)value
-            if (naming.opensScope(local.local.symbolIdentity.value)) code += "}\n"
+            if (active.opensScope(local.local.symbolIdentity.value)) code += "}\n"
         }
         return code
     }
