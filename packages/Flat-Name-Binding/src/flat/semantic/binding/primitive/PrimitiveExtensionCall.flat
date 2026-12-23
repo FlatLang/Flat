@@ -65,7 +65,7 @@ class {
             source.namedArgumentValues().isNotEmpty) return null
         let candidates = callables.filter((candidate) => candidate.name == source.memberName &&
             candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
-            candidate.parameterNames().first == "this" && context.importsExtension(candidate, propertyRead))
+            candidate.parameterNames().first == "this" && context.importsExtension(candidate, propertyRead, true))
         if (candidates.isEmpty) return null
         let operands = BoundExpression[]
         operands.add(receiver)

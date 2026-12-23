@@ -80,6 +80,32 @@ class Main { public static main() {
         ):
             self.check(source, declaration, error='type.call-no-match', span=span, line=5)
 
+    def test_explicit_local_sibling(self):
+        owner = """package lib
+extension class Tools {
+    public enclosed(String this, Char first, Char last) -> Bool { return first == last; }
+    public read(String this, Char first, Char last) -> Bool {
+        var input = this
+        while (input.enclosed(first, last)) { return true; }
+        return false
+    }
+}
+"""
+        client = """package app
+import lib/Tools
+class Main { public static main() {
+    let text = "hi"
+    let a = text.read('x', 'x')
+    let b = text.read('x', 'y')
+    external { console.log(#{a}, #{b}); }
+} }
+"""
+        self.check(client, owner)
+        self.check(client, owner.replace('enclosed(first, last)', 'enclosed(first, null)'),
+                   error='type.call-no-match', owner_error=True, line=6, span=(16, 21, 48, 49))
+        self.check(client, owner.replace('public enclosed', 'private enclosed'),
+                   error='semantic.primitive-expression', owner_error=True, line=6, span=(16, 43, 48, 56))
+
     def test_field_call_receiver(self):
         box = '''package lib
 class Chars { public measure() -> Int { return 42; } }

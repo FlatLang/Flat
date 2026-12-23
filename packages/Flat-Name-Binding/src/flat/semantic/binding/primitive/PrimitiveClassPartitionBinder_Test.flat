@@ -382,6 +382,21 @@ testable class {
         expect(callback.parameterValues().first.semanticType.value()).toBe(SemanticTypes.intType().value())
     }
 
+    async test `explicit local receiver finds same extension method without self import`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:explicit-local"), "one")
+        let stream = Lexer().lex("class Box { public construct(visible Int count) {} } extension class Tools { public empty(Box this) -> Bool { var input = this; while (input.matches(0)) { return true; } return false; } public matches(Box this, Int size) -> Bool { return count == size; } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("lib", snapshot, classes)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let tools = units.firstOrNull({ _.identity.name == "Tools" })
+        let method = tools.functionUnits().firstOrNull({ _.name == "empty" })
+        expect(method.returnType.value()).toBe(SemanticTypes.boolType().value())
+    }
+
     async test `extension getter supplies this before omitted sibling defaults`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:words"), "one")
         let methods = Lexer().lex("extension class Words { public Bool String.ready => check()\n public check(String this, Int start = 0) -> Bool { return start == 0; } }")

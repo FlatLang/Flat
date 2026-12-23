@@ -157,7 +157,7 @@ class {
     }
 
     /** Match the exact exported declaration, never a same-named sibling overload. */
-    public importsExtension(CallableSignature candidate, Bool propertyRead = false) -> Bool {
+    public importsExtension(CallableSignature candidate, Bool propertyRead = false, Bool explicitReceiver = false) -> Bool {
         let identity = candidate.ownerType.declarationIdentity
         let syntax = classFor(identity)
         if (!syntax || !syntax.extensionModifierRange) return false
@@ -165,6 +165,9 @@ class {
         if (!syntax.methodValues().any((method) => method.publicMethod && method.name == candidate.name &&
             (method.extensionReceiver != null) == propertyRead &&
             method.range.snapshot.value == origin.snapshot.value && method.range.startTokenIndex == origin.ordinal)) return false
+        // An explicit receiver can select a public sibling without a self import.
+        if (explicitReceiver && lexicalType && syntax.range.snapshot.value == lexicalType.range.snapshot.value &&
+            syntax.range.startTokenIndex == lexicalType.range.startTokenIndex) return true
         for (source in lexicalSources) {
             for (value in source.importValues()) {
                 if (value.staticImport && staticOwner(value).value == identity.value) return true
