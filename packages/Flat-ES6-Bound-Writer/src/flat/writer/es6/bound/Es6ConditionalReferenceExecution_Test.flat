@@ -51,7 +51,9 @@ testable class {
             let callback = BoundLambdaExpression(range, functionType, [parameter], BoundReferenceExpression[], selected,
                 declarationContract: declarationType)
             expect(callback.body.semanticType.value()).toBe(root.value())
-            expect(callback.declarationContract.returnType.value()).toBe(outParameter.value())
+            let contract = callback.declarationContract
+            if (!contract) throw Exception("Missing generic callback declaration contract")
+            expect(contract.returnType.value()).toBe(outParameter.value())
             let input = BoundLiteralExpression(range, ArraySemanticType(generic), "input")
             let mapped = BoundIntrinsicMemberCallExpression(range, ArraySemanticType(root), input, "map", [callback])
             let lowered = CollectionControlLoweringPass().lowerExpression(CoreLanguageLoweringPass().lowerExpression(mapped))
@@ -68,7 +70,7 @@ testable class {
                 "const input=[new " + owner + "('a'+q+String.fromCharCode(39,92,10)),original,new " + owner + "(''),scalarBox];boxes=0;\n" +
                 "globalThis.isText=(value)=>{events.push('C');return value instanceof " + owner + ";};\n" +
                 "globalThis.readText=(value)=>{events.push('Q');return value.text;};\n" +
-                emitted.setup + "const output=" + emitted.code + ";\n" +
+                emitted.setup + "const output=" + emitted.requireCode() + ";\n" +
                 "if(output.length!==4 || !(output[0] instanceof " + owner + ") || !(output[2] instanceof " + owner +
                 ")) throw new Error('Out Object mapping lost declared text');\n" +
                 "if(output[0].text!==q+input[0].text+q || output[2].text!==q+q) throw new Error('quoted interpolation bytes');\n" +
@@ -103,7 +105,7 @@ testable class {
             "(),{toString(){throw new Error('identity coerced');}});\n" +
             "globalThis.selectNull=()=>{events.push('C');return chooseNull;};\n" +
             "globalThis.readOriginal=()=>{events.push('R');return original;};\n" +
-            emitted.setup + "const select=" + emitted.code + ";\n" +
+            emitted.setup + "const select=" + emitted.requireCode() + ";\n" +
             "if(select()!==null || events.join(',')!=='C,N') throw new Error('null branch selection');\n" +
             "events=[];chooseNull=false;if(select()!==original || events.join(',')!=='C,V,R') " +
             "throw new Error('nullable identity or evaluation count');console.log('ok');\n")
