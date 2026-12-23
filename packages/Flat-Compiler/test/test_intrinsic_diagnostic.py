@@ -26,12 +26,23 @@ class Main {
 
 
 class IntrinsicDiagnostic(unittest.TestCase):
+    def test_capabilities(self):
+        writer = WRITER.with_name('Es6TargetCapabilities.flat').read_text()
+        methods = writer.split('class {', 1)[1].rsplit('}', 1)[0]
+        main = MAIN.replace('calls.diagnoseIntrinsicMember("join", 0)', 'Calls.diagnoseStatement("break")').replace(
+            'calls.diagnoseIntrinsicMember("join", 2) != null', 'Calls.diagnoseExpression("literal") == null').replace(
+            'calls.diagnoseIntrinsicMember("bad", 0)', 'Calls.diagnoseMetadata("bad")')
+        self.check(methods, main, 'diagnoseStatement', 'Model.flat:')
+
     def test_absence(self):
         writer = WRITER.with_name('Es6CallEmitter.flat').read_text()
         method = writer[writer.index('    public diagnoseIntrinsicMember'):writer.index('    public emitFunctionCall')]
+        self.check(method, MAIN, 'diagnoseIntrinsicMember', 'Model.flat:16:16')
+
+    def check(self, method, source, name, location):
         with tempfile.TemporaryDirectory() as tmp:
             main, model = Path(tmp, 'Main.flat'), Path(tmp, 'Model.flat')
-            main.write_text(MAIN)
+            main.write_text(source)
             for invalid in (False, True):
                 model.write_text(MODEL.replace('METHOD', method.replace('Diagnostic? => null', 'Diagnostic') if invalid else method))
                 for first, second in ((main, model), (model, main)):
@@ -41,8 +52,8 @@ class IntrinsicDiagnostic(unittest.TestCase):
                         log = (run.stdout + run.stderr)[-1000:]
                         if invalid:
                             self.assertNotEqual(run.returncode, 0)
-                            self.assertIn("type.return: Method 'diagnoseIntrinsicMember' cannot return 'null'", log)
-                            self.assertIn('Model.flat:16:16', log)
+                            self.assertIn(f"type.return: Method '{name}' cannot return 'null'", log)
+                            self.assertIn(location, log)
                             self.assertFalse(out.exists())
                         else:
                             self.assertEqual(run.returncode, 0, log)
