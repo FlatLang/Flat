@@ -21,7 +21,8 @@ extension class {
 
     static Char[] WORD_BOUNDARIES = [' ', '\t', '\n', '\r', '-', '+', '~', '!', '=', '%', '^', '&', '|', '*', '/', '\\', '>', '<', ',', '"', '\'', '[', ']', '{', '}', ';', ':', '?', '(', ')']
 
-    public Bool String.isIdentifier => count > 0 && matches(/[A-Za-z_][A-Za-z0-9_]*/)
+    public Bool String.isIdentifier => SyntaxStringFunctions.identifier(this)
+    static identifier(String text) -> Bool => text.count > 0 && text.matches(/[A-Za-z_][A-Za-z0-9_]*/)
     public Bool String.isNumber => count > 0 && matches(/-?[0-9]+(\.[0-9]+)?/)
     public Bool String.isFloat => count > 0 && matches(/-?[0-9]+\.[0-9]+/)
     public Bool String.isInteger => count > 0 && matches(/-?[0-9]+/)
@@ -79,8 +80,8 @@ extension class {
         return true
     }
 
-    public getArrayAccesses(String this) -> Pair<Array<String>, Int> {
-        var String[] array = null
+    public getArrayAccesses(String this) -> Pair<Array<String>?, Int> {
+        var String[]? array = null
         var bracketIndex = count - 1
 
         while (chars[bracketIndex] == ']') {
@@ -90,10 +91,11 @@ extension class {
             bracketIndex = start - 1
 
             if (start > 0) {
-                if (chars[bracketIndex] == ')' || chars[bracketIndex] == ']' || substring(end: start).isIdentifier) {
-                    array = array ?: new String[]
-                    array.add(0, substring(start + 1, old).trim())
-                } else if (array) {
+                if (chars[bracketIndex] == ')' || chars[bracketIndex] == ']' || SyntaxStringFunctions.identifier(this.substring(0, start))) {
+                    let dimensions = array ?: String[]
+                    dimensions.add(0, this.substring(start + 1, old).trim())
+                    array = dimensions
+                } else {
                     array = null
                 }
             }
@@ -103,7 +105,7 @@ extension class {
             }
         }
 
-        return Pair(array, bracketIndex + 1)
+        return Pair<Array<String>?, Int>(array, bracketIndex + 1)
     }
 
     /// If contains given search string surrounded by whitespace
@@ -358,7 +360,7 @@ extension class {
             return i
         })
 
-    public findEndingMatch(String this, Int index, Char start, Char end, Int direction = 1, Char escapeChar = '\0') =>
+    public findEndingMatch(String this, Int index, Char start, Char end, Int direction = 1, Char escapeChar = '\0') -> Int =>
         findEndingMatch(index, "#start", "#end", direction, escapeChar)
 
     /**

@@ -3,6 +3,18 @@ package flat/extensions
 import flat/extensions/SyntaxStringFunctions
 
 testable class {
+    test `array access suffix preserves absent dimensions and source order`() {
+        let plain = "name".getArrayAccesses()
+        expect(plain.key).toBe(null)
+        expect(plain.value).toBe(4)
+        let accesses = "name[ i ][j]".getArrayAccesses()
+        expect(accesses.key).toBe(["i", "j"])
+        expect(accesses.value).toBe(4)
+        let empty = "name[]".getArrayAccesses()
+        expect(empty.key).toBe([""])
+        let rejected = "a+b[i][j]".getArrayAccesses()
+        expect(rejected.key).toBe(null)
+    }
     test `syntax tables retain whitespace order and escaped punctuation`() {
         expect(SyntaxStringFunctions.WHITESPACE).toBe([' ', '\t', '\n', '\r'])
         expect("\t\n\r abc".nextNonWhitespaceIndex()).toBe(4)
