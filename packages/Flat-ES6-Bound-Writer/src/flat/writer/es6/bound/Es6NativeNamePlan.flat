@@ -223,7 +223,7 @@ class extends BoundTreeLoweringPass {
 
     hidden(Es6NativeSlot slot, Es6NativeScope scope) -> Bool {
         if (!slot || !slot.sourceName) return false
-        var Es6NativeScope cursor = scope
+        var Es6NativeScope? cursor = scope
         while (cursor && cursor != slot.scope) {
             if (slots.any((candidate) => candidate.scope == cursor && candidate.identity != slot.identity && candidate.sourceName == slot.sourceName)) return true
             cursor = cursor.parent
@@ -286,7 +286,7 @@ class extends BoundTreeLoweringPass {
     public opensScope(String identity) -> Bool {
         let slot = slots.firstOrNull({ _.identity == identity })
         if (!slot || !slot.sourceName || slot.hoisted) return false
-        var Es6NativeScope parent = slot.scope.parent
+        var Es6NativeScope? parent = slot.scope.parent
         while (parent) {
             if (slots.any((candidate) => candidate.scope == parent && candidate.sourceName == slot.sourceName)) return true
             parent = parent.parent
@@ -328,7 +328,7 @@ class extends BoundTreeLoweringPass {
 class Es6NativeScope {
     var BoundStatement[] values
     var BoundLambdaExpression? lambda
-    visible Es6NativeScope parent
+    visible Es6NativeScope? parent
     public construct(BoundStatement[] values, BoundLambdaExpression? lambda = null, Es6NativeScope? parent = null) {
         this.parent = parent
         this.values = BoundStatement[]:addAll(values)
