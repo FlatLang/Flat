@@ -1011,6 +1011,8 @@ testable class {
         expect(browser.dependencyService.getCompilationDependencyPackage(dependency).targetRuntime).toBe("browser")
         expect(root.dependencyService.getCompilationDependencyPackage(dependency).targetRuntime).toBe("node")
         expect(es6.targetRuntime).toBe("node")
+        let unspecified = Airship(["-f", location, "--use-links", "-t", "custom"])
+        expect(unspecified.targetRuntime).toBe(null)
         expect(Object.referenceEquals(browser.package, es6.package)).toBe(false)
         // Invalidating one manifest identity clears every selected context.
         Airship.clearCache(es6)

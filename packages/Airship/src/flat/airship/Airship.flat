@@ -26,7 +26,7 @@ class {
     visible File flatLockJsonFile
     visible File packageLocation
     visible String target
-    visible String targetRuntime
+    visible String? targetRuntime
 
     visible AirshipCli cliArgs = AirshipCli()
 
@@ -183,7 +183,7 @@ class {
         }
         let contextTarget = target ?: ""
         let contextRuntime = targetRuntime ?: ""
-        let cacheKey = "#{flatJsonFile.normalizedLocation.count}:#{flatJsonFile.normalizedLocation}" +
+        let String cacheKey = "#{flatJsonFile.normalizedLocation.count}:#{flatJsonFile.normalizedLocation}" +
             "#{contextTarget.count}:#{contextTarget}#{contextRuntime.count}:#{contextRuntime}" +
             ":#{System.OS.toLowerCase()}:#{isCoreLibrary()}:#{cliArgs.useLinksArg.enabled}"
 
@@ -322,8 +322,9 @@ class {
 
         extensions.add(os)
 
-        if (targetRuntime) {
-            extensions.add(targetRuntime)
+        let runtime = targetRuntime
+        if (runtime) {
+            extensions.add(runtime)
         }
 
         return searchFlatJsonOverrides(packageLocation, extensions)
