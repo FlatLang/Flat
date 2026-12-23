@@ -7,6 +7,35 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `settled dispatch lookup keeps first declaration and snapshots owner order`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:dispatch-refresh"), "one")
+        let range = SourceRange(snapshot, 0, 1, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 2))
+        let first = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "method", 1), "method", "read")
+        let same = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "method", 1), "method", "read")
+        let other = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "method", 2), "method", "read")
+        let missing = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "method", 3), "method", "read")
+        let original = BoundFunctionUnit(first, "read", SemanticTypes.intType(), BoundStatement[], range)
+        let duplicate = BoundFunctionUnit(same, "read", SemanticTypes.intType(), BoundStatement[], range,
+            dispatchIdentity: "later")
+        let overload = BoundFunctionUnit(other, "read", SemanticTypes.intType(), BoundStatement[], range,
+            dispatchIdentity: "overload")
+        let functions = [original, overload, duplicate]
+        let lookup = PrimitiveSettledDispatchLookup(functions)
+        let dispatch = PrimitiveSettledDispatch(functions)
+        functions[0] = duplicate
+        expect(Object.referenceEquals(lookup.implementation(same), original)).toBe(true)
+        expect(Object.referenceEquals(lookup.implementation(other), overload)).toBe(true)
+        expect(lookup.implementation(missing) == null).toBe(true)
+        let owner = UserClassSemanticType(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Owner"))
+        let selected = CallableSignature(SymbolIdentity(same, "method"), "read", CallableKind("instance-method"),
+            SemanticType[], SemanticTypes.intType(), owner, dispatchIdentity: "provisional")
+        expect(dispatch.target(selected).dispatchIdentity == null).toBe(true)
+        expect(selected.dispatchIdentity).toBe("provisional")
+        let unrelated = CallableSignature(SymbolIdentity(missing, "method"), "read", CallableKind("instance-method"),
+            SemanticType[], SemanticTypes.intType(), owner)
+        expect(Object.referenceEquals(dispatch.target(unrelated), unrelated)).toBe(true)
+    }
+
     async test `instance lookup preserves publication order and reads current receiver substitutions`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:instance-order"), "one")
         let identity = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Box")

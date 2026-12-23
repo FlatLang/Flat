@@ -7,18 +7,17 @@ import flat/semantic/types
  * Declaration/owner/generic contracts remain selected; only the normalized
  * virtual slot is refreshed. No cross-type barrier or mutable global index. */
 class extends BoundTreeLoweringPass {
-    var BoundFunctionUnit[] functions
+    var PrimitiveSettledDispatchLookup lookup
 
-    public construct(BoundFunctionUnit[] functions) { this.functions = BoundFunctionUnit[]:addAll(functions) }
+    public construct(BoundFunctionUnit[] functions) { lookup = PrimitiveSettledDispatchLookup(functions) }
     override public name() => "settled-callable-dispatch"
     override public inputInvariant() => "checked calls and settled implementation slots"
     override public outputInvariant() => "selected calls agree with implementation dispatch"
 
     public target(CallableSignature selected) -> CallableSignature {
-        let implementation = functions.firstOrNull((function) =>
-            function.identity.value == selected.identity.declaration.value)
-        if (!implementation || selected.callableKind.value != "instance-method" ||
-            selected.dispatchIdentity == implementation.dispatchIdentity) return selected
+        if (selected.callableKind.value != "instance-method") return selected
+        let implementation = lookup.implementation(selected.identity.declaration)
+        if (!implementation || selected.dispatchIdentity == implementation.dispatchIdentity) return selected
         return CallableSignature(selected.identity, selected.name, selected.callableKind,
             selected.parameterTypes(), selected.returnType, selected.ownerType,
             selected.optionalParameterCount, selected.parameterNames(), selected.genericParameters(),

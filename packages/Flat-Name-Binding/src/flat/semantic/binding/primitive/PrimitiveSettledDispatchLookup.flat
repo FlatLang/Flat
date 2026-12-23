@@ -1,0 +1,26 @@
+package flat/semantic/binding/primitive
+
+import flat/bound
+import flat/compiler/models
+
+/** One settlement's ordered snapshot. Materialize declaration keys once, not
+ * once per comparison in every retained call. Keep first-match semantics even
+ * for repeated declarations and implementations with no virtual slot. */
+class {
+    var BoundFunctionUnit[] functions
+    var String[] keys
+
+    public construct(BoundFunctionUnit[] functions) {
+        this.functions = BoundFunctionUnit[]:addAll(functions)
+        keys = functions.map({ _.identity.value })
+    }
+
+    public implementation(DeclarationIdentity identity) -> BoundFunctionUnit? => null {
+        let key = identity.value
+        var Int index
+        while (index < keys.count) {
+            if (keys[index] == key) return functions[index]
+            index++
+        }
+    }
+}
