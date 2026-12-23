@@ -8125,6 +8125,40 @@ testable class {
         expect(unit.functionUnits().firstOrNull({ _.name == "iterator" }).dispatchIdentity).toNotBe(null)
     }
 
+    async test `concrete owner shares the canonical slot`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:concrete-owner"), "one")
+        let traits = Lexer().lex("trait Read<T> { public get() -> T }")
+        traits.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(traits.consumeAll<Token>("data"), snapshot)
+        let classes = Lexer().lex("class Box implements Read<Int> { public get() -> Int => 42 }")
+        classes.emit("start")
+        let syntax = PrimitiveClassParser().parse(classes.consumeAll<Token>("data"), snapshot, 100)
+        let context = PrimitiveSourceBindingContext("probe", snapshot, [syntax], [contract])
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let getter = units.firstOrNull({ _.identity.name == "Box" }).functionUnits().firstOrNull({ _.name == "get" })
+        let member = contract.methodValues().first
+        let slot = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "instance-method",
+            member.range.startTokenIndex), "instance-method", "get")
+        expect(getter.dispatchIdentity).toBe(slot.value)
+    }
+
+    async test `rejects reduced visibility for applied contracts`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:private-override"), "one")
+        let traits = Lexer().lex("trait Check<T> { public probe(T value) -> Int }")
+        traits.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(traits.consumeAll<Token>("data"), snapshot)
+        let classes = Lexer().lex("class Box<E> implements Check<E> { private probe(E value) -> Int => 42 }")
+        classes.emit("start")
+        let syntax = PrimitiveClassParser().parse(classes.consumeAll<Token>("data"), snapshot, 100)
+        let context = PrimitiveSourceBindingContext("probe", snapshot, [syntax], [contract])
+        var PrimitiveContextBindingException failure
+        try { PrimitiveClassPartitionBinder().bindContexts([context]) }
+        catch (PrimitiveContextBindingException error) { failure = error }
+        expect(failure).toNotBe(null)
+        expect(failure.diagnostic.code).toBe("type.interface-visibility")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(syntax.methodValues().first.range.startTokenIndex)
+    }
+
     async test `class implements applied trait without Array in scope`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-upcast"), "one")
         let traitStream = Lexer().lex("trait Cursor<E> { visible E next => null }")
