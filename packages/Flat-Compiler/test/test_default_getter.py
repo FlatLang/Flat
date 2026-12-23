@@ -154,6 +154,34 @@ class Main {
         mismatch = dict(fixture, Array=fixture['Array'].replace('probe(E value)', 'probe(Bool value)'))
         self.check(main, (7, 19, 22, 55, 56), fixture=mismatch)
 
+    def test_array_generic_callback_dispatch(self):
+        main = """package app
+import flat/datastruct/list/List
+class Main {
+    public number() -> Int { return 4; }
+    public parse(List<Int> keys) { let mapped = keys.map<Main>((x, i, owner) => Main()); let result = mapped.number(); external js { console.log(#{result}); } }
+    public static main() {
+        let cli = Main()
+        if (true) cli.parse([1, 2])
+    }
+}
+"""
+        fixture = {
+            'List': ('package flat/datastruct/list\ntrait List<T> { '
+                     'public map<Out>(f(T x, Int i, List<T> owner) -> Out) -> Out }'),
+            'Array': ('package flat/datastruct/list\nclass Array<E> implements List<E> { '
+                      'public construct(visible native_array E[] data, Int n) {} '
+                      'public map<R>(f(E x, Int i, Array<E> owner) -> R) -> R { return f(data[0], 0, this); } }'),
+            'Test': TEST,
+        }
+        self.check(main, fixture=fixture, expected='4\n')
+
+        for old, new in [('Int i', 'Bool i'), ('Array<E> owner', 'Array<R> owner'),
+                         ('-> R) -> R', '-> E) -> E')]:
+            with self.subTest(change=new):
+                invalid = fixture['Array'].replace(old, new).replace('return f(data[0], 0, this);', 'return null;')
+                self.check(main, (8, 19, 22, 88, 89), fixture=dict(fixture, Array=invalid))
+
     def test_indexed_argument(self):
         source = """package app
 class Main {

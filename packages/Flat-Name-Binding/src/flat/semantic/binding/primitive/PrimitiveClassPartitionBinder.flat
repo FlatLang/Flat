@@ -298,7 +298,7 @@ class {
                             implementation.nativeArrayReturnModifierRange ? memberResolver.resolveNativeArrayStorage(implementation.returnTypeName) :
                             implementation.nativeReturnModifierRange && implementation.returnTypeName == "String" ? SemanticTypes.stringType() :
                             memberResolver.resolve(implementation.returnTypeName)
-                        if (returnType.kind() == "unknown" && parameters.isNotEmpty && implementation.parameterValues().isEmpty) {
+                        if (returnType.kind() == "unknown" && parameters.isNotEmpty && implementation.genericParameterNames().isEmpty) {
                             let forwarded = forwardedContractResult(contract, implementation, resolver)
                             if (forwarded) returnType = forwarded
                         }
@@ -358,7 +358,7 @@ class {
                 syntax.name == "Array" && syntax.range.snapshot == canonicalSyntax.range.snapshot &&
                 syntax.range.startTokenIndex == canonicalSyntax.range.startTokenIndex) : null
             if (selected) contextHierarchy = arrayHierarchy(selected, effectiveSyntaxes, null,
-                context: component.scopeForSource(canonical))
+                context: component.scopeForSource(canonical), signatures: signatures)
         }
         let arrayIdentity = arrayDeclaration?.value
         if (arrayIdentity) {
@@ -369,7 +369,7 @@ class {
             let source = ordered.firstOrNull((candidate) => candidate.allClassValues().any((syntax) =>
                 syntax.range.snapshot == selected.range.snapshot && syntax.range.startTokenIndex == selected.range.startTokenIndex))
             let scope = component.scopeForSource(source)
-            contextHierarchy = arrayHierarchy(selected, effectiveSyntaxes, null, context: scope)
+            contextHierarchy = arrayHierarchy(selected, effectiveSyntaxes, null, context: scope, signatures: signatures)
         }
         if (!contextHierarchy) {
             contextHierarchy = TypeHierarchyComponent()
@@ -1020,20 +1020,27 @@ class {
     /** Check the effective class (including copied defaults) against each
      * substituted parent. An implements clause alone supplies no runtime slots. */
     arrayImplements(PrimitiveClassSyntax array, String applied, PrimitiveInterfaceSyntax contract,
-        PrimitiveResolvedDeclarationContext? scope, String[] path) -> Bool {
+        PrimitiveResolvedDeclarationContext? scope, String[] path, UserClassSemanticType owner,
+        GenericInstanceSemanticType edge, CallableSignature[] signatures) -> Bool {
         let key = contract.range.snapshot.value + ":#{contract.range.startTokenIndex}"
         if (path.contains(key)) return false
         let methods = array.methodValues()
         for (member in contract.methodValues()) {
             if (member.storageProperty && array.fieldValues().any((field) =>
                 !field.staticField && field.name == member.name && field.typeName == member.returnTypeName)) continue
-            let declaration = member.declaration()
-            if (methods.none((method) => !method.staticMethod && !method.abstractMethod &&
-                method.name == member.name && ((method.range.snapshot == member.range.snapshot &&
-                    method.range.startTokenIndex == member.range.startTokenIndex && member.implementation()) ||
-                (method.genericParameterNames().isEmpty && method.asyncMethod == (declaration?.asyncMethod ?: false) &&
-                    (method.parameterValues().isEmpty || (declaration && !declaration.inferredReturnType)) &&
-                    overridesTraitMethod(array, applied, contract, method, member))))) return false
+            let slot = signatures.firstOrNull((candidate) => candidate.ownerType &&
+                candidate.ownerType.value() == edge.declarationType.value() && candidate.name == member.name &&
+                candidate.identity.declaration.syntaxIdentity.snapshot == member.range.snapshot &&
+                candidate.identity.declaration.syntaxIdentity.ordinal == member.range.startTokenIndex)
+            if (!slot || !slot.ownerGenericDeclaration) return false
+            let inherited = slot.instantiateReceiver(edge)
+            let matches = signatures.filter((candidate) => candidate.ownerType &&
+                candidate.ownerType.value() == owner.value() && candidate.name == member.name &&
+                (candidate.identity.declaration.value == inherited.identity.declaration.value ||
+                    PrimitiveClassBinder.overrideSubstitution(inherited, candidate) != null))
+            if (matches.count != 1 || !methods.any((method) => !method.abstractMethod && !method.staticMethod &&
+                method.range.snapshot == matches.first.identity.declaration.syntaxIdentity.snapshot &&
+                method.range.startTokenIndex == matches.first.identity.declaration.syntaxIdentity.ordinal)) return false
         }
         let visited = String[]:addAll(path)
         visited.add(key)
@@ -1046,9 +1053,16 @@ class {
             let name = parent.substring(0, start)
             let identity = scope ? scope.resolve(name, contract.range) : null
             let inherited = scope ? scope.interfaceFor(identity) : interfaces.firstOrNull({ _.name == name })
-            if (!inherited || !arrayImplements(array, substituteTraitTypeNames(parent,
+            if (!inherited || !scope) return false
+            let formal = GenericParameterSemanticType[]
+            for (parameter in contract.genericParameterNames()) formal.add(GenericParameterSemanticType(
+                edge.declarationType.declarationIdentity, parameter, formal.count))
+            let resolver = PrimitiveStructuralTypeResolver(interfaces: interfaces, declarationContext: scope,
+                methodGenericParameters: formal, lookupRange: contract.range)
+            let resolved = GenericSubstitution(formal, edge.typeArguments()).apply(resolver.resolve(parent))
+            if (resolved.kind() != "generic-instance" || !arrayImplements(array, substituteTraitTypeNames(parent,
                 contract.genericParameterNames(), arguments), inherited,
-                scope ? scope.scopeFor(identity) : null, visited)) return false
+                scope.scopeFor(identity), visited, owner, (GenericInstanceSemanticType)resolved, signatures)) return false
         }
         return true
     }
@@ -1056,7 +1070,7 @@ class {
     /** Seals the selected array's direct interface component, not the whole package. */
     arrayHierarchy(PrimitiveClassSyntax array, PrimitiveClassSyntax[] syntaxes,
         SourceSnapshotIdentity? snapshot, Bool registerArray = true,
-        PrimitiveResolvedDeclarationContext? context = null) -> TypeHierarchyComponent {
+        PrimitiveResolvedDeclarationContext? context = null, CallableSignature[] signatures = CallableSignature[]) -> TypeHierarchyComponent {
         if (!syntaxes.any({ Object.referenceEquals(_, array) }) || (registerArray && !array.genericParameterName)) {
             throw Exception("Array declaration must be a generic class in the bound partition")
         }
@@ -1084,7 +1098,7 @@ class {
                 throw Exception("Array interface type argument count must match its declaration")
             }
             if (registerArray && !array.abstractClass && arrayImplements(array, name, contract,
-                context ? context.scopeFor(declaration.declarationIdentity) : null, String[])) {
+                context ? context.scopeFor(declaration.declarationIdentity) : null, String[], type, instance, signatures)) {
                 hierarchy.registerArrayContract(declaration,
                     contract.methodValues().isEmpty && contract.parentTypeNames().isEmpty)
             }
@@ -1484,7 +1498,8 @@ class {
         // while class function types use the canonical "func" marker.
         let traitPrefix = traitType.substring(0, traitFunction)
         let classPrefix = classType.substring(0, classFunction)
-        if (classPrefix != "func" && traitPrefix != classPrefix) return false
+        if (traitPrefix.startsWith("async ") != classPrefix.startsWith("async ")) return false
+        if (classPrefix != "func" && classPrefix != "async func" && traitPrefix != classPrefix) return false
         let traitClose = traitType.lastIndexOf(")", defaultReturnValue: -1)
         let classClose = classType.lastIndexOf(")", defaultReturnValue: -1)
         if (traitClose < 0 || classClose < 0) return false

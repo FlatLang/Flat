@@ -1257,26 +1257,15 @@ class {
                 TypeConversions.classify(selfType(type), returnType, hierarchy: typeHierarchy)
             ))
         }
-        // Share only slots with identical substituted parameter types.
+        // Match method parameters by their declaring identity and ordinal, not spelling.
         var String? traitSlot = null
-        if (!syntax.staticMethod && syntax.genericParameterNames().isEmpty) {
+        if (!syntax.staticMethod && publishedSignature) {
             for (applied in appliedTraits) {
                 for (signature in appliedInstanceCandidates(applied, syntax.name, constructors, typeHierarchy)) {
-                    if (signature.parameterTypes().count != parameters.count || signature.genericParameters().isNotEmpty ||
-                        signature.asyncFunction != syntax.asyncMethod || !signature.ownerGenericDeclaration) continue
-                    // Copied defaults already carry the interface identity.
                     if (signature.identity.declaration.value == identity.value) continue
-                    if (signature.parameterTypes().map({ _.value() }) != parameters.map({ _.semanticType.value() })) continue
-                    if (parameters.isNotEmpty) {
-                        // The result of an inferred default can still be pending. Only
-                        // attach parameterized overrides to explicit contracts.
-                        let contract = declarationContext.interfaceFor(signature.ownerType.declarationIdentity)
-                        let memberOrdinal = signature.identity.declaration.syntaxIdentity.ordinal
-                        if (!contract) continue
-                        let member = contract.methodValues().firstOrNull({ _.range.startTokenIndex == memberOrdinal })
-                        if (!member || member.declaration()?.inferredReturnType) continue
-                    }
-                    let expected = signature.returnType
+                    let alpha = overrideSubstitution(signature, publishedSignature)
+                    if (!alpha) continue
+                    let expected = alpha.apply(signature.returnType)
                     if (expected.kind() == "unknown") continue
                     if (expected.value() != returnType.value()) {
                         let conversion = TypeConversions.classify(returnType, expected, hierarchy: typeHierarchy)
@@ -4906,6 +4895,44 @@ class {
                 implementationParameters(candidate, other)) &&
             other.ownerType.value() != candidate.ownerType.value() &&
             TypeConversions.classifyReceiver(other.ownerType, candidate.ownerType, typeHierarchy).applicable))
+    }
+
+    /** The receiver has already been applied. Only a callback input may
+     * specialize the exact applied trait self to the implementing owner. */
+    public static overrideSubstitution(CallableSignature inherited,
+        CallableSignature implementation) -> GenericSubstitution? => null {
+        let receiver = inherited.ownerInstance
+        let owner = implementation.ownerGenericDeclaration
+        let formals = inherited.genericParameters()
+        let actuals = implementation.genericParameters()
+        if (!receiver || !owner || inherited.name != implementation.name ||
+            implementation.callableKind.value != "instance-method" ||
+            inherited.asyncFunction != implementation.asyncFunction || formals.count != actuals.count ||
+            inherited.parameterTypes().count != implementation.parameterTypes().count ||
+            inherited.lazyParameters() != implementation.lazyParameters() ||
+            inherited.optionalParameterCount > implementation.optionalParameterCount) return null
+        if (formals.any({ _.constraint != null }) || actuals.any({ _.constraint != null })) return null
+        let alpha = GenericSubstitution(formals, actuals.map({ _ }))
+        let selfType = GenericInstanceSemanticType(implementation.ownerType, owner.genericParameters().map({ _ }))
+        let inputs = implementation.parameterTypes()
+        var Int index
+        for (parameter in inherited.parameterTypes()) {
+            let expected = alpha.apply(parameter)
+            let actual = inputs[index++]
+            if (expected.value() == actual.value()) continue
+            if (expected.kind() != "function" || actual.kind() != "function") return null
+            let left = (FunctionSemanticType)expected
+            let right = (FunctionSemanticType)actual
+            if (left.asyncFunction != right.asyncFunction || left.returnType.value() != right.returnType.value() ||
+                left.parameterTypes().count != right.parameterTypes().count) return null
+            var Int slot
+            for (input in left.parameterTypes()) {
+                let value = right.parameterTypes()[slot++]
+                if (input.value() != value.value() &&
+                    (input.value() != receiver.value() || value.value() != selfType.value())) return null
+            }
+        }
+        return alpha
     }
 
     implementationParameters(CallableSignature inherited, CallableSignature implementation) -> Bool {
