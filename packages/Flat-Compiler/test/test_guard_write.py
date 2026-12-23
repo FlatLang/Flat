@@ -83,6 +83,60 @@ class GuardWrite(unittest.TestCase):
             self.check(MAIN.replace('arg.enabled =', target + ' ='),
                        (code, target.split('.')[1], (6, 13, 6, 13 + len(target))))
 
+    def test_canonical_text_match(self):
+        source = '''package probe
+class Main {
+    public static read(String input) -> String { external { console.log(1); } return input }
+    public static select(String input) -> Int {
+        match read(input) {
+            "js" => "es6" => return 1
+        }
+        return 0
+    }
+    public static main() {
+        let a = select("js")
+        let b = select("es6")
+        let c = select("other")
+        external { console.log(#{a}, #{b}, #{c}); }
+    }
+}
+'''
+        text = '''package flat
+class String {
+    visible native String data
+    public construct(native String text) { data = text }
+    public equals(String other) -> Bool => data == other.data
+}
+'''
+        extra = [('String.flat', text)]
+        self.check(source, extra=extra, expected='1\n1\n1\n1 1 0\n')
+        self.check(source.replace('"js" =>', 'false =>'),
+                   ('binding.match-label-type', 'Expected a String match label',
+                    (6, 13, 6, 18), (38, 39)), extra=extra)
+
+        # The synthetic selector must not hide a user local or affect the next match.
+        scoped = '''package probe
+class Main {
+    public static select(String input) -> Int {
+        let matchText = 41
+        var index = 0
+        match input {
+            "js" => index = 1
+        }
+        match index {
+            1 => return matchText + 1
+        }
+        return matchText
+    }
+    public static main() {
+        let a = select("js")
+        let b = select("other")
+        external { console.log(#{a}, #{b}); }
+    }
+}
+'''
+        self.check(scoped, extra=extra, expected='42 41\n')
+
     def test_nullable_filter_predicate(self):
         source = '''package probe
 class Main {

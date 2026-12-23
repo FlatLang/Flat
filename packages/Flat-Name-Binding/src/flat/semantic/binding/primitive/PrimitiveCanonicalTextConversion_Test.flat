@@ -8,6 +8,22 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `canonical String match saves its selector and dispatches equality for each label`() {
+        let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} public equals(String other) -> Bool => true }"),
+            defaultSource("flat", "Choice", "class Choice { public select(String input) -> Int { match input { \"js\" => \"es6\" => return 1; } return 0; } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let choice = units.firstOrNull({ _.identity.name == "Choice" })
+            let body = choice.functionUnits().firstOrNull({ _.name == "select" }).statements()
+            expect(body.first.class.isOfType(BoundLocalDeclarationStatement.class)).toBe(true)
+            Object statement = body[1]
+            let selection = (BoundSwitchStatement)statement
+            expect(selection.value.semanticType.value()).toBe(SemanticTypes.boolType().value())
+            expect(selection.caseValues().count).toBe(2)
+            for (arm in selection.caseValues()) expect(arm.label.class.isOfType(BoundCallExpression.class)).toBe(true)
+        }
+    }
+
     async test `named data constructor adapts text by inherited slot across an omitted default`() {
         let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
             defaultSource("flat", "Lexeme", "data class Lexeme { visible String value; visible Int location }"),

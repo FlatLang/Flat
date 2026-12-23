@@ -509,6 +509,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 - README: Nullable declared array arguments
 - bind: primitive/PrimitiveClassPartitionBinder: nullable indexed read diagnoses the unguarded receiver
+- bind: primitive/PrimitiveCanonicalTextConversion: canonical String match saves its selector and dispatches equality for each label
 - bind: primitive/PrimitiveCanonicalTextConversion: named data constructor adapts text by inherited slot across an omitted default
 - bind: primitive/PrimitiveCanonicalTextConversion: generic block callback joins early interpolation with declared String
 - bind: primitive/PrimitiveCanonicalTextConversion: expression and block callbacks construct declared String results

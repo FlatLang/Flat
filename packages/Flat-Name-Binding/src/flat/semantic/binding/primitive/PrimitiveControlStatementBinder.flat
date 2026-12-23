@@ -169,25 +169,52 @@ class {
                     scopeLocals = PrimitiveNullableLocalFlow.checkedBranch(value.condition, condition, true, continuationLocals, receiver)
             } else if (statement.class.isOfType(PrimitiveSwitchSyntax.class)) {
                 let value = (PrimitiveSwitchSyntax)statement
-                let switchedExpression = classExpression(
+                var BoundExpression switchedExpression = classExpression(
                     value.value, receiver, fields, scopeLocals, callables
                 )
+                // Match canonical text by value. Save the selector once and let the
+                // ordinary switch evaluate equality predicates in label order.
+                let context = currentTypeResolver ? currentTypeResolver.declarationContext : null
+                let strings = context ? context.candidates("flat/String") : null
+                var BoundReferenceExpression textSelector
+                if (strings && strings.count == 1 &&
+                    switchedExpression.semanticType.value() == UserClassSemanticType(strings.first).value()) {
+                    let owner = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "match-text", value.range.startTokenIndex),
+                        "match-text", "selector")
+                    let type = switchedExpression.semanticType
+                    textSelector = BoundReferenceExpression(value.value.range, type, "matchText", SymbolIdentity(owner, "local"))
+                    result.add(BoundLocalDeclarationStatement(value.value.range, textSelector, switchedExpression,
+                        TypeConversions.classify(type, type)))
+                    switchedExpression = BoundLiteralExpression(value.range, SemanticTypes.boolType(), "true")
+                }
                 let cases = BoundSwitchCase[]
                 for (caseValue in value.caseValues()) {
                     var BoundExpression label
                     if (!caseValue.defaultCase) {
                         let sourceLabel = caseValue.label
                         if (sourceLabel == null) throw Exception("Switch case requires a label")
-                        let boundLabel = sourceLabel.class.isOfType(PrimitiveMemberAccessSyntax.class) ?
-                            PrimitiveExpressionBinder.convertBound(
-                                classExpression(sourceLabel, receiver, fields, scopeLocals, callables),
-                                switchedExpression.semanticType, true, currentHierarchy
-                            ) : PrimitiveExpressionBinder().bind(
-                            sourceLabel, requiredType: switchedExpression.semanticType,
-                            locals: scopeLocals, callables: callables,
-                            explicitConversion: true
-                        )
-                        label = boundLabel.requireExpression()
+                        if (textSelector) {
+                            let operand = classExpression(sourceLabel, receiver, fields, scopeLocals, callables)
+                            let adapted = PrimitiveStringAdapter.conditionalText(sourceLabel, operand,
+                                textSelector.semanticType, context, callables, currentHierarchy)
+                            if (adapted.semanticType.value() != textSelector.semanticType.value())
+                                throw PrimitiveContextBindingException(BindingDiagnostic(
+                                    "binding.match-label-type", "Expected a String match label",
+                                    SyntaxIslandIdentity(snapshot, "match", value.range.startTokenIndex), sourceLabel.range))
+                            label = PrimitiveClassBinder.bindTextEquality("==", textSelector, adapted,
+                                sourceLabel.range, context, callables, currentHierarchy)
+                        } else {
+                            let boundLabel = sourceLabel.class.isOfType(PrimitiveMemberAccessSyntax.class) ?
+                                PrimitiveExpressionBinder.convertBound(
+                                    classExpression(sourceLabel, receiver, fields, scopeLocals, callables),
+                                    switchedExpression.semanticType, true, currentHierarchy
+                                ) : PrimitiveExpressionBinder().bind(
+                                sourceLabel, requiredType: switchedExpression.semanticType,
+                                locals: scopeLocals, callables: callables,
+                                explicitConversion: true
+                            )
+                            label = boundLabel.requireExpression()
+                        }
                     }
                     cases.add(BoundSwitchCase(
                         caseValue.range, label,
