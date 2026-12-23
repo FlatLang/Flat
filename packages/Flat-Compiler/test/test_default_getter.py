@@ -40,6 +40,29 @@ class Test<X> {
 
 
 class DefaultGetter(unittest.TestCase):
+    def test_optional_literal_contracts(self):
+        primitive = Path(__file__).resolve().parents[2] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
+        for owner, method, arguments in [('PrimitiveConstructorLiteral', 'adapt', 'syntax, value, type'),
+                                         ('PrimitiveFloatingLiteralBinder', 'bind', 'syntax, null')]:
+            text = (primitive / (owner + '.flat')).read_text()
+            signature = next(line for line in text.splitlines() if f'public static {method}(' in line)
+            fixture = {'Test': TEST, owner: f'package app\nclass {owner} {{\n{signature}\n    return null\n}}\n}}'}
+            source = '''package app
+class PrimitiveExpressionSyntax {}
+class BoundExpression {}
+class SemanticType {}
+class Main {
+    public static main() {
+        let syntax = PrimitiveExpressionSyntax()
+        let value = BoundExpression()
+        let type = SemanticType()
+        let result = CALL
+        if (!result) { external js { console.log('no match'); } }
+    }
+}
+'''.replace('CALL', f'{owner}.{method}({arguments})')
+            self.check(source, fixture=fixture, expected='no match\n')
+
     def test_numeric_literal_constructors(self):
         source = '''package app
 import flat/primitive/number/Byte

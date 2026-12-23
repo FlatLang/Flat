@@ -293,8 +293,8 @@ class {
                         if (candidate.callableKind.value == "constructor" && sourceArguments &&
                             index < sourceArguments.count && required.kind() == "primitive") {
                             let numeric = PrimitiveConstructorLiteral.adapt(sourceArguments[index], argument, required)
-                            if (!numeric) rejected = true
-                            else adapted.add(numeric)
+                            if (numeric) adapted.add(numeric)
+                            else rejected = true
                         } else if (sourceArguments && index < sourceArguments.count && hierarchy &&
                             required.kind() == "user-class" && hierarchy.isRootClass((UserClassSemanticType)required)) {
                             adapted.add(conditionalText(sourceArguments[index], argument, required,

@@ -11,21 +11,22 @@ class {
         return value - '0'
     }
 
-    public static adapt(PrimitiveExpressionSyntax source, BoundExpression argument, SemanticType required) -> BoundExpression {
+    public static adapt(PrimitiveExpressionSyntax source, BoundExpression argument, SemanticType required) -> BoundExpression? => null {
         if (required.value() == "primitive:Float" && argument.semanticType.value() == "primitive:Double")
             return PrimitiveFloatingLiteralBinder.bind(source, required)
         if (argument.semanticType.value() != "primitive:Int" ||
             (required.value() != "primitive:Byte" && required.value() != "primitive:Short")) return null
         var BoundExpression leaf = argument
-        var BoundUnaryExpression? sign
-        if (source.class.isOfType(PrimitiveUnarySyntax.class) && argument.class.isOfType(BoundUnaryExpression.class)) {
-            sign = (BoundUnaryExpression)argument
-            if (sign.operator != "-" && sign.operator != "+") return null
-            leaf = sign.operand
+        var Bool negative
+        let signed = source.class.isOfType(PrimitiveUnarySyntax.class) && argument.class.isOfType(BoundUnaryExpression.class)
+        if (signed) {
+            let unary = (BoundUnaryExpression)argument
+            if (unary.operator != "-" && unary.operator != "+") return null
+            leaf = unary.operand
+            negative = unary.operator == "-"
         } else if (!source.class.isOfType(PrimitiveLiteralSyntax.class)) return null
         if (!leaf.class.isOfType(BoundLiteralExpression.class)) return null
         let literal = (BoundLiteralExpression)leaf
-        let negative = sign && sign.operator == "-"
         // Stop before an arbitrarily long source spelling can overflow the accumulator.
         var Int magnitude
         let text = literal.sourceValue
@@ -42,7 +43,7 @@ class {
         let fitsByte = magnitude <= 127 || (negative && magnitude == 128)
         let type = fitsByte ? SemanticTypes.byteType() : SemanticTypes.shortType()
         let value = BoundLiteralExpression(literal.range, type, literal.sourceValue)
-        if (sign) return BoundUnaryExpression(sign.range, type, sign.operator, value)
+        if (signed) return BoundUnaryExpression(argument.range, type, negative ? "-" : "+", value)
         return value
     }
 }

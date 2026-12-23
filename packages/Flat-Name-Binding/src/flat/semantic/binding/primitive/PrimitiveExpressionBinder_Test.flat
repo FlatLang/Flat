@@ -107,6 +107,15 @@ testable class {
         expect(noValue.diagnostic.code).toBe("type.no-conditional-value")
     }
 
+    test `numeric literal adapters decline absent context and nonliteral inputs`() {
+        let range = expressionRange("literal-nonmatch")
+        let source = PrimitiveLiteralSyntax(range, Token.Type.FLOAT, "7.0")
+        expect(PrimitiveFloatingLiteralBinder.bind(source, null) == null).toBe(true)
+        let reference = PrimitiveReferenceSyntax(range, "input")
+        let value = BoundLiteralExpression(range, SemanticTypes.doubleType(), "7.0")
+        expect(PrimitiveConstructorLiteral.adapt(reference, value, SemanticTypes.floatType()) == null).toBe(true)
+    }
+
     test `floating literal context retains canonical provenance and precise failure range`() {
         let range = expressionRange("floating-context")
         let syntax = PrimitiveLiteralSyntax(range, Token.Type.FLOAT, "0.00000001")

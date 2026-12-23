@@ -8,8 +8,9 @@ import flat/semantic/binding/BindingDiagnostic
 
 /** Admits only source numeric literals under a declared primitive floating context. */
 class {
-    public static bind(PrimitiveExpressionSyntax syntax, SemanticType expected) -> BoundExpression {
-        if (!syntax || !expected || !TypeConversions.isFloating(expected)) return null
+    public static bind(PrimitiveExpressionSyntax syntax, SemanticType? expected) -> BoundExpression? => null {
+        if (!expected) return null
+        if (!syntax || !TypeConversions.isFloating(expected)) return null
         if (syntax.class.isOfType(PrimitiveUnarySyntax.class)) {
             Object unarySource = syntax
             PrimitiveUnarySyntax unary = (PrimitiveUnarySyntax)unarySource
@@ -25,11 +26,14 @@ class {
         PrimitiveLiteralSyntax literal = (PrimitiveLiteralSyntax)literalSource
         if (literal.tokenType != Token.Type.FLOAT && literal.tokenType != Token.Type.INTEGER) return null
         let result = FloatingLiteralTyping.contextualize(literal.sourceValue, expected, literal.range)
-        if (!result.valid) throw PrimitiveContextBindingException(BindingDiagnostic(
-            result.diagnostic.code, result.diagnostic.message,
-            SyntaxIslandIdentity(result.diagnostic.range.snapshot, "floating-literal",
-                result.diagnostic.range.startTokenIndex), result.diagnostic.range))
-        return BoundLiteralExpression(result.literal.range, result.literal.semanticType,
-            result.literal.sourceValue, canonicalValue: result.canonicalValue)
+        let diagnostic = result.diagnostic
+        if (diagnostic) throw PrimitiveContextBindingException(BindingDiagnostic(
+            diagnostic.code, diagnostic.message,
+            SyntaxIslandIdentity(diagnostic.range.snapshot, "floating-literal",
+                diagnostic.range.startTokenIndex), diagnostic.range))
+        let typed = result.literal
+        if (!typed) throw Exception("Floating literal result lacks a constant")
+        return BoundLiteralExpression(typed.range, typed.semanticType,
+            typed.sourceValue, canonicalValue: result.canonicalValue)
     }
 }
