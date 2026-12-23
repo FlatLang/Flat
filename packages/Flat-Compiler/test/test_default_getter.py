@@ -250,6 +250,29 @@ class Main {
                 span = (3, column, column + 6, start + offset, start + offset + 3)
                 self.check(main, span, fixture=dict(variant, Factory=invalid), code=code, error_source='Factory')
 
+    def test_callback_property_read(self):
+        source = '''package app
+class Main {
+    public static main() { Main().run() }
+    public run() {
+        let interval = Interval()
+        expect({ interval.hours })
+    }
+}
+'''
+        fixture = {
+            'Interval': '''package app
+class Interval {
+    visible Int hours { get {
+        external js { console.log('read'); }
+        return 3
+    } }
+}''',
+            'Test': TEST.replace('=> Test<func()>(func)', '{ func() }'),
+        }
+        self.check(source, fixture=fixture, expected='read\n')
+        self.check(source.replace('hours', 'absent'), (6, 9, 36, 30, 38), fixture=fixture)
+
     def test_callback_static_factory(self):
         source = '''package app
 class Main {
@@ -274,6 +297,15 @@ class Interval {
             'Test': TEST.replace('=> Test<func()>(func)', '{ func() }'),
         }
         self.check(source, fixture=fixture, expected='5\n4\ntrue true\n')
+        self.check(source, (5, 9, 74, 24, 47),
+                   fixture={**fixture, 'Interval': fixture['Interval'].replace('public static', 'private static')})
+        self.check(source.replace('DateTime(year: 4))', 'DateTime(year: 4))$'),
+                   (5, 71, 72, 45, 46), fixture=fixture, code='invalid-expression-syntax')
+        for call, end, last in [('Interval.create(start: null)', 49, 37),
+                                ('Interval.create<Int>()', 43, 37)]:
+            with self.subTest(call=call):
+                self.check(source.replace('Interval.create(DateTime(year: 5), DateTime(year: 4))', call),
+                           (5, 9, end, 24, last), fixture=fixture)
         self.check(source.replace('DateTime(year: 4)', 'false'), (5, 9, 62, 24, 42), fixture=fixture)
 
     def test_nested_named_constructor_callback(self):

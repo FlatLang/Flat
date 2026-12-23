@@ -898,8 +898,12 @@ class {
                     let owners = context ? context.visibleCandidates(reference.name, reference.range) : DeclarationIdentity[]
                     if (owners.count == 1) {
                         let methods = callables.filter((candidate) => candidate.callableKind.value == "static-method" &&
-                            candidate.name == value.memberName && candidate.ownerType.declarationIdentity.value == owners.first.value)
+                            candidate.name == value.memberName && candidate.ownerType &&
+                            candidate.ownerType.declarationIdentity.value == owners.first.value &&
+                            context.exportsStaticMethod(candidate))
                         if (methods.isNotEmpty) {
+                            if (value.suppressImplicitAwait || reference.suppressImplicitAwait || value.chainNavigation)
+                                throw Exception("Static callback call requires ordinary navigation")
                             let inputs = value.argumentValues().map({ bindSyntax(_, locals, callables) })
                             return PrimitiveStringAdapter.call(value.memberName, methods, null, inputs,
                                 context, callables, currentHierarchy, callRange: value.range,
@@ -1101,6 +1105,14 @@ class {
         if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
             let access = (PrimitiveMemberAccessSyntax)syntax
             let context = currentDeclarationContext
+            if (originalCallbackRange && !access.safeAccess && access.memberName != "class" &&
+                access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                let reference = (PrimitiveReferenceSyntax)access.receiver
+                if (!reference.suppressImplicitAwait && locals.any({ _.name == reference.name })) {
+                    return PrimitiveClassBinder().bindScopedExpression(access, null, fields, locals, callables,
+                        typeResolver: typeResolver, availableFields: availableFields, hierarchy: currentHierarchy)
+                }
+            }
             if (!access.safeAccess && access.memberName == "class" &&
                 access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let reference = (PrimitiveReferenceSyntax)access.receiver

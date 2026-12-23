@@ -157,6 +157,16 @@ class {
     }
 
     /** Match the exact exported declaration, never a same-named sibling overload. */
+    public exportsStaticMethod(CallableSignature candidate) -> Bool {
+        let owner = candidate.ownerType
+        if (!owner) return false
+        let syntax = classFor(owner.declarationIdentity)
+        let origin = candidate.identity.declaration.syntaxIdentity
+        return syntax && syntax.methodValues().any((method) => method.publicMethod && method.staticMethod &&
+            method.name == candidate.name && method.range.snapshot.value == origin.snapshot.value &&
+            method.range.startTokenIndex == origin.ordinal)
+    }
+
     public importsExtension(CallableSignature candidate, Bool propertyRead = false, Bool explicitReceiver = false) -> Bool {
         let identity = candidate.ownerType.declarationIdentity
         let syntax = classFor(identity)
