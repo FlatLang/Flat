@@ -67,6 +67,36 @@ class Main {
         self.check(fixture.replace('BODY', 'if (segment.commentText) { return segment.commentText.replace("a", "b")'), None,
                    "type.call-no-match: No overload of 'replace'", main_source='package probe\nclass Main { public static main() {} }')
 
+    def test_external_operand(self):
+        writer = PLAN.with_name('Es6StatementEmitter.flat').read_text()
+        branch = writer.split('nested.requireCode() + "}"')[1].split('if (!emitted.emitted)')[0].split('} else', 1)[1]
+        fixture = '''package probe
+class Operand {}
+class Segment { public construct(visible Operand? value = null) {} }
+class Expressions { public emit(Operand selected) -> Bool { return true } }
+class Exception { public construct(String reason) {} }
+class Renderer {
+    public static checked(Segment segment, Expressions expressions) -> Bool {
+        if (!segment) return false
+        else BODY
+            return emitted
+        }
+        return false
+    }
+}
+'''
+        main = '''package probe
+class Main {
+    public static main() {
+        let present = Renderer.checked(Segment(Operand()), Expressions())
+        external { console.log(#{present}); }
+    }
+}
+'''
+        self.check(fixture.replace('BODY', branch), 'true\n', main_source=main)
+        self.check(fixture.replace('BODY', '{ let emitted = expressions.emit(segment.value)'), None,
+                   "type.call-no-match: No overload of 'emit'", main_source=main)
+
     def test_parent(self):
         scope = PLAN.read_text().split('class Es6NativeScope {')[1]
         field = next(line for line in scope.splitlines() if line.endswith(' parent'))
