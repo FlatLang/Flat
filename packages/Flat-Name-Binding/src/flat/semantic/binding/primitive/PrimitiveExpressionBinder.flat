@@ -247,6 +247,28 @@ class {
         PrimitiveContextBindingException(BindingDiagnostic(code, message,
             SyntaxIslandIdentity(range.snapshot, "array-element", range.startTokenIndex), range))
 
+    // Structured statements and callback expressions must agree on storage
+    // before binding elements. Never infer a destination from rival overloads.
+    public static literalArgumentType(PrimitiveExpressionSyntax argument, CallableSignature[] candidates,
+        Int supplied, Int index, TypeHierarchyComponent? hierarchy) -> SemanticType? => null {
+        if (!argument.class.isOfType(PrimitiveArraySyntax.class) || candidates.count != 1) return null
+        let candidate = candidates.first
+        let parameters = candidate.parameterTypes()
+        if (candidate.genericParameters().isNotEmpty || supplied > parameters.count ||
+            supplied < parameters.count - candidate.optionalParameterCount) return null
+        let slot = parameters[index]
+        if (slot.kind() == "array") return slot
+        if (slot.kind() != "generic-instance") return null
+        let contract = (GenericInstanceSemanticType)slot
+        if (contract.declarationType.declarationIdentity.name == "Array") return slot
+        if (hierarchy && contract.declarationType.declarationIdentity.declarationKind == "interface" &&
+            contract.typeArguments().count == 1) {
+            let storage = ArraySemanticType(contract.typeArguments().first)
+            if (hierarchy.arrayDistance(storage, contract) >= 0) return storage
+        }
+        return null
+    }
+
     /** Storage and conversions belong here; element lookup belongs to the enclosing scope. */
     public bindArray(PrimitiveArraySyntax value, SemanticType? requiredType, CallableSignature[] callables,
         TypeHierarchyComponent? hierarchy, PrimitiveResolvedDeclarationContext? context,
@@ -896,8 +918,14 @@ class {
                 candidate.name == value.memberName
             )
             let arguments = BoundExpression[]
-            for (argument in value.argumentValues()) {
-                arguments.add(bindSyntax(argument, locals, callables))
+            let supplied = value.argumentValues()
+            for (argument in supplied) {
+                var SemanticType? expected = null
+                if (argument.class.isOfType(PrimitiveArraySyntax.class)) {
+                    let matching = candidates.filter({ _.ownerType.value() == receiver.semanticType.value() })
+                    expected = literalArgumentType(argument, matching, supplied.count, arguments.count, currentHierarchy)
+                }
+                arguments.add(bindSyntax(argument, locals, callables, expected))
             }
             if (receiver.semanticType.kind() == "primitive") {
                 let primitiveName = ((PrimitiveSemanticType)receiver.semanticType).name

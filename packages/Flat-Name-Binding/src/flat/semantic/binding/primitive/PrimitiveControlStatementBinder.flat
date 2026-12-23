@@ -1786,29 +1786,8 @@ class {
             let arguments = BoundExpression[]
             let supplied = value.argumentValues()
             for (argument in supplied) {
-                // Only a unique, applied signature may supply element storage before overload checking.
-                var SemanticType? expected = null
-                if (argument.class.isOfType(PrimitiveArraySyntax.class) && candidates.count == 1 &&
-                    candidates.first.genericParameters().isEmpty) {
-                    let parameters = candidates.first.parameterTypes()
-                    if (supplied.count <= parameters.count &&
-                        supplied.count >= parameters.count - candidates.first.optionalParameterCount) {
-                        let slot = parameters[arguments.count]
-                        if (slot.kind() == "array" || (slot.kind() == "generic-instance" &&
-                            ((GenericInstanceSemanticType)slot).declarationType.declarationIdentity.name == "Array")) {
-                            expected = slot
-                        } else if (slot.kind() == "generic-instance" && currentHierarchy) {
-                            // Only a registered Array<E> projection can contextualize
-                            // native literal storage as an applied interface.
-                            let contract = (GenericInstanceSemanticType)slot
-                            if (contract.declarationType.declarationIdentity.declarationKind == "interface" &&
-                                contract.typeArguments().count == 1) {
-                                let storage = ArraySemanticType(contract.typeArguments().first)
-                                if (currentHierarchy.arrayDistance(storage, contract) >= 0) expected = storage
-                            }
-                        }
-                    }
-                }
+                let expected = PrimitiveExpressionBinder.literalArgumentType(argument, candidates,
+                    supplied.count, arguments.count, currentHierarchy)
                 arguments.add(classExpression(argument, receiver, fields, locals, callables, expected))
             }
             if (owner.semanticType.kind() == "array" &&

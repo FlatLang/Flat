@@ -64,6 +64,28 @@ class Main {
         unrelated = dict(fixture, Array=fixture['Array'].replace(' implements List<E>', ''))
         self.check(main, (7, 19, 22, 45, 46), fixture=unrelated)
 
+    def test_callback_array_interface(self):
+        source = """package app
+import flat/datastruct/list/List
+class Main {
+    public parse(List<String> args) { external js { console.log(#{args}.length); } }
+    public static main() { Main().run() }
+    public run() {
+        let cli = Main()
+        expect({ cli.parse(["-t"]) })
+    }
+}
+"""
+        fixture = {
+            'List': 'package flat/datastruct/list\ntrait List<T> {}',
+            'Array': ('package flat/datastruct/list\nclass Array<E> implements List<E> '
+                      '{ public construct(native_array E[] data, Int n) {} }'),
+            'Test': TEST.replace('=> Test<func()>(func)', '{ func() }'),
+            'String': 'package flat\nclass String { public construct(visible native String text) {} }',
+        }
+        self.check(source, fixture=fixture, expected='1\n')
+        self.check(source.replace('"-t"', 'true'), (8, 9, 38, 54, 67), fixture=fixture)
+
     def test_indexed_argument(self):
         source = """package app
 class Main {
@@ -79,6 +101,10 @@ class Main {
                    'String': 'package flat\nclass String { public construct(visible native String text) {} }'}
         self.check(source, fixture=fixture, expected='null\n')
         self.check(source.replace('"-t"', 'true'), (6, 9, 30, 30, 37), fixture=fixture)
+
+        nested = source.replace('matcher["-t"]).toBe(null)', 'true == (matcher["-t"] == null)).toBe(true)')
+        self.check(nested, fixture=fixture, expected='true\n')
+        self.check(nested.replace('"-t"', 'true'), (6, 9, 48, 30, 43), fixture=fixture)
 
     def check(self, source=MAIN, span=None, *, fixture=None, expected='false\ntrue\n', code='type.call-no-match'):
         with tempfile.TemporaryDirectory() as tmp:
