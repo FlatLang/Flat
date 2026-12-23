@@ -10,6 +10,17 @@ testable class {
         expect("  x".nextNonWhitespaceChar(1, '?')).toBe('x')
     }
 
+    test `top level search separates step from fallback and rejects partial words`() {
+        expect("x in xs".findWordOnTopLevel("in")).toBe(2)
+        expect("in inside".findWordOnTopLevel("in", 3, false, -1)).toBe(0)
+        expect("pin in".findWordOnTopLevel("in")).toBe(4)
+        expect("int".findWordOnTopLevel("in", 0, false, 1, 42)).toBe(42)
+        expect("abc".findWordOnTopLevel("in", 0, false, 0, 8)).toBe(8)
+        expect("abc".findWordOnTopLevel("in", 0, false, 1, 2)).toBe(2)
+        expect("(in) in".findStringOnTopLevel("in")).toBe(5)
+        expect("abc".findStringOnTopLevel(["x", "y"], 0, false, 1, 42)).toBe(42)
+    }
+
     test `word index skips embedded matches and preserves start and fallback`() {
         expect("cats cat".nextWordIndex("cat")).toBe(5)
         expect("cat cat".nextWordIndex("cat", 1)).toBe(4)

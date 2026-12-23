@@ -597,20 +597,25 @@ extension class {
     }
 
     public findWordOnTopLevel(String this, String word, Int start = 0, Bool searchGenerics = false, Int step = 1, Int defaultReturnValue = -1) -> Int {
-        var index = findStringOnTopLevel(word, start, searchGenerics, defaultReturnValue)
+        if (step == 0) return defaultReturnValue
+        var index = findStringOnTopLevel(word, start, searchGenerics, step)
 
-        while (index >= 0 && ((index > 0 && !WORD_BOUNDARIES.contains(chars[index - 1])) ||
-            (index + word.count < count - 1 && !WORD_BOUNDARIES.contains(chars[index + word.count])))) {
-            index = findStringOnTopLevel(word, index + word.count + 1, searchGenerics, step, defaultReturnValue)
+        while (index >= 0) {
+            let end = index + word.count
+            if ((index == 0 || WORD_BOUNDARIES.contains(chars[index - 1])) &&
+                (end == count || WORD_BOUNDARIES.contains(chars[end]))) {
+                return index
+            }
+            index = findStringOnTopLevel(word, index + step, searchGenerics, step)
         }
 
-        return index
+        return defaultReturnValue
     }
 
-    public findStringOnTopLevel(String this, String needle, Int start = 0, Bool searchGenerics = false, Int step = 1, Int defaultReturnValue = -1) =>
+    public findStringOnTopLevel(String this, String needle, Int start = 0, Bool searchGenerics = false, Int step = 1, Int defaultReturnValue = -1) -> Int =>
         findStringOnTopLevel([needle], start, searchGenerics, step, defaultReturnValue)
 
-    public findStringOnTopLevel(String this, String[] needles, Int start = 0, Bool searchGenerics = false, Int step = 1, Int defaultReturnValue = -1) => defaultReturnValue {
+    public findStringOnTopLevel(String this, String[] needles, Int start = 0, Bool searchGenerics = false, Int step = 1, Int defaultReturnValue = -1) -> Int => defaultReturnValue {
         var Int index = start
 
         while (index < count && index >= 0) {
