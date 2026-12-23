@@ -22,6 +22,9 @@ class {
         finally { expressions.lexicalScope = outer }
     }
 
+    missingConversion() -> Es6CodeResult => Es6CodeResult(diagnostic: Es6BackendDiagnostic(
+        "es6.missing-conversion", "A bound initializer or return value requires conversion evidence"))
+
     emitStatement(BoundStatement statement) -> Es6CodeResult {
         if (!statement) throw Exception("ES6 statement orchestration requires statement")
         let capability = Es6TargetCapabilities.diagnoseStatement(statement.unitKind())
@@ -138,9 +141,12 @@ class {
         }
         if (statement.class.isOfType(BoundLocalDeclarationStatement.class)) {
             let value = (BoundLocalDeclarationStatement)statement
-            if (!value.initializer) return statements.emitUninitializedLocal(value, expressions)
+            let operand = value.initializer
+            if (!operand) return statements.emitUninitializedLocal(value, expressions)
+            let conversion = value.conversion
+            if (!conversion) return missingConversion()
             return statements.emitInitializedLocal(value, expressions.emit(BoundConversionExpression(
-                value.range, value.local.semanticType, value.initializer, value.conversion)), expressions)
+                value.range, value.local.semanticType, operand, conversion)), expressions)
         }
         if (statement.class.isOfType(BoundNativeArrayClearStatement.class)) {
             let value = (BoundNativeArrayClearStatement)statement
@@ -165,9 +171,12 @@ class {
         }
         if (statement.class.isOfType(BoundReturnStatement.class)) {
             let value = (BoundReturnStatement)statement
-            if (!value.value) return statements.emitVoidReturn(value)
+            let operand = value.value
+            if (!operand) return statements.emitVoidReturn(value)
+            let conversion = value.conversion
+            if (!conversion) return missingConversion()
             var Es6CodeResult result = expressions.emit(BoundConversionExpression(
-                value.range, value.requiredType, value.value, value.conversion))
+                value.range, value.requiredType, operand, conversion))
             let declaration = expressions.returnDeclaration
             if (declaration && declaration.kind() == "generic-parameter") {
                 result = expressions.expressions.emitGenericResult(value.requiredType, result, expressions.returnBoxingConstructor)
@@ -264,9 +273,11 @@ class {
                     // The initializer still sees the previous lexical binding. Open
                     // the shadow's lifetime only after its initializer completes.
                     var String initializer = ""
-                    if (local.initializer) {
+                    if (let operand = local.initializer) {
+                        let conversion = local.conversion
+                        if (!conversion) return missingConversion()
                         let selected = expressions.emit(BoundConversionExpression(local.range, local.local.semanticType,
-                            local.initializer, local.conversion))
+                            operand, conversion))
                         if (!selected.emitted) return selected
                         let temporary = expressions.freshTemporary()
                         code += selected.setup + "let " + temporary + " = " + selected.requireCode() + ";\n"
