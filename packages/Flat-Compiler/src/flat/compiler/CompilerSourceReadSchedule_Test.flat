@@ -691,86 +691,97 @@ testable class {
         expect(files.count > 64).toBe(true)
         let Int[] capacities = [1, 3]
         let Bool[] directions = [false, true]
-        let root = File(".flat-complete-core-schedules-#{Time.currentTimeMillis}")
-        Es6ArtifactFiles.ensureDirectory(root)
         var String reference
-        try {
-            for (capacity in capacities) {
-                for (reverse in directions) {
-                    let observer = Observation(files.count)
-                    let schedule = reverse ? CompilerSourceReadSchedule.reverse(capacity)
-                        : CompilerSourceReadSchedule.forward(capacity)
-                    // One complete package artifact is an explicit bounded product boundary.
-                    let sink = MemoryCompilerArtifactSink(1, coreProductArtifactBytes)
-                    let engine = CompilerEngine(maxActiveSources: capacity, sourceReadSchedule: schedule,
-                        sourceReadObserver: observer, invocationObserver: observer)
-                    let session = engine.compilePackage(FilesystemCompilerSourceProvider(files), sink,
-                        "production-core-workload.js", "core/workloads/ProductionCoreWorkload")
-                    let summary = session.completion.get()
-                    if (!summary.succeeded) {
-                        let preview = renderFailurePreview(summary)
-                        external js { console.log(#{preview.chars.data}); }
-                    }
-                    CompilerEvidence.emitProductFailure(summary,
-                        "complete-Core-main-#{capacity}-#{reverse ? "reverse" : "forward"}")
-                    expect(summary.sourceCount).toBe(files.count)
-                    expect(summary.diagnosticCount).toBe(0)
-                    expect(summary.artifactCount).toBe(1)
-                    expect(summary.succeeded).toBe(true)
-                    expect(observer.admittedCount).toBe(files.count)
-                    expect(observer.settledCount).toBe(files.count)
-                    expect(observer.drainedReads).toBe(true)
-                    expect(observer.peakRetained <= capacity).toBe(true)
-                    expect(observer.peakActive <= capacity).toBe(true)
-                    let artifacts = sink.artifacts()
-                    expect(artifacts.count).toBe(1)
-                    let code = artifacts.first.code
-                    if (reference == null) reference = code
-                    else expect(code).toBe(reference)
-                    let output = File(root, "workload-#{capacity}-#{reverse}.js")
-                    Es6ArtifactFiles.write(output, code)
-                    let runtimePath = output.normalizedLocation
-                    external js {
-                        const fs = require('fs');
-                        const path = require('path');
-                        const file = #{runtimePath.chars.data};
-                        const bytes = fs.readFileSync(file);
-                        const limit = 33554432;
-                        const directory = process.env.FLAT_COMPILER_TEST_EVIDENCE_DIRECTORY;
-                        let retained = null;
-                        if (directory && bytes.length <= limit) {
-                            retained = path.join(directory, path.basename(file));
-                            fs.writeFileSync(retained, bytes, { flag: 'wx' });
-                        }
-                        console.log(JSON.stringify({testOnly: true, canonical: false,
-                            kind: 'workload-runtime-artifact', complete: bytes.length <= limit,
-                            argv: ['node', file], cwd: process.cwd(), byteLength: bytes.length,
-                            sha256: require('crypto').createHash('sha256').update(bytes).digest('hex'),
-                            retainedArtifact: retained, retentionIncomplete: bytes.length > limit}));
-                    }
-                    let response = System.execute(["node", output.normalizedLocation], silent: true, shell: false)
-                    let runtimeStdout = response.stdout.join("")
-                    let runtimeStderr = response.stderr.join("")
-                    let runtimeExit = response.exitCode
-                    external js {
-                        const bounded = (text) => {
-                            const limit = 16384;
-                            return {originalLength: text.length, incomplete: text.length > limit,
-                                text: text.slice(0, limit)};
-                        };
-                        const stdout = bounded(#{runtimeStdout.chars.data});
-                        const stderr = bounded(#{runtimeStderr.chars.data});
-                        console.log(JSON.stringify({testOnly: true, canonical: false,
-                            kind: 'workload-runtime-result', exitCode: #{runtimeExit},
-                            complete: !stdout.incomplete && !stderr.incomplete, stdout, stderr}));
-                    }
-                    expect(response.exitCode).toBe(0)
-                    expect(response.stdout.join("")).toBe("production-core-workload:ok\n")
-                    expect(response.stderr.join("")).toBe("")
-                    expect(Es6ArtifactFiles.read(output)).toBe(code)
+        for (capacity in capacities) {
+            for (reverse in directions) {
+                let observer = Observation(files.count)
+                let schedule = reverse ? CompilerSourceReadSchedule.reverse(capacity)
+                    : CompilerSourceReadSchedule.forward(capacity)
+                // One complete package artifact is an explicit bounded product boundary.
+                let sink = MemoryCompilerArtifactSink(1, coreProductArtifactBytes)
+                let engine = CompilerEngine(maxActiveSources: capacity, sourceReadSchedule: schedule,
+                    sourceReadObserver: observer, invocationObserver: observer)
+                let session = engine.compilePackage(FilesystemCompilerSourceProvider(files), sink,
+                    "production-core-workload.js", "core/workloads/ProductionCoreWorkload")
+                let summary = session.completion.get()
+                if (!summary.succeeded) {
+                    let preview = renderFailurePreview(summary)
+                    external js { console.log(#{preview.chars.data}); }
                 }
+                CompilerEvidence.emitProductFailure(summary,
+                    "complete-Core-main-#{capacity}-#{reverse ? "reverse" : "forward"}")
+                expect(summary.sourceCount).toBe(files.count)
+                expect(summary.diagnosticCount).toBe(0)
+                expect(summary.artifactCount).toBe(1)
+                expect(summary.succeeded).toBe(true)
+                expect(observer.admittedCount).toBe(files.count)
+                expect(observer.settledCount).toBe(files.count)
+                expect(observer.drainedReads).toBe(true)
+                expect(observer.peakRetained <= capacity).toBe(true)
+                expect(observer.peakActive <= capacity).toBe(true)
+                let artifacts = sink.artifacts()
+                expect(artifacts.count).toBe(1)
+                let code = artifacts.first.code
+                if (reference == null) reference = code
+                else expect(code).toBe(reference)
+                executeWorkload(code, capacity, reverse)
             }
-        } finally { Es6ArtifactFiles.remove(root) }
+        }
+    }
+
+    // Reserve scratch space only while this executable is in use. No earlier
+    // output survives into the next (potentially interrupted) compilation.
+    static async executeWorkload(String code, Int capacity, Bool reverse) {
+        let root = Es6ArtifactFiles.createCommitDirectory(File(".flat-complete-core-schedules"))
+        let output = File(root, "workload-#{capacity}-#{reverse}.js")
+        try {
+            Es6ArtifactFiles.write(output, code)
+            let runtimePath = output.normalizedLocation
+            external js {
+                const fs = require('fs');
+                const path = require('path');
+                const file = #{runtimePath.chars.data};
+                const bytes = fs.readFileSync(file);
+                const limit = 33554432;
+                const directory = process.env.FLAT_COMPILER_TEST_EVIDENCE_DIRECTORY;
+                let retained = null;
+                if (directory && bytes.length <= limit) {
+                    retained = path.join(directory, path.basename(file));
+                    fs.writeFileSync(retained, bytes, { flag: 'wx' });
+                }
+                console.log(JSON.stringify({testOnly: true, canonical: false,
+                    kind: 'workload-runtime-artifact', complete: bytes.length <= limit,
+                    argv: ['node', file], cwd: process.cwd(), byteLength: bytes.length,
+                    sha256: require('crypto').createHash('sha256').update(bytes).digest('hex'),
+                    retainedArtifact: retained, retentionIncomplete: bytes.length > limit}));
+            }
+            let response = System.execute(["node", output.normalizedLocation], silent: true, shell: false)
+            let runtimeStdout = response.stdout.join("")
+            let runtimeStderr = response.stderr.join("")
+            let runtimeExit = response.exitCode
+            external js {
+                const bounded = (text) => {
+                    const limit = 16384;
+                    return {originalLength: text.length, incomplete: text.length > limit,
+                        text: text.slice(0, limit)};
+                };
+                const stdout = bounded(#{runtimeStdout.chars.data});
+                const stderr = bounded(#{runtimeStderr.chars.data});
+                console.log(JSON.stringify({testOnly: true, canonical: false,
+                    kind: 'workload-runtime-result', exitCode: #{runtimeExit},
+                    complete: !stdout.incomplete && !stderr.incomplete, stdout, stderr}));
+            }
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("production-core-workload:ok\n")
+            expect(response.stderr.join("")).toBe("")
+            expect(Es6ArtifactFiles.read(output)).toBe(code)
+        } finally {
+            if (root.isSymbolicLink) throw Exception("Workload scratch directory replaced")
+            output.deleteSync()
+            // Fail closed on unexpected entries; never sweep sibling runs or evidence.
+            root.getChildFilesBounded(0)
+            Es6ArtifactFiles.remove(root)
+        }
     }
 
     async test `CLI successful publication streams actual artifact cleanup observations`() {
