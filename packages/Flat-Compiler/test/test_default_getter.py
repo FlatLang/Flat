@@ -40,6 +40,32 @@ class Test<X> {
 
 
 class DefaultGetter(unittest.TestCase):
+    def test_nested_callback_result(self):
+        source = '''package app
+import flat/datastruct/list/Array
+class Main {
+    public static main() {
+        let values = Array<Int>()
+        let mapped = values.flatMap({ let result = Array<Main>(); return result; })
+        let size = mapped.size()
+        external js { console.log(#{size}); }
+    }
+}
+'''
+        fixture = {'Test': TEST, 'Array': '''package flat/datastruct/list
+class Array<E> {
+    public construct() {}
+    public size() -> Int { return 42; }
+    public flatMap<Out>(f(E x, Int i, Array<E> owner) -> Out[]) -> Out[] { return f(null, 0, this); }
+}
+'''}
+        self.check(source, fixture=fixture, expected='42\n')
+        self.check(source.replace('{ let result = Array<Main>(); return result; }',
+                                  '(arg) => { Array<Main>() }'), fixture=fixture, expected='42\n')
+        other = dict(fixture, Other='package app\nclass Other<E> {}')
+        self.check(source.replace('Array<Main>()', 'Other<Main>()'), (6, 22, 84, 31, 51), fixture=other)
+        self.check(source.replace('values.flatMap(', 'values.flatMap<Int>('), (6, 22, 89, 31, 54), fixture=fixture)
+
     def test_applied_chain_array(self):
         source = '''package app
 import flat/datastruct/list/Array

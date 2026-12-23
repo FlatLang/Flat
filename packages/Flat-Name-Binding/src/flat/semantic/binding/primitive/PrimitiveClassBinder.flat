@@ -5117,8 +5117,19 @@ class {
                         let callbackLocals = PrimitiveNullableLocalFlow.clear(locals)
                         if (receiver) callbackLocals.add(LocalBinding("this", receiver.symbolIdentity,
                             classParameters.isNotEmpty ? GenericInstanceSemanticType(boundType, classParameters) : receiver.semanticType))
+                        // Infer the producer before checking an open result such as
+                        // Array<Out>. CallTypeChecker still unifies the full contract.
+                        var FunctionSemanticType callback = (FunctionSemanticType)context
+                        if (callback.returnType.kind() == "generic-instance" && candidate.genericParameters().isNotEmpty) {
+                            let result = (GenericInstanceSemanticType)callback.returnType
+                            if (result.typeArguments().any((item) => candidate.genericParameters().any(
+                                (parameter) => parameter.value() == item.value()))) {
+                                callback = FunctionSemanticType(callback.parameterTypes(), SemanticTypes.unknownType(),
+                                    callback.asyncFunction, callback.parameterNames())
+                            }
+                        }
                         let bound = bindCallback(
-                            (PrimitiveLambdaSyntax)argument, (FunctionSemanticType)context,
+                            (PrimitiveLambdaSyntax)argument, callback,
                             callbackLocals, constructors, typeHierarchy,
                             originalContract: callbackDeclaration(candidate, index), fields: fields)
                         arguments[index] = bound.requireExpression()
