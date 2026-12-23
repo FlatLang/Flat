@@ -10,6 +10,31 @@ WRITER = PACKAGE.parent / 'Flat-ES6-Bound-Writer/src/flat/writer/es6/bound'
 
 
 class WriterResults(unittest.TestCase):
+    def test_checked_fragment(self):
+        result = WRITER / 'Es6EmissionResult.flat'
+        with tempfile.TemporaryDirectory() as tmp:
+            main = Path(tmp) / 'Main.flat'
+            main.write_text('''package flat/writer/es6/bound
+class Exception { public construct(String message) {} }
+class Es6ArtifactFragment {}
+class Es6BackendDiagnostic {}
+class Main { public static main() {
+    let payload = Es6ArtifactFragment()
+    let actual = Es6EmissionResult(payload).requireFragment()
+    external js { console.log(#{payload} === #{actual}); }
+    let failure = Es6EmissionResult(null, Es6BackendDiagnostic())
+    try { failure.requireFragment() }
+    catch (Object error) { external js { console.log('rejected'); } }
+} }
+''')
+            for i, files in enumerate(((main, result), (result, main))):
+                out = Path(tmp) / f'{i}.js'
+                proc = subprocess.run(['node', PACKAGE / 'dist/es6/index.js', *files, '-target', 'es6',
+                                       '-main', 'flat/writer/es6/bound/Main', '-o', out],
+                                      cwd=tmp, text=True, capture_output=True, timeout=60)
+                self.assertEqual(proc.returncode, 0, (proc.stdout + proc.stderr)[-600:])
+                self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true\nrejected\n')
+
     def test_result_alternatives(self):
         for name, field, value in [('Es6AssemblyResult', 'code', '""'),
                                    ('Es6CodeResult', 'code', '""'),

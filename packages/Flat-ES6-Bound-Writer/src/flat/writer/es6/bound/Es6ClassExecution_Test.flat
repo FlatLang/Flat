@@ -16,6 +16,7 @@ testable class {
         let binding = PrimitiveClassBinder().bind(syntax, snapshot)
         let typeUnit = binding.typeUnit
         let emitted = Es6UnitOrchestrator().emitType(typeUnit, 0)
+        let code = emitted.requireFragment().code
         let className = Es6NameMangler.mangle(typeUnit.identity.value)
         let functions = typeUnit.functionUnits()
         let method = functions.last
@@ -25,7 +26,7 @@ testable class {
         )
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "class.js")
-        Es6ArtifactCommitter().commit(destination, emitted.fragment.code +
+        Es6ArtifactCommitter().commit(destination, code +
             "console.log(new " + className + "(7)." + methodName + "());\n")
         let response = System.execute(
             ["node", destination.normalizedLocation], silent: true, shell: false
@@ -44,12 +45,13 @@ testable class {
         let syntax = PrimitiveClassParser().parse(exceptionTokens(), snapshot)
         let typeUnit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
         let emitted = Es6UnitOrchestrator().emitType(typeUnit, 0)
+        let code = emitted.requireFragment().code
         let className = Es6NameMangler.mangle(typeUnit.identity.value)
         let fieldName = Es6NameMangler.mangle(typeUnit.fieldUnits().first.identity.value)
         let root = File(".flat-es6-exception-constructor-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "exception.js")
-        Es6ArtifactCommitter().commit(destination, emitted.fragment.code +
+        Es6ArtifactCommitter().commit(destination, code +
             "console.log(new " + className + "()." + fieldName + ");\n")
         let response = System.execute(
             ["node", destination.normalizedLocation], silent: true, shell: false
@@ -57,7 +59,7 @@ testable class {
         if (response.exitCode != 0) throw Exception(response.stderr.join(""))
 
         expect(response.stdout.join("")).toBe("\n")
-        expect(emitted.fragment.code.indexOf("globalThis['Math']['max'](1, 2)") >= 0)
+        expect(code.indexOf("globalThis['Math']['max'](1, 2)") >= 0)
             .toBe(true)
         Es6ArtifactFiles.remove(root)
     }
@@ -69,12 +71,13 @@ testable class {
         let syntax = PrimitiveClassParser().parse(visibleConstructorTokens(), snapshot)
         let typeUnit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
         let emitted = Es6UnitOrchestrator().emitType(typeUnit, 0)
+        let code = emitted.requireFragment().code
         let className = Es6NameMangler.mangle(typeUnit.identity.value)
         let fieldName = Es6NameMangler.mangle(typeUnit.fieldUnits().first.identity.value)
         let root = File(".flat-es6-visible-constructor-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "visible-constructor.js")
-        Es6ArtifactCommitter().commit(destination, emitted.fragment.code +
+        Es6ArtifactCommitter().commit(destination, code +
             "console.log(new " + className + "('forwarded')." + fieldName + ");\n" +
             "console.log(new " + className + "()." + fieldName + ");\n")
         let response = System.execute(

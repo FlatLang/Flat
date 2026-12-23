@@ -11,4 +11,10 @@ data class {
         }
     }
     visible Bool emitted => fragment != null
+
+    public requireFragment() -> Es6ArtifactFragment {
+        let artifact = fragment
+        if (artifact) return artifact
+        throw Exception("Cannot read a fragment from an ES6 diagnostic")
+    }
 }

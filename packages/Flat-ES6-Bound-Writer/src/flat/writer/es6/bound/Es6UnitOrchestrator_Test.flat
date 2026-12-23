@@ -14,6 +14,11 @@ testable class {
         expect(Es6AssemblyResult("").assembled).toBe(true)
         expect(Es6CodeResult("").emitted).toBe(true)
         expect(Es6EmissionResult(fragment).fragment).toBe(fragment)
+        expect(Es6EmissionResult(fragment).requireFragment()).toBe(fragment)
+        var Bool missingRejected = false
+        try { Es6EmissionResult(diagnostic: diagnostic).requireFragment() }
+        catch (Exception error) { missingRejected = true }
+        expect(missingRejected).toBe(true)
         expect(Es6TypeSectionsResult(sections).sections).toBe(sections)
         let failure = Es6AssemblyResult(diagnostic: diagnostic)
         expect(failure.assembled).toBe(false)
