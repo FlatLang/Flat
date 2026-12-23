@@ -761,6 +761,22 @@ testable class {
         expect(rejected).toBe(true)
     }
 
+    async test `type class names resolve visible declarations without replacing shadowing values`() {
+        let sources = [defaultSource("app", "AnnotationParser", "class AnnotationParser {}"),
+            defaultSource("app", "Other", "class Other {}"),
+            defaultSource("app", "Probe", "class Probe { public read() -> String { return AnnotationParser.class.name; } public shadow(Other AnnotationParser) -> String { return AnnotationParser.class.name; } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Probe" })
+            let read = owner.functionUnits().firstOrNull({ _.name == "read" })
+            let shadow = owner.functionUnits().firstOrNull({ _.name == "shadow" })
+            Object source = textReturn(read.statements().first).value
+            BoundLiteralExpression literal = (BoundLiteralExpression)source
+            expect(literal.sourceValue).toBe("\"AnnotationParser\"")
+            expect(textReturn(shadow.statements().first).value.class.isOfType(BoundClassNameExpression.class)).toBe(true)
+        }
+    }
+
     async test `static runtime metadata names bind explicit local foreign and catch receivers`() {
         let sources = [defaultSource("flat", "Foreign", "class Foreign { public construct() {} }"),
             defaultSource("flat", "Exception", "class Exception { public construct() {} }")]
