@@ -258,14 +258,16 @@ class {
         }
         if (expression.class.isOfType(BoundTypeMetadataExpression.class)) {
             let value = (BoundTypeMetadataExpression)expression
-            if (value.runtimeParameter) return Es6CodeResult(code: runtimeToken(value.runtimeParameter))
+            let parameter = value.runtimeParameter
+            if (parameter) return Es6CodeResult(code: runtimeToken(parameter))
             if (value.interfaceType) {
                 return Es6CodeResult(code: "({ __flatInterfaceIdentity: " +
                     metadataLiteral(value.referencedType.declarationIdentity.value) + " })")
             }
             let owner = Es6NameMangler.mangle(value.referencedType.declarationIdentity.value)
-            if (!value.initializer) return Es6CodeResult(code: owner)
-            let init = emit(value.initializer)
+            let initializer = value.initializer
+            if (!initializer) return Es6CodeResult(code: owner)
+            let init = emit(initializer)
             if (!init.emitted) return init
             // Static inheritance must not alias parent and child metadata. Publish
             // only after successful construction, on the referenced owner alone.
@@ -289,7 +291,8 @@ class {
                     "if (__flatInterfaces && __flatInterfaces.includes(" + metadataLiteral(identity) + ")) return true; " +
                     "} return false; })(" + tested.requireCode() + ")")
             }
-            let token = value.typeMetadata.runtimeParameter ? runtimeToken(value.typeMetadata.runtimeParameter) :
+            let parameter = value.typeMetadata.runtimeParameter
+            let token = parameter ? runtimeToken(parameter) :
                 Es6NameMangler.mangle(value.typeMetadata.referencedType.declarationIdentity.value)
             return Es6CodeResult(code: "(" + tested.requireCode() + " instanceof " + token + ")")
         }

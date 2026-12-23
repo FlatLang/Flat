@@ -40,6 +40,11 @@ testable class {
         let parameter = GenericParameterSemanticType(owner.declarationIdentity, "T", 0, null, true)
         let value = BoundTypeMetadataExpression(fixture.range(), owner, meta, false, null, parameter)
         expect(value.runtimeParameter).toBe(parameter)
+        expect(value.initializer).toBe(null)
+        let plain = BoundTypeMetadataExpression(fixture.range(), owner, meta, false, null)
+        expect(plain.initializer).toBe(null)
+        expect(plain.runtimeParameter).toBe(null)
+        expect(plain.semanticType).toBe(meta)
         var Bool rejected
         try { BoundTypeMetadataExpression(fixture.range(), meta, meta, false, null, parameter) }
         catch (Exception error) { rejected = true }
@@ -53,6 +58,9 @@ testable class {
         let target = CallableSignature(fixture.symbol("constructor", "Root", 52), "Root",
             CallableKind("constructor"), SemanticType[], root, root)
         let init = BoundCallExpression(fixture.range(), root, target, BoundExpression[], TypeConversion[])
+        let declared = BoundTypeMetadataExpression(fixture.range(), root, root, false, init)
+        expect(declared.initializer).toBe(init)
+        expect(declared.runtimeParameter).toBe(null)
         var Bool rejected
         try { BoundTypeMetadataExpression(fixture.range(), root, meta, false, init) }
         catch (Exception error) { rejected = error.message.contains("metadata constructor") }

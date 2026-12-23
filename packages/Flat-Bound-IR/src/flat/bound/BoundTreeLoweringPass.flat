@@ -325,8 +325,9 @@ abstract class extends BoundFunctionLoweringPass {
         }
         if (expression.class.isOfType(BoundTypeMetadataExpression.class)) {
             let metadata = (BoundTypeMetadataExpression)expression
-            if (!metadata.initializer) return metadata
-            let lowered = lowerExpression(metadata.initializer)
+            let initializer = metadata.initializer
+            if (!initializer) return metadata
+            let lowered = lowerExpression(initializer)
             return BoundTypeMetadataExpression(metadata.range, metadata.referencedType,
                 metadata.semanticType, metadata.interfaceType, (BoundCallExpression)lowered)
         }

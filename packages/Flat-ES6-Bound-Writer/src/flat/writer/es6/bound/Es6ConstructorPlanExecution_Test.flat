@@ -26,7 +26,7 @@ testable class {
         let writer = Es6UnitOrchestrator()
         let expressions = Es6ExpressionOrchestrator()
         let token = expressions.emit(BoundTypeMetadataExpression(f.range(), parent,
-            SemanticTypes.objectType(), false, null, t)).code
+            SemanticTypes.objectType(), false, null, t)).requireCode()
         let parents = BoundFunctionUnit[]
         addStages(f, parents, parent, [base], ["this.captured = " + token + ";"])
         parents.add(planned(f, base, null, [base.identity.declaration], BoundStatement[], BoundFunctionParameter[], BoundExpression[]))
