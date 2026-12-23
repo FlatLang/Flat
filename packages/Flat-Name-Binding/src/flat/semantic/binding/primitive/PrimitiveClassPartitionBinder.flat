@@ -334,7 +334,8 @@ class {
                             CallableKind("instance-method"), argumentTypes, returnType, owner,
                             optionalCount, argumentNames, methodParameters,
                             parameters.isEmpty ? null : GenericDeclaration(owner.declarationIdentity, parameters, owner),
-                            asyncFunction: implementation.asyncMethod, externalName: implementation.externalName))
+                            asyncFunction: implementation.asyncMethod, externalName: implementation.externalName,
+                            lazySlots: implementation.parameterValues().map({ _.lazyParameter })))
                         continue
                     }
                     let identity = DeclarationIdentity(SyntaxIslandIdentity(member.range.snapshot,

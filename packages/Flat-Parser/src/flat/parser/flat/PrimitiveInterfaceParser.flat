@@ -315,6 +315,7 @@ class {
 
     parseParameterType() -> String {
         var Bool asyncType
+        if (index < tokens.count && tokens[index].value == "lazy") index++
         while (index < tokens.count && (tokens[index].value == "native" ||
             tokens[index].value == "native_array")) index++
         if (index < tokens.count && tokens[index].value == "var") index++
