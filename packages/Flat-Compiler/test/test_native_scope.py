@@ -70,8 +70,11 @@ class Main {
     def test_external_operand(self):
         writer = PLAN.with_name('Es6StatementEmitter.flat').read_text()
         branch = writer.split('nested.requireCode() + "}"')[1].split('if (!emitted.emitted)')[0].split('} else', 1)[1]
+        receiver = writer.split('if (mode == "es6-string-backing") {')[1].split('.semanticType.value()')[0].split('if (')[1]
+        branch += 'if (emitted) { if (' + receiver + '.semanticType.value()) return true }\n'
         fixture = '''package probe
-class Operand {}
+class TypeInfo { public value() -> Bool { return true } }
+class Operand { visible TypeInfo semanticType => TypeInfo() }
 class Segment { public construct(visible Operand? value = null) {} }
 class Expressions { public emit(Operand selected) -> Bool { return true } }
 class Exception { public construct(String reason) {} }
@@ -79,7 +82,7 @@ class Renderer {
     public static checked(Segment segment, Expressions expressions) -> Bool {
         if (!segment) return false
         else BODY
-            return emitted
+            return false
         }
         return false
     }
