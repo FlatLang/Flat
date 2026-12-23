@@ -434,14 +434,14 @@ extension class {
         let fragments = String[]
 
         while (dot > 0) {
-            fragments.add(substring(prev, dot))
+            fragments.add(this.substring(prev, dot))
 
             prev = dot + 1
             dot    = findDotOperatorIndex(prev)
         }
 
         if (prev > 0) {
-            fragments.add(substring(prev))
+            fragments.add(this.substring(prev))
 
             return fragments
         } else {
@@ -709,5 +709,5 @@ extension class {
      * @return The index of the dot operator. If a dot operator is not
      *        found, then -1 is returned instead.
      */
-    public findDotOperatorIndex(String this, Int start = 0) => findCharOnTopLevel('.', start)
+    public findDotOperatorIndex(String this, Int start = 0) -> Int => findCharOnTopLevel('.', start)
 }

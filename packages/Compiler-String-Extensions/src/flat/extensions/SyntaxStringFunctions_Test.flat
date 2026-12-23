@@ -38,6 +38,9 @@ testable class {
     }
 
     test `dot split preserves missing and supplied arrays and ignores nested dots`() {
+        expect("a(b.c).d.e".findDotOperatorIndex()).toBe(6)
+        expect("a(b.c).d.e".findDotOperatorIndex(7)).toBe(8)
+        expect("a(b.c).d.e".findDotOperatorIndex(9)).toBe(-1)
         expect("plain".splitAtDotOperator() == null).toBe(true)
         expect("".splitAtDotOperator(null) == null).toBe(true)
         let fallback = ["missing"]
