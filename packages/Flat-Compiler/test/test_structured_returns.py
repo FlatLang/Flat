@@ -66,11 +66,35 @@ class StructuredReturns(unittest.TestCase):
                     report = next(json.loads(line) for line in log.splitlines() if 'diagnostics.v1' in line)
                     self.assertTrue(report['complete'])
                     record, = report['records']
-                    code, line, start, end, token = error
+                    code, line, start, end, token, *stop = error
                     self.assertEqual(record['code'], code)
                     self.assertEqual(Path(record['source']).resolve(), files[0].resolve())
                     self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=start,
-                                                          endColumn=end, startTokenIndex=token, endTokenIndex=token+1))
+                                                          endColumn=end, startTokenIndex=token,
+                                                          endTokenIndex=stop[0] if stop else token + 1))
+
+    def test_guarded_foreach(self):
+        source = '''package probe
+class Main {
+    public static count(Group? input) -> Int {
+        let group = input
+        if (group == null) return 0
+        var Int n = 0
+        for (span in group.spans) { n += span; }
+        return n + group.spans.count
+    }
+    public static main() {
+        let hit = count(Group([3, 5]))
+        let miss = count(null)
+        external js { console.log(#{hit}, #{miss}); }
+    }
+}
+'''
+        deps = dict(Group='package probe\ndata class Group { visible Int[] spans }')
+        self.check(source, deps, '10 0\n')
+        for bad in ('input.spans', 'group.missing'):
+            self.check(source.replace('group.spans', bad), deps,
+                       error=('binding.unresolved-member', 7, 22, 22 + len(bad), 37, 40))
 
     def test_declared_branch_cast(self):
         source = '''package probe
