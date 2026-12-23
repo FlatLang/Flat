@@ -101,6 +101,47 @@ class Main {
         missing = dict(fixture, Array=fixture['Array'].replace('native_array E[] data, ', ''))
         self.check(main, (7, 29, 42, 58, 63), fixture=missing)
 
+    def test_reified_array_interface(self):
+        main = '''package app
+import flat/datastruct/list
+import flat/datastruct/list/Node
+class Main {
+    public items() -> List<Node> { return [Node()]; }
+    public static main() {
+        let result = Main().items().probe()
+        external js { console.log(#{result}); }
+    }
+}
+'''
+        package = 'package flat/datastruct/list\n'
+        fixture = {
+            'List': package + 'trait List<T> { public probe() -> Int }',
+            'Node': package + 'class Node {}',
+            'Other': package + 'class Other {}',
+            'Class': package + 'class Class {}',
+            'Array': package + '''class Array<reified E extends Node> implements List<E> {
+    public construct(native_array E[] data, visible Int n) {
+        let actual = E.class
+        let expected = Node.class
+        external js { console.log(#{actual} === #{expected}); }
+    }
+    public probe() -> Int { return n; }
+}''',
+            'Test': TEST,
+        }
+        self.check(main, fixture=fixture, expected='true\n1\n')
+        for element, value, literal, explicit in [
+                ('Int', '1', (5, 42, 45, 30, 33), (5, 42, 60, 30, 41)),
+                ('Other', 'Other()', (5, 44, 53, 30, 35), (5, 44, 70, 30, 43))]:
+            invalid = main.replace('/Node', '/Other').replace('List<Node>', f'List<{element}>')
+            invalid = invalid.replace('Node()', value)
+            constructed = invalid.replace(f'[{value}]', f'Array<{element}>([{value}], 1)')
+            self.check(constructed, explicit, fixture=fixture, code='binding.class-bound')
+            self.check(invalid, literal, fixture=fixture, code='binding.class-bound')
+        unbounded = dict(fixture, Array=fixture['Array'].replace(' extends Node', ''))
+        primitive = main.replace('List<Node>', 'List<Int>').replace('Node()', '1')
+        self.check(primitive, (5, 42, 45, 30, 33), fixture=unbounded, code='binding.reified-argument')
+
     def test_nested_named_constructor_callback(self):
         source = '''package app
 class Main {

@@ -4517,6 +4517,36 @@ testable class {
         expect(call.argumentConversions().last.conversionKind).toBe("identity")
     }
 
+    async test `interface literal checks the implementing Array parameter`() {
+        let elements = ["Int", "Other"]
+        for (element in elements) {
+            let contexts = PrimitiveSourceBindingContext[]
+            let sources = ["class Node {}", "class Other {}",
+                "class Array<reified E extends Node> implements List<E> { public construct(native_array E[] data, Int count) {} public probe() -> Int { return 1; } }",
+                "class Reader { public items(#element item) -> List<#element> { return [item]; } }"]
+            for (source in sources) {
+                let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bounded-array:#{contexts.count}"), "one")
+                let stream = Lexer().lex(source)
+                stream.emit("start")
+                let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+                let traits = PrimitiveInterfaceSyntax[]
+                if (syntax.name == "Array") {
+                    let contract = Lexer().lex("trait List<T> { public probe() -> Int }")
+                    contract.emit("start")
+                    traits.add(PrimitiveInterfaceParser().parse(contract.consumeAll<Token>("data"), snapshot, 100))
+                }
+                contexts.add(PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [syntax], traits))
+            }
+            for (index in 0..2) {
+                var PrimitiveContextBindingException failure
+                try { PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()) }
+                catch (PrimitiveContextBindingException error) { failure = error }
+                expect(failure != null).toBe(true)
+                expect(failure.diagnostic.code).toBe("binding.class-bound")
+            }
+        }
+    }
+
     async test `collection literal projection`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [
