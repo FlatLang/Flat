@@ -61,3 +61,12 @@ class NamedCollection(unittest.TestCase):
     def test_wrong_element(self):
         self.check(main=MAIN.replace('"-t"', '42'),
                    error=('type.array-element-conversion', 'Array element', (7, 49, 7, 51)))
+
+    def test_positional_literal_before_label(self):
+        source = MAIN.replace('Int: count = 0', 'String?: description = null').replace(
+            'aliases: ["-t"]', '["-t"], description: "tool"')
+        self.check(source)
+        self.check(source.replace('"-t"', '42'),
+                   error=('type.array-element-conversion', 'Array element', (7, 40, 7, 42)))
+        self.check(source.replace('"tool"', 'true'),
+                   error=('type.call-no-match', "'Option'", (7, 20, 7, 65)))

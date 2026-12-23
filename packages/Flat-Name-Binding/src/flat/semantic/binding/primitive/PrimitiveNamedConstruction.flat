@@ -1,6 +1,7 @@
 package flat/semantic/binding/primitive
 
 import flat/bound
+import flat/semantic/binding/BindingDiagnostic
 import flat/parser/flat
 import flat/compiler/models
 import flat/semantic/types
@@ -171,7 +172,12 @@ class {
         let adapt = checks.isEmpty && context != null
         if (adapt) checks = checkInputs(site, candidates, supplied, hierarchy, context, callables)
         let result = OverloadResolver.resolveChecked(site.typeName, candidates, checks, site.range)
-        if (!result.resolved) throw Exception(result.diagnostic.message)
+        if (!result.resolved) {
+            let diagnostic = result.diagnostic
+            throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
+                SyntaxIslandIdentity(site.range.snapshot, "constructor", site.range.startTokenIndex), diagnostic.range,
+                candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
+        }
         let selected = checks.firstOrNull({ _.target.identity.value == result.selected.identity.value })
         let limit = selected.target.positionalLimit
         let slots = slotsFor(selected.target.parameterNames(), prefix, labels,

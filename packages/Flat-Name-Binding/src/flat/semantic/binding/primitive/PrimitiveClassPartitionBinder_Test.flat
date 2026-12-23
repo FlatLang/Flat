@@ -5003,6 +5003,29 @@ testable class {
         }
     }
 
+    async test `mixed constructor maps positional array storage`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Array<E> { public construct(native_array E[] data, Int count) {} }",
+            "class String { public construct(visible native String text) {} }",
+            "class Option { public construct(Int key, String[] aliases, String?: description = null) {} }",
+            "class Reader { public static run() -> Option { return Option(1, [\"-t\"], description: \"tool\"); } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mixed-array:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext(contexts.count == 0 ? "flat/datastruct/list" : "flat", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = reader.functionUnits().firstOrNull({ _.name == "run" })
+            expect(method.returnType.kind()).toBe("user-class")
+        }
+    }
+
     async test `constructor label supplies array storage`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [
