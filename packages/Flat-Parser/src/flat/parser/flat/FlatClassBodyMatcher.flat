@@ -4,7 +4,6 @@ import flat/parser
 import flat/parser/matchers
 import flat/ast/Node
 import flat/compiler/models/Token
-import flat/datastruct/list/Stack
 
 /** Internal grammar probe used to locate proven class-body member boundaries. */
 class {
@@ -132,13 +131,9 @@ class {
         let pattern = NodeGroupTokenPattern<Node>(ClassParser().classBodyParsers)
         let matcher = pattern.getMatcher()
         let classParser = ClassParser()
-        let result = matcher.matchAll(
-            tokens,
-            ParseContext(
-                parserStack: Stack():push(classParser),
-                currentBaseParser: classParser
-            )
-        ).lastWhere({ _ != null })
+        let context = ParseContext(currentBaseParser: classParser)
+        context.parserStack.push(classParser)
+        let result = matcher.matchAll(tokens, context).lastWhere({ _ != null })
         if (!result) return null
         return (NodeGroupTokenMatch)result
     }
