@@ -111,6 +111,12 @@ class Array<E> { public construct(visible Int count = 0) {} }''')
         self.check(direct.replace(literal, '["ab", "x"]'), fixture=dict(nullable, String=strings), expected='2\n')
         self.check(direct.replace("'a'", 'false'), (4, 43, 48, 21, 22), fixture=nullable,
                    code='type.array-element-conversion')
+        self.check(direct.replace(literal, '[false]'), (4, 38, 43, 19, 20), fixture=nullable,
+                   code='type.array-element-conversion')
+        raw = direct.replace(literal, 'raw').replace('let result', "native_array Char[] raw = ['a']\n        let result")
+        self.check(raw, (5, 22, 55, 23, 33), fixture=nullable)
+        reified = dict(nullable, Array=fixture['Array'].replace('Array<E>', 'Array<reified E>'))
+        self.check(direct, (4, 37, 52, 18, 25), fixture=reified, code='binding.reified-argument')
         bounded = dict(nullable, Array=fixture['Array'].replace('Array<E>', 'Array<reified E extends Node>'),
                        Node='package flat/datastruct/list\nclass Node {}')
         self.check(direct, (4, 37, 52, 18, 25), fixture=bounded, code='binding.class-bound')

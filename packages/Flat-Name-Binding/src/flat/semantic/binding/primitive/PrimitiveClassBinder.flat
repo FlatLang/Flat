@@ -2319,6 +2319,7 @@ class {
                 let checks = CallCheckResult[]
                 let calls = BoundExpression[]
                 var Int adaptationPass
+                var PrimitiveContextBindingException arrayFailure
                 // Prefer every ordinary applicable overload before considering text construction.
                 while (adaptationPass < 2 && checks.isEmpty) {
                 for (candidate in candidates) {
@@ -2347,8 +2348,8 @@ class {
                         // parameter the input no longer carries literal allocation evidence.
                         var Int sourceIndex
                         for (inputSyntax in syntaxes) {
-                            var BoundExpression input = expression(inputSyntax, receiver, fields, locals)
-                            if (adaptationPass == 1 && inputSyntax.class.isOfType(PrimitiveArraySyntax.class)) {
+                            var BoundExpression input
+                            if (inputSyntax.class.isOfType(PrimitiveArraySyntax.class)) {
                                 var Int slot = sourceIndex
                                 if (sourceIndex >= value.argumentValues().count) {
                                     let suppliedName = value.namedArgumentValues()[sourceIndex - value.argumentValues().count].name
@@ -2356,10 +2357,20 @@ class {
                                     while (slot < named.count && named[slot] != suppliedName) slot++
                                     if (slot == named.count) throw Exception("Missing prevalidated named argument slot")
                                 }
-                                input = PrimitiveStringAdapter.materializeArrayLiteral(inputSyntax, input,
-                                    candidate.parameterTypes()[slot], constructors, typeHierarchy,
-                                    declarationContext, receiver ? boundType : null)
-                            }
+                                let target = candidate.parameterTypes()[slot]
+                                // Retain concrete storage; the parameter local below owns the nullable lift.
+                                let storage = target.kind() == "nullable" ? ((NullableSemanticType)target).underlyingType : target
+                                let contextual = adaptationPass == 1 && storage.kind() == "generic-instance"
+                                try {
+                                    input = PrimitiveExpressionBinder().bindArray((PrimitiveArraySyntax)inputSyntax,
+                                        contextual ? storage : null, constructors, typeHierarchy, declarationContext,
+                                        (element, expected) => expression(element, receiver, fields, locals, expected),
+                                        receiver ? boundType : null)
+                                } catch (PrimitiveContextBindingException error) {
+                                    if (contextual && !arrayFailure) arrayFailure = error
+                                    break
+                                }
+                            } else input = expression(inputSyntax, receiver, fields, locals)
                             sourceIndex++
                             let inputIdentity = SymbolIdentity(retainedIdentity.declaration, "argument", inputs.count)
                             let inputName = "defaultInput#{inputs.count}"
@@ -2368,6 +2379,7 @@ class {
                             inputTypes.add(input.semanticType)
                             inputReferences.add(BoundReferenceExpression(input.range, input.semanticType, inputName, inputIdentity))
                         }
+                        if (inputReferences.count != syntaxes.count) continue
                     }
                     let defaultLocals = LocalBinding[]
                     var Bool complete = true
@@ -2446,10 +2458,13 @@ class {
                 }
                 adaptationPass++
                 }
+                if (checks.isEmpty && arrayFailure) throw arrayFailure
                 let resolution = OverloadResolver.resolveChecked(
                     value.memberName, candidates, checks, value.range
                 )
-                if (resolution.diagnostic) throw Exception(resolution.diagnostic.message)
+                if (resolution.diagnostic) throw PrimitiveContextBindingException(BindingDiagnostic(
+                    resolution.diagnostic.code, resolution.diagnostic.message,
+                    SyntaxIslandIdentity(value.range.snapshot, "named-call", value.range.startTokenIndex), value.range))
                 var Int selectedIndex
                 while (selectedIndex < checks.count) {
                     if (checks[selectedIndex].target.identity.value == resolution.selected.identity.value) return calls[selectedIndex]
