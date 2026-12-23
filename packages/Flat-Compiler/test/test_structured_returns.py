@@ -72,6 +72,25 @@ class StructuredReturns(unittest.TestCase):
                     self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=start,
                                                           endColumn=end, startTokenIndex=token, endTokenIndex=token+1))
 
+    def test_declared_branch_cast(self):
+        source = '''package probe
+class Main {
+    public static narrow(Match value) -> Group {
+        if (value) return (Group)value
+        return Group()
+    }
+    public static main() {
+        let group = Group()
+        let result = narrow(group)
+        external js { console.log(#{result} === #{group}); }
+    }
+}
+'''
+        deps = dict(Match='package probe\nclass Match {}', Group='package probe\nclass Group extends Match {}')
+        self.check(source, deps, 'true\n')
+        self.check(source.replace('(Group)value', '(Group)missing'), deps,
+                   error=('binding.unresolved-reference', 4, 34, 41, 23))
+
     def test_declared_array(self):
         deps = dict(Array=(PACKAGE / 'test-fixtures/field-array-literal/Array.flat').read_text(),
                     Island='package probe\nclass Island {}', Header='package probe\nclass Header extends Island {}')

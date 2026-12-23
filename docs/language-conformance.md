@@ -656,6 +656,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveStatementBinder: typed primitive locals carry defaults but references reserve storage
 
 - README: Multiline conditional casts
+- bind: primitive/PrimitiveCanonicalTextConversion: structured casts resolve declared target types in branch scope
 - parse: PrimitiveControlStatementParser: multiline nested choices keep cast call operands and stop before the next call
 - parse: PrimitiveControlStatementParser: missing nested separator reports the end of the cast call
 - node: Es6ReceiverOverloadExecution: nested multiline cast calls execute only the selected arm
