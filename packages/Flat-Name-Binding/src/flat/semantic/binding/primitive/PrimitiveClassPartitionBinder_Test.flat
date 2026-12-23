@@ -7523,10 +7523,10 @@ testable class {
         let stream = Lexer().lex("class Array<E> { public construct(native_array E[] values, Int count) {} }")
         stream.emit("start")
         let array = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
-        let metaStream = Lexer().lex("class Class<T> { public construct(Class parent, Class[] contracts) {} }")
+        let metaStream = Lexer().lex("class Class<T> { public construct() {} public construct(Class parent, Class[] contracts) {} }")
         metaStream.emit("start")
         let meta = PrimitiveClassParser().parse(metaStream.consumeAll<Token>("data"), snapshot, 100)
-        let ownerStream = Lexer().lex("class Owner { run(Class<Int> base) -> Class<Bool> { return Class<Bool>(base, [base]); } }")
+        let ownerStream = Lexer().lex("class Owner { run(Class<Int> base) -> Class<Bool> { return Class<Bool>(base, [base, Class<Bool>()]); } }")
         ownerStream.emit("start")
         let owner = PrimitiveClassParser().parse(ownerStream.consumeAll<Token>("data"), snapshot, 200)
         let units = PrimitiveClassPartitionBinder().bindContexts([

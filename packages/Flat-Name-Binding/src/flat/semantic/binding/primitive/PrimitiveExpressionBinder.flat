@@ -287,9 +287,28 @@ class {
         }
         let contextualElement = elementType != null
         let elements = BoundExpression[]
-        for (element in value.elementValues()) {
+        let literalElements = value.elementValues()
+        for (element in literalElements) {
             let bound = bindElement(element, elementType)
             if (!elementType) elementType = bound.semanticType
+            // Preserve an exact descriptor element until a distinct application
+            // needs the common bare view. Never widen an explicit storage target.
+            if (!contextualElement && hierarchy && elementType.kind() == "generic-instance" &&
+                bound.semanticType.value() != elementType.value()) {
+                let first = (GenericInstanceSemanticType)elementType
+                let descriptor = first.declarationType
+                if (hierarchy.isMetadataView(first, descriptor) && (bound.semanticType.value() == descriptor.value() ||
+                    (bound.semanticType.kind() == "generic-instance" &&
+                        hierarchy.isMetadataView((GenericInstanceSemanticType)bound.semanticType, descriptor)))) {
+                    elementType = descriptor
+                    var Int previous
+                    while (previous < elements.count) {
+                        elements[previous] = adaptArrayElement(literalElements[previous], elements[previous],
+                            descriptor, callables, false)
+                        previous++
+                    }
+                }
+            }
             elements.add(adaptArrayElement(element, bound, elementType, callables, contextualElement))
         }
         if (!elementType) throw arrayDiagnostic(

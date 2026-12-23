@@ -66,6 +66,19 @@ class Class<T> {
 }
 '''}
         self.check(source, fixture=fixture, expected='1\n')
+        mixed = source.replace('[base]', '[base, Class<Bool>()]')
+        self.check(mixed, fixture=fixture, expected='2\n')
+        self.check(source.replace('[base]', '[Class<Bool>(), base]'), fixture=fixture, expected='2\n')
+        exact = '    public pick(Class<Int>[] items) -> Int { return 1; }\n'
+        bare = '    public pick(Class[] items) -> Int { return 2; }\n'
+        for methods in (exact + bare, bare + exact):
+            overload = source.replace('    public static main()', methods + '    public static main()').replace(
+                'derived.size()', 'Main().pick([Class<Int>()])')
+            self.check(overload, fixture=fixture, expected='1\n')
+            self.check(overload.replace('pick([Class<Int>()])', 'pick([base, Class<Bool>()])'), fixture=fixture, expected='2\n')
+        stored = source.replace('    public static main()',
+                                '    public forward(Class<Int>[] items, Class<Int> base) -> Class<Main> { return Class<Main>(base, items); }\n    public static main()')
+        self.check(stored, (5, 81, 105, 43, 52), fixture=fixture)
         for old, new in [('Class parent', 'Class<Bool> parent'), ('Class[] contracts', 'Class<Bool>[] contracts')]:
             with self.subTest(slot=new):
                 self.check(source, (7, 23, 48, 37, 48), fixture=dict(fixture, Class=fixture['Class'].replace(old, new)))

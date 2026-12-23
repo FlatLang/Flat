@@ -312,7 +312,26 @@ class {
             let checked = CallTypeChecker.check(candidate, receiverType,
                 adapted.map({ _.semanticType }), range, hierarchy)
             if (checked.valid) {
-                checks.add(checked)
+                // Both constructed arrays check as identities. Rank a literal
+                // projection by its element conversion, not by that outer identity.
+                // The emitted call keeps its actual checked array conversions.
+                let ranking = checked.argumentConversions()
+                var Int slot
+                for (original in arguments) {
+                    if (sourceArguments && slot < sourceArguments.count &&
+                        sourceArguments[slot].class.isOfType(PrimitiveArraySyntax.class) &&
+                        original.semanticType.kind() == "array" && adapted[slot].semanticType.kind() == "generic-instance") {
+                        let storage = (ArraySemanticType)original.semanticType
+                        let collection = (GenericInstanceSemanticType)adapted[slot].semanticType
+                        let element = collection.typeArguments().first
+                        if (hierarchy && storage.elementType.kind() == "generic-instance" && element.kind() == "user-class" &&
+                            hierarchy.isMetadataView((GenericInstanceSemanticType)storage.elementType, (UserClassSemanticType)element)) {
+                            ranking[slot] = TypeConversions.classify(storage.elementType, element, hierarchy: hierarchy)
+                        }
+                    }
+                    slot++
+                }
+                checks.add(CallCheckResult(checked.target, ranking, checked.semanticType))
                 calls.add(resolvedCall(checked, receiver, adapted, safeAccess, range, hierarchy))
             }
         }
