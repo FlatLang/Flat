@@ -350,6 +350,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: parses named calls and rejects duplicate or malformed names
 - parse: PrimitiveControlStatementParser: bare generic callback call starts after local initializer
 - bind: primitive/PrimitiveClassPartitionBinder: static method default binds qualified property
+- bind: primitive/PrimitiveClassPartitionBinder: configured static calls retain indexed getter scope
 - bind: primitive/PrimitiveClassPartitionBinder: constructor label supplies array storage
 - bind: primitive/PrimitiveClassPartitionBinder: structured static labels use lexical locals
 - bind: primitive/PrimitiveClassPartitionBinder: qualified static named calls retain optional slots in both source orders

@@ -1103,7 +1103,8 @@ class {
             return needsMemberScope(binary.left) || needsMemberScope(binary.right)
         }
         return argument.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
-            argument.class.isOfType(PrimitiveMemberCallSyntax.class)
+            argument.class.isOfType(PrimitiveMemberCallSyntax.class) ||
+            argument.class.isOfType(PrimitiveArrayAccessSyntax.class)
     }
 
     classExpression(

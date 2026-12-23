@@ -40,6 +40,22 @@ class Test<X> {
 
 
 class DefaultGetter(unittest.TestCase):
+    def test_indexed_argument(self):
+        source = """package app
+class Main {
+    public static main() { Main().run() }
+    public run() {
+        let matcher = Matcher()
+        expect(matcher["-t"]).toBe(null)
+    }
+}
+"""
+        fixture = {'Matcher': 'package app\nclass Matcher { this[String key] -> Matcher? { get { return null } } }',
+                   'Test': TEST,
+                   'String': 'package flat\nclass String { public construct(visible native String text) {} }'}
+        self.check(source, fixture=fixture, expected='null\n')
+        self.check(source.replace('"-t"', 'true'), (6, 9, 30, 30, 37), fixture=fixture)
+
     def check(self, source=MAIN, span=None, *, fixture=None, expected='false\ntrue\n', code='type.call-no-match'):
         with tempfile.TemporaryDirectory() as tmp:
             sources = {'Main': source, **(fixture or {'Matcher': MATCHER, 'Result': RESULT, 'Test': TEST})}
