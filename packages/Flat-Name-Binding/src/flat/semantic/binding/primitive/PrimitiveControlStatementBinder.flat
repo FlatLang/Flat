@@ -158,10 +158,10 @@ class {
                         PrimitiveNullableLocalFlow.checkedBranch(value.condition, condition, false, conditionLocals, receiver), callables, receiver, fields, loopBody, switchBody)
                 ))
                 // Only an empty continuing arm can preserve incoming proofs:
-                // the evaluated condition must also be checked effect-free.
+                // effectful conditions retain only immutable local snapshots.
                 // No proof state escapes a potentially executing branch body.
                 let continuationLocals = PrimitiveNullableLocalFlow.checkedStable(condition) ?
-                    scopeLocals : PrimitiveNullableLocalFlow.clear(scopeLocals)
+                    scopeLocals : PrimitiveNullableLocalFlow.afterCall(scopeLocals)
                 scopeLocals = PrimitiveNullableLocalFlow.clear(scopeLocals)
                 if (PrimitiveNullableLocalFlow.exits(value.thenValues()) && value.elseValues().isEmpty)
                     scopeLocals = PrimitiveNullableLocalFlow.checkedBranch(value.condition, condition, false, continuationLocals, receiver)

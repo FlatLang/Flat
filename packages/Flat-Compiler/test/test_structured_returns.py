@@ -96,6 +96,32 @@ class Main {
             self.check(source.replace('group.spans', bad), deps,
                        error=('binding.unresolved-member', 7, 22, 22 + len(bad), 37, 40))
 
+    def test_continue_guard(self):
+        source = '''package probe
+class Main {
+    public static count(Group? input) -> Int {
+        var Int n = 0
+        for (span in [1, 2]) {
+            let group = input
+            if (group == null) continue
+            if (group.spans.count != span) continue
+            n += group.spans.count
+        }
+        return n
+    }
+    public static main() {
+        let hit = count(Group([3, 5]))
+        let miss = count(null)
+        external js { console.log(#{hit}, #{miss}); }
+    }
+}
+'''
+        deps = dict(Group='package probe\ndata class Group { visible Int[] spans }')
+        self.check(source, deps, '2 0\n')
+        for bad in ('input.spans', 'group.missing'):
+            self.check(source.replace('group.spans', bad), deps,
+                       error=('binding.unresolved-member', 8, 17, 17 + len(bad), 45, 48))
+
     def test_declared_branch_cast(self):
         source = '''package probe
 class Main {

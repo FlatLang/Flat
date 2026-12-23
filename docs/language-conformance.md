@@ -642,6 +642,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: throwing absent branch proves the continuing local read
 - bind: primitive/PrimitiveCanonicalTextConversion: guarded throw reads a proved local without changing storage
 - bind: primitive/PrimitiveCanonicalTextConversion: guarded immutable snapshots survive foreach entry and exit
+- bind: primitive/PrimitiveCanonicalTextConversion: continue guards narrow the remaining iteration
 - bind: primitive/PrimitiveCanonicalTextConversion: nested condition captures retain immutable outer snapshots
 - driver: CompilerPackage: explicit nullable local guards fallback and parameter execute absent and present paths
 - driver: CompilerPackage: nullable guard cannot authorize reassigned or unguarded dereference or nonnullable argument
