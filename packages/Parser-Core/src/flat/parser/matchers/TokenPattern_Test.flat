@@ -7,6 +7,18 @@ import flat/compiler/models/Token
 import flat/io/File
 
 testable class {
+    test `pattern mapper skips resolver misses and prefers exact registrations`() {
+        let mapper = PatternMapper()
+        let fallback = SingleTokenPattern<Node>(type: Token.Type.IDENTIFIER)
+        let exact = SingleTokenPattern<FieldNode>(type: Token.Type.SYMBOL)
+        mapper.addResolver({ _.isOfType(AnnotationNode.class) ? exact : null })
+        mapper.addResolver({ _.isOfType(FieldNode.class) ? fallback : null })
+        expect(mapper.getPattern(FieldNode.class)).toBe(fallback)
+        mapper.addPattern(exact)
+        expect(mapper.getPattern(FieldNode.class)).toBe(exact)
+        expect(mapper.getPattern(Node.class)).toBe(null)
+    }
+
     test `token patterns preserve concrete node types`() {
         let single = SingleTokenPattern<FieldNode>(type: Token.Type.IDENTIFIER)
         let capture = CaptureTokenPattern<FieldNode>(start: Token(value: "("), end: Token(value: ")"))
