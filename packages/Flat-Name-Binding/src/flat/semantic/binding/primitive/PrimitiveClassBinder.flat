@@ -3795,12 +3795,27 @@ class {
             let constructorCall = constructors.any((candidate) =>
                 candidate.callableKind.value == "constructor" && candidate.name == value.name
             )
+            let supplied = value.argumentValues()
             let literalConstructors = constructors.filter((candidate) =>
                 candidate.callableKind.value == "constructor" && candidate.name == value.name &&
-                candidate.parameterTypes().count == value.argumentValues().count)
+                candidate.parameterTypes().count == supplied.count)
+            // A bare nested constructor has no argument evidence of its own.
+            // Omitted trailing defaults still leave a unique formal destination.
+            let enclosing = constructors.filter((candidate) =>
+                candidate.callableKind.value == "constructor" && candidate.name == value.name &&
+                supplied.count <= candidate.parameterTypes().count &&
+                supplied.count >= candidate.parameterTypes().count - candidate.optionalParameterCount)
             var Int suppliedIndex
-            for (argument in value.argumentValues()) {
-                let requiredArgumentType = argument.class.isOfType(PrimitiveArraySyntax.class) &&
+            for (argument in supplied) {
+                var SemanticType? nested = null
+                if (enclosing.count == 1 && possibleInstanceCandidates.isEmpty && contextualStaticCandidates.isEmpty &&
+                    !enclosing.first.ownerGenericDeclaration && argument.class.isOfType(PrimitiveCallSyntax.class)) {
+                    let call = (PrimitiveCallSyntax)argument
+                    let slot = enclosing.first.parameterTypes()[suppliedIndex]
+                    if (call.argumentValues().isEmpty && call.namedArgumentValues().isEmpty &&
+                        contextualConstruction(call, slot)) nested = slot
+                }
+                let requiredArgumentType = nested ? nested : argument.class.isOfType(PrimitiveArraySyntax.class) &&
                     literalConstructors.count == 1 ? literalConstructors.first.parameterTypes()[suppliedIndex] :
                     contextualInstanceCandidates.count == 1 &&
                     suppliedIndex < contextualInstanceCandidates.first.parameterTypes().count

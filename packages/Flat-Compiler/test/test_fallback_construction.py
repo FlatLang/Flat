@@ -29,7 +29,7 @@ class Main {
 
 
 class FallbackConstruction(unittest.TestCase):
-    def check(self, main=MAIN, error=None):
+    def check(self, main=MAIN, error=None, expected='new\nnew\ntrue true\n'):
         with tempfile.TemporaryDirectory() as tmp:
             src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'Array.flat'
             src.write_text(main)
@@ -44,7 +44,7 @@ class FallbackConstruction(unittest.TestCase):
                     if not error:
                         self.assertEqual(result.returncode, 0, log[-900:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
-                                         'new\nnew\ntrue true\n')
+                                         expected)
                         continue
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(out.exists())
@@ -57,6 +57,25 @@ class FallbackConstruction(unittest.TestCase):
                     span = record['range']
                     self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
                                      error[2])
+
+    def test_constructor_slot(self):
+        source = """package flat/datastruct/list
+class Options {
+    public construct(Int key, visible Int[] items, Bool verbose = false) {}
+}
+class Main {
+    public static main() {
+        let options = Options(1, Array())
+        let items = options.items
+        external js { console.log(#{items} != null); }
+    }
+}
+"""
+        self.check(source, expected='new\ntrue\n')
+        self.check(source.replace('Array()', 'Array(true)'),
+                   ('type.call-no-match', "'Array'", (7, 34, 7, 45)))
+        self.check(source.replace('Array()', 'Array<Bool>()'),
+                   ('type.call-no-match', "'Options'", (7, 23, 7, 48)))
 
     def test_safe_call(self):
         self.check()

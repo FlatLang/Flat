@@ -354,6 +354,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: configured static calls retain indexed getter scope
 - bind: primitive/PrimitiveClassPartitionBinder: callback collection literal projection
 - bind: primitive/PrimitiveClassPartitionBinder: collection literal projection
+- bind: primitive/PrimitiveClassPartitionBinder: nested constructor uses optional arity
 - bind: primitive/PrimitiveClassPartitionBinder: constructor label supplies array storage
 - bind: primitive/PrimitiveClassPartitionBinder: structured static labels use lexical locals
 - bind: primitive/PrimitiveClassPartitionBinder: same owner static labels inside constructor operands preserve argument errors

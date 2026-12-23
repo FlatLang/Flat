@@ -4397,6 +4397,28 @@ testable class {
         }
     }
 
+    async test `nested constructor uses optional arity`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Array<E> { public construct() {} }",
+            "class Option { public construct(Int key, Int[] items, Bool verbose = false) {} }",
+            "class Reader { public static run() -> Option { let value = Option(1, Array()); return value; } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nested-constructor:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = reader.functionUnits().firstOrNull({ _.name == "run" })
+            expect(method.returnType.kind()).toBe("user-class")
+        }
+    }
+
     async test `constructor label supplies array storage`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [
