@@ -100,3 +100,38 @@ class DeclarationContext(unittest.TestCase):
         source = source.replace('STORE', 'typeHierarchy = hierarchy')
         test_guard_write.GuardWrite.check(self, source, support='package probe\nclass TypeHierarchyComponent {}\n',
                                          expected='true true\n')
+
+    def test_selected_constructor_after_owner_call(self):
+        support = '''package probe
+class Owner { public value() -> Int { return 2 } }
+class Identity { public construct(visible Int value) {} }
+class Signature { public construct(visible Identity identity) {} }
+'''
+        source = '''package probe
+class Main {
+    public static choose(Signature? parentConstructor) -> Int {
+        let parentType = Owner()
+GUARD
+            let ownerValue = parentType.value()
+IDENTITY
+            return selectedIdentity + ownerValue
+        }
+        return 0
+    }
+    public static main() {
+        let hit = choose(Signature(Identity(40)))
+        let miss = choose(null)
+        external js { console.log(#{hit}, #{miss}); }
+    }
+}
+'''
+        binder = BINDER.read_text()
+        start = binder.index('\n', binder.index('let parentType = parentConstructor?.ownerType')) + 1
+        guard = binder[start:binder.index(' {\n', start) + 2]
+        identity, = (line for line in binder.splitlines() if 'let selectedIdentity =' in line)
+        test_guard_write.GuardWrite.check(self, source.replace('GUARD', guard).replace('IDENTITY', identity),
+                                          support=support, expected='42 0\n')
+        mutable = source.replace('GUARD', '        var Signature? selected = parentConstructor\n        if (selected) {')
+        mutable = mutable.replace('IDENTITY', '            let selectedIdentity = selected.identity.value')
+        test_guard_write.GuardWrite.check(self, mutable,
+            ('binding.unresolved-member', "Unknown member 'identity'", (8, 36, 8, 53)), support=support)

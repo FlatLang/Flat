@@ -60,8 +60,9 @@ class {
         declarationLookupRange = syntax.range
         let parentName = syntax.parentName
         let parentType = parentConstructor?.ownerType
-        if (parentConstructor) {
-            if (!parentName || !parentType || parentConstructor.callableKind.value != "constructor") {
+        let selectedParent = parentConstructor
+        if (selectedParent) {
+            if (!parentName || !parentType || selectedParent.callableKind.value != "constructor") {
                 throw Exception("Primitive class parent requires its selected constructor signature")
             }
             let declaration = parentType.declarationIdentity
@@ -72,14 +73,14 @@ class {
                 throw Exception("Primitive class parent requires its selected constructor signature")
             }
             let ownerValue = parentType.value()
-            let selectedIdentity = parentConstructor.identity.value
+            let selectedIdentity = selectedParent.identity.value
             for (candidate in availableConstructors) {
                 let owner = candidate.ownerType
                 if (candidate.callableKind.value == "constructor" && owner && owner.value() == ownerValue)
                     directParentConstructors.add(candidate)
             }
             if (directParentConstructors.none({ _.identity.value == selectedIdentity }))
-                directParentConstructors.add(parentConstructor)
+                directParentConstructors.add(selectedParent)
         } else if (parentName != null || inheritedFields.isNotEmpty) {
             throw Exception("Primitive class parent requires its selected constructor signature")
         }
@@ -144,7 +145,7 @@ class {
                 specialized.add(candidate.instantiateConstructor(arguments))
             }
             directParentConstructors = specialized
-        } else if (parentConstructor) {
+        } else if (selectedParent) {
             PrimitiveClassParameters.requireTokens(directParentConstructors.first.ownerGenericDeclaration,
                 SemanticType[], declaredParent != null ? declaredParent.range : syntax.range, type)
         }
@@ -429,7 +430,7 @@ class {
         while (constructorIndex < syntax.constructorValues().count) {
             functions.add(bindConstructor(
                 syntax, syntax.constructorValues()[constructorIndex], constructorIndex,
-                typeIdentity, type, fields, parentConstructor, parentFields
+                typeIdentity, type, fields, selectedParent, parentFields
             ))
             constructorIndex++
         }
