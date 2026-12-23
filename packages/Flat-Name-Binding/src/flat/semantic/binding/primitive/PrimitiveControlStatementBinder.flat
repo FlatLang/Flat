@@ -157,12 +157,12 @@ class {
                     bindStatements(value.elseValues(), snapshot,
                         PrimitiveNullableLocalFlow.checkedBranch(value.condition, condition, false, conditionLocals, receiver), callables, receiver, fields, loopBody, switchBody)
                 ))
-                // Only an empty continuing arm can preserve incoming proofs:
-                // effectful conditions retain only immutable local snapshots.
-                // No proof state escapes a potentially executing branch body.
+                // At a join, retain only incoming immutable snapshots, never
+                // proofs gained in one arm. An empty surviving arm can also
+                // use the checked condition when its opposite exits.
                 let continuationLocals = PrimitiveNullableLocalFlow.checkedStable(condition) ?
                     scopeLocals : PrimitiveNullableLocalFlow.afterCall(scopeLocals)
-                scopeLocals = PrimitiveNullableLocalFlow.clear(scopeLocals)
+                scopeLocals = PrimitiveNullableLocalFlow.afterCall(scopeLocals)
                 if (PrimitiveNullableLocalFlow.exits(value.thenValues()) && value.elseValues().isEmpty)
                     scopeLocals = PrimitiveNullableLocalFlow.checkedBranch(value.condition, condition, false, continuationLocals, receiver)
                 else if (PrimitiveNullableLocalFlow.exits(value.elseValues()) && value.thenValues().isEmpty)

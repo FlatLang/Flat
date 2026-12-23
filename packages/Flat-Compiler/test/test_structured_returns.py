@@ -95,6 +95,10 @@ class Main {
 '''
         deps = dict(Header='package probe\ndata class Header { visible String name }')
         self.check(source, deps, 'select\n3 0\n')
+        branch = source.replace('while (i < count)', 'if (count > 0)')
+        self.check(branch, deps, 'select\n1 0\n')
+        changed = branch.replace('let name', 'var String? name').replace('i++;', 'name = null; i++;')
+        self.check(changed, deps, error=('type.call-no-match', 8, 22, 34, 56, 60))
         mutable = source.replace('let name', 'var String? name').replace('i++;', 'name = null; i++;')
         self.check(mutable, deps, error=('type.call-no-match', 8, 22, 34, 56, 60))
         for bad in ('input', 'null'):
