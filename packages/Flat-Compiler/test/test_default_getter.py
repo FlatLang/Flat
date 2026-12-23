@@ -40,6 +40,29 @@ class Test<X> {
 
 
 class DefaultGetter(unittest.TestCase):
+    def test_named_default_array_overload(self):
+        source = '''package app
+class Main {
+    public static main() {
+        expect(" abx".indexOf([' ', 'a', 'b'], invert: true)).toBe(3)
+    }
+}
+'''
+        fixture = {'Test': TEST,
+                   'Array': 'package flat/datastruct/list\nclass Array<E> { public construct(native_array E[] data, visible Int count) {} }',
+                   'String': '''package flat
+import flat/datastruct/list
+class String {
+    public construct(visible native String text) {}
+    public indexOf(Char search, Int start = 0, Bool: invert = false) -> Int { return -1; }
+    public indexOf(Char[] searches, Int start = 0, Bool: invert = false) -> Int { return searches.count + start; }
+}
+'''}
+        self.check(source, fixture=fixture, expected='3\n')
+        reordered = source.replace("indexOf([' ', 'a', 'b'], invert: true)", "indexOf(invert: true, searches: [' ', 'a', 'b'])")
+        self.check(reordered, fixture=fixture, expected="3\n")
+        self.check(source.replace('true', '1'), (4, 9, 59, 11, 30), fixture=fixture)
+
     def test_array_interface(self):
         main = '''package app
 import flat/datastruct/list/List

@@ -2337,8 +2337,22 @@ class {
                         inputTypes.add(candidateReceiverType)
                         let syntaxes = PrimitiveExpressionSyntax[]:addAll(value.argumentValues())
                         for (namedArgument in value.namedArgumentValues()) syntaxes.add(namedArgument.value)
+                        // Keep evaluation in source order. Once retained as a lambda
+                        // parameter the input no longer carries literal allocation evidence.
+                        var Int sourceIndex
                         for (inputSyntax in syntaxes) {
-                            let input = expression(inputSyntax, receiver, fields, locals)
+                            var BoundExpression input = expression(inputSyntax, receiver, fields, locals)
+                            if (adaptationPass == 1 && inputSyntax.class.isOfType(PrimitiveArraySyntax.class)) {
+                                var Int slot = sourceIndex
+                                if (sourceIndex >= value.argumentValues().count) {
+                                    let suppliedName = value.namedArgumentValues()[sourceIndex - value.argumentValues().count].name
+                                    slot = 0
+                                    while (named[slot] != suppliedName) slot++
+                                }
+                                input = PrimitiveStringAdapter.materializeArrayLiteral(inputSyntax, input,
+                                    candidate.parameterTypes()[slot], constructors, typeHierarchy)
+                            }
+                            sourceIndex++
                             let inputIdentity = SymbolIdentity(retainedIdentity.declaration, "argument", inputs.count)
                             let inputName = "defaultInput#{inputs.count}"
                             parameters.add(BoundFunctionParameter(inputName, inputIdentity, input.semanticType))
