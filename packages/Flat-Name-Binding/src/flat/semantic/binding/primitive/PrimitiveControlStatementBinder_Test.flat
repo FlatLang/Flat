@@ -962,6 +962,25 @@ testable class {
         expect(value.symbolIdentity.value).toBe(stored.local.symbolIdentity.value)
     }
 
+    async test `strict constructor member mismatch points to the assigned operand`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:strict-member"), "one")
+        let stream = Lexer().lex("class Scope { visible Scope parent\n" +
+            "public construct(Scope? parent = null) { this.parent = parent } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let source = PrimitiveSourceBindingContext("app", snapshot, [syntax])
+        var PrimitiveContextBindingException failure
+        try { PrimitiveClassPartitionBinder().bindContexts([source]) }
+        catch (PrimitiveContextBindingException error) { failure = error }
+        if (!failure) throw Exception("Nullable parent accepted for strict member")
+        let diagnostic = failure.diagnostic
+        expect(diagnostic.code).toBe("binding.member-assignment-type")
+        expect(diagnostic.name).toBe("Member assignment type mismatch")
+        expect(diagnostic.range.snapshot).toBe(snapshot)
+        expect(diagnostic.range.startTokenIndex).toBe(20)
+        expect(diagnostic.range.endTokenIndex).toBe(21)
+    }
+
     test `rejects non throwable values and catch types`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:primitive-exception-invalid"), "revision:one"
