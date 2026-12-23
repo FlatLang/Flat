@@ -108,7 +108,8 @@ class {
                         reject(#{Exception(String(dataBuffer))});
                     });
 
-                    childProcess.on('exit', (code) => {
+                    // Exit can precede the last stdout/stderr data. Close waits for both pipes.
+                    childProcess.on('close', (code) => {
                         resolve(code);
                     });
                 } catch (e) {

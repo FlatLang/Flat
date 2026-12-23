@@ -19,6 +19,41 @@ testable class {
     }
 
     [Target js]
+    async test `execute waits for output delivered after child exit`() {
+        external js {
+            const cp = require('node:child_process');
+            const spawn = cp.spawn;
+            const EventEmitter = require('node:events').EventEmitter;
+            cp.spawn = (command, ...args) => {
+                if (command !== 'system-test-late-output') return spawn(command, ...args);
+                const child = new EventEmitter();
+                child.stdout = new EventEmitter();
+                child.stderr = new EventEmitter();
+                queueMicrotask(() => {
+                    child.emit('exit', 7);
+                    setImmediate(() => {
+                        child.stdout.emit('data', Buffer.from('out'));
+                        child.stderr.emit('data', Buffer.from('err'));
+                        child.emit('close', 7);
+                    });
+                });
+                return child;
+            };
+        }
+        try {
+            let result = System.executeExact(["system-test-late-output"], silent: true, shell: false)
+            expect(result.exitCode).toBe(7)
+            expect(result.stdout.join("")).toBe("out")
+            expect(result.stderr.join("")).toBe("err")
+            expect(result.output.join("")).toBe("outerr")
+        } finally {
+            external js {
+                cp.spawn = spawn;
+            }
+        }
+    }
+
+    [Target js]
     test `environment distinguishes absent empty and supplied values`() {
         external js {
             delete process.env.FLAT_SYSTEM_TEST_OPTIONAL_VALUE;
