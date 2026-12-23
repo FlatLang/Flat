@@ -264,6 +264,18 @@ testable class {
         expect(header.range.endTokenIndex).toBe(9)
     }
 
+    async test `generic expression member publishes the same required name on both islands`() {
+        let islands = collect("public select<T>(T item) => item")
+        expect(islands.count).toBe(2)
+        var NonBracedMemberHeaderSyntaxIsland header
+        header = (NonBracedMemberHeaderSyntaxIsland)islands.first
+        var ExpressionMemberBodySyntaxIsland body
+        body = (ExpressionMemberBodySyntaxIsland)islands.last
+        expect(header.name).toBe("select")
+        expect(body.name).toBe(header.name)
+        expect(body.headerIdentity).toBe(header.identity)
+    }
+
     async test `publishes implicit visibility array override member`() {
         let result = collect("this[Int index] => chars[index]")
         var NonBracedMemberHeaderSyntaxIsland header
