@@ -215,6 +215,9 @@ class Main {
         for change in ('public size() -> Int { return n; }', 'public probe(E value) -> Int { return n; }'):
             invalid = dict(fixture, Array=fixture['Array'].replace(change, ''))
             self.check(main, (7, 19, 22, 55, 56), fixture=invalid)
+        private = dict(fixture, Array=fixture['Array'].replace('public probe', 'private probe'))
+        self.check(main, (2, 130, 173, 43, 56), fixture=private,
+                   code='type.interface-visibility', error_source='Array')
         mismatch = dict(fixture, Array=fixture['Array'].replace('probe(E value)', 'probe(Bool value)'))
         self.check(main, (7, 19, 22, 55, 56), fixture=mismatch)
 
@@ -305,7 +308,7 @@ class Main {
         self.check(nested, fixture=fixture, expected='true\n')
         self.check(nested.replace('"-t"', 'true'), (6, 9, 48, 30, 43), fixture=fixture)
 
-    def check(self, source=MAIN, span=None, *, fixture=None, expected='false\ntrue\n', code='type.call-no-match'):
+    def check(self, source=MAIN, span=None, *, fixture=None, expected='false\ntrue\n', code='type.call-no-match', error_source='Main'):
         with tempfile.TemporaryDirectory() as tmp:
             sources = {'Main': source, **(fixture or {'Matcher': MATCHER, 'Result': RESULT, 'Test': TEST})}
             files = [Path(tmp, name + '.flat') for name in sources]
@@ -327,7 +330,7 @@ class Main {
                     report = next(json.loads(line) for line in log.splitlines() if 'diagnostics.v1' in line)
                     self.assertTrue(report['complete'])
                     record, = report['records']
-                    self.assertEqual(Path(record['source']).resolve(), files[0].resolve())
+                    self.assertEqual(Path(record['source']).resolve(), Path(tmp, error_source + '.flat').resolve())
                     self.assertEqual(record['code'], code)
                     line, column, end, first, last = span
                     self.assertEqual(record['range'], dict(startLine=line, startColumn=column, endLine=line,

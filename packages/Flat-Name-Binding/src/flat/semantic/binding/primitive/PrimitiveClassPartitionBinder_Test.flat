@@ -5651,7 +5651,7 @@ testable class {
         for (result in results) {
             let sources = ["class Object { public toString() -> #result { return " + (result == "String" ? "\"object\"" : "1") + "; } }",
                 "class String implements PlusOperator<String, String> { public construct(native String text) {} " +
-                "override plus(String other) -> this { return this; } }",
+                "override public plus(String other) -> this { return this; } }",
                 "class Array<E> { public construct() {} next(E value) -> E { return value; } " +
                 "join(E value, String delimiter) -> String { return this.next(value) + delimiter; } }"]
             let contexts = PrimitiveSourceBindingContext[]
@@ -5702,7 +5702,7 @@ testable class {
         let charSnapshot = SourceSnapshotIdentity(SourceIdentity("memory:char-text-contract"), "one")
         let operatorSnapshot = SourceSnapshotIdentity(SourceIdentity("memory:char-plus-operator"), "one")
         let stream = Lexer().lex("class String implements PlusOperator<String, String> { " +
-            "public construct(Char value) {} override plus(String other) -> this { return this; } " +
+            "public construct(Char value) {} override public plus(String other) -> this { return this; } " +
             "next() -> Char { return 'a'; } rest() -> this { return this; } " +
             "run() -> String { return this.next() + this.rest(); } }")
         stream.emit("start")
@@ -5758,7 +5758,7 @@ testable class {
             let stream = Lexer().lex("class String implements PlusOperator<String, String> { " +
                 "visible native String data; public construct(native String text) { data = text; } " +
                 "left() -> this { return this; } right() -> this { return this; } " +
-                "override plus(String other) -> this { return this; } " +
+                "override public plus(String other) -> this { return this; } " +
                 "plus(Int other) -> Int { return other; } run() -> String { " + body + " } }")
             stream.emit("start")
             let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
@@ -5813,7 +5813,7 @@ testable class {
                 let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-string-plus"), "one")
                 let contractSnapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-plus-contract"), "one")
                 let stream = Lexer().lex("class String implements PlusOperator<String, String> { " +
-                    "override plus(String other) -> this { return this; } run() -> String { " + body + " } }")
+                    "override public plus(String other) -> this { return this; } run() -> String { " + body + " } }")
                 stream.emit("start")
                 let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
                 let tokens = Lexer().lex("trait PlusOperator<In, Out> { public plus(In another) -> Out }")

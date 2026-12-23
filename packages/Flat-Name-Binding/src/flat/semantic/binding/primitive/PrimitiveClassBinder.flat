@@ -1265,6 +1265,10 @@ class {
                     if (signature.identity.declaration.value == identity.value) continue
                     let alpha = overrideSubstitution(signature, publishedSignature)
                     if (!alpha) continue
+                    if (!syntax.publicMethod) {
+                        let contract = declarationContext.interfaceFor(signature.ownerType.declarationIdentity)
+                        if (contract) requireOverrideVisibility(interfaceMember(contract, signature), syntax)
+                    }
                     let expected = alpha.apply(signature.returnType)
                     if (expected.kind() == "unknown") continue
                     if (expected.value() != returnType.value()) {
@@ -4638,14 +4642,26 @@ class {
             hierarchy: typeHierarchy)
     }
 
+    interfaceMember(PrimitiveInterfaceSyntax contract, CallableSignature target) -> PrimitiveInterfaceMethodSyntax {
+        return contract.methodValues().firstOrNull((candidate) =>
+            candidate.range && candidate.range.snapshot == target.identity.declaration.syntaxIdentity.snapshot &&
+            candidate.range.startTokenIndex == target.identity.declaration.syntaxIdentity.ordinal)
+    }
+
+    public static requireOverrideVisibility(PrimitiveInterfaceMethodSyntax member, PrimitiveFunctionSyntax method) {
+        if (!method.publicMethod && member && member.declaration()?.publicMethod) {
+            throw PrimitiveContextBindingException(BindingDiagnostic(
+                "type.interface-visibility", "Interface method '#{method.name}' must be public",
+                SyntaxIslandIdentity(method.range.snapshot, "interface-visibility", method.range.startTokenIndex), method.range))
+        }
+    }
+
     namedDefaultSyntax(CallableSignature target, Int index) -> PrimitiveExpressionSyntax {
         let owner = declarationContext ? declarationContext.classFor(target.ownerType.declarationIdentity) : null
         if (!owner) {
             let contract = declarationContext ? declarationContext.interfaceFor(target.ownerType.declarationIdentity) : null
             if (!contract) return null
-            let member = contract.methodValues().firstOrNull((candidate) =>
-                candidate.range && candidate.range.snapshot == target.identity.declaration.syntaxIdentity.snapshot &&
-                candidate.range.startTokenIndex == target.identity.declaration.syntaxIdentity.ordinal)
+            let member = interfaceMember(contract, target)
             let declaration = member ? member.declaration() : null
             if (!declaration || index >= declaration.parameterValues().count) return null
             return declaration.parameterValues()[index].defaultValue
@@ -4921,7 +4937,7 @@ class {
         let owner = implementation.ownerGenericDeclaration
         let formals = inherited.genericParameters()
         let actuals = implementation.genericParameters()
-        if (!receiver || !owner || inherited.name != implementation.name ||
+        if (!receiver || !implementation.ownerType || inherited.name != implementation.name ||
             implementation.callableKind.value != "instance-method" ||
             inherited.asyncFunction != implementation.asyncFunction || formals.count != actuals.count ||
             inherited.parameterTypes().count != implementation.parameterTypes().count ||
@@ -4929,7 +4945,8 @@ class {
             inherited.optionalParameterCount > implementation.optionalParameterCount) return null
         if (formals.any({ _.constraint != null }) || actuals.any({ _.constraint != null })) return null
         let alpha = GenericSubstitution(formals, actuals.map({ _ }))
-        let selfType = GenericInstanceSemanticType(implementation.ownerType, owner.genericParameters().map({ _ }))
+        let SemanticType selfType = owner ? GenericInstanceSemanticType(implementation.ownerType,
+            owner.genericParameters().map({ _ })) : implementation.ownerType
         let inputs = implementation.parameterTypes()
         var Int index
         for (parameter in inherited.parameterTypes()) {

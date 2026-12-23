@@ -1039,9 +1039,12 @@ class {
                 candidate.ownerType.value() == owner.value() && candidate.name == member.name &&
                 (candidate.identity.declaration.value == inherited.identity.declaration.value ||
                     PrimitiveClassBinder.overrideSubstitution(inherited, candidate) != null))
-            if (matches.count != 1 || !methods.any((method) => !method.abstractMethod && !method.staticMethod &&
+            if (matches.count != 1) return false
+            let implementation = methods.firstOrNull((method) => !method.abstractMethod && !method.staticMethod &&
                 method.range.snapshot == matches.first.identity.declaration.syntaxIdentity.snapshot &&
-                method.range.startTokenIndex == matches.first.identity.declaration.syntaxIdentity.ordinal)) return false
+                method.range.startTokenIndex == matches.first.identity.declaration.syntaxIdentity.ordinal)
+            if (!implementation) return false
+            PrimitiveClassBinder.requireOverrideVisibility(member, implementation)
         }
         let visited = String[]:addAll(path)
         visited.add(key)
