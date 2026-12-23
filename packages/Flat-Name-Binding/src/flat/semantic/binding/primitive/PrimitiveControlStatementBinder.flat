@@ -1866,7 +1866,7 @@ class {
             if (candidates.isNotEmpty) {
                 return PrimitiveStringAdapter.call(value.memberName, candidates, owner, arguments,
                     currentTypeResolver?.declarationContext, callables, currentHierarchy, sourceArguments: supplied,
-                    enclosingReceiver: receiver ? currentTypeResolver?.receiverType : null)
+                    enclosingReceiver: receiver ? currentTypeResolver?.receiverType : null, memberCall: value)
             }
         }
         if (syntax.class.isOfType(PrimitiveConstructionSyntax.class)) {

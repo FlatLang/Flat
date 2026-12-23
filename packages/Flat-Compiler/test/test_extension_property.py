@@ -27,7 +27,7 @@ class Main {
 
 
 class ExtensionProperty(unittest.TestCase):
-    def check(self, client=MAIN, owner=TOOLS, error=None, span=None, matcher=None, owner_error=False, line=4):
+    def check(self, client=MAIN, owner=TOOLS, error=None, span=None, matcher=None, owner_error=False, line=4, client_error=False):
         with tempfile.TemporaryDirectory() as tmp:
             main, tools = Path(tmp, 'Main.flat'), Path(tmp, 'Tools.flat')
             main.write_text(client)
@@ -51,10 +51,41 @@ class ExtensionProperty(unittest.TestCase):
                 self.assertTrue(report['complete'])
                 record, = report['records']
                 self.assertEqual(record['code'], error)
-                self.assertEqual(Path(record['source']).resolve(), (tools if matcher or owner_error else main).resolve())
+                self.assertEqual(Path(record['source']).resolve(), (tools if (matcher or owner_error) and not client_error else main).resolve())
                 start, end, first, last = span
                 self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=start,
                                                        endColumn=end, startTokenIndex=first, endTokenIndex=last))
+
+    def test_regex_extension_after_instance_miss(self):
+        owner = """package lib
+extension class Tools {
+    public split(Text this, Pattern regex) -> Bool { return true; }
+    public split(Text this, Int n) -> Bool { return true; }
+}
+"""
+        client = r"""package app
+import lib/Text
+import lib/Tools
+import lib/Pattern
+class Main { public static main() {
+    let text = Text()
+    let a = text.split(/\s+/);
+    let b = text.split(1)
+    external { console.log(#{a}, #{b}); }
+} }
+"""
+        types = """package lib
+class Pattern { public construct(visible String pattern) {} }
+class Text { public split(Int n) -> Bool { return false; } }
+"""
+        self.check(client, owner, matcher=types)
+        for source, declarations, line, token in (
+            (client.replace(r'/\s+/', 'null'), owner, 7, 32),
+            (client, owner.replace('public split(Text this, Pattern', 'private split(Text this, Pattern'), 7, 32),
+            (client.replace('import lib/Tools\n', ''), owner, 6, 28),
+        ):
+            self.check(source, declarations, matcher=types, client_error=True, error='type.call-no-match',
+                       line=line, span=(13, 17, token, token + 1))
 
     def test_property_and_call(self):
         self.check()

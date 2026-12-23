@@ -216,7 +216,8 @@ class {
         CallableSignature[] callables, TypeHierarchyComponent? hierarchy,
         Bool safeAccess = false, SourceRange? callRange = null,
         PrimitiveExpressionSyntax[]? sourceArguments = null,
-        Bool sourceTextOnly = false, UserClassSemanticType? enclosingReceiver = null) -> BoundCallExpression {
+        Bool sourceTextOnly = false, UserClassSemanticType? enclosingReceiver = null,
+        PrimitiveMemberCallSyntax? memberCall = null) -> BoundCallExpression {
         let range = callRange ?: receiver?.range
         if (!range) throw Exception("A receiverless call requires a source range")
         let receiverType = safeAccess && receiver && receiver.semanticType.kind() == "nullable" ?
@@ -300,6 +301,12 @@ class {
                 checks.add(checked)
                 calls.add(resolvedCall(checked, receiver, adapted, safeAccess, range, hierarchy))
             }
+        }
+        // An applicable member (including adapted arguments) or ambiguity wins.
+        // Only reuse the already bound operands when every member was rejected.
+        if (memberCall && receiver && checks.isEmpty && exact.applicableCandidates().isEmpty) {
+            let extension = PrimitiveExtensionCall.bind(memberCall, receiver, arguments, context, callables, hierarchy)
+            if (extension) return extension
         }
         let selected = OverloadResolver.resolveChecked(name, candidates, checks, range)
         if (!selected.resolved) {
