@@ -206,6 +206,32 @@ class Main { public static main() {
         self.check(client, owner.replace('chars.measure', 'other.measure'), matcher=box, line=2,
                    error='binding.unresolved-member', span=(65, 70, 16, 17))
 
+    def test_implicit_receiver_method_in_condition(self):
+        owner = """package lib
+extension class Tools {
+    public blank(Text this) -> Bool {
+        if (trim().count == 0) return true
+        return false
+    }
+}
+"""
+        client = """package app
+import lib/Text
+import lib/Tools
+class Main { public static main() {
+    let a = Text(0).blank()
+    let b = Text(1).blank()
+    external { console.log(#{a}, #{b}); }
+} }
+"""
+        text = """package lib
+class Text { public construct(visible Int count) {} public trim() -> Text { return this; } }
+"""
+        self.check(client, owner, matcher=text)
+        for invalid, end in [('null', 23), ('false', 24)]:
+            self.check(client, owner.replace('trim()', f'trim({invalid})'), matcher=text,
+                       error='type.call-no-match', line=4, span=(13, end, 17, 21))
+
     def test_structured_condition(self):
         box = 'package lib\nclass Box { public construct(visible Int count) {} }\n'
         owner = ('package lib\nextension class Tools { public empty(Box this) -> Bool '

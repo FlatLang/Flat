@@ -41,20 +41,24 @@ class {
     }
 
     /** Keep structured and expression bodies on the same implicit lookup path. */
-    public static hasImplicitImport(String name, LocalBinding[] locals, CallableSignature[] callables,
+    public static hasImplicitReceiver(String name, LocalBinding[] locals, CallableSignature[] callables,
         PrimitiveResolvedDeclarationContext? context, SemanticType? owner) -> Bool {
         if (!context) return false
         let scope = context
         if (!scope.lexicalType?.extensionModifierRange) return false
         let ownerValue = owner ? owner.value() : null
-        return !locals.any({ _.name == name }) && locals.any((local) =>
-                local.name == "this" && local.identity.symbolKind == "parameter") &&
-            !callables.any((candidate) => candidate.name == name &&
-                (candidate.callableKind.value == "constructor" ||
-                (ownerValue != null && candidate.ownerType?.value() == ownerValue))) &&
-            callables.any((candidate) => candidate.name == name &&
-                candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
-                candidate.parameterNames().first == "this" && scope.importsExtension(candidate))
+        let input = locals.firstOrNull((local) => local.name == "this" && local.identity.symbolKind == "parameter")
+        if (!input || locals.any({ _.name == name })) return false
+        if (callables.any((candidate) => candidate.name == name &&
+            (candidate.callableKind.value == "constructor" ||
+                (ownerValue != null && candidate.ownerType?.value() == ownerValue)))) return false
+        // Only route a declared receiver method or an imported extension. The
+        // ordinary member binder still checks arguments and selects the overload.
+        let inputType = input.semanticType.value()
+        return callables.any((candidate) => candidate.name == name &&
+            ((candidate.callableKind.value == "instance-method" && candidate.ownerType?.value() == inputType) ||
+             (candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
+                candidate.parameterNames().first == "this" && scope.importsExtension(candidate))))
     }
 
     /** Infer against a matching applied edge, then check conversions from the original operand. */
