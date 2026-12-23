@@ -250,6 +250,26 @@ class Main {
                 span = (3, column, column + 6, start + offset, start + offset + 3)
                 self.check(main, span, fixture=dict(variant, Factory=invalid), code=code, error_source='Factory')
 
+    def test_callback_implicit_interpolation(self):
+        source = '''package app
+class Main {
+    public static main() { Main().run() }
+    public run() {
+        let items = Items()
+        items.forEach({ Console.log("#_") })
+    }
+}
+'''
+        fixture = {
+            'Items': 'package app\nclass Items { public forEach(func(Int x, Int i)) { func(42, 7) } }',
+            'Console': '''package app
+class Console { public static log(String text) { external js { console.log(#{text.text}); } } }''',
+            'String': 'package flat\nclass String { public construct(visible native String text) {} }',
+            'Test': TEST,
+        }
+        self.check(source, fixture=fixture, expected='42\n')
+        self.check(source.replace('#_', '#_:#_:#_'), (6, 9, 51, 30, 43), fixture=fixture)
+
     def test_callback_property_read(self):
         source = '''package app
 class Main {

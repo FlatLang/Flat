@@ -1168,6 +1168,21 @@ testable class {
         expect(array.elementValues().isEmpty).toBe(true)
     }
 
+    async test `callback interpolation consumes implicit inputs in order`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:implicit-interpolation"), "one")
+        let stream = Lexer().lex("{ \"" + '#' + "_:" + '#' + "_\" }")
+        stream.emit("start")
+        let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let syntax = (PrimitiveLambdaSyntax)parsed
+        let contract = FunctionSemanticType([SemanticTypes.intType(), SemanticTypes.intType()], SemanticTypes.stringType())
+        let result = PrimitiveExpressionBinder().bindCallback(syntax, contract, LocalBinding[], CallableSignature[])
+        let lambda = arrayLambda(result.requireExpression())
+        let text = (BoundInterpolatedStringExpression)lambda.body
+        let parts = text.segmentValues()
+        expect(((BoundReferenceExpression)parts.first.expression).name).toBe("_1")
+        expect(((BoundReferenceExpression)parts.last.expression).name).toBe("_2")
+    }
+
     test `binds ordered interpolated string segments`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:primitive-interpolation-bind"), "revision:one"

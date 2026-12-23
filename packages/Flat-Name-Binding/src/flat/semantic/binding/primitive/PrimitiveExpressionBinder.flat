@@ -896,11 +896,14 @@ class {
                 if (locals.none({ _.name == reference.name }) && fields.none({ _.name == reference.name })) {
                     let context = currentDeclarationContext
                     let owners = context ? context.visibleCandidates(reference.name, reference.range) : DeclarationIdentity[]
-                    if (owners.count == 1) {
-                        let methods = callables.filter((candidate) => candidate.callableKind.value == "static-method" &&
-                            candidate.name == value.memberName && candidate.ownerType &&
-                            candidate.ownerType.declarationIdentity.value == owners.first.value &&
-                            context.exportsStaticMethod(candidate))
+                    if (context && owners.count == 1) {
+                        let methods = callables.filter((candidate) => {
+                            let owner = candidate.ownerType
+                            return candidate.callableKind.value == "static-method" &&
+                                candidate.name == value.memberName && owner &&
+                                owner.declarationIdentity.value == owners.first.value &&
+                                context.exportsStaticMethod(candidate)
+                        })
                         if (methods.isNotEmpty) {
                             if (value.suppressImplicitAwait || reference.suppressImplicitAwait || value.chainNavigation)
                                 throw Exception("Static callback call requires ordinary navigation")
@@ -1086,7 +1089,9 @@ class {
                     if (path.pathValues().count != 1) {
                         throw Exception("Generic interpolation binding supports local roots")
                     }
-                    let local = locals.reverse().firstOrNull({ _.name == path.pathValues().first })
+                    let root = path.pathValues().first
+                    let local = root == "_" && implicitParameters.isNotEmpty ? nextImplicitParameter() :
+                        locals.reverse().firstOrNull({ _.name == root })
                     if (!local) throw Exception("Unknown interpolation root '#{path.pathValues().first}'")
                     segments.add(BoundInterpolatedStringSegment(
                         segment.range, null,

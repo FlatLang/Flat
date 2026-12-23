@@ -4792,17 +4792,21 @@ class {
     }
 
     qualifiedStaticMethods(String name, PrimitiveMemberCallSyntax value) -> CallableSignature[] {
-        let owner = declarationContext ? declarationContext.resolve(name, value.range) : null
-        let candidates = constructors.filter((candidate) => candidate.callableKind.value == "static-method" &&
-            candidate.ownerType && (owner ? candidate.ownerType.declarationIdentity.value == owner.value :
-                candidate.ownerType.declarationIdentity.name == name) && candidate.name == value.memberName)
+        let context = declarationContext
+        let owner = context ? context.resolve(name, value.range) : null
+        let candidates = constructors.filter((candidate) => {
+            let target = candidate.ownerType
+            return candidate.callableKind.value == "static-method" && target &&
+                (owner ? target.declarationIdentity.value == owner.value :
+                    target.declarationIdentity.name == name) && candidate.name == value.memberName
+        })
         if (!callbackScope || candidates.isEmpty) return candidates
         if (value.suppressImplicitAwait || value.chainNavigation || value.typeArgumentNames().isNotEmpty ||
             value.namedArgumentValues().isNotEmpty || ((PrimitiveReferenceSyntax)value.receiver).suppressImplicitAwait)
             throw Exception("Static callback call requires ordinary positional arguments")
-        if (!owner) throw Exception("Static callback call requires a resolved owner")
+        if (!context || !owner) throw Exception("Static callback call requires a resolved owner")
         if (boundType && boundType.declarationIdentity.value == owner.value) return candidates
-        let exported = candidates.filter({ declarationContext.exportsStaticMethod(_) })
+        let exported = candidates.filter({ context.exportsStaticMethod(_) })
         if (exported.isEmpty) throw Exception("Static callback method is not exported")
         return exported
     }
