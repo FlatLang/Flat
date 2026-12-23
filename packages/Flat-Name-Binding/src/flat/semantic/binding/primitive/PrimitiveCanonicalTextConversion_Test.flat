@@ -1627,6 +1627,31 @@ testable class {
         expect(textReturn(method.statements().last).value.semanticType.value()).toBe(SemanticTypes.boolType().value())
     }
 
+    async test `array argument distinguishes guarded lexical reads from implicit getters in either source order`() {
+        let array = defaultSource("flat", "Array", "class Array<E> { public construct(native_array E[] data, Int count) {} }")
+        let sink = defaultSource("flat", "Sink", "class Sink { public addAll(Box[] values) {} }")
+        let getter = "public Box remote => fetch() public fetch() -> Box { return this; } "
+        let guarded = "if (branch != null) { args.addAll([remote, branch]); }"
+        let git = "public push(Sink args, Box remote, Box? branch) { " + guarded + " }"
+        let snapshot = "public run(Sink args, Box? source) { let Box? branch = source; " + guarded + " }"
+        let mutable = "public run(Sink args, Box? source) { var Box? branch = source; " + guarded + " }"
+        let orders = [false, true]
+        for (reversed in orders) {
+            let valid = defaultSource("flat", "Box", "class Box { " + getter + git + snapshot + " }")
+            let positive = [array, sink, valid]
+            PrimitiveClassPartitionBinder().bindContexts(reversed ? positive.reverse() : positive)
+            let invalid = defaultSource("flat", "Box", "class Box { " + getter + mutable + " }")
+            let negative = [array, sink, invalid]
+            var Bool rejected = false
+            try { PrimitiveClassPartitionBinder().bindContexts(reversed ? negative.reverse() : negative) }
+            catch (Exception error) {
+                if (!error.message.contains("Array element 'nullable:") || !error.message.contains("cannot convert")) throw error
+                rejected = true
+            }
+            expect(rejected).toBe(true)
+        }
+    }
+
     async test `early null return cannot retain local proofs across getters calls writes or mutable field guards`() {
         String[] bodies = [
             "visible Int count; public run(Box? other) -> Int { if (other == null) { return 0; } other = null; return other.count; }",
