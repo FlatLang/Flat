@@ -124,6 +124,45 @@ class Main {
         self.check(client, owner.replace('count', 'absent'), matcher=box, line=2,
                    error='binding.unresolved-member', span=(62, 68, 17, 18))
 
+    def test_sibling_callback(self):
+        owner = '''package lib
+extension class Tools {
+    public Bool String.ready => check((x) => x == 42)
+    public check(String this, predicate(Int x) -> Bool) -> Bool { return predicate(42); }
+    public ready(String this) -> Bool { return false; }
+}
+'''
+        self.check(owner=owner)
+        self.check(owner=owner.replace('x == 42', 'x'), owner_error=True, line=3,
+                   error='type.call-no-match', span=(33, 48, 12, 20))
+
+    def test_sibling_this_is_an_argument_not_a_receiver_override(self):
+        owner = '''package lib
+extension class Tools {
+    public Bool String.ready => check(this)
+    public check(String this, String other) -> Bool { return this == other; }
+    public ready(String this) -> Bool { return false; }
+}
+'''
+        self.check(owner=owner)
+        self.check(owner=owner.replace(', String other', '').replace('this == other', 'true'),
+                   owner_error=True, line=3, error='type.call-no-match', span=(33, 44, 12, 16))
+
+    def test_imported_implicit_condition(self):
+        matcher = '''package lib
+extension class Matchers { public matches(String this, Int n) -> Bool { return this == "go" && n == 1; } }
+'''
+        owner = '''package lib
+import lib/Matchers
+extension class Tools {
+    public Bool String.ready => true
+    public ready(String this) -> Bool { if (matches(1)) return false; return true; }
+}
+'''
+        self.check(owner=owner, matcher=matcher)
+        self.check(owner=owner.replace('matches(1)', 'matches(false)'), matcher=matcher, line=5,
+                   error='type.call-no-match', span=(45, 59, 27, 31))
+
     def test_sibling_defaults(self):
         owner = '''package lib
 extension class Tools {

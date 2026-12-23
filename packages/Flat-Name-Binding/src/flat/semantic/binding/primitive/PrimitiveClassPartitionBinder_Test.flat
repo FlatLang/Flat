@@ -329,6 +329,48 @@ testable class {
         expect(method.returnType.value()).toBe(SemanticTypes.boolType().value())
     }
 
+    async test `implicit extension conditions prefer siblings before imported methods`() {
+        let library = SourceSnapshotIdentity(SourceIdentity("memory:matchers"), "one")
+        let client = SourceSnapshotIdentity(SourceIdentity("memory:words"), "one")
+        let methods = Lexer().lex("extension class Matchers { public matches(String this, Int n) -> Bool { return n == 1; } }")
+        methods.emit("start")
+        let matcher = PrimitiveClassParser().parse(methods.consumeAll<Token>("data"), library)
+        let provider = PrimitiveSourceBindingContext("lib", library, [matcher])
+        for (sibling in ["", "public matches(String this, Int n) -> Bool { return false; }"]) {
+            let stream = Lexer().lex("extension class Words { public ready(String this) -> Bool { if (matches(1)) return true; return false; } #sibling }")
+            stream.emit("start")
+            let words = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), client)
+            let context = PrimitiveSourceBindingContext("app", client, [words],
+                importValues: [PrimitiveBindingImport("lib/Matchers", words.range)])
+            let contexts = [provider, context]
+            for (index in 0..2) {
+                let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+                let unit = units.firstOrNull({ _.identity.name == "Words" })
+                let statement = unit.functionUnits().firstOrNull({ _.name == "ready" }).statements().first
+                let branch = (BoundIfStatement)statement
+                let call = (BoundCallExpression)branch.condition
+                expect(call.target.ownerType.declarationIdentity.name).toBe(sibling.isEmpty ? "Matchers" : "Words")
+                expect(call.argumentValues().count).toBe(2)
+            }
+        }
+    }
+
+    async test `sibling callback uses the formal after the lexical receiver`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:sibling-callback"), "one")
+        let stream = Lexer().lex("extension class Words { public Bool String.ready => check((x) => x == 42)\n public check(String this, predicate(Int x) -> Bool) -> Bool { return predicate(42); } }")
+        stream.emit("start")
+        let words = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let context = PrimitiveSourceBindingContext("lib", snapshot, [words])
+        let unit = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first
+        let statement = unit.functionUnits().firstOrNull({ _.name == "ready" }).statements().first
+        let returned = (BoundReturnStatement)statement
+        let call = (BoundCallExpression)returned.value
+        expect(call.argumentValues().count).toBe(2)
+        expect(call.argumentValues().first.semanticType.value()).toBe(SemanticTypes.stringType().value())
+        let callback = (BoundLambdaExpression)call.argumentValues().last
+        expect(callback.parameterValues().first.semanticType.value()).toBe(SemanticTypes.intType().value())
+    }
+
     async test `extension getter supplies this before omitted sibling defaults`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:words"), "one")
         let methods = Lexer().lex("extension class Words { public Bool String.ready => check()\n public check(String this, Int start = 0) -> Bool { return start == 0; } }")
