@@ -665,7 +665,10 @@ class {
                     expression.semanticType, target.semanticType,
                     explicit: value.assignmentOperator != "="
                 )
-                if (!conversion.applicable) throw Exception("Member assignment type mismatch")
+                if (!conversion.applicable) throw PrimitiveContextBindingException(BindingDiagnostic(
+                    "binding.member-assignment-type", "Member assignment type mismatch",
+                    SyntaxIslandIdentity(value.range.snapshot, "member-assignment", value.range.startTokenIndex),
+                    value.value.range))
                 result.add(BoundMemberAssignmentStatement(
                     value.range, target, expression, conversion
                 ))

@@ -697,6 +697,8 @@ class {
                 publishedFields, resolver, typeHierarchy, initializingOwner: typeIdentity
             )
         } catch (Exception error) {
+            if (error.class.isOfType(PrimitiveContextBindingException.class) &&
+                ((PrimitiveContextBindingException)error).diagnostic.code == "binding.member-assignment-type") throw error
             throw Exception("Constructor #{owner.name} token #{syntax.range.startTokenIndex}: #{error.message}")
         }
         locals = bodyBinding.locals()
