@@ -26,7 +26,7 @@ class {
                 // Use the enclosing name plan and keep any evaluation setup at the insertion site.
                 let nested = Es6StatementOrchestrator(expressions, this).emit(segment.statement)
                 if (!nested.emitted) return nested
-                code += "{\n" + nested.code + "}"
+                code += "{\n" + nested.requireCode() + "}"
             } else {
                 let emitted = expressions.emit(segment.value)
                 if (!emitted.emitted) return emitted
@@ -36,14 +36,14 @@ class {
                     if (segment.value.semanticType.value() != ArraySemanticType(SemanticTypes.charType()).value())
                         return Es6CodeResult(diagnostic: Es6BackendDiagnostic("es6.invalid-string-backing",
                             "String projection requires native character storage", segment.range))
-                    code += "((data) => Array.isArray(data) ? data.join('') : data)(" + emitted.code + ")"
+                    code += "((data) => Array.isArray(data) ? data.join('') : data)(" + emitted.requireCode() + ")"
                     continue
                 }
                 if (segment.rendering != "identity" &&
                     segment.rendering != "es6-native-string") {
                     throw Exception("Unsupported ES6 external interpolation rendering")
                 }
-                code += emitted.code
+                code += emitted.requireCode()
             }
         }
         return Es6CodeResult(code: code + "\n")
@@ -60,8 +60,8 @@ class {
         if (!label.emitted) return label
         if (!body.emitted) return body
         let prefix = caseValue.defaultCase ? "default:\n" :
-            "case " + label.code + ":\n"
-        return Es6CodeResult(code: prefix + body.code +
+            "case " + label.requireCode() + ":\n"
+        return Es6CodeResult(code: prefix + body.requireCode() +
             (caseValue.fallsThrough ? "" : "break;\n"))
     }
 
@@ -74,10 +74,10 @@ class {
             throw Exception("ES6 switch requires statement, value, and cases")
         }
         if (!value.emitted) return value
-        var String code = value.setup + "switch (" + value.code + ") {\n"
+        var String code = value.setup + "switch (" + value.requireCode() + ") {\n"
         for (caseValue in cases) {
             if (!caseValue.emitted) return caseValue
-            code += caseValue.code
+            code += caseValue.requireCode()
         }
         return Es6CodeResult(code: code + "}\n")
     }
@@ -88,7 +88,7 @@ class {
     ) -> Es6CodeResult {
         if (!statement || !value) throw Exception("ES6 throw requires statement and value")
         if (!value.emitted) return value
-        return Es6CodeResult(code: value.setup + "throw " + value.code + ";\n")
+        return Es6CodeResult(code: value.setup + "throw " + value.requireCode() + ";\n")
     }
 
     public emitCatch(
@@ -106,7 +106,7 @@ class {
             let owner = Es6NameMangler.mangle(caught.declarationIdentity.value)
             guard = "if (!(" + name + " instanceof " + owner + ")) throw " + name + ";\n"
         }
-        return Es6CodeResult(code: "catch (" + name + ") {\n" + indent(guard + body.code) + "}")
+        return Es6CodeResult(code: "catch (" + name + ") {\n" + indent(guard + body.requireCode()) + "}")
     }
 
     public emitTry(
@@ -120,10 +120,10 @@ class {
         }
         if (!tryBody.emitted) return tryBody
         if (!finallyBody.emitted) return finallyBody
-        var String code = "try {\n" + indent(tryBody.code) + "}"
+        var String code = "try {\n" + indent(tryBody.requireCode()) + "}"
         if (catches.isNotEmpty) code += " " + catches.first
         if (statement.finallyValues().isNotEmpty) {
-            code += " finally {\n" + indent(finallyBody.code) + "}"
+            code += " finally {\n" + indent(finallyBody.requireCode()) + "}"
         }
         return Es6CodeResult(code: code + "\n")
     }
@@ -140,9 +140,9 @@ class {
         if (!condition.emitted) return condition
         if (!thenBody.emitted) return thenBody
         if (!elseBody.emitted) return elseBody
-        var String code = condition.setup + "if (" + condition.code + ") {\n" + indent(thenBody.code) + "}"
+        var String code = condition.setup + "if (" + condition.requireCode() + ") {\n" + indent(thenBody.requireCode()) + "}"
         if (statement.elseValues().isNotEmpty) {
-            code += " else {\n" + indent(elseBody.code) + "}"
+            code += " else {\n" + indent(elseBody.requireCode()) + "}"
         }
         return Es6CodeResult(code: code + "\n")
     }
@@ -162,8 +162,8 @@ class {
         if (!body.emitted) return body
         if (!advance.emitted) return advance
         return Es6CodeResult(code:
-            initialization.code + "while (true) {\n" +
-                indent(condition.setup + "if (!(" + condition.code + ")) break;\n" + body.code + advance.code) + "}\n"
+            initialization.requireCode() + "while (true) {\n" +
+                indent(condition.setup + "if (!(" + condition.requireCode() + ")) break;\n" + body.requireCode() + advance.requireCode()) + "}\n"
         )
     }
 
@@ -179,8 +179,8 @@ class {
         if (!body.emitted) return body
         return Es6CodeResult(code:
             condition.setup.count == 0 ?
-                "while (" + condition.code + ") {\n" + indent(body.code) + "}\n" :
-                "while (true) {\n" + indent(condition.setup + "if (!(" + condition.code + ")) break;\n" + body.code) + "}\n"
+                "while (" + condition.requireCode() + ") {\n" + indent(body.requireCode()) + "}\n" :
+                "while (true) {\n" + indent(condition.setup + "if (!(" + condition.requireCode() + ")) break;\n" + body.requireCode()) + "}\n"
         )
     }
 
@@ -198,7 +198,7 @@ class {
             throw Exception("ES6 expression statement requires statement and expression")
         }
         if (!expression.emitted) return expression
-        return Es6CodeResult(code: expression.setup + expression.code + ";\n")
+        return Es6CodeResult(code: expression.setup + expression.requireCode() + ";\n")
     }
 
     public emitInitializedLocal(
@@ -213,7 +213,7 @@ class {
         let name = expressions.storageName(statement.local.symbolIdentity.value)
         let naming = expressions.namePlan
         let hoisted = naming && naming.hoisted(statement.local.symbolIdentity.value)
-        return Es6CodeResult(code: initializer.setup + (hoisted ? "" : "let ") + name + " = " + initializer.code + ";\n" +
+        return Es6CodeResult(code: initializer.setup + (hoisted ? "" : "let ") + name + " = " + initializer.requireCode() + ";\n" +
             (!hoisted && naming ? naming.accessorDeclaration(statement.local.symbolIdentity.value) : ""))
     }
 
@@ -240,7 +240,7 @@ class {
         }
         if (!target.emitted) return target
         if (!value.emitted) return value
-        return Es6CodeResult(code: target.setup + value.setup + target.code + " = " + value.code + ";\n")
+        return Es6CodeResult(code: target.setup + value.setup + target.requireCode() + " = " + value.requireCode() + ";\n")
     }
 
     public emitAssignment(
@@ -267,7 +267,7 @@ class {
             "es6.unlowered-compound-store", "Compound field statement requires target-independent lowering"))
         if (!target.emitted) return target
         if (!value.emitted) return value
-        return Es6CodeResult(code: target.setup + value.setup + target.code + " = " + value.code + ";\n")
+        return Es6CodeResult(code: target.setup + value.setup + target.requireCode() + " = " + value.requireCode() + ";\n")
     }
 
     public emitReturn(
@@ -278,7 +278,7 @@ class {
             throw Exception("ES6 value return requires statement and value")
         }
         if (!value.emitted) return value
-        return Es6CodeResult(code: value.setup + "return " + value.code + ";\n")
+        return Es6CodeResult(code: value.setup + "return " + value.requireCode() + ";\n")
     }
 
     public emitVoidReturn(BoundReturnStatement statement) -> Es6CodeResult {
