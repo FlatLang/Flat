@@ -1047,6 +1047,15 @@ class {
             if (!contract || instance.typeArguments().count != contract.genericParameterNames().count) {
                 throw Exception("Array interface type argument count must match its declaration")
             }
+            // Only direct zero-argument slots are shared by bindMethodBody. An
+            // implements edge alone does not prove that a runtime method exists.
+            if (registerArray && !array.abstractClass && contract.parentTypeNames().isEmpty &&
+                contract.methodValues().all((member) => array.methodValues().any((method) =>
+                    !method.staticMethod && !method.abstractMethod && method.parameterValues().isEmpty &&
+                    method.asyncMethod == (member.declaration()?.asyncMethod ?: false) &&
+                    overridesTraitMethod(array, name, contract, method, member)))) {
+                hierarchy.registerArrayContract(declaration, contract.methodValues().isEmpty)
+            }
             if (!parents.any({ _.value() == declaration.value() })) {
                 publishInterface(contract, declaration, syntaxes, snapshot, hierarchy, published,
                     context ? context.scopeFor(declaration.declarationIdentity) : null)

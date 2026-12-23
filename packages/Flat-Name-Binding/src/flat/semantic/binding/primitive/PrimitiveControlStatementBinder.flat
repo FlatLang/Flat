@@ -1708,7 +1708,7 @@ class {
         }
         if (syntax.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class)) {
             let array = (PrimitiveEmptyArrayConstructionSyntax)syntax
-            let type = currentTypeResolver.declarationContext ? currentTypeResolver.resolve(array.elementTypeName + "[]") :
+            let type = currentTypeResolver.declarationContext || currentHierarchy ? currentTypeResolver.resolve(array.elementTypeName + "[]") :
                 ArraySemanticType(currentTypeResolver.resolve(array.elementTypeName))
             if (type.kind() == "generic-instance") {
                 return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,

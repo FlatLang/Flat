@@ -261,11 +261,7 @@ class {
         if (slot.kind() != "generic-instance") return null
         let contract = (GenericInstanceSemanticType)slot
         if (contract.declarationType.declarationIdentity.name == "Array") return slot
-        if (hierarchy && contract.declarationType.declarationIdentity.declarationKind == "interface" &&
-            contract.typeArguments().count == 1) {
-            let storage = ArraySemanticType(contract.typeArguments().first)
-            if (hierarchy.arrayDistance(storage, contract) >= 0) return storage
-        }
+        if (hierarchy && hierarchy.arrayImplementation(contract) != null) return slot
         return null
     }
 
@@ -285,8 +281,8 @@ class {
             elementType = ((ArraySemanticType)storageType).elementType
         } else if (storageType && storageType.kind() == "generic-instance") {
             let instance = (GenericInstanceSemanticType)storageType
-            if (instance.declarationType.declarationIdentity.name == "Array" &&
-                instance.typeArguments().count == 1) elementType = instance.typeArguments().first
+            if (instance.typeArguments().count == 1 && (instance.declarationType.declarationIdentity.name == "Array" ||
+                (hierarchy && hierarchy.arrayImplementation(instance)))) elementType = instance.typeArguments().first
         }
         let contextualElement = elementType != null
         let elements = BoundExpression[]
@@ -301,28 +297,7 @@ class {
             value.range, ArraySemanticType(elementType), elements
         )
         if (storageType && storageType.kind() == "generic-instance") {
-            let instance = (GenericInstanceSemanticType)storageType
-            // Registered native-array interfaces are projections of existing
-            // storage, not concrete collection allocations.
-            if (instance.declarationType.declarationIdentity.declarationKind == "interface" &&
-                TypeConversions.classify(storage.semanticType, storageType, hierarchy: currentHierarchy).applicable)
-                return storage
-            // A reference-upcast classification is not allocation evidence.
-            // Literal declared storage must invoke its published constructor.
-            let candidates = callables.filter((candidate) =>
-                candidate.callableKind.value == "constructor" && candidate.name == "Array" &&
-                candidate.ownerType.declarationIdentity.value ==
-                    instance.declarationType.declarationIdentity.value
-            ).map({ _.instantiateConstructor(instance.typeArguments()) })
-            let count = BoundLiteralExpression(value.range, SemanticTypes.intType(), "#{elements.count}")
-            let resolution = OverloadResolver.resolve("Array", candidates, null,
-                [storage.semanticType, count.semanticType], value.range)
-            if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
-            let checked = CallTypeChecker.check(resolution.selected, null,
-                [storage.semanticType, count.semanticType], value.range)
-            if (!checked.valid) throw Exception(checked.diagnostic.message)
-            return BoundCallExpression(value.range, checked.semanticType, resolution.selected,
-                [storage, count], checked.argumentConversions())
+            return PrimitiveStringAdapter.materializeArrayLiteral(value, storage, storageType, callables, hierarchy)
         }
         return storage
     }

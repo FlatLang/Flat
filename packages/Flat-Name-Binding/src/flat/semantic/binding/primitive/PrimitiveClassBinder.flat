@@ -3038,7 +3038,7 @@ class {
         }
         if (syntax.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class)) {
             let value = (PrimitiveEmptyArrayConstructionSyntax)syntax
-            let type = declarationContext ? typeOf(value.elementTypeName + "[]") : ArraySemanticType(typeOf(value.elementTypeName))
+            let type = declarationContext || typeHierarchy ? typeOf(value.elementTypeName + "[]") : ArraySemanticType(typeOf(value.elementTypeName))
             if (type.kind() == "generic-instance") {
                 return expression(PrimitiveConstructionSyntax(value.range, "Array", PrimitiveExpressionSyntax[],
                     [value.elementTypeName]), receiver, fields, locals)

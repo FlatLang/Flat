@@ -102,8 +102,10 @@ testable class {
         let source = GenericInstanceSemanticType(buffer, [SemanticTypes.intType()])
         let target = GenericInstanceSemanticType(sequence, [SemanticTypes.intType()])
         expect(TypeConversions.classify(source, target, hierarchy: component).applicable).toBe(true)
+        expect(TypeConversions.classify(ArraySemanticType(SemanticTypes.intType()), source,
+            hierarchy: component).applicable).toBe(false)
         expect(TypeConversions.classify(ArraySemanticType(SemanticTypes.intType()), target,
-            hierarchy: component).applicable).toBe(true)
+            hierarchy: component).applicable).toBe(false)
         expect(TypeConversions.classify(ArraySemanticType(SemanticTypes.boolType()), target,
             hierarchy: component).applicable).toBe(false)
         expect(TypeConversions.classify(ArraySemanticType(SemanticTypes.intType()), target).applicable).toBe(false)

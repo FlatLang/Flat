@@ -4520,9 +4520,9 @@ testable class {
     async test `collection literal projection`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [
-            "class Array<E> implements List<E> { public construct(native_array E[] data, Int count) {} }",
+            "class Array<E> implements List<E> { public construct(native_array E[] data, Int count) {} public probe() -> Int { return 17; } }",
             "class String { public construct(visible native String text) {} }",
-            "class Option { public parse(List<String> keys) {} }",
+            "class Option { public parse(List<String> keys) -> Int { return keys.probe(); } }",
             "class Reader { public static run() -> Option { let cli = Option(); if (true) cli.parse([\"-t\"]); return cli; } }"
         ]
         for (source in sources) {
@@ -4532,7 +4532,7 @@ testable class {
             let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
             let traits = PrimitiveInterfaceSyntax[]
             if (contexts.isEmpty) {
-                let contract = Lexer().lex("trait List<T> {}")
+                let contract = Lexer().lex("trait List<T> { public probe() -> Int }")
                 contract.emit("start")
                 traits.add(PrimitiveInterfaceParser().parse(contract.consumeAll<Token>("data"), snapshot, 100))
             }
@@ -4543,6 +4543,19 @@ testable class {
             let reader = units.firstOrNull({ _.identity.name == "Reader" })
             let method = reader.functionUnits().firstOrNull({ _.name == "run" })
             expect(method.returnType.kind()).toBe("user-class")
+            Object branchSource = method.statements()[1]
+            BoundIfStatement branch = (BoundIfStatement)branchSource
+            Object statementSource = branch.thenValues().first
+            BoundExpressionStatement statement = (BoundExpressionStatement)statementSource
+            let parse = (BoundCallExpression)statement.expression
+            Object argument = parse.argumentValues().first
+            BoundConversionExpression upcast = (BoundConversionExpression)argument
+            expect(upcast.conversion.conversionKind).toBe("reference-upcast")
+            Object constructed = upcast.value
+            BoundCallExpression collection = (BoundCallExpression)constructed
+            expect(collection.target.name).toBe("Array")
+            expect(collection.argumentValues().first.semanticType.kind()).toBe("array")
+            expect(collection.argumentConversions().first.conversionKind).toBe("identity")
         }
     }
 
@@ -7022,7 +7035,7 @@ testable class {
         // to Compiler integration, not this method-readiness regression.
         let ownerStream = Lexer().lex(
             "class Array<E> { visible var Int count; visible native_array var E[] data; " +
-            "this[Int index] <=> data[index] construct() {} public E first => data[0] }"
+            "this[Int index] <=> data[index] construct() {} public add(E value) {} public E first => data[0] }"
         )
         ownerStream.emit("start")
         let ownerSnapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-removal-owner"), "one")
@@ -7061,7 +7074,7 @@ testable class {
             let returnedObject = (Object)statements[statements.count - 1]
             let returned = (BoundReturnStatement)returnedObject
             expect(returned.requiredType.value()).toBe(method.returnType.value())
-            expect(returned.conversion.applicable).toBe(true)
+            expect(returned.conversion.conversionKind).toBe("identity")
             expect(returned.conversion.fromType.value()).toBe(returned.value.semanticType.value())
             expect(returned.conversion.toType.value()).toBe(method.returnType.value())
         }
@@ -7488,12 +7501,12 @@ testable class {
         expect(failure != null).toBe(true)
     }
 
-    async test `returns array through registered declared parent`() {
+    async test `returns constructed array through registered declared parent`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-parent"), "one")
         let contracts = Lexer().lex("trait Sequence<E> { size() -> Int }")
         contracts.emit("start")
         let contract = PrimitiveInterfaceParser().parse(contracts.consumeAll<Token>("data"), snapshot)
-        let stream = Lexer().lex("class Factory { read(Int[] values) -> Sequence<Int> { return values; } }")
+        let stream = Lexer().lex("class Factory { read(Buffer<Int> values) -> Sequence<Int> { return values; } }")
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let arrayStream = Lexer().lex("class Buffer<E> implements Sequence<E> { size() -> Int { return 0; } }")

@@ -44,7 +44,7 @@ class DefaultGetter(unittest.TestCase):
         main = '''package app
 import flat/datastruct/list/List
 class Main {
-    public parse(List<String> args) { external js { console.log(#{args}.length); } }
+    public parse(List<String> keys) { let result = keys.probe(); external js { console.log(#{result}); } }
     public static main() {
         let cli = Main()
         if (true) cli.parse(["-t", "es6"])
@@ -52,17 +52,31 @@ class Main {
 }
 '''
         fixture = {
-            'List': 'package flat/datastruct/list\ntrait List<T> {}',
+            'List': 'package flat/datastruct/list\ntrait List<T> { public probe() -> Int }',
             'Array': ('package flat/datastruct/list\nclass Array<E> implements List<E> '
-                      '{ public construct(native_array E[] data, Int n) {} }'),
+                      '{ public construct(native_array E[] data, visible Int n) {} public probe() -> Int { return n; } }'),
             'Test': TEST,
             'String': 'package flat\nclass String { public construct(visible native String text) {} }',
         }
         self.check(main, fixture=fixture, expected='2\n')
-        self.check(main.replace('"es6"', 'false'), (7, 36, 41, 52, 53), fixture=fixture,
+        returned = main.replace('    public static main()',
+                                '    public keys() -> List<String> { return ["-t", "es6"]; }\n    public static main()')
+        self.check(returned.replace('cli.parse(["-t", "es6"])', 'cli.parse(cli.keys())'), fixture=fixture, expected='2\n')
+        constructed = main.replace('    public parse', '    public construct(List<String> keys) { parse(keys); }\n    public parse')
+        self.check(constructed.replace('let cli = Main()\n        if (true) cli.parse', 'let cli = Main'),
+                   fixture=fixture, expected='2\n')
+        self.check(main.replace('"es6"', 'false'), (7, 36, 41, 61, 62), fixture=fixture,
                    code='type.array-element-conversion')
         unrelated = dict(fixture, Array=fixture['Array'].replace(' implements List<E>', ''))
-        self.check(main, (7, 19, 22, 45, 46), fixture=unrelated)
+        self.check(main, (7, 19, 22, 54, 55), fixture=unrelated)
+
+        raw = main.replace('    public static main()',
+                           '    public forward(native_array String[] raw) { parse(raw); }\n    public static main()')
+        self.check(raw, (5, 49, 59, 48, 52), fixture=fixture)
+        unimplemented = dict(fixture, Array=fixture['Array'].replace('public probe() -> Int { return n; }', ''))
+        self.check(main, (7, 19, 22, 54, 55), fixture=unimplemented)
+        missing = dict(fixture, Array=fixture['Array'].replace('native_array E[] data, ', ''))
+        self.check(main, (7, 29, 42, 58, 63), fixture=missing)
 
     def test_nested_named_constructor_callback(self):
         source = '''package app

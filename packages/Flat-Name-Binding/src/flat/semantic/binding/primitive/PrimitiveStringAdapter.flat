@@ -87,12 +87,15 @@ class {
         SemanticType required, CallableSignature[] callables, TypeHierarchyComponent? hierarchy) -> BoundExpression {
         if (!syntax || !syntax.class.isOfType(PrimitiveArraySyntax.class) ||
             !value.class.isOfType(BoundArrayExpression.class) || required.kind() != "generic-instance") return value
-        let instance = (GenericInstanceSemanticType)required
+        var GenericInstanceSemanticType instance = (GenericInstanceSemanticType)required
         let storage = (BoundArrayExpression)value
         let type = (ArraySemanticType)storage.semanticType
-        // An interface projection uses the native storage, never a trait constructor.
-        if (instance.declarationType.declarationIdentity.declarationKind == "interface" &&
-            hierarchy && hierarchy.arrayDistance(type, instance) >= 0) return value
+        if (instance.declarationType.declarationIdentity.declarationKind == "interface") {
+            if (!hierarchy || hierarchy.arrayDistance(type, instance) >= 0) return value
+            let implementation = hierarchy.arrayImplementation(instance)
+            if (!implementation) return value
+            instance = implementation
+        } else if (instance.declarationType.declarationIdentity.name != "Array") return value
         if (instance.typeArguments().count != 1 ||
             instance.typeArguments().first.value() != type.elementType.value()) return value
         let candidates = callables.filter((candidate) => candidate.callableKind.value == "constructor" &&
@@ -102,7 +105,9 @@ class {
         let count = BoundLiteralExpression(value.range, SemanticTypes.intType(), "#{storage.elementValues().count}")
         let resolution = OverloadResolver.resolve(instance.declarationType.declarationIdentity.name, candidates, null,
             [value.semanticType, count.semanticType], value.range, hierarchy)
-        if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
+        if (!resolution.resolved) throw PrimitiveContextBindingException(BindingDiagnostic(
+            resolution.diagnostic.code, resolution.diagnostic.message,
+            SyntaxIslandIdentity(value.range.snapshot, "array-constructor", value.range.startTokenIndex), value.range))
         let checked = CallTypeChecker.check(resolution.selected, null,
             [value.semanticType, count.semanticType], value.range, hierarchy)
         if (!checked.valid) throw Exception(checked.diagnostic.message)

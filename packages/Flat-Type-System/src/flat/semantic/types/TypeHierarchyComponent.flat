@@ -41,6 +41,17 @@ class {
         rootDeclaration = declaration
     }
 
+    // Direct contracts whose dispatch slots the binder proved on the selected owner.
+    var String[] arrayContracts = String[]
+    var String[] arrayMarkers = String[]
+
+    public registerArrayContract(UserClassSemanticType contract, Bool marker) {
+        if (sealed || !contract || contract.declarationIdentity.declarationKind != "interface")
+            throw Exception("Array contract requires an interface before sealing")
+        arrayContracts.add(contract.value())
+        if (marker) arrayMarkers.add(contract.value())
+    }
+
     /** Registers the language array declaration explicitly, never by its spelling. */
     public registerArrayDeclaration(UserClassSemanticType declaration) {
         if (sealed || !declaration || arrayDeclaration) {
@@ -49,9 +60,22 @@ class {
         arrayDeclaration = declaration
     }
 
+    /** Allocation evidence for literals, not a conversion from raw storage. */
+    public arrayImplementation(GenericInstanceSemanticType contract) -> GenericInstanceSemanticType {
+        requireValid()
+        if (!arrayDeclaration || contract.typeArguments().count != 1) return null
+        if (!arrayContracts.contains(contract.declarationType.value())) return null
+        let element = contract.typeArguments().first
+        let instance = GenericInstanceSemanticType(arrayDeclaration, [element])
+        if (genericDistance(instance, contract) < 1) return null
+        return instance
+    }
+
     public arrayDistance(ArraySemanticType source, GenericInstanceSemanticType target) -> Int {
         requireValid()
-        if (!arrayDeclaration || source.dimensions != 1) return -1
+        // Only explicitly proven, memberless marker contracts can use raw storage.
+        if (!arrayDeclaration || source.dimensions != 1 ||
+            !arrayMarkers.contains(target.declarationType.value())) return -1
         return genericDistance(GenericInstanceSemanticType(arrayDeclaration, [source.elementType]), target)
     }
 
