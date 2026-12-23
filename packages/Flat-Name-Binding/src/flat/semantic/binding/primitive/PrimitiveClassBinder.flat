@@ -4382,9 +4382,12 @@ class {
         BoundReferenceExpression? receiver,
         BoundFieldUnit[] fields
     ) -> BoundExpression {
-        let method = boundSyntax.methodValues().firstOrNull((candidate) =>
-            candidate.range.startTokenIndex ==
-                target.identity.declaration.syntaxIdentity.ordinal
+        let owner = scopedTypeResolver && scopedTypeResolver.implementationOwner ?
+            scopedTypeResolver.implementationOwner : boundSyntax
+        if (!owner) throw Exception("Named call target '#{target.name}' has no source defaults")
+        let method = owner.methodValues().firstOrNull((candidate) =>
+            candidate.range.snapshot == target.identity.declaration.syntaxIdentity.snapshot &&
+            candidate.range.startTokenIndex == target.identity.declaration.syntaxIdentity.ordinal
         )
         if (!method) throw Exception(
             "Named call target '#{target.name}' has no source defaults"
