@@ -104,6 +104,17 @@ class Main {
         self.check(source.replace('let map', 'var map'),
                    ('type.call-no-match', "No overload of 'use'", (8, 17, 8, 28), (37, 43)))
 
+    def test_invalid_index_in_structured_cast_assignment(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        var Int n = 1; if (true) { n = (Int)n[0]; }
+    }
+}
+'''
+        self.check(source, ('semantic.primitive-expression', 'Array access requires an array receiver',
+                            (4, 40, 4, 49)))
+
     def test_guarded_index_after_assignment(self):
         source = '''package probe
 class Main {
