@@ -203,7 +203,11 @@ class {
         let Int[] memberIndexes = retainedIndexes.take(count)
         var Int arrow = findTopLevelArrow(memberTokens)
         var String memberKind = classify(memberTokens)
-        var String memberName = findName(memberTokens, memberKind)
+        let memberName = findName(memberTokens, memberKind)
+        if (memberName == null) {
+            rejectSyntax("Non-braced member requires a name")
+            return SyntaxIsland[]
+        }
         var Int headerEndOffset = arrow < 0 ? memberTokens.count : arrow
         var Int headerEndIndex = arrow < 0 ? memberIndexes.last + 1 : indexAt(memberIndexes, arrow)
         var Location headerEndLocation = arrow < 0 ? endLocation(memberTokens.last) : tokenAt(memberTokens, arrow).location
