@@ -90,6 +90,10 @@ BODY
         for label, prefix in [('external', '"{\\n" + nested.'), ('switch', '"case " + label.'),
                               ('local', 'name + " = " + initializer.'), ('throw', '"throw " + value.')]:
             accesses[label] = 'result.' + statements.split(prefix, 1)[1].split(' + ', 1)[0]
+        control = WRITER.with_name('Es6StatementOrchestrator.flat').read_text()
+        for label, prefix in [('latch', '"if (!(" + condition.'), ('label', '" === " + label.'),
+                              ('selected', '" = " + selected.')]:
+            accesses[label] = 'result.' + control.split(prefix, 1)[1].split(' + ', 1)[0]
         accesses['unchecked'] = 'result.code'
         with tempfile.TemporaryDirectory() as tmp:
             files = []
