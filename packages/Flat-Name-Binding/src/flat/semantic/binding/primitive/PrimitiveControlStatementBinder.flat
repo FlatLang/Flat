@@ -1771,7 +1771,8 @@ class {
                         let arguments = value.argumentValues().map({ classExpression(_, receiver, fields, locals, callables) })
                         return PrimitiveStringAdapter.call(value.memberName, candidates, null, arguments,
                             currentTypeResolver?.declarationContext, callables, currentHierarchy,
-                            callRange: value.range, sourceArguments: value.argumentValues(), sourceTextOnly: true)
+                            callRange: value.range, sourceArguments: value.argumentValues(), sourceTextOnly: true,
+                            enclosingReceiver: receiver ? currentTypeResolver?.receiverType : null)
                     }
                 }
             }
@@ -1864,7 +1865,8 @@ class {
             }
             if (candidates.isNotEmpty) {
                 return PrimitiveStringAdapter.call(value.memberName, candidates, owner, arguments,
-                    currentTypeResolver ? currentTypeResolver.declarationContext : null, callables, currentHierarchy, sourceArguments: value.argumentValues())
+                    currentTypeResolver?.declarationContext, callables, currentHierarchy, sourceArguments: supplied,
+                    enclosingReceiver: receiver ? currentTypeResolver?.receiverType : null)
             }
         }
         if (syntax.class.isOfType(PrimitiveConstructionSyntax.class)) {
@@ -1907,7 +1909,8 @@ class {
             if (candidates.isNotEmpty) {
                 return PrimitiveStringAdapter.call(value.typeName, candidates, null, arguments,
                     currentTypeResolver.declarationContext, callables, currentHierarchy, callRange: value.range,
-                    sourceArguments: value.argumentValues())
+                    sourceArguments: value.argumentValues(),
+                    enclosingReceiver: receiver ? currentTypeResolver?.receiverType : null)
             }
         }
         if (syntax.class.isOfType(PrimitiveCallSyntax.class)) {
@@ -2028,7 +2031,8 @@ class {
                 try {
                     return PrimitiveStringAdapter.call(value.name, constructorCandidates, null, arguments,
                         currentTypeResolver.declarationContext, callables, currentHierarchy, callRange: value.range,
-                        sourceArguments: value.argumentValues())
+                        sourceArguments: value.argumentValues(),
+                        enclosingReceiver: receiver ? currentTypeResolver?.receiverType : null)
                 } catch (Exception error) {
                     let evidence = constructorCandidates.map((candidate) =>
                         candidate.identity.value + "; expected=(" + candidate.parameterTypes().map({ _.value() }).join(",") +
@@ -2048,7 +2052,8 @@ class {
             if (receiver && candidates.isNotEmpty) {
                 return PrimitiveStringAdapter.call(value.name, candidates, receiver, arguments,
                     currentTypeResolver.declarationContext, callables, currentHierarchy,
-                    callRange: value.range, sourceArguments: value.argumentValues(), sourceTextOnly: true)
+                    callRange: value.range, sourceArguments: value.argumentValues(), sourceTextOnly: true,
+                    enclosingReceiver: receiver ? currentTypeResolver?.receiverType : null)
             }
         }
         if (syntax.class.isOfType(PrimitiveArraySyntax.class)) {
