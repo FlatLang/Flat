@@ -1614,7 +1614,13 @@ class {
                         parameter.name, parameter.identity, parameter.semanticType
                     ))
                 }
-                if (defaultSource.class.isOfType(PrimitiveLambdaSyntax.class)) {
+                if (method && method.staticMethod && type.kind() == "function" &&
+                    defaultSource.class.isOfType(PrimitiveReferenceSyntax.class) &&
+                    !defaultLocals.any({ _.name == ((PrimitiveReferenceSyntax)defaultSource).name }) &&
+                    !fields.any({ _.name == ((PrimitiveReferenceSyntax)defaultSource).name })) {
+                    let contract = (FunctionSemanticType)type
+                    defaultValue = bindReceiverCallback((PrimitiveReferenceSyntax)defaultSource, null, contract, contract)
+                } else if (defaultSource.class.isOfType(PrimitiveLambdaSyntax.class)) {
                     bound = PrimitiveExpressionBinder().bind(
                         defaultSource, requiredType: type, locals: defaultLocals,
                         declarationContext: declarationContext
@@ -1836,10 +1842,15 @@ class {
         return false
     }
 
-    bindReceiverCallback(PrimitiveReferenceSyntax reference, BoundReferenceExpression receiver,
+    bindReceiverCallback(PrimitiveReferenceSyntax reference, BoundReferenceExpression? receiver,
         FunctionSemanticType contract, FunctionSemanticType declaration, Bool allowPrefix = false) -> BoundLambdaExpression {
         let inputs = contract.parameterTypes()
-        let candidates = implicitInstanceCandidates(reference.name, receiver).filter((method) =>
+        let receiverType = receiver ? receiver.semanticType : null
+        let methods = receiver ? implicitInstanceCandidates(reference.name, receiver) :
+            constructors.filter((candidate) => candidate.name == reference.name &&
+                candidate.callableKind.value == "static-method" && boundType &&
+                candidate.ownerType.value() == boundType.value() && candidate.lazyParameters().isEmpty)
+        let candidates = methods.filter((method) =>
             method.asyncFunction == contract.asyncFunction && method.returnType.value() == contract.returnType.value() &&
             method.parameterTypes().count <= inputs.count && method.genericParameters().isEmpty)
         // Prefer a full match. Only the invocation consumes a prefix: the
@@ -1849,13 +1860,19 @@ class {
         while (count >= 0) {
             let arity = count
             resolution = OverloadResolver.resolve(reference.name,
-                candidates.filter({ _.parameterTypes().count == arity }), receiver.semanticType,
+                candidates.filter({ _.parameterTypes().count == arity }), receiverType,
                 inputs.take(arity), reference.range, hierarchy: typeHierarchy)
             if (resolution.resolved || resolution.applicableCandidates().isNotEmpty || !allowPrefix) break
             count--
         }
+        if (!resolution.resolved && !receiver) {
+            let diagnostic = resolution.diagnostic
+            throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
+                SyntaxIslandIdentity(reference.range.snapshot, "callback-reference", reference.range.startTokenIndex),
+                reference.range, candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
+        }
         if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
-        let checked = CallTypeChecker.check(resolution.selected, receiver.semanticType, inputs.take(count), reference.range, typeHierarchy)
+        let checked = CallTypeChecker.check(resolution.selected, receiverType, inputs.take(count), reference.range, typeHierarchy)
         if (!checked.valid) throw Exception(checked.diagnostic.message)
         let parameters = BoundFunctionParameter[]
         let arguments = BoundExpression[]
@@ -1869,9 +1886,11 @@ class {
             index++
         }
         let body = BoundCallExpression(reference.range, checked.semanticType, checked.target, receiver,
-            arguments, checked.argumentConversions(), receiverConversion: TypeConversions.classifyReceiver(
-                receiver.semanticType, checked.target.receiverType(), typeHierarchy))
-        return BoundLambdaExpression(reference.range, contract, parameters, [receiver], body,
+            arguments, checked.argumentConversions(), receiverConversion: receiver ? TypeConversions.classifyReceiver(
+                receiver.semanticType, checked.target.receiverType(), typeHierarchy) : null)
+        let captures = BoundReferenceExpression[]
+        if (receiver) captures.add(receiver)
+        return BoundLambdaExpression(reference.range, contract, parameters, captures, body,
             declarationContract: declaration, resultBoxingConstructor: PrimitiveExpressionBinder.callbackBoxingConstructor(
                 contract.returnType, declaration, declarationContext, constructors))
     }

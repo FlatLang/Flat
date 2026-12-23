@@ -402,6 +402,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: sibling callback uses the formal after the lexical receiver
 - bind: primitive/PrimitiveClassPartitionBinder: explicit local receiver finds same extension method without self import
 - bind: primitive/PrimitiveClassPartitionBinder: callback captures extension parameter without inventing instance receiver
+- bind: primitive/PrimitiveClassPartitionBinder: static callback default selects a matching owner method
 - bind: primitive/PrimitiveClassPartitionBinder: extension getter supplies this before omitted sibling defaults
 - bind: primitive/PrimitiveClassPartitionBinder: qualified extension property publishes one lexical receiver
 - bind: primitive/PrimitiveClassPartitionBinder: ordinary owner import exposes public extensions with receiver and trailing defaults

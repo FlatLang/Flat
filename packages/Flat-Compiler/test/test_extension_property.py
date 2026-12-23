@@ -80,6 +80,27 @@ class Main { public static main() {
         ):
             self.check(source, declaration, error='type.call-no-match', span=span, line=5)
 
+    def test_static_callback_default(self):
+        owner = """package lib
+class Scan {
+    public static next(Int n, Int step = 1) -> Int { return n + step; }
+    public static read(Int n, advance(Int, Int) -> Int = next) -> Int { return advance(n, 2); }
+}
+"""
+        client = """package app
+import lib/Scan
+class Main { public static main() {
+    let a = Scan.read(40)
+    let b = Scan.read(40, (x, y) => x - y)
+    external { console.log(#{a} === 42, #{b} !== 38); }
+} }
+"""
+        self.check(client, owner)
+        wrong = owner.replace('Int step = 1', 'Bool step = true').replace('n + step', 'n')
+        for source, token in [(wrong, 40), (owner.replace('static next', 'next'), 41)]:
+            self.check(client, source, error='type.call-no-match', owner_error=True,
+                       line=4, span=(58, 62, token, token + 1))
+
     def test_sibling_inside_callback(self):
         owner = """package lib
 extension class Tools {
