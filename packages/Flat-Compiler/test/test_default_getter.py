@@ -877,6 +877,28 @@ class Failure {
         self.check(source, fixture=fixture, expected='first\nsecond\n')
         self.check(source.replace('let a =', 'var Failure? a ='), (10, 9, 23, 73, 79), fixture=fixture)
 
+    def test_qualified_lookup_segments(self):
+        source = '''package app
+class Main {
+    public static main() { Main().run() }
+    public run() {
+        let root = Root()
+        let context = Context()
+        expect(root.lookup(["library", "Example", "value"], context).found).toBe(true)
+    }
+}
+'''
+        fixture = {'Root': '''package app
+class Root {
+    visible Bool found = true
+    public lookup(String[] segments, Context context) -> Root { return this }
+}
+''', 'Context':'package app\nclass Context {}',
+                   'Test': TEST, 'String': 'package flat\nclass String { public construct(visible native String text) {} }'}
+        self.check(source, fixture=fixture, expected='true\n')
+        for invalid, end in [('null', 71), ('1', 68), ('false', 72)]:
+            self.check(source.replace('"Example"', invalid), (7, 9, end, 36, 55), fixture=fixture)
+
     def test_default_getters(self):
         self.check()
 

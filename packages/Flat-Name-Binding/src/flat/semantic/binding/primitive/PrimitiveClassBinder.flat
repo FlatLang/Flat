@@ -2756,15 +2756,16 @@ class {
             }
             let arguments = BoundExpression[]
             let suppliedArguments = value.argumentValues()
+            var CallableSignature[] arrayCandidates = CallableSignature[]
+            if (suppliedArguments.any({ _.class.isOfType(PrimitiveArraySyntax.class) })) {
+                if (contextOwner.kind() == "generic-instance") arrayCandidates = appliedInstanceCandidates(
+                    (GenericInstanceSemanticType)contextOwner, value.memberName, constructors, typeHierarchy, instanceLookup)
+                else if (contextOwner.kind() == "user-class" && typeHierarchy) arrayCandidates = inheritedInstanceCandidates(
+                    contextOwner, value.memberName, constructors, typeHierarchy, declarationContext)
+            }
             for (argument in suppliedArguments) {
-                var SemanticType? expected = null
-                if (argument.class.isOfType(PrimitiveArraySyntax.class) && owner.semanticType.kind() == "generic-instance") {
-                    // Apply the receiver before inferring native storage from literal elements.
-                    let applied = appliedInstanceCandidates((GenericInstanceSemanticType)owner.semanticType,
-                        value.memberName, constructors, typeHierarchy)
-                    expected = PrimitiveExpressionBinder.literalArgumentType(argument, applied,
-                        suppliedArguments.count, arguments.count, typeHierarchy)
-                }
+                let expected = PrimitiveExpressionBinder.literalArgumentType(argument, arrayCandidates,
+                    suppliedArguments.count, arguments.count, typeHierarchy)
                 arguments.add(expression(argument, receiver, fields, locals, expected))
             }
             if (owner.semanticType.value() == SemanticTypes.charType().value() &&

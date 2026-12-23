@@ -629,6 +629,35 @@ testable class {
         }
     }
 
+    async test `nested lookup receives declared array storage`() {
+        let sources = ["class Test<X> { public construct(visible X data) {} public toBe(X other, String? message = null) => true\n public static expect<T>(T obj) => Test<T>(obj)\n public static expect(func()) => Test<func()>(func) }",
+            "class String { public construct(visible native String text) {} }",
+            "class Root { visible Bool found = true; public lookup(String[] path, Int index) -> Root { return this; } }",
+            "class Consumer { public run() { let root = Root(); expect(root.lookup([\"a\", \"b\"], 0).found).toBe(true); } }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lookup-array:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let defaults = PrimitiveDefaultImport[]
+            if (contexts.count == 3) defaults.add(PrimitiveDefaultImport("library/Test", true))
+            contexts.add(PrimitiveSourceBindingContext(contexts.isEmpty ? "library" : contexts.count == 1 ? "flat" : "app", snapshot, [syntax],
+                defaultImports: defaults))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let consumer = units.firstOrNull({ _.identity.name == "Consumer" })
+            let body = consumer.functionUnits().firstOrNull({ _.name == "run" }).statements()
+            Object source = body.last
+            let statement = (BoundExpressionStatement)source
+            let assertion = (BoundCallExpression)statement.expression
+            let selected = (BoundCallExpression)assertion.receiver
+            expect(selected.target.name).toBe("expect")
+            expect(selected.argumentValues().first.semanticType.value()).toBe(SemanticTypes.boolType().value())
+        }
+    }
+
     async test `configured static overloads bind getters calls and binary operands in structured assertion chains`() {
         let sources = ["class Test<X> { public construct(visible X data) {} public toBe(X other, String? message = null) => true\n public static expect<T>(T obj) => Test<T>(obj)\n public static expect(func()) => Test<func()>(func) }",
             "class Base { public generateNodes() => false }",
