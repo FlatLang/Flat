@@ -459,9 +459,11 @@ class {
     }
 
     /** Nested statement expressions retain the enclosing callback's semantic authority. */
-    public bindNested(PrimitiveExpressionSyntax syntax, LocalBinding[] locals, CallableSignature[] callables) -> PrimitiveExpressionBindingResult {
+    public bindNested(PrimitiveExpressionSyntax syntax, LocalBinding[] locals, CallableSignature[] callables,
+        PrimitiveStructuralTypeResolver? resolver = null, TypeHierarchyComponent? hierarchy = null) -> PrimitiveExpressionBindingResult {
         return bind(syntax, locals: locals, callables: callables,
-            hierarchy: currentHierarchy, declarationContext: currentDeclarationContext)
+            hierarchy: currentHierarchy ?: hierarchy, declarationContext: currentDeclarationContext ?: resolver?.declarationContext,
+            typeResolver: resolver)
     }
 
     public bind(
@@ -471,7 +473,8 @@ class {
         CallableSignature[] callables = CallableSignature[],
         Bool explicitConversion = false,
         TypeHierarchyComponent? hierarchy = null,
-        PrimitiveResolvedDeclarationContext? declarationContext = null
+        PrimitiveResolvedDeclarationContext? declarationContext = null,
+        PrimitiveStructuralTypeResolver? typeResolver = null
     ) -> PrimitiveExpressionBindingResult {
         currentHierarchy = hierarchy
         currentDeclarationContext = declarationContext
@@ -505,7 +508,7 @@ class {
                     ))
                 }
             }
-            var BoundExpression expression = bindSyntax(syntax, locals, callables, requiredType)
+            var BoundExpression expression = bindSyntax(syntax, locals, callables, requiredType, typeResolver: typeResolver)
             if (requiredType && requiredType.kind() == "function") expression = adaptCallbackReference(
                 expression, (FunctionSemanticType)requiredType, currentDeclarationContext, callables)
             return convertBound(expression, requiredType, explicitConversion, currentHierarchy)
@@ -1048,9 +1051,9 @@ class {
         if (syntax.class.isOfType(PrimitiveCastSyntax.class)) {
             let value = (PrimitiveCastSyntax)syntax
             let operand = bindSyntax(value.value, locals, callables)
-            let target = namedType(value.typeName)
+            let target = typeResolver && currentDeclarationContext ? typeResolver.resolve(value.typeName) : namedType(value.typeName)
             let conversion = TypeConversions.classify(
-                operand.semanticType, target, explicit: true
+                operand.semanticType, target, explicit: true, hierarchy: currentHierarchy
             )
             if (conversion.conversionKind == "numeric-unboxing") {
                 throw PrimitiveContextBindingException(BindingDiagnostic(

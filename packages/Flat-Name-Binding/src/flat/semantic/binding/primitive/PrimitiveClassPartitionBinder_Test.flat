@@ -4280,6 +4280,24 @@ testable class {
         expect(parameter.constraint.value()).toBe(unit.semanticType.value())
     }
 
+    async test `cast indexed arguments retain canonical key context in constructors`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nested-key"), "one")
+        let sources = ["class String { public construct(native String text) {} }",
+            "class Table<K> { this[K key] -> Int { get { return 42; } } }",
+            "class Use { Int n = 0; public construct(Table<String> table) { n = read((Int)table[\"name\"]); } read(Int value) -> Int => value }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        var Int offset
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, offset))
+            offset += 100
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("flat", snapshot, syntaxes)]).typeUnits()
+        expect(units.count).toBe(3)
+    }
+
     async test `indexed source text constructs the canonical key after substitution`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:text-key"), "one")
         let sources = ["class String { public construct(native String text) {} }",

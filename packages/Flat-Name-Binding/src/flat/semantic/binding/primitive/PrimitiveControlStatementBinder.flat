@@ -1908,7 +1908,7 @@ class {
             let value = (PrimitiveCallSyntax)syntax
             if (!receiver && !locals.any((local) => local.name == value.name) &&
                 callables.any((candidate) => candidate.name == value.name && candidate.callableKind.value == "function")) {
-                let bound = currentExpressions.bindNested(syntax, locals, callables)
+                let bound = currentExpressions.bindNested(syntax, locals, callables, currentTypeResolver, currentHierarchy)
                 return bound.requireExpression()
             }
             // Member operands need scoped getter and inherited method resolution
@@ -2052,7 +2052,7 @@ class {
                 (element, expected) => classExpression(element, receiver, fields, locals, callables, expected))
             return PrimitiveExpressionBinder.convertBound(array, destination, false, currentHierarchy).requireExpression()
         }
-        let result = currentExpressions.bindNested(syntax, locals, callables)
+        let result = currentExpressions.bindNested(syntax, locals, callables, currentTypeResolver, currentHierarchy)
         let diagnostic = result.diagnostic
         if (diagnostic) {
             throw PrimitiveContextBindingException(BindingDiagnostic(

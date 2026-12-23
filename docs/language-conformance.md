@@ -510,6 +510,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: field stores materialize declared array literals and preserve native storage
 - bind: primitive/PrimitiveClassPartitionBinder: constructor materializes array literals before nullable lift alongside native storage
 - README: Generic indexer keys
+- bind: primitive/PrimitiveClassPartitionBinder: cast indexed arguments retain canonical key context in constructors
 - bind: primitive/PrimitiveClassPartitionBinder: indexed source text constructs the canonical key after substitution
 - bind: primitive/PrimitiveClassPartitionBinder: generic indexer retains owner slots for key and value
 - README: Braced indexer following stored fields

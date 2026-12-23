@@ -35,12 +35,17 @@ class Main {
 
 
 class GuardWrite(unittest.TestCase):
-    def check(self, main=MAIN, error=None, support=ITEM, expected='true false true\n'):
+    def check(self, main=MAIN, error=None, support=ITEM, expected='true false true\n', extra=()):
         with tempfile.TemporaryDirectory() as tmp:
             src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'Item.flat'
             src.write_text(main)
             ext.write_text(support)
-            for i, order in enumerate(((src, ext), (ext, src))):
+            files = [src, ext]
+            for name, contents in extra:
+                path = Path(tmp, name)
+                path.write_text(contents)
+                files.append(path)
+            for i, order in enumerate((files, files[::-1])):
                 with self.subTest(first=order[0].name):
                     out = Path(tmp) / f'out{i}.js'
                     result = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main',
@@ -105,3 +110,45 @@ class Table<T> {
         self.check(source.replace('let Table', 'var Table'),
                    ('semantic.primitive-expression', 'Array access requires an array receiver',
                     (9, 31, 9, 42), (57, 64)), support=table)
+
+        text = [('String.flat', 'package flat\nclass String { public construct(native String text) {} }\n')]
+        source = source.replace('package probe', 'package probe\nimport flat/String')
+        source = source.replace('map[1]', 'map["a"]').replace('map[2]', 'map["b"]')
+        table = table.replace('package probe', 'package probe\nimport flat/String')
+        table = table.replace('Int key', 'String key').replace('key + 41', '42')
+        self.check(source, support=table, expected='42 42\n', extra=text)
+        self.check(source.replace('map["b"]', 'map[false]'),
+                   ('semantic.primitive-expression', "Argument 0 of 'primitive:Bool' is incompatible",
+                    (10, 31, 10, 46), (61, 68)), support=table, extra=text)
+
+    def test_indexed_object_cast(self):
+        source = '''package probe
+import flat/String
+class Main {
+    String target
+    public construct(Table<Int> input) {
+        let Table<Int>? map = true ? input : null
+        if (map) {
+            let String n = (String)map["a"]
+            target = target ?: n
+            target = fallback((String)map["b"])
+            external { console.log(#{n} !== #{target}); }
+        }
+    }
+    fallback(String n) -> String => n
+    public static main() { let m = Main(Table<Int>()) }
+}
+'''
+        table = '''package probe
+import flat/String
+import flat/Object
+class Table<T> {
+    public construct() {}
+    this[String key] -> Object { get { return key } }
+}
+'''
+        support = [('String.flat', 'package flat\nclass String extends Object { public construct(native String text) {} }\n'), ('Object.flat', 'package flat\nclass Object {}\n')]
+        self.check(source, support=table, expected='true\n', extra=support)
+        self.check(source.replace('map["b"]', 'map[false]'),
+                   ('semantic.primitive-expression', "Argument 0 of 'primitive:Bool' is incompatible",
+                    (10, 31, 10, 49), (59, 66)), support=table, extra=support)
