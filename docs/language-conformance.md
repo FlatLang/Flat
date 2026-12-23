@@ -528,6 +528,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: parent source text constructs canonical storage before nullable lift
 - bind: primitive/PrimitiveCanonicalTextConversion: structured nullable text returns construct canonical storage before lift
 - bind: primitive/PrimitiveClassPartitionBinder: structured array returns materialize the declared base element storage
+- bind: primitive/PrimitiveCanonicalTextConversion: structured assignment retains a checked reference upcast
 - bind: primitive/PrimitiveCanonicalTextConversion: constructor array context survives omitted trailing defaults
 - bind: primitive/PrimitiveCanonicalTextConversion: structured constructor arguments retain array member scope
 - bind: primitive/PrimitiveClassPartitionBinder: applied member array parameters contextualize sibling elements before optional defaults

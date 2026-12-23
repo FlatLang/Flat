@@ -776,7 +776,7 @@ class {
                     if (target.semanticType.kind() == "nullable") expression = PrimitiveStringAdapter.storageText(
                         value.value, expression, target.semanticType, currentTypeResolver.declarationContext, callables, currentHierarchy)
                     var TypeConversion conversion = TypeConversions.classify(
-                        expression.semanticType, target.semanticType
+                        expression.semanticType, target.semanticType, hierarchy: currentHierarchy
                     )
                     let declaredStringAssignment = target.semanticType.kind() == "user-class" &&
                         ((UserClassSemanticType)target.semanticType).declarationIdentity.name == "String" &&

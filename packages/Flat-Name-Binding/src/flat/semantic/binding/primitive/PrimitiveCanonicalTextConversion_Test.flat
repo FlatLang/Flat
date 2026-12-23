@@ -112,6 +112,21 @@ testable class {
         expect(edge.argumentConversions().first.toType.kind()).toBe("nullable")
     }
 
+    async test `structured assignment retains a checked reference upcast`() {
+        let sources = [defaultSource("app", "Parent", "class Parent {}"),
+            defaultSource("app", "Child", "class Child extends Parent {}"),
+            defaultSource("app", "Use", "class Use { public run(Parent original, Child other) -> Parent { var Parent item = original; if (true) { item = other; } return item; } }")]
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Use" })
+        let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+        Object branchSource = method.statements()[1]
+        BoundIfStatement branch = (BoundIfStatement)branchSource
+        Object storeSource = branch.thenValues().first
+        BoundAssignmentStatement store = (BoundAssignmentStatement)storeSource
+        expect(store.conversion.conversionKind).toBe("reference-upcast")
+        expect(store.target.semanticType.value()).toBe(method.parameterValues().first.semanticType.value())
+    }
+
     async test `constructor array context survives omitted trailing defaults`() {
         let sources = [defaultSource("app", "Item", "class Item {}"),
             defaultSource("app", "First", "class First extends Item {}"),

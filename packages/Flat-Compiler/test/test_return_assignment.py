@@ -39,6 +39,37 @@ class ReturnAssignmentTest(unittest.TestCase):
         return subprocess.run(['node', CLI, path, '-target', 'es6', '-main', 'probe/Main', '-o', output],
                               cwd=output.parent, capture_output=True, text=True, timeout=60)
 
+    def test_structured_reference_store(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        var Parent item = Parent()
+        let child = Child()
+        if (true) { item = child }
+        external js { console.log(#{item} === #{child}); }
+    }
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            main = Path(tmp) / 'Main.flat'
+            model = Path(tmp) / 'Model.flat'
+            model.write_text('package probe\nclass Parent {}\nclass Child extends Parent {}\nclass Other {}\n')
+            for value in ('child', 'Other()', 'null'):
+                main.write_text(source.replace('item = child', 'item = ' + value))
+                for i, files in enumerate(((main, model), (model, main))):
+                    with self.subTest(value=value, order=i):
+                        out = Path(tmp) / f'{i}-{len(value)}.js'
+                        result = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                                cwd=tmp, capture_output=True, text=True, timeout=60)
+                        log = result.stdout + result.stderr
+                        if value == 'child':
+                            self.assertEqual(result.returncode, 0, log[-600:])
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true\n')
+                        else:
+                            self.assertNotEqual(result.returncode, 0)
+                            self.assertIn("Assignment value type mismatch for 'item'", log)
+                            self.assertFalse(out.exists())
+
     def test_one_store_and_local_shadowing(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / 'Main.js'
