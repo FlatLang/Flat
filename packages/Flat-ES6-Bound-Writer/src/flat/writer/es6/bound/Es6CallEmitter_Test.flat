@@ -11,7 +11,8 @@ testable class {
         let emitter = Es6CallEmitter()
         let identity = "stable:function:join"
         let name = Es6NameMangler.mangle(identity)
-        let arguments = emitter.joinArguments(["'first'", "'second'"])
+        let String[] values = ["'first'", "'second'"]
+        let arguments = emitter.joinArguments(values)
 
         expect(emitter.emitFunctionCall(name, arguments))
             .toBe(name + "('first', 'second')")
