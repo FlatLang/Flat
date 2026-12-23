@@ -28,7 +28,8 @@ class {
                 let nested = Es6StatementOrchestrator(expressions, this).emit(statementValue)
                 if (!nested.emitted) return nested
                 code += "{\n" + nested.requireCode() + "}"
-            } else if (let selected = segment.value) {
+            } else if (let operand = segment.value) {
+                let selected = operand
                 let emitted = expressions.emit(selected)
                 if (!emitted.emitted) return emitted
                 if (emitted.setup.count > 0) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
