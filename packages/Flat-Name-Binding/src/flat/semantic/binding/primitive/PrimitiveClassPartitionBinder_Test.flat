@@ -2084,7 +2084,7 @@ testable class {
 
     async test `bodyless generic callable methods publish native storage defaults and parameter identities`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bodyless-interface-publication"), "one")
-        let traitStream = Lexer().lex("trait Bridge<E> { native_array read(native_array E[] input, Int count = 1) -> E[] " +
+        let traitStream = Lexer().lex("trait Bridge<E> { native_array read(native_array E[] input, lazy Int count = 1) -> E[] " +
             "identity<T>(T value) -> T native text() -> String }")
         traitStream.emit("start")
         let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
@@ -2102,6 +2102,7 @@ testable class {
         let readStatement = (BoundReturnStatement)readStatementObject
         let readCallObject = (Object)readStatement.value
         let readCall = (BoundCallExpression)readCallObject
+        expect(readCall.target.lazyParameters()).toBe([false, true])
         expect(readCall.target.optionalParameterCount).toBe(1)
         expect(readCall.target.parameterNames()).toBe(["input", "count"])
         expect(readCall.target.parameterTypes().first.kind()).toBe("array")

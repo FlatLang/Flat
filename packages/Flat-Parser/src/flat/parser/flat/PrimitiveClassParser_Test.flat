@@ -1943,7 +1943,7 @@ testable class {
     async test `nested multi argument nullable types share callable and property grammar`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:interface-nested-types"), "one")
         let stream = Lexer().lex("interface Contract { visible Pair<Int,Box<String[]>>? value " +
-            "read(Pair<Int,Box<String[]>>? input) -> Pair<Int,Box<String[]>>? }")
+            "read(lazy Pair<Int,Box<String[]>>? input) -> Pair<Int,Box<String[]>>? }")
         stream.emit("start")
         let syntax = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
         expect(syntax.methodValues().first.returnTypeName).toBe("Pair<Int,Box<String[]>>?")
@@ -1952,8 +1952,10 @@ testable class {
         expect(declaration.parameterValues().first.typeName).toBe(declaration.returnTypeName)
         expect(declaration.parameterValues().first.range.snapshot).toBe(snapshot)
         expect(declaration.parameterValues().first.range.startTokenIndex).toBe(19)
-        expect(declaration.parameterValues().first.range.endTokenIndex).toBe(32)
+        expect(declaration.parameterValues().first.range.endTokenIndex).toBe(33)
+        expect(declaration.parameterValues().first.lazyParameter).toBe(true)
         let invalidSources = ["interface Bad { read(Int?? value) -> Int }",
+            "interface Bad { read(lazy lazy Int value) -> Int }",
             "interface Bad { read(Int? value?) -> Int }", "interface Bad { read(Int?) -> Int }"]
         for (source in invalidSources) {
             let invalid = Lexer().lex(source)
