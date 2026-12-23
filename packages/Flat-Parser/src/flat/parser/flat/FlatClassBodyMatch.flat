@@ -1,7 +1,9 @@
 package flat/parser/flat
 
 data class {
-    visible Int consumedTokenCount
-    visible Int[] memberTokenCounts = Int[]
-    visible Bool matchedAll
+    public construct(
+        visible Int consumedTokenCount = 0,
+        visible Int[] memberTokenCounts = Int[],
+        visible Bool matchedAll = false
+    ) {}
 }
