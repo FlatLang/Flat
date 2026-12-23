@@ -1,0 +1,77 @@
+"""Replay the applied-property owner predicate with optional signature owners."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+PACKAGE = Path(__file__).resolve().parents[1]
+CLI = PACKAGE / 'dist/es6/index.js'
+PROPERTY = PACKAGE.parent / 'Flat-Name-Binding/src/flat/semantic/binding/primitive/PrimitiveAppliedProperty.flat'
+MODEL = '''package probe
+class Type { public construct(visible Int id) {} public value() -> Int { return id } }
+class Owner { public construct(visible Type declarationType) {} }
+class Kind { visible String value => "instance-method" }
+class Access { visible String memberName => "ready" }
+class Inputs { visible Bool isEmpty => true }
+class GenericDeclaration {}
+class CallableSignature {
+    visible GenericDeclaration? ownerGenericDeclaration = null
+    public construct(visible Type? ownerType) {}
+    visible Kind callableKind => Kind()
+    visible String name => "ready"
+    public parameterTypes() => Inputs()
+}
+'''
+MAIN = '''package probe
+class Main {
+    public static matches(CallableSignature[] constructors, Owner owner, Access access) -> Bool {
+        let field = false
+        PREDICATE
+        return getter != null
+    }
+    public static main() {
+        let owner = Owner(Type(7))
+        let hit = matches([CallableSignature(null), CallableSignature(Type(7))], owner, Access())
+        let miss = matches([CallableSignature(Type(8))], owner, Access())
+        let absent = matches([CallableSignature(null)], owner, Access())
+        external js { console.log(#{hit}, #{miss}, #{absent}); }
+    }
+}
+'''
+
+
+class AppliedProperty(unittest.TestCase):
+    def test_owner(self):
+        text = PROPERTY.read_text()
+        predicate = text[text.index('var CallableSignature? property'):text.index('if (selected &&')].strip()
+        for invalid in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                main, model = Path(tmp, 'Main.flat'), Path(tmp, 'Model.flat')
+                main.write_text(MAIN.replace('PREDICATE', predicate.replace('!declaringType || ', '') if invalid else predicate))
+                model.write_text(MODEL)
+                for first, second in ((main, model), (model, main)):
+                    with self.subTest(first=first.name, invalid=invalid):
+                        out = first.with_suffix('.js')
+                        run = subprocess.run(['node', CLI, first, second, '-target', 'es6', '-main',
+                                              'probe/Main', '-o', out], cwd=tmp, text=True,
+                                             capture_output=True, timeout=60)
+                        log = run.stdout + run.stderr
+                        if not invalid:
+                            self.assertEqual(run.returncode, 0, log[-1200:])
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
+                                             'true false false\n')
+                            continue
+                        self.assertEqual(run.returncode, 1, log[-1200:])
+                        self.assertFalse(out.exists())
+                        report, = (json.loads(line) for line in log.splitlines()
+                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        self.assertTrue(report['complete'])
+                        record, = report['records']
+                        self.assertEqual(report['diagnosticCount'], 1)
+                        self.assertEqual(record['code'], 'semantic.primitive-expression')
+                        self.assertEqual(record['message'], "No overload of 'value' accepts the supplied receiver and arguments")
+                        self.assertEqual(Path(record['source']).resolve(), main.resolve())
+                        self.assertEqual(record['range'], dict(startLine=9, startColumn=25,
+                                                               endLine=9, endColumn=46,
+                                                               startTokenIndex=54, endTokenIndex=59))
