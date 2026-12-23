@@ -1,0 +1,50 @@
+package flat/semantic/binding/primitive
+
+import flat/semantic/types
+
+/** Immutable for one component. Settlement replaces signatures in place without
+ * changing kind, owner or name. Class-local copies may append additional slots. */
+class {
+    var PrimitiveInstanceSlot[] slots
+    var Int prefixCount
+
+    public construct(CallableSignature[] signatures) {
+        prefixCount = signatures.count
+        let entries = PrimitiveInstanceSlot[]
+        var Int position
+        for (signature in signatures) {
+            if (signature.callableKind.value == "instance-method") {
+                entries.add(PrimitiveInstanceSlot(signature.ownerType.value(), signature.name, position))
+            }
+            position++
+        }
+        slots = entries.sort({ _a.compareSlot(_b) })
+    }
+
+    /** Read the caller's current signatures in publication order. Never retain
+     * a receiver, substituted type, or reference to a mutable binding array. */
+    public candidates(UserClassSemanticType owner, String name, CallableSignature[] current) -> CallableSignature[] {
+        let key = owner.value()
+        var Int low = 0
+        var Int high = slots.count
+        while (low < high) {
+            let mid = low + (high - low) / 2
+            if (slots[mid].compareKey(key, name) < 0) low = mid + 1
+            else high = mid
+        }
+        let result = CallableSignature[]
+        while (low < slots.count && slots[low].compareKey(key, name) == 0) {
+            let slot = slots[low]
+            let selected = current[slot.position]
+            result.add(selected)
+            low++
+        }
+        var Int index = prefixCount
+        while (index < current.count) {
+            let candidate = current[index++]
+            if (candidate.callableKind.value == "instance-method" && candidate.name == name &&
+                candidate.ownerType.value() == key) result.add(candidate)
+        }
+        return result
+    }
+}

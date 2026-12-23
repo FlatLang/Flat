@@ -8,6 +8,8 @@ import flat/semantic/binding/BindingDiagnostic
 
 /** Binds one reduced class with fields, constructor, and instance methods. */
 class {
+    public construct(private PrimitiveInstanceLookup? instanceLookup = null) {}
+
     var BoundFunctionUnit[] constructorSetupUnits = BoundFunctionUnit[]
     var BoundStatement[] constructorFieldStatements = BoundStatement[]
     var CallableSignature[] directParentConstructors = CallableSignature[]
@@ -683,14 +685,14 @@ class {
             let beforeParent = syntax.beforeParentStatements()
             if (beforeParent.isNotEmpty) {
                 if (!parentConstructor || delegationSyntax) throw Exception("Invalid parent constructor setup")
-                let setup = PrimitiveControlStatementBinder().bind(
+                let setup = PrimitiveControlStatementBinder(instanceLookup).bind(
                     PrimitiveStatementSyntaxResult(beforeParent), syntax.range.snapshot,
                     locals, constructors, receiver, allFields, arrayGetter, arraySetter,
                     publishedFields, resolver, typeHierarchy, initializingOwner: typeIdentity)
                 constructorSetupUnits.add(BoundFunctionUnit(identity, owner.name, SemanticTypes.unitType(),
                     setup.statements(), syntax.range))
             }
-            bodyBinding = PrimitiveControlStatementBinder().bind(
+            bodyBinding = PrimitiveControlStatementBinder(instanceLookup).bind(
                 PrimitiveStatementSyntaxResult(sourceStatements.filter({
                     !_.class.isOfType(PrimitiveConstructorDelegationSyntax.class)
                 })), syntax.range.snapshot,
@@ -928,7 +930,7 @@ class {
         allFields.addAll(inheritedFields)
         var CallableSignature effectiveSignature = signature
         if (syntax.elementTypeName == "inferred" && !setter) {
-            let inferredResult = PrimitiveControlStatementBinder().bind(
+            let inferredResult = PrimitiveControlStatementBinder(instanceLookup).bind(
                 PrimitiveStatementSyntaxResult(syntaxStatements),
                 syntax.range.snapshot, locals, constructors, receiver, allFields,
                 arrayGetter, arraySetter, publishedFields
@@ -944,7 +946,7 @@ class {
             )
             arrayGetter = effectiveSignature
         }
-        let bound = PrimitiveControlStatementBinder().bind(
+        let bound = PrimitiveControlStatementBinder(instanceLookup).bind(
             PrimitiveStatementSyntaxResult(syntaxStatements),
             syntax.range.snapshot, locals, constructors, receiver, allFields,
             arrayGetter, arraySetter, publishedFields
@@ -1183,7 +1185,7 @@ class {
             }
         }
         if (structured) {
-            let bound = PrimitiveControlStatementBinder().bind(
+            let bound = PrimitiveControlStatementBinder(instanceLookup).bind(
                 PrimitiveStatementSyntaxResult(syntaxStatements),
                 syntax.range.snapshot,
                 opaqueLocals,
@@ -1261,7 +1263,7 @@ class {
         var String? traitSlot = null
         if (!syntax.staticMethod && publishedSignature) {
             for (applied in appliedTraits) {
-                for (signature in appliedInstanceCandidates(applied, syntax.name, constructors, typeHierarchy)) {
+                for (signature in appliedInstanceCandidates(applied, syntax.name, constructors, typeHierarchy, instanceLookup)) {
                     if (signature.identity.declaration.value == identity.value) continue
                     let alpha = overrideSubstitution(signature, publishedSignature)
                     if (!alpha) continue
@@ -2092,7 +2094,7 @@ class {
             for (declaration in declarations) prefix.add(declaration)
             // Reuse ordinary local binding for ordered lookup, inference and conversions.
             // Only the result sees the arm bindings; setup stays on the selected edge.
-            let bound = PrimitiveControlStatementBinder().bind(PrimitiveStatementSyntaxResult(prefix),
+            let bound = PrimitiveControlStatementBinder(instanceLookup).bind(PrimitiveStatementSyntaxResult(prefix),
                 arm.range.snapshot, locals, constructors, receiver, fields, arrayGetter, arraySetter,
                 publishedFields, scopedTypeResolver, typeHierarchy)
             let scoped = LocalBinding[]:addAll(locals)
@@ -2680,7 +2682,7 @@ class {
                     (GenericInstanceSemanticType)contextOwner : null
                 // Resolve the receiver before contextualizing each lambda, just
                 // as for non-callback calls. Keep the declaring owner identity.
-                let methods = instance ? appliedInstanceCandidates(instance, value.memberName, constructors, typeHierarchy) :
+                let methods = instance ? appliedInstanceCandidates(instance, value.memberName, constructors, typeHierarchy, instanceLookup) :
                     typeHierarchy ? inheritedInstanceCandidates(contextOwner, value.memberName, constructors,
                         typeHierarchy, declarationContext) :
                     constructors.filter((method) => method.callableKind.value == "instance-method" &&
@@ -2884,7 +2886,7 @@ class {
                 ? boundType : owner.semanticType
             let receiverInstance = candidateReceiverType.kind() == "generic-instance" ?
                 (GenericInstanceSemanticType)candidateReceiverType : null
-            let candidates = receiverInstance ? appliedInstanceCandidates(receiverInstance, value.memberName, constructors, typeHierarchy) :
+            let candidates = receiverInstance ? appliedInstanceCandidates(receiverInstance, value.memberName, constructors, typeHierarchy, instanceLookup) :
                 candidateReceiverType.kind() == "user-class" && typeHierarchy ?
                 inheritedInstanceCandidates(candidateReceiverType, value.memberName, constructors, typeHierarchy, declarationContext) :
                 constructors.filter((candidate) => candidate.callableKind.value == "instance-method" &&
@@ -4399,14 +4401,16 @@ class {
     /** Preserve published ancestor callable ownership; nearest declarations hide
      * only the same parameter contract, not unrelated inherited overloads. */
     public static appliedInstanceCandidates(GenericInstanceSemanticType receiver, String name,
-        CallableSignature[] callables, TypeHierarchyComponent hierarchy) -> CallableSignature[] {
-        let own = callables.filter((candidate) => candidate.callableKind.value == "instance-method" &&
-            candidate.ownerType.value() == receiver.declarationType.value() && candidate.name == name
-        ).map((candidate) => candidate.ownerGenericDeclaration ? candidate.instantiateReceiver(receiver) : candidate)
+        CallableSignature[] callables, TypeHierarchyComponent hierarchy,
+        PrimitiveInstanceLookup? lookup = null) -> CallableSignature[] {
+        let declared = lookup ? lookup.candidates(receiver.declarationType, name, callables) :
+            callables.filter((candidate) => candidate.callableKind.value == "instance-method" &&
+                candidate.ownerType.value() == receiver.declarationType.value() && candidate.name == name)
+        let own = declared.map((candidate) => candidate.ownerGenericDeclaration ? candidate.instantiateReceiver(receiver) : candidate)
         if (!hierarchy) return own
         let result = CallableSignature[]:addAll(own)
         for (parent in hierarchy.appliedParents(receiver)) {
-            for (candidate in appliedInstanceCandidates((GenericInstanceSemanticType)parent, name, callables, hierarchy)) {
+            for (candidate in appliedInstanceCandidates((GenericInstanceSemanticType)parent, name, callables, hierarchy, lookup)) {
                 if (!own.any((method) => method.parameterTypes().map({ _.value() }) == candidate.parameterTypes().map({ _.value() })) &&
                     !result.any((method) => method.identity.value == candidate.identity.value && method.receiverType().value() == candidate.receiverType().value())) result.add(candidate)
             }

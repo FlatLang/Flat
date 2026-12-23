@@ -8,6 +8,8 @@ import flat/semantic/binding/BindingDiagnostic
 
 /** Recursively binds structured control syntax with branch-local lexical scopes. */
 class {
+    public construct(private PrimitiveInstanceLookup? instanceLookup = null) {}
+
     var PrimitiveExpressionBinder currentExpressions
     var TypeHierarchyComponent? currentHierarchy
     var PrimitiveStructuralTypeResolver currentTypeResolver
@@ -1089,7 +1091,7 @@ class {
 
     instanceCandidates(SemanticType owner, String name, CallableSignature[] callables) -> CallableSignature[] {
         if (owner.kind() == "generic-instance") return PrimitiveClassBinder.appliedInstanceCandidates(
-            (GenericInstanceSemanticType)owner, name, callables, currentHierarchy)
+            (GenericInstanceSemanticType)owner, name, callables, currentHierarchy, instanceLookup)
         if (owner.kind() == "user-class" && currentHierarchy) return PrimitiveClassBinder.inheritedInstanceCandidates(
             owner, name, callables, currentHierarchy, currentTypeResolver ? currentTypeResolver.declarationContext : null)
         return callables.filter((candidate) => candidate.callableKind.value == "instance-method" &&

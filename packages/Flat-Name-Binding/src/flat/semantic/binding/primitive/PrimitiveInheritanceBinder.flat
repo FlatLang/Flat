@@ -7,6 +7,8 @@ import flat/semantic/types
 
 /** Binds and validates one sealed parent/child inheritance component. */
 class {
+    public construct(private PrimitiveInstanceLookup? instanceLookup = null) {}
+
     public bind(
         PrimitiveClassSyntax parentSyntax,
         PrimitiveClassSyntax childSyntax,
@@ -33,7 +35,7 @@ class {
         }
         let parentSnapshot = snapshot ?: parentSyntax.range.snapshot
         let childSnapshot = snapshot ?: childSyntax.range.snapshot
-        let parent = boundParent ?: PrimitiveClassBinder().bind(
+        let parent = boundParent ?: PrimitiveClassBinder(instanceLookup).bind(
             parentSyntax, parentSnapshot,
             availableConstructors: availableConstructors,
             availableFields: availableFields, interfaceSyntaxValues: interfaceSyntaxValues,
@@ -45,7 +47,7 @@ class {
             let signature = PrimitiveConstructorPlanner().signature(function, parent.semanticType)
             if (inheritedSignatures.none({ _.identity.value == signature.identity.value })) inheritedSignatures.add(signature)
         }
-        let child = PrimitiveClassBinder().bind(
+        let child = PrimitiveClassBinder(instanceLookup).bind(
             PrimitiveDataConstructor.expand(childSyntax, [parentSyntax], childContext),
             childSnapshot, parentConstructor, parent.fieldUnits(),
             inheritedSignatures, availableFields, interfaceSyntaxValues, conversionHierarchy, childContext

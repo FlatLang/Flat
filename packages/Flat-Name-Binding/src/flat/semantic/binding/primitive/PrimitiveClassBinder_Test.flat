@@ -7,6 +7,44 @@ import flat/lexer/Lexer
 import flat/semantic/types
 
 testable class {
+    async test `instance lookup preserves publication order and reads current receiver substitutions`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:instance-order"), "one")
+        let identity = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Box")
+        let owner = UserClassSemanticType(identity)
+        let other = UserClassSemanticType(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 1), "class", "Box"))
+        let parameter = GenericParameterSemanticType(identity, "T", 0)
+        let declaration = GenericDeclaration(identity, [parameter], owner)
+        let kind = CallableKind("instance-method")
+        let first = CallableSignature(SymbolIdentity(identity, "method", 2), "get", kind,
+            [parameter], SemanticTypes.intType(), owner, ownerGenericDeclaration: declaration)
+        let second = CallableSignature(SymbolIdentity(identity, "method", 1), "get", kind,
+            SemanticType[], parameter, owner, ownerGenericDeclaration: declaration)
+        let unrelated = CallableSignature(SymbolIdentity(other.declarationIdentity, "method"), "get", kind,
+            SemanticType[], other, other)
+        let staticMethod = CallableSignature(SymbolIdentity(identity, "static"), "get", CallableKind("static-method"),
+            SemanticType[], owner, owner)
+        let signatures = [first, unrelated, staticMethod, second]
+        let lookup = PrimitiveInstanceLookup(signatures)
+        let receiver = GenericInstanceSemanticType(owner, [SemanticTypes.stringType()])
+        let initial = PrimitiveClassBinder.appliedInstanceCandidates(receiver, "get", signatures, null, lookup)
+        expect(initial.count).toBe(2)
+        expect(initial.first.identity.value).toBe(first.identity.value)
+        expect(initial.last.identity.value).toBe(second.identity.value)
+        expect(initial.first.parameterTypes().first.value()).toBe(SemanticTypes.stringType().value())
+        let local = CallableSignature[]:addAll(signatures)
+        local[0] = CallableSignature(first.identity, "get", kind, [parameter], parameter, owner,
+            ownerGenericDeclaration: declaration, dispatchIdentity: "settled")
+        local.add(second)
+        let next = PrimitiveClassBinder.appliedInstanceCandidates(
+            GenericInstanceSemanticType(owner, [SemanticTypes.boolType()]), "get", local, null, lookup)
+        expect(next.count).toBe(3)
+        expect(next.first.returnType.value()).toBe(SemanticTypes.boolType().value())
+        expect(next.first.dispatchIdentity).toBe("settled")
+        expect(next.last.identity.value).toBe(second.identity.value)
+        expect(lookup.candidates(owner, "missing", local).count).toBe(0)
+        expect(lookup.candidates(other, "get", signatures).count).toBe(1)
+        expect(lookup.candidates(owner, "get", signatures).first.returnType.value()).toBe(SemanticTypes.intType().value())
+    }
     async test `implicit data inputs default to their own storage without changing declared types`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:boundary"), "one")
         let stream = Lexer().lex("data class Boundary { visible Int length; visible Bool incomplete; visible String kind; }")

@@ -1,0 +1,16 @@
+package flat/semantic/binding/primitive
+
+/** Position in the published component prefix, not a provisional signature. */
+class {
+    public construct(visible String owner, visible String name, visible Int position) {}
+
+    public compareKey(String ownerKey, String methodName) -> Int {
+        let order = name.compareTo(methodName)
+        return order == 0 ? owner.compareTo(ownerKey) : order
+    }
+
+    public compareSlot(PrimitiveInstanceSlot other) -> Int {
+        let order = compareKey(other.owner, other.name)
+        return order == 0 ? position - other.position : order
+    }
+}
