@@ -10,12 +10,12 @@ class {
     public static bind(PrimitiveMemberAccessSyntax access, BoundExpression receiver,
         GenericInstanceSemanticType appliedReceiver, BoundFieldUnit[] publishedFields,
         CallableSignature[] constructors, TypeHierarchyComponent? typeHierarchy,
-        UserClassSemanticType? lexicalOwner) -> BoundExpression {
+        UserClassSemanticType? lexicalOwner) -> BoundExpression? => null {
         let visited = Array<String>()
         var SemanticType[] candidates = Array<SemanticType>()
         candidates.add(appliedReceiver)
         while (candidates.isNotEmpty) {
-            var BoundExpression selected = null
+            var BoundExpression? selected = null
             let ancestors = Array<SemanticType>()
             for (source in candidates) {
                 let owner = (GenericInstanceSemanticType)source
@@ -55,6 +55,5 @@ class {
             if (selected) return selected
             candidates = ancestors
         }
-        return null
     }
 }
