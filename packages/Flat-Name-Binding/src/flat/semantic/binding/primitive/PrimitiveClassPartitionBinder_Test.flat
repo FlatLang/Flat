@@ -215,8 +215,9 @@ testable class {
 
     async test `regex field selects the imported Pattern constructor in either order`() {
         let contexts = PrimitiveSourceBindingContext[]
-        for (source in ["class Client { static Pattern matcher = /abc/\n static read() -> Pattern { return /abc/; } }",
-            "class Pattern { public construct(visible String text) {} }"]) {
+        let sources = ["class Client { static Pattern matcher = /abc/\n static read() -> Pattern { return /abc/; } }",
+            "class Pattern { public construct(visible String text) {} }"]
+        for (source in sources) {
             let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:regex-field:#{contexts.count}"), "one")
             let stream = Lexer().lex(source)
             stream.emit("start")
