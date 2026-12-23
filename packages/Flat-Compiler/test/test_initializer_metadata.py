@@ -54,6 +54,48 @@ class InitializerMetadata(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, log)
                 self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true true 1\n')
 
+    def test_instance_field_constructor(self):
+        source = """package probe
+class Main {
+    visible Int n = 42
+    visible Box box = Box(this, n)
+    public construct() {}
+    public static main() {
+        let item = Main()
+        let owner = item.box.owner
+        let result = item.box.value
+        external { console.log(#{owner} === #{item}, #{result}); }
+    }
+}
+"""
+        for static in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                main, box = Path(tmp, 'Main.flat'), Path(tmp, 'Box.flat')
+                main.write_text(source.replace('visible Box', 'static Box') if static else source)
+                box.write_text('package probe\nclass Box { public construct(visible Main owner, visible Int value) {} }\n')
+                for files in ((main, box), (box, main)):
+                    with self.subTest(static=static, first=files[0].name):
+                        out = files[0].with_suffix('.js')
+                        result = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main',
+                                                 '-o', out], cwd=tmp, capture_output=True, text=True, timeout=60)
+                        log = result.stdout + result.stderr
+                        report, = (json.loads(line) for line in log.splitlines()
+                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        self.assertTrue(report['complete'] and report['cleanupSettled'], report)
+                        self.assertFalse(Path(str(out) + '.flat-incremental.json.lock').exists())
+                        if not static:
+                            self.assertEqual(result.returncode, 0, log[-800:])
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true 42\n')
+                            continue
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(out.exists())
+                        record, = report['records']
+                        self.assertEqual(record['code'], 'binding.constructor-argument')
+                        self.assertEqual(record['message'], "Static method cannot reference 'this'")
+                        self.assertEqual(Path(record['source']).resolve(), main.resolve())
+                        self.assertEqual(record['range'], dict(startLine=4, endLine=4, startColumn=26,
+                            endColumn=30, startTokenIndex=16, endTokenIndex=17))
+
     def test_constructor_operand(self):
         template = """package probe
 class Main {

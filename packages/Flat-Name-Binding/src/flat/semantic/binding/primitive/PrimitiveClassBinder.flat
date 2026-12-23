@@ -339,7 +339,8 @@ class {
                     candidate.callableKind.value == "constructor" && candidate.name == ((PrimitiveCallSyntax)fieldSource).name)) ||
                 (fieldSource.class.isOfType(PrimitiveMemberCallSyntax.class) &&
                  ((PrimitiveMemberCallSyntax)fieldSource).typeArgumentNames().isNotEmpty))) {
-                let value = expression(fieldSource, null, fields, LocalBinding[], fieldType)
+                let instance = field.staticField ? null : receiver(fieldRange, typeIdentity, type)
+                let value = expression(fieldSource, instance, fields, LocalBinding[], fieldType)
                 initializer = fieldInitializer(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
             } else if (fieldSource != null && fieldSource.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class)) {
                 // Resolve the written element independently of the destination. Native fields

@@ -3267,6 +3267,27 @@ testable class {
         }
     }
 
+    async test `constructor operands in instance initializers see this and earlier fields`() {
+        let sources = ["class Box { public construct(visible Main owner, visible Int value) {} }",
+            "class Main { visible Int n = 42; visible Box box = Box(this, n); public construct() {} }"]
+        let modifiers = ["visible", "static"]
+        for (modifier in modifiers) {
+            let contexts = PrimitiveSourceBindingContext[]
+            for (source in sources) {
+                let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-this:#{contexts.count}"), "one")
+                let stream = Lexer().lex(source.replace("visible Box", modifier + " Box"))
+                stream.emit("start")
+                let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+                contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+            }
+            var String code
+            try { PrimitiveClassPartitionBinder().bindContexts(contexts) }
+            catch (PrimitiveContextBindingException error) { code = error.diagnostic.code }
+            if (modifier == "static") expect(code).toBe("binding.constructor-argument")
+            else expect(code).toBe(null)
+        }
+    }
+
     async test `same owner static labels inside constructor operands preserve argument errors`() {
         let sources = ["class Box { public construct(visible Int n) {} }",
             "class Main { static pick(Int a, Int: extra = 0) -> Int => a + extra\n static make() -> Box { return Box(pick(40, extra: 2)); } }"]
