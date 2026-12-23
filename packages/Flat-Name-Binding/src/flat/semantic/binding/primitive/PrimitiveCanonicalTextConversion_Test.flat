@@ -761,6 +761,21 @@ testable class {
         expect(rejected).toBe(true)
     }
 
+    async test `structured casts resolve declared target types in branch scope`() {
+        let sources = [defaultSource("probe", "Match", "class Match {}"),
+            defaultSource("probe", "Group", "class Group extends Match {}"),
+            defaultSource("probe", "Reader", "class Reader { public narrow(Match value) -> Group { if (value) return (Group)value; return Group(); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "narrow" })
+            Object first = method.statements().first
+            BoundIfStatement branch = (BoundIfStatement)first
+            let result = textReturn(branch.thenValues().first)
+            expect(result.value.semanticType.value()).toBe(units.firstOrNull({ _.identity.name == "Group" }).semanticType.value())
+        }
+    }
+
     async test `declared metadata names respect lexical shadowing`() {
         let sources = PrimitiveSourceBindingContext[]
         sources.add(defaultSource("app", "AnnotationParser", "class AnnotationParser {}"))
