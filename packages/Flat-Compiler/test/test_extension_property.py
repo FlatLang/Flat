@@ -134,7 +134,7 @@ extension class Tools {
 '''
         self.check(owner=owner)
         self.check(owner=owner.replace('x == 42', 'x'), owner_error=True, line=3,
-                   error='type.call-no-match', span=(33, 48, 12, 20))
+                   error='type.callback-return', span=(46, 47, 18, 19))
 
     def test_sibling_this_is_an_argument_not_a_receiver_override(self):
         owner = '''package lib
@@ -161,7 +161,12 @@ extension class Tools {
 '''
         self.check(owner=owner, matcher=matcher)
         self.check(owner=owner.replace('matches(1)', 'matches(false)'), matcher=matcher, line=5,
-                   error='type.call-no-match', span=(45, 59, 27, 31))
+                   error='type.call-no-match', span=(45, 59, 28, 32))
+
+        # A lexical overload set wins even when only the import would match.
+        sibling = owner.replace('    public Bool', '    public matches(String this, Bool flag) -> Bool { return flag; }\n    public Bool')
+        self.check(owner=sibling, matcher=matcher, line=6,
+                   error='type.call-no-match', span=(45, 55, 44, 48))
 
     def test_sibling_defaults(self):
         owner = '''package lib

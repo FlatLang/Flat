@@ -336,7 +336,8 @@ testable class {
         methods.emit("start")
         let matcher = PrimitiveClassParser().parse(methods.consumeAll<Token>("data"), library)
         let provider = PrimitiveSourceBindingContext("lib", library, [matcher])
-        for (sibling in ["", "public matches(String this, Int n) -> Bool { return false; }"]) {
+        let siblings = ["", "public matches(String this, Int n) -> Bool { return false; }"]
+        for (sibling in siblings) {
             let stream = Lexer().lex("extension class Words { public ready(String this) -> Bool { if (matches(1)) return true; return false; } #sibling }")
             stream.emit("start")
             let words = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), client)
@@ -364,10 +365,14 @@ testable class {
         let unit = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first
         let statement = unit.functionUnits().firstOrNull({ _.name == "ready" }).statements().first
         let returned = (BoundReturnStatement)statement
-        let call = (BoundCallExpression)returned.value
+        let evaluation = (BoundEvaluationExpression)returned.value
+        let call = (BoundCallExpression)evaluation.value
         expect(call.argumentValues().count).toBe(2)
         expect(call.argumentValues().first.semanticType.value()).toBe(SemanticTypes.stringType().value())
-        let callback = (BoundLambdaExpression)call.argumentValues().last
+        Object setup = evaluation.setup().last
+        BoundLocalDeclarationStatement storage = (BoundLocalDeclarationStatement)setup
+        Object argument = storage.initializer
+        BoundLambdaExpression callback = (BoundLambdaExpression)argument
         expect(callback.parameterValues().first.semanticType.value()).toBe(SemanticTypes.intType().value())
     }
 

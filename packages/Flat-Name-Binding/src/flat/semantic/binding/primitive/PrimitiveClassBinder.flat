@@ -3627,7 +3627,10 @@ class {
                         let operands = PrimitiveExpressionSyntax[]
                         operands.add(PrimitiveReferenceSyntax(value.range, "this"))
                         operands.addAll(value.argumentValues())
-                        if (value.namedArgumentValues().isEmpty && !value.suppressImplicitAwait) {
+                        // Bind lambdas only after selecting a formal slot.
+                        // An explicit this is still a source argument after the receiver.
+                        if (value.namedArgumentValues().isEmpty && !value.suppressImplicitAwait &&
+                            !operands.any({ _.class.isOfType(PrimitiveLambdaSyntax.class) })) {
                             let supplied = BoundExpression[]
                             for (operand in operands) supplied.add(expression(operand, receiver, fields, locals))
                             return PrimitiveStringAdapter.call(value.name, targets, null, supplied,
@@ -3641,15 +3644,8 @@ class {
             }
             // In an extension body the receiver is a parameter, not the static owner.
             // Keep lexical declarations and constructors ahead of imported extensions.
-            if (!receiver && declarationContext && declarationContext.lexicalType?.extensionModifierRange &&
-                !locals.any({ _.name == value.name }) && locals.any((local) =>
-                    local.name == "this" && local.identity.symbolKind == "parameter") &&
-                !constructors.any((candidate) => candidate.name == value.name &&
-                    (candidate.callableKind.value == "constructor" ||
-                    (boundType && candidate.ownerType && candidate.ownerType.value() == boundType.value()))) &&
-                constructors.any((candidate) => candidate.name == value.name &&
-                    candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
-                    candidate.parameterNames().first == "this" && declarationContext.importsExtension(candidate))) {
+            if (!receiver && PrimitiveExtensionCall.hasImplicitImport(value.name, locals, constructors,
+                declarationContext, boundType)) {
                 return expression(PrimitiveMemberCallSyntax(value.range,
                     PrimitiveReferenceSyntax(value.range, "this"), value.name, value.argumentValues(),
                     value.namedArgumentValues(), suppressImplicitAwait: value.suppressImplicitAwait),

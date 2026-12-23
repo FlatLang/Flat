@@ -1905,8 +1905,10 @@ class {
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
             if (!receiver && currentTypeResolver && !locals.any({ _.name == value.name }) &&
-                callables.any((candidate) => candidate.name == value.name && candidate.callableKind.value == "static-method" &&
-                    currentTypeResolver.receiverType && candidate.ownerType.value() == currentTypeResolver.receiverType.value())) {
+                (callables.any((candidate) => candidate.name == value.name && candidate.callableKind.value == "static-method" &&
+                    currentTypeResolver.receiverType && candidate.ownerType.value() == currentTypeResolver.receiverType.value()) ||
+                PrimitiveExtensionCall.hasImplicitImport(value.name, locals, callables,
+                    currentTypeResolver.declarationContext, currentTypeResolver.receiverType))) {
                 return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }

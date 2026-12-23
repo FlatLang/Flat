@@ -40,6 +40,20 @@ class {
             owner.externalDeclarations(), owner.nestedPrivateRange, dataClass: owner.dataClass)
     }
 
+    /** Keep structured and expression bodies on the same implicit lookup path. */
+    public static hasImplicitImport(String name, LocalBinding[] locals, CallableSignature[] callables,
+        PrimitiveResolvedDeclarationContext context, SemanticType owner) -> Bool {
+        return context && context.lexicalType?.extensionModifierRange &&
+            !locals.any({ _.name == name }) && locals.any((local) =>
+                local.name == "this" && local.identity.symbolKind == "parameter") &&
+            !callables.any((candidate) => candidate.name == name &&
+                (candidate.callableKind.value == "constructor" ||
+                (owner && candidate.ownerType && candidate.ownerType.value() == owner.value()))) &&
+            callables.any((candidate) => candidate.name == name &&
+                candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
+                candidate.parameterNames().first == "this" && context.importsExtension(candidate))
+    }
+
     /** Infer against a matching applied edge, then check conversions from the original operand. */
     public static bind(PrimitiveMemberCallSyntax source, BoundExpression receiver, BoundExpression[] arguments,
         PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
