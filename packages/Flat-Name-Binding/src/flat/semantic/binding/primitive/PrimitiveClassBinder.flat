@@ -3665,7 +3665,7 @@ class {
             // In an extension body the receiver is a parameter, not the static owner.
             // Keep lexical declarations and constructors ahead of imported extensions.
             if (!receiver && PrimitiveExtensionCall.hasImplicitReceiver(value.name, locals, constructors,
-                declarationContext, boundType)) {
+                declarationContext, boundType, typeHierarchy)) {
                 return expression(PrimitiveMemberCallSyntax(value.range,
                     PrimitiveReferenceSyntax(value.range, "this"), value.name, value.argumentValues(),
                     value.namedArgumentValues(), suppressImplicitAwait: value.suppressImplicitAwait),

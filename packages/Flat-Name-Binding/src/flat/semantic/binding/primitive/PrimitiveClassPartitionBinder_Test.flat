@@ -385,7 +385,7 @@ testable class {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
             let tools = units.firstOrNull({ _.identity.name == "Tools" })
             let base = units.firstOrNull({ _.identity.name == "Base" })
-            let methods = tools.functionUnits().filter({ _.name == "check" || _.name == "explicitCheck" })
+            let methods = tools.functionUnits().filter((item) => item.name == "check" || item.name == "explicitCheck")
             expect(methods.count).toBe(2)
             for (method in methods) {
                 Object statement = method.statements().first

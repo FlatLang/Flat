@@ -230,6 +230,8 @@ class Main { public static main() {
         self.check(client, owner.replace('=> ready()', '=> this.ready()'), matcher=types)
         self.check(client, owner, matcher=types)
         self.check(client, owner.replace('=> ready()', '{ if (ready()) return true; return false; }'), matcher=types)
+        local = owner.replace('check(Child this)', 'check(Child this, ready() -> Bool = { false })')
+        self.check(client.replace('#{a}', '!#{a}'), local, matcher=types)
         sibling = '    public ready(Child this, Int n) -> Bool => false\n'
         self.check(client, owner.replace('    public explicitCheck', sibling + '    public explicitCheck'),
                    matcher=types, error='type.call-no-match', line=3, span=(41, 48, 15, 18))

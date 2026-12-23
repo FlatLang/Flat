@@ -42,7 +42,8 @@ class {
 
     /** Keep structured and expression bodies on the same implicit lookup path. */
     public static hasImplicitReceiver(String name, LocalBinding[] locals, CallableSignature[] callables,
-        PrimitiveResolvedDeclarationContext? context, SemanticType? owner) -> Bool {
+        PrimitiveResolvedDeclarationContext? context, SemanticType? owner,
+        TypeHierarchyComponent? hierarchy = null) -> Bool {
         if (!context) return false
         let scope = context
         if (!scope.lexicalType?.extensionModifierRange) return false
@@ -52,13 +53,23 @@ class {
         if (callables.any((candidate) => candidate.name == name &&
             (candidate.callableKind.value == "constructor" ||
                 (ownerValue != null && candidate.ownerType?.value() == ownerValue)))) return false
-        // Only route a declared receiver method or an imported extension. The
-        // ordinary member binder still checks arguments and selects the overload.
-        let inputType = input.semanticType.value()
-        return callables.any((candidate) => candidate.name == name &&
-            ((candidate.callableKind.value == "instance-method" && candidate.ownerType?.value() == inputType) ||
-             (candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
-                candidate.parameterNames().first == "this" && scope.importsExtension(candidate))))
+        // This is only a name probe. Match the receiver declaration and its
+        // ancestors; this.name() binding specializes and checks the actual call.
+        let receiver = input.semanticType
+        let declaration = receiver.kind() == "generic-instance" ?
+            ((GenericInstanceSemanticType)receiver).declarationType : receiver
+        for (candidate in callables) {
+            if (candidate.name != name) continue
+            if (candidate.callableKind.value == "instance-method") {
+                let target = candidate.ownerType
+                if (!target) continue
+                if (target.value() == declaration.value()) return true
+                if (hierarchy && declaration.kind() == "user-class" &&
+                    hierarchy.distance((UserClassSemanticType)declaration, target) > 0) return true
+            } else if (candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
+                candidate.parameterNames().first == "this" && scope.importsExtension(candidate)) return true
+        }
+        return false
     }
 
     public static candidatesFor(PrimitiveMemberCallSyntax source, PrimitiveResolvedDeclarationContext? context,

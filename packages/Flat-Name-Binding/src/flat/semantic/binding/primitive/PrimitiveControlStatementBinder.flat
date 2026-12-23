@@ -1933,7 +1933,7 @@ class {
                 (callables.any((candidate) => candidate.name == value.name && candidate.callableKind.value == "static-method" &&
                     currentTypeResolver.receiverType && candidate.ownerType.value() == currentTypeResolver.receiverType.value()) ||
                 PrimitiveExtensionCall.hasImplicitReceiver(value.name, locals, callables,
-                    currentTypeResolver.declarationContext, currentTypeResolver.receiverType))) {
+                    currentTypeResolver.declarationContext, currentTypeResolver.receiverType, currentHierarchy))) {
                 return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
