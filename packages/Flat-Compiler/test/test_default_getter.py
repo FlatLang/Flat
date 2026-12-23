@@ -218,6 +218,45 @@ class Main {
         mismatch = dict(fixture, Array=fixture['Array'].replace('probe(E value)', 'probe(Bool value)'))
         self.check(main, (7, 19, 22, 55, 56), fixture=mismatch)
 
+    def test_array_lazy_parameter_dispatch(self):
+        main = """package app
+import flat/datastruct/list/List
+class Main {
+    public static main() {
+        let cli = Main()
+        if (true) cli.parse([1, 2])
+    }
+    public mark(Int n) -> Int {
+        external js { console.log(#{n}); }
+        return n
+    }
+    public parse(List<Int> keys) {
+        keys.probe(mark(1), mark(2), mark(3))
+        keys.probe(mark(4), mark(5), mark(6))
+    }
+}
+"""
+        fixture = {
+            'List': ('package flat/datastruct/list\ntrait List<T> { '
+                     'public probe(Int first, lazy T value, Int last) -> Int }'),
+            'Array': '''package flat/datastruct/list
+class Array<E> implements List<E> {
+    public construct(native_array E[] data, visible Int n) {}
+    public probe(Int first, lazy E value, Int last) -> Int {
+        if (first == 1) return last
+        let a = value
+        let b = value
+        external js { console.log(#{a}, #{b}); }
+        return last
+    }
+}
+''',
+            'Test': TEST,
+        }
+        self.check(main, fixture=fixture, expected='1\n3\n4\n6\n5\n5\n5 5\n')
+        eager = fixture['Array'].replace('lazy E value', 'E value')
+        self.check(main, (6, 19, 22, 29, 30), fixture=dict(fixture, Array=eager))
+
     def test_array_generic_callback_dispatch(self):
         main = """package app
 import flat/datastruct/list/List
