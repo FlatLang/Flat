@@ -116,6 +116,14 @@ testable class {
         )).toBe(null)
     }
 
+    async test `a failed body probe cannot leave parser state in the next inspection`() {
+        let probe = FlatClassBodyMatcher()
+        expect(probe.inspect(significant(lex("run("))).matchedAll).toBe(false)
+        let recovered = probe.inspect(significant(lex("public run()")))
+        expect(recovered.matchedAll).toBe(true)
+        expect(recovered.memberTokenCounts).toBe([4])
+    }
+
     async test `class body grammar probe rejects an incomplete member`() {
         let tokens = significant(lex("run("))
         let result = FlatClassBodyMatcher().inspect(tokens)
