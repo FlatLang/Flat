@@ -32,7 +32,7 @@ class Main {
 
 
 class ConditionalElements(unittest.TestCase):
-    def check(self, main=MAIN, error=None, expected='1 0\n'):
+    def check(self, main=MAIN, error=None, expected='1 0\n', line=5):
         with tempfile.TemporaryDirectory() as tmp:
             src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'Array.flat'
             src.write_text(main)
@@ -60,7 +60,7 @@ class ConditionalElements(unittest.TestCase):
                     code, message, first, column, start, end = error
                     self.assertEqual(record['code'], code)
                     self.assertIn(message, record['message'])
-                    self.assertEqual(record['range'], dict(startLine=5, endLine=5, startColumn=first,
+                    self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=first,
                                                            endColumn=column, startTokenIndex=start, endTokenIndex=end))
 
     def test_guarded(self):
@@ -92,3 +92,30 @@ class ConditionalElements(unittest.TestCase):
                            ('type.array-element-conversion', f"Array element '{kind}", 23, column, 36, end))
         self.check(MAIN.replace('if (show) types.add(value)', 'types.addAll(value)'),
                    ('type.call-no-match', "'addAll'", 9, 14, 31, 32))
+
+    def test_mixed_constructor_prefix(self):
+        main = '''package flat/datastruct/list
+class Item {
+    public static make(Int x) -> Item {
+        external js { console.log(#{x}); }
+        return Item()
+    }
+}
+class Batch {
+    visible Int n
+    public construct(Item receiver, Item[] items, Item[] conversions, Bool flag = false) { n = 99 }
+    public construct(Item[] items, Item[] conversions, Bool flag = false) { n = flag ? conversions.count : 0 }
+}
+class Main {
+    public static main() {
+        let Item[] items = [Item()]
+        let result = Batch(items, [Item.make(1), Item.make(2)], flag: true)
+        let n = result.n
+        external js { console.log(#{n}); }
+    }
+}
+'''
+        self.check(main, expected='1\n2\n2\n')
+        for invalid, kind in [('42', 'primitive:Int'), ('null', 'null')]:
+            self.check(main.replace('Item.make(2)', invalid), ('type.array-element-conversion',
+                       f"Array element '{kind}'", 50, 50 + len(invalid), 127, 128), line=16)

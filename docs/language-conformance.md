@@ -366,6 +366,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveExpressionBinder: callback interpolation consumes implicit inputs in order
 - bind: primitive/PrimitiveClassPartitionBinder: callback reads captured interval property
 - bind: primitive/PrimitiveClassPartitionBinder: callback nested named constructor
+- bind: primitive/PrimitiveClassPartitionBinder: mixed constructor prefix binds literal to the viable declared array slot
 - bind: primitive/PrimitiveClassPartitionBinder: callback collection literal projection
 - bind: primitive/PrimitiveClassPartitionBinder: collection literal projection
 - bind: primitive/PrimitiveClassPartitionBinder: nested constructor uses optional arity

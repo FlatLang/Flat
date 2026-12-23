@@ -7626,6 +7626,35 @@ testable class {
         expect(method.returnType.kind()).toBe("generic-instance")
     }
 
+    async test `mixed constructor prefix binds literal to the viable declared array slot`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mixed-prefix"), "one")
+        let sources = ["class Array<E> { public construct(native_array E[] data, Int count) {} }",
+            "class Item {}",
+            "class Batch { public construct(Item receiver, Item[] items, Item[] conversions, Bool flag = false) {} public construct(Item[] items, Item[] conversions, Bool flag = false) {} }",
+            "class Caller { run(Item[] items, Item value) -> Batch { return Batch(items, [value], flag: true); } }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, syntaxes)
+        ]).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Caller" }).functionUnits().firstOrNull({ _.name == "run" })
+        Object statement = method.statements().first
+        Object result = ((BoundReturnStatement)statement).value
+        let evaluation = (BoundEvaluationExpression)result
+        Object invocation = evaluation.value
+        let call = (BoundCallExpression)invocation
+        expect(call.target.parameterTypes().count).toBe(3)
+        Object capture = evaluation.setup()[1]
+        let literal = ((BoundLocalDeclarationStatement)capture).initializer
+        if (!literal) throw Exception("Missing array capture")
+        expect(literal.semanticType.kind()).toBe("generic-instance")
+        expect(literal.class.isOfType(BoundCallExpression.class)).toBe(true)
+    }
+
     async test `retains constructed array for overloaded named call with omitted default`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:named-array"), "one")
         let arrayStream = Lexer().lex("class Array<E> { public construct(native_array E[] data, Int count) {} }")

@@ -1193,9 +1193,13 @@ class {
                 PrimitiveStructuralTypeResolver(callables: callables, declarationContext: currentDeclarationContext,
                     lookupRange: value.range, hierarchy: currentHierarchy).instantiateConstruction(candidate, value, currentHierarchy))
             if (value.namedArgumentValues().isNotEmpty) {
-                let inputs = value.argumentValues().map({ bindSyntax(_, locals, callables) })
+                let inputs = BoundExpression[]
+                for (argument in value.argumentValues()) {
+                    let expected = PrimitiveNamedConstruction.arrayContext(value, candidates, argument, inputs.count)
+                    inputs.add(bindSyntax(argument, locals, callables, expected))
+                }
                 for (argument in value.namedArgumentValues()) {
-                    let expected = PrimitiveNamedConstruction.arrayContext(value, candidates, argument)
+                    let expected = PrimitiveNamedConstruction.arrayContext(value, candidates, argument.value, inputs.count)
                     inputs.add(bindSyntax(argument.value, locals, callables, expected))
                 }
                 return PrimitiveNamedConstruction.bind(value, candidates, inputs, currentHierarchy, currentDeclarationContext, callables)

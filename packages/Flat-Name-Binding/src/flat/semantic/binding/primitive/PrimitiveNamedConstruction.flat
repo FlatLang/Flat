@@ -62,8 +62,8 @@ class {
     // Give a literal its mapped destination only when all shape-compatible
     // overloads agree. Ordinary call checking still selects the constructor.
     public static arrayContext(PrimitiveConstructionSyntax site, CallableSignature[] candidates,
-        PrimitiveMixedNamedArgumentSyntax argument) -> SemanticType? => null {
-        if (!argument.value.class.isOfType(PrimitiveArraySyntax.class)) return null
+        PrimitiveExpressionSyntax argument, Int sourceIndex) -> SemanticType? => null {
+        if (!argument.class.isOfType(PrimitiveArraySyntax.class)) return null
         let prefix = site.argumentValues()
         let labels = site.namedArgumentValues()
         var SemanticType? result = null
@@ -80,7 +80,9 @@ class {
                 if (!slots.contains(required)) missing = true
             }
             if (missing) continue
-            let type = types[names.indexOf(argument.name)]
+            // Prefix and labeled inputs share the same source-to-slot mapping as checkInputs.
+            let Int slot = slots[sourceIndex]
+            let type = types[slot]
             if (result && result.value() != type.value()) return null
             let storage = type.kind() == "nullable" ? ((NullableSemanticType)type).underlyingType : type
             if (storage.kind() != "generic-instance" ||

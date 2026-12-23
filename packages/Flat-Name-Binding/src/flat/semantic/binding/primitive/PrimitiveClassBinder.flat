@@ -3483,27 +3483,6 @@ class {
                 if (value.namedArgumentValues().isNotEmpty) throw Exception("Named arguments to applied instance methods require method argument binding")
                 return bindAppliedInstance(value, receiver, fields, locals)
             }
-            let arguments = BoundExpression[]
-            for (argument in value.argumentValues()) {
-                if (argument.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
-                    let access = (PrimitiveMemberAccessSyntax)argument
-                    if (access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
-                        let receiverName = ((PrimitiveReferenceSyntax)access.receiver).name
-                        let local = locals.reverse().firstOrNull({ _.name == receiverName })
-                        if (local && local.semanticType.kind() == "array" &&
-                            access.memberName == "count") {
-                            arguments.add(BoundArrayLengthExpression(
-                                access.range, BoundReferenceExpression(
-                                    access.receiver.range, local.semanticType,
-                                    local.name, local.identity
-                                )
-                            ))
-                            continue
-                        }
-                    }
-                }
-                arguments.add(expression(argument, receiver, fields, locals))
-            }
             let resolvedOwner = declarationContext ? declarationContext.resolve(value.typeName, value.range) : null
             // Resolve the complete generic spelling so constructor arguments use
             // the same identity contract as annotations (not scalar String).
@@ -3526,9 +3505,32 @@ class {
                 return candidate
             })
             for (candidate in candidates) requireConstructionTokens(candidate, value.range, receiver)
+            let arguments = BoundExpression[]
+            for (argument in value.argumentValues()) {
+                if (argument.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
+                    let access = (PrimitiveMemberAccessSyntax)argument
+                    if (access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                        let receiverName = ((PrimitiveReferenceSyntax)access.receiver).name
+                        let local = locals.reverse().firstOrNull({ _.name == receiverName })
+                        if (local && local.semanticType.kind() == "array" &&
+                            access.memberName == "count") {
+                            arguments.add(BoundArrayLengthExpression(
+                                access.range, BoundReferenceExpression(
+                                    access.receiver.range, local.semanticType,
+                                    local.name, local.identity
+                                )
+                            ))
+                            continue
+                        }
+                    }
+                }
+                let expected = value.namedArgumentValues().isNotEmpty ?
+                    PrimitiveNamedConstruction.arrayContext(value, candidates, argument, arguments.count) : null
+                arguments.add(expression(argument, receiver, fields, locals, expected))
+            }
             if (value.namedArgumentValues().isNotEmpty) {
                 for (argument in value.namedArgumentValues()) {
-                    let expected = PrimitiveNamedConstruction.arrayContext(value, candidates, argument)
+                    let expected = PrimitiveNamedConstruction.arrayContext(value, candidates, argument.value, arguments.count)
                     arguments.add(expression(argument.value, receiver, fields, locals, expected))
                 }
                 return PrimitiveNamedConstruction.bind(value, candidates, arguments, typeHierarchy, declarationContext, constructors)
