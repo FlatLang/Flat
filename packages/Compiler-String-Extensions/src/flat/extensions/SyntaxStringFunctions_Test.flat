@@ -10,6 +10,12 @@ testable class {
         expect("  x".nextNonWhitespaceChar(1, '?')).toBe('x')
     }
 
+    test `grouped characters preserve order in both directions and stop at a miss`() {
+        expect("x+-y".findGroupedChars(['+', '-'], 1)).toBe("+-")
+        expect("x+-y".findGroupedChars(['+', '-'], 2, -1)).toBe("+-")
+        expect("x+-y".findGroupedChars(['+', '-'], 0)).toBe("")
+    }
+
     test `top level search separates step from fallback and rejects partial words`() {
         expect("x in xs".findWordOnTopLevel("in")).toBe(2)
         expect("in inside".findWordOnTopLevel("in", 3, false, -1)).toBe(0)

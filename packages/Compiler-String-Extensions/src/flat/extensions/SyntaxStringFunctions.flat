@@ -665,7 +665,7 @@ extension class {
      *        were no grouped chars, then an empty String is returned.
      */
     public findGroupedChars(String this, Char[] chars, Int start = 0, Int direction = 1) -> String {
-        let index = start
+        var index = start
 
         while (index < count && index >= 0 && chars.contains(this.chars[index])) {
             index += direction
