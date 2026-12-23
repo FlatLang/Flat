@@ -1,4 +1,5 @@
 """Check the writer's optional scope boundary without weakening required calls."""
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -119,14 +120,21 @@ RESET
                     with self.subTest(first=first.name, invalid=invalid):
                         out = first.with_suffix('.js')
                         run = subprocess.run(['node', CLI, first, second, '-target', 'es6', '-main', 'probe/Main', '-o', out], cwd=tmp, capture_output=True, text=True, timeout=60)
-                        log = (run.stdout + run.stderr)[-1100:]
+                        log = run.stdout + run.stderr
                         if invalid:
                             self.assertNotEqual(run.returncode, 0)
-                            self.assertIn('Constructor Main token', log)
-                            self.assertIn('Field assignment type mismatch', log)
                             self.assertFalse(out.exists())
+                            report, = (json.loads(line) for line in log.splitlines()
+                                       if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                            self.assertTrue(report['complete'] and report['cleanupSettled'], report)
+                            record, = report['records']
+                            self.assertEqual(record['code'], 'binding.field-assignment-type')
+                            self.assertEqual(record['message'], "Field assignment type mismatch for 'lexicalScope'")
+                            self.assertEqual(Path(record['source']).resolve(), main.resolve())
+                            self.assertEqual(record['range'], dict(startLine=11, startColumn=41, endLine=11,
+                                endColumn=45, startTokenIndex=59, endTokenIndex=60))
                         else:
-                            self.assertEqual(run.returncode, 0, log)
+                            self.assertEqual(run.returncode, 0, log[-1100:])
                             self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true\n')
 
     def test_scope(self):
