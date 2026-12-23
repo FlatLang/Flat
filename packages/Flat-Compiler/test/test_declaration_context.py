@@ -25,6 +25,43 @@ class Main {
 '''
 
 
+PARENT_SUPPORT = '''package probe
+import flat/String
+class Context {
+    public resolve(String name, String range) -> Entry { return Entry(name, range) }
+}
+class Entry { public construct(visible String name, visible String id) {} visible String value => id }
+class Syntax { public construct(visible String parentName, visible String range) {} }
+'''
+PARENT = '''package probe
+import flat/String
+class Main {
+    var Context? declarationContext
+    public check(Entry declaration, Syntax syntax, Context? resolvedContext = null) -> Bool {
+        declarationContext = resolvedContext
+        let parentName = syntax.parentName
+        if (declaration) {
+PARENT_CHECK
+            return false
+        }
+        }
+        return true
+    }
+    public static main() {
+        let context = Context()
+        let declaration = Entry("a", "y")
+        let hit = Main().check(declaration, Syntax("b", "y"), context)
+        let miss = Main().check(declaration, Syntax("a", "z"), context)
+        let plain = Main().check(declaration, Syntax("a", "z"), null)
+        let wrong = Main().check(declaration, Syntax("b", "y"), null)
+        external js { console.log(#{hit}, #{miss}, #{plain}, #{wrong}); }
+    }
+}
+'''
+TEXT = ('String.flat', 'package flat\nclass String { public construct(visible native String text) {} '
+        'public equals(String other) -> Bool => text == other.text }\n')
+
+
 class DeclarationContext(unittest.TestCase):
     def test_reset(self):
         lines = BINDER.read_text().splitlines()
@@ -39,3 +76,27 @@ class DeclarationContext(unittest.TestCase):
         test_guard_write.GuardWrite.check(self, required,
             ('binding.field-assignment-type', "Field assignment type mismatch for 'declarationContext'",
              (5, 30, 5, 45), (23, 24)), support=CONTEXT)
+
+    def test_parent_identity_after_getter(self):
+        # DeclarationIdentity.value is a getter. Reading it can invalidate a parameter proof.
+        binder = BINDER.read_text()
+        start = binder.index('\n', binder.index('let declaration = parentType.declarationIdentity')) + 1
+        check = binder[start:binder.index(' {\n', start) + 2]
+        test_guard_write.GuardWrite.check(self, PARENT.replace('PARENT_CHECK', check),
+                                         support=PARENT_SUPPORT, extra=[TEXT], expected='true false true false\n')
+        unsafe = ('        if (resolvedContext ? declaration.value != resolvedContext.resolve(parentName, syntax.range).value :\n'
+                  '                declaration.name != parentName) {')
+        test_guard_write.GuardWrite.check(self, PARENT.replace('PARENT_CHECK', unsafe),
+            ('type.call-no-match', "No overload of 'resolve'", (9, 52, 9, 67), (53, 54)),
+            support=PARENT_SUPPORT, extra=[TEXT])
+
+    def test_optional_hierarchy(self):
+        lines = BINDER.read_text().splitlines()
+        field, = (s.strip() for s in lines if s.strip().startswith('var TypeHierarchyComponent')
+                  and s.endswith(' typeHierarchy'))
+        source = MAIN.replace('PrimitiveResolvedDeclarationContext', 'TypeHierarchyComponent')
+        source = source.replace('declarationContext', 'typeHierarchy').replace('FIELD', field)
+        source = source.replace('PARAMETER', 'TypeHierarchyComponent? hierarchy = null')
+        source = source.replace('STORE', 'typeHierarchy = hierarchy')
+        test_guard_write.GuardWrite.check(self, source, support='package probe\nclass TypeHierarchyComponent {}\n',
+                                         expected='true true\n')

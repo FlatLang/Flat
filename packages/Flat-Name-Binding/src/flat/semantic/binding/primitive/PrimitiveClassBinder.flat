@@ -22,7 +22,7 @@ class {
     var GenericInstanceSemanticType[] appliedTraits = GenericInstanceSemanticType[]
     var PrimitiveClassSyntax boundSyntax
     var PrimitiveInterfaceSyntax[] interfaces = PrimitiveInterfaceSyntax[]
-    var TypeHierarchyComponent typeHierarchy
+    var TypeHierarchyComponent? typeHierarchy
     var PrimitiveStructuralTypeResolver scopedTypeResolver
 
     var PrimitiveResolvedDeclarationContext? declarationContext
@@ -65,7 +65,9 @@ class {
                 throw Exception("Primitive class parent requires its selected constructor signature")
             }
             let declaration = parentType.declarationIdentity
-            if (resolvedContext ? declaration.value != resolvedContext.resolve(parentName, syntax.range).value :
+            // Reading declaration.value runs a getter. Keep the selected scope stable across it.
+            let parentContext = resolvedContext
+            if (parentContext ? declaration.value != parentContext.resolve(parentName, syntax.range).value :
                 declaration.name != parentName) {
                 throw Exception("Primitive class parent requires its selected constructor signature")
             }
@@ -321,7 +323,7 @@ class {
             let field = fieldSyntaxValues[fieldIndex]
             let previousFieldContext = declarationContext
             let previousFieldRange = declarationLookupRange
-            if (declarationContext) declarationContext = declarationContext.scopeForSnapshot(field.range.snapshot)
+            if (previousFieldContext) declarationContext = previousFieldContext.scopeForSnapshot(field.range.snapshot)
             declarationLookupRange = field.range
             try {
             let identity = PrimitiveFieldIdentity.create(typeIdentity, field.name, field.range)
@@ -537,7 +539,7 @@ class {
     ) -> BoundFunctionUnit {
         let previousContext = declarationContext
         let previousRange = declarationLookupRange
-        if (declarationContext) declarationContext = declarationContext.scopeForSnapshot(syntax.range.snapshot)
+        if (previousContext) declarationContext = previousContext.scopeForSnapshot(syntax.range.snapshot)
         declarationLookupRange = syntax.range
         try {
             return bindConstructorBody(owner, syntax, ordinal, typeIdentity, type, fields,
