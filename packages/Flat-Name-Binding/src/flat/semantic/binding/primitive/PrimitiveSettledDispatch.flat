@@ -14,6 +14,14 @@ class extends BoundTreeLoweringPass {
     override public inputInvariant() => "checked calls and settled implementation slots"
     override public outputInvariant() => "selected calls agree with implementation dispatch"
 
+    /** Publication includes static and inferred results, unlike virtual call
+     * refresh. Copied declarations must still match the settling owner. */
+    public publishedImplementation(CallableSignature signature, String ownerKey) -> BoundFunctionUnit? => null {
+        let owner = signature.ownerType
+        if (owner && owner.value() == ownerKey)
+            return lookup.implementation(signature.identity.declaration)
+    }
+
     public target(CallableSignature selected) -> CallableSignature {
         if (selected.callableKind.value != "instance-method") return selected
         let implementation = lookup.implementation(selected.identity.declaration)

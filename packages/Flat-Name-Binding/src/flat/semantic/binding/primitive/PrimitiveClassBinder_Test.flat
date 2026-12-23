@@ -23,6 +23,15 @@ testable class {
         let lookup = PrimitiveSettledDispatchLookup(functions)
         let dispatch = PrimitiveSettledDispatch(functions)
         functions[0] = duplicate
+        // Publication also settles static results. A copied declaration can
+        // occur under a different owner and must not settle that owner's slot.
+        let publishedOwner = UserClassSemanticType(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 4), "class", "Box"))
+        let foreignOwner = UserClassSemanticType(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 5), "class", "Box"))
+        let published = CallableSignature(SymbolIdentity(same, "method"), "read", CallableKind("static-method"),
+            SemanticType[], SemanticTypes.intType(), publishedOwner)
+        expect(Object.referenceEquals(dispatch.publishedImplementation(published, publishedOwner.value()), original)).toBe(true)
+        expect(dispatch.publishedImplementation(published, foreignOwner.value()) == null).toBe(true)
+        expect(Object.referenceEquals(dispatch.target(published), published)).toBe(true)
         expect(Object.referenceEquals(lookup.implementation(same), original)).toBe(true)
         expect(Object.referenceEquals(lookup.implementation(other), overload)).toBe(true)
         expect(lookup.implementation(missing) == null).toBe(true)

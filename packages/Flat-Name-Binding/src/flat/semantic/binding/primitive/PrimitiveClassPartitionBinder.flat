@@ -485,11 +485,13 @@ class {
                         availableConstructors: signatures, availableFields: fields,
                         interfaceSyntaxValues: contracts, hierarchy: contextHierarchy, resolvedContext: scope).typeUnit)
                     let justBound = units.last
+                    let dispatch = PrimitiveSettledDispatch(justBound.functionUnits())
+                    let ownerKey = justBound.semanticType.value()
                     var Int signatureIndex
                     while (signatureIndex < signatures.count) {
                         let signature = signatures[signatureIndex]
-                        let function = justBound.functionUnits().firstOrNull({ _.identity.value == signature.identity.declaration.value })
-                        if (function && signature.ownerType.value() == justBound.semanticType.value() &&
+                        let function = dispatch.publishedImplementation(signature, ownerKey)
+                        if (function &&
                             (signature.returnType.kind() == "unknown" && function.returnType.kind() != "unknown" ||
                                 signature.dispatchIdentity != function.dispatchIdentity)) {
                             signatures[signatureIndex] = CallableSignature(signature.identity, signature.name,
@@ -505,7 +507,6 @@ class {
                     // Refresh retained immutable units that selected this owner's
                     // provisional signature before it settled. This is scoped to
                     // one existing owner settlement, not a new readiness barrier.
-                    let dispatch = PrimitiveSettledDispatch(justBound.functionUnits())
                     var Int unitIndex
                     while (unitIndex < units.count) {
                         let retained = units[unitIndex]
