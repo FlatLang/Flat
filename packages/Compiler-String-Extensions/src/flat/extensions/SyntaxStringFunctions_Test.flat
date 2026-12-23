@@ -3,6 +3,20 @@ package flat/extensions
 import flat/extensions/SyntaxStringFunctions
 
 testable class {
+    test `non whitespace character uses fallback at and beyond end`() {
+        expect("".nextNonWhitespaceChar()).toBe('\0')
+        expect("  ".nextNonWhitespaceChar(0, '?')).toBe('?')
+        expect("a".nextNonWhitespaceChar(2, '!')).toBe('!')
+        expect("  x".nextNonWhitespaceChar(1, '?')).toBe('x')
+    }
+
+    test `word index skips embedded matches and preserves start and fallback`() {
+        expect("cats cat".nextWordIndex("cat")).toBe(5)
+        expect("cat cat".nextWordIndex("cat", 1)).toBe(4)
+        expect("cats".nextWordIndex("cat", 0, 99)).toBe(99)
+        expect("cat".containsWord("cat")).toBe(true)
+    }
+
     test `array access suffix preserves absent dimensions and source order`() {
         let plain = "name".getArrayAccesses()
         expect(plain.key).toBe(null)

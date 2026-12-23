@@ -113,7 +113,7 @@ extension class {
         nextWordIndex(search, start) >= 0
 
     public nextWordIndex(String this, String search, Int start = 0, Int defaultReturnValue = -1) -> Int {
-        var index = indexOf(search, start)
+        var index = this.indexOf(search, start)
 
         while (index >= 0) {
             if ((index == 0 || WHITESPACE.contains(chars[index - 1])) &&
@@ -121,7 +121,7 @@ extension class {
                 return index
             }
 
-            index = indexOf(search, index + search.count + 1)
+            index = this.indexOf(search, index + search.count + 1)
         }
 
         return defaultReturnValue
@@ -139,16 +139,16 @@ extension class {
                 wordEndIndex = temp
             }
 
-            return substring(wordStartIndex, wordEndIndex)
+            return this.substring(wordStartIndex, wordEndIndex)
         }
 
         return defaultReturnValue
     }
 
-    public nextNonWhitespaceChar(String this, Int start = 0, Char defaultReturnValue = 0) -> Char {
+    public nextNonWhitespaceChar(String this, Int start = 0, Char defaultReturnValue = '\0') -> Char {
         let index = nextNonWhitespaceIndex(start)
 
-        if (index >= 0) {
+        if (index >= 0 && index < count) {
             return chars[index]
         }
 
