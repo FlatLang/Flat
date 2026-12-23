@@ -216,7 +216,7 @@ class {
         CallableSignature[] callables, TypeHierarchyComponent? hierarchy,
         Bool safeAccess = false, SourceRange? callRange = null,
         PrimitiveExpressionSyntax[]? sourceArguments = null,
-        Bool sourceTextOnly = false) -> BoundCallExpression {
+        Bool sourceTextOnly = false, UserClassSemanticType? enclosingReceiver = null) -> BoundCallExpression {
         let range = callRange ?: receiver?.range
         if (!range) throw Exception("A receiverless call requires a source range")
         let receiverType = safeAccess && receiver && receiver.semanticType.kind() == "nullable" ?
@@ -242,6 +242,7 @@ class {
         if (!contextualArrays && exact.applicableCandidates().isNotEmpty) throw Exception(exact.diagnostic.message)
         let checks = CallCheckResult[]
         let calls = BoundCallExpression[]
+        var PrimitiveContextBindingException arrayFailure
         for (candidate in candidates) {
             if (arguments.count > candidate.parameterTypes().count ||
                 arguments.count < candidate.parameterTypes().count - candidate.optionalParameterCount) continue
@@ -255,8 +256,16 @@ class {
                 if (sourceArguments && contextualArray) {
                     try {
                         adapted.add(materializeArrayLiteral(sourceArguments[index], argument,
-                            arrayStorageType(required), callables, hierarchy, context))
-                    } catch (Exception error) { rejected = true }
+                            arrayStorageType(required), callables, hierarchy, context, enclosingReceiver))
+                    } catch (Exception error) {
+                        // A different overload may still accept the literal without this construction.
+                        if (!arrayFailure && error.class.isOfType(PrimitiveContextBindingException.class)) {
+                            let failure = (PrimitiveContextBindingException)error
+                            let code = failure.diagnostic.code
+                            if (code == "binding.reified-argument" || code == "binding.class-bound") arrayFailure = failure
+                        }
+                        rejected = true
+                    }
                 } else if (required.kind() == "generic-parameter" ||
                     TypeConversions.classify(argument.semanticType, required, hierarchy: hierarchy).applicable) {
                     // Preserve payload evidence until the ordinary call checker can
@@ -294,6 +303,7 @@ class {
         }
         let selected = OverloadResolver.resolveChecked(name, candidates, checks, range)
         if (!selected.resolved) {
+            if (checks.isEmpty && arrayFailure) throw arrayFailure
             let diagnostic = selected.diagnostic
             if (!diagnostic) throw Exception("Unresolved call '#name' lacks a diagnostic")
             throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
