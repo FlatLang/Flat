@@ -2543,6 +2543,16 @@ class {
                 let ownerName = ((PrimitiveReferenceSyntax)value.receiver).name
                 if (staticOwnerAvailable(ownerName, fields, locals)) {
                     var CallableSignature[] staticCandidates = qualifiedStaticMethods(ownerName, value)
+                    // File siblings and nested classes are children of this exact
+                    // lexical owner. Do not infer a native numeric result for them.
+                    if (staticCandidates.isEmpty && declarationContext && !value.safeAccess && !value.chainNavigation) {
+                        let owner = declarationContext.resolve(ownerName, value.receiver.range)
+                        if (declarationContext.nestedOwner(owner, value.memberName, value.range)) {
+                            return expression(PrimitiveConstructionSyntax(value.range, ownerName + "." + value.memberName,
+                                value.argumentValues(), value.typeArgumentNames(), named: value.namedArgumentValues()),
+                                receiver, fields, locals, requiredType)
+                        }
+                    }
                     if (value.typeArgumentNames().isNotEmpty) {
                         let arguments = value.typeArgumentNames().map({ typeOf(_) })
                         staticCandidates = staticCandidates.filter({ _.genericParameters().count >= arguments.count }).map((candidate) => {

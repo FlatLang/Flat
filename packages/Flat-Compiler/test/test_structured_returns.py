@@ -73,6 +73,28 @@ class StructuredReturns(unittest.TestCase):
                                                           endColumn=end, startTokenIndex=token,
                                                           endTokenIndex=stop[0] if stop else token + 1))
 
+    def test_qualified_child_constructor(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let hit = LiteralParser.StringLiteralParser(17).pattern
+        external js { console.log(#{hit}); }
+    }
+}
+'''
+        child = 'data class StringLiteralParser { visible Int pattern }'
+        deps = dict(LiteralParser='package probe\nclass LiteralParser {}\n' + child)
+        self.check(source, deps, '17\n')
+        self.check(source.replace('17', ''), deps, '0\n')
+        for bad in ('null', 'true'):
+            self.check(source.replace('17', bad), deps, error=('type.call-no-match', 4, 19, 58, 14, 20))
+        self.check(source.replace('17', '17, 2'), deps, error=('type.call-no-match', 4, 19, 59, 14, 22))
+        self.check(source.replace('pattern', 'missing'), deps, error=('binding.unresolved-member', 4, 19, 64, 14, 22))
+        shadow = source.replace('let hit', 'let LiteralParser = 1\n        let hit')
+        self.check(shadow, deps, error=('type.call-no-match', 5, 19, 32, 18, 19))
+        private = dict(LiteralParser='package probe\nclass LiteralParser { private ' + child + ' }')
+        self.check(source, private, error=('binding.import-private', 4, 19, 56, 14, 20))
+
     def test_guarded_constructor_order(self):
         source = '''package probe
 class Main {
