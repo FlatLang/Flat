@@ -3278,6 +3278,22 @@ testable class {
         expect(code).toBe("type.array-element-conversion")
     }
 
+    async test `foreach preserves guarded let storage through the body and exit`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:foreach-guard"), "one")
+        let source = "class Main { public construct(Main? input) { let map = input; let items = [1, 2]; if (map) { for (i in items) { use(i, map); } use(3, map); } } use(Int i, Main item) {} }"
+        let declarations = ["let", "var"]
+        for (declaration in declarations) {
+            let stream = Lexer().lex(source.replace("let map", declaration + " map"))
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var String code
+            try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [syntax])]) }
+            catch (PrimitiveContextBindingException error) { code = error.diagnostic.code }
+            if (declaration == "var") expect(code).toBe("type.call-no-match")
+            else expect(code).toBe(null)
+        }
+    }
+
     async test `unrelated assignments retain immutable indexed receiver guards`() {
         let sources = ["class Table<T> { public construct() {} this[Int key] -> Int { get { return key + 41; } } }",
             "class Main { Int target = 0; public construct(Table<Int> input) { let Table<Int>? map = true ? input : null; if (map) { target = target ?: 1; target = (Int)map[2]; } } }"]

@@ -83,6 +83,27 @@ class GuardWrite(unittest.TestCase):
             self.check(MAIN.replace('arg.enabled =', target + ' ='),
                        (code, target.split('.')[1], (6, 13, 6, 13 + len(target))))
 
+    def test_foreach_guard(self):
+        source = '''package probe
+class Main {
+    public construct(Item? input) {
+        let map = input
+        let items = [1, 2]
+        if (map) {
+            for (i in items) {
+                use(i, map)
+            }
+            use(3, map)
+        }
+    }
+    use(Int i, Item item) { external { console.log(#{i}); } }
+    public static main() { let m = Main(Item()) }
+}
+'''
+        self.check(source, expected='1\n2\n3\n')
+        self.check(source.replace('let map', 'var map'),
+                   ('type.call-no-match', "No overload of 'use'", (8, 17, 8, 28), (37, 43)))
+
     def test_guarded_index_after_assignment(self):
         source = '''package probe
 class Main {

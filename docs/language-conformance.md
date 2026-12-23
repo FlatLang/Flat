@@ -360,6 +360,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: constructor label supplies array storage
 - bind: primitive/PrimitiveClassPartitionBinder: structured static labels use lexical locals
 - bind: primitive/PrimitiveClassPartitionBinder: delegation context checks array elements against the target constructor
+- bind: primitive/PrimitiveClassPartitionBinder: foreach preserves guarded let storage through the body and exit
 - bind: primitive/PrimitiveClassPartitionBinder: unrelated assignments retain immutable indexed receiver guards
 - bind: primitive/PrimitiveClassPartitionBinder: nullable field assignment failures identify the source operand
 - bind: primitive/PrimitiveClassPartitionBinder: constructor operands in instance initializers see this and earlier fields
