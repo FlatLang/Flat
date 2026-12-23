@@ -2350,7 +2350,8 @@ class {
                                     while (named[slot] != suppliedName) slot++
                                 }
                                 input = PrimitiveStringAdapter.materializeArrayLiteral(inputSyntax, input,
-                                    candidate.parameterTypes()[slot], constructors, typeHierarchy)
+                                    candidate.parameterTypes()[slot], constructors, typeHierarchy,
+                                    declarationContext, receiver ? boundType : null)
                             }
                             sourceIndex++
                             let inputIdentity = SymbolIdentity(retainedIdentity.declaration, "argument", inputs.count)
