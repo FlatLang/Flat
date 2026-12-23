@@ -248,6 +248,12 @@ class Table<T> {
     this[Int key] -> Int { get { return key + 41 } }
 }
 '''
+        direct = source.replace('fallback((Int)map[2])', '(Int)map[2]')
+        self.check(direct, support=table, expected='42 43\n')
+        self.check(direct.replace('let Table', 'var Table'),
+                   ('semantic.primitive-expression', 'Array access requires an array receiver',
+                    (9, 22, 9, 33), (55, 62)), support=table)
+
         self.check(source, support=table, expected='42 43\n')
         self.check(source.replace('let Table', 'var Table'),
                    ('semantic.primitive-expression', 'Array access requires an array receiver',
