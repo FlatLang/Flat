@@ -46,6 +46,14 @@ testable class {
         }
     }
 
+    async test `mixed body group preserves annotation ownership and member boundaries`() {
+        let tokens = significant(lex("[Target js] run() String value"))
+        let match = FlatClassBodyMatcher().inspect(tokens)
+        expect(match.matchedAll).toBe(true)
+        expect(match.consumedTokenCount).toBe(tokens.count)
+        expect(match.memberTokenCounts).toBe([7, 2])
+    }
+
     async test `class body grammar probe exposes direct member spans`() {
         let bodyless = FlatClassBodyMatcher().inspect(significant(lex("run() next()")))
         expect(bodyless.memberTokenCounts).toBe([3, 3])
