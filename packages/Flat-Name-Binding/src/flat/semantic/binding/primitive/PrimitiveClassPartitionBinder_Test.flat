@@ -213,6 +213,34 @@ testable class {
         expect(literal.sourceValue).toBe("\"a\\\\.b\"")
     }
 
+    async test `regex field selects the imported Pattern constructor in either order`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in ["class Client { static Pattern matcher = /abc/\n static read() -> Pattern { return /abc/; } }",
+            "class Pattern { public construct(visible String text) {} }"]) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:regex-field:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            if (contexts.isEmpty) contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax],
+                importValues: [PrimitiveBindingImport("lib/Pattern", syntax.range)]))
+            else contexts.add(PrimitiveSourceBindingContext("lib", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let client = units.firstOrNull({ _.identity.name == "Client" })
+            let field = client.fieldUnits().first
+            Object initializer = field.initializer
+            BoundCallExpression call = (BoundCallExpression)initializer
+            let statement = client.functionUnits().firstOrNull({ _.name == "read" }).statements().first
+            let returned = (BoundReturnStatement)statement
+            let expected = (BoundCallExpression)returned.value
+            expect(field.staticField).toBe(true)
+            expect(call.target.ownerType.declarationIdentity.value).toBe(units.firstOrNull({ _.identity.name == "Pattern" }).identity.value)
+            expect(call.target.identity.value).toBe(expected.target.identity.value)
+            expect(call.semanticType.value()).toBe(field.semanticType.value())
+        }
+    }
+
     async test `extension property calls imported method on lexical receiver`() {
         let library = SourceSnapshotIdentity(SourceIdentity("memory:quote-library"), "one")
         let client = SourceSnapshotIdentity(SourceIdentity("memory:quote-client"), "one")
