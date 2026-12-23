@@ -290,7 +290,12 @@ class {
                     try {
                         // Keep construction inside the argument (including lazy slots).
                         // The normal call check must still prove the reference upcast.
-                        if (sourceArguments && index < sourceArguments.count && hierarchy &&
+                        if (candidate.callableKind.value == "constructor" && sourceArguments &&
+                            index < sourceArguments.count && required.kind() == "primitive") {
+                            let numeric = PrimitiveConstructorLiteral.adapt(sourceArguments[index], argument, required)
+                            if (!numeric) rejected = true
+                            else adapted.add(numeric)
+                        } else if (sourceArguments && index < sourceArguments.count && hierarchy &&
                             required.kind() == "user-class" && hierarchy.isRootClass((UserClassSemanticType)required)) {
                             adapted.add(conditionalText(sourceArguments[index], argument, required,
                                 context, callables, hierarchy))

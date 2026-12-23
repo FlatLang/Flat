@@ -2900,6 +2900,33 @@ testable class {
         expect(booleanResult.kind()).toBe("primitive")
         expect(unitResult.kind()).toBe("unit")
     }
+    async test `constructor literal fallback preserves signed operands and exact Int priority`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:narrow-construct"), "one")
+        let stream = Lexer().lex("class Box { public construct(Byte n) {} public construct(Short n) {} public static make() -> Box { return Box(-128); } } class Pick { public construct(Byte n) {} public construct(Int n) {} public static make() -> Pick { return Pick(7); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, classes)]).typeUnits()
+        for (unit in units) {
+            let method = unit.functionUnits().firstOrNull({ _.name == "make" })
+            Object statement = method.statements().first
+            let returned = (BoundReturnStatement)statement
+            Object expression = returned.value
+            let call = (BoundCallExpression)expression
+            expect(call.target.parameterTypes().first.value()).toBe(unit.identity.name == "Box" ? "primitive:Byte" : "primitive:Int")
+            if (unit.identity.name == "Box") {
+                Object argument = call.argumentValues().first
+                let unary = (BoundUnaryExpression)argument
+                expect(unary.operator).toBe("-")
+                Object operand = unary.operand
+                let literal = (BoundLiteralExpression)operand
+                expect(literal.sourceValue).toBe("128")
+            }
+        }
+    }
+
     async test `nullable indexed read diagnoses the unguarded receiver`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-index"), "one")
         let stream = Lexer().lex("class Items { this[Int i] -> Int { get { return i; } } public read(Items? items) -> Int { return items[0]; } }")

@@ -40,6 +40,42 @@ class Test<X> {
 
 
 class DefaultGetter(unittest.TestCase):
+    def test_numeric_literal_constructors(self):
+        source = '''package app
+import flat/primitive/number/Byte
+class Main {
+    public static main() {
+        let Object boxed = Byte(7)
+        external js { if (#{boxed} == null) throw Error("missing wrapper"); }
+    }
+}
+'''
+        for name, values, invalid in [('Byte', (7, -128, 127), ('128', '-129', '7.0', '21474836480')),
+                                      ('Short', (7, -32768, 32767), ('32768', '-32769')),
+                                      ('Int', (7,), ()), ('Long', (7,), ()),
+                                      ('Float', (7.5,), ()), ('Double', (7.5,), ())]:
+            wrapper = f'package flat/primitive/number\nclass {name} {{ public construct(public {name} value) {{ external js {{ console.log(#{{value}}); }} }} }}'
+            fixture = {'Test': TEST, name: wrapper}
+            for value in values:
+                with self.subTest(wrapper=name, value=value):
+                    self.check(source.replace('Byte', name).replace('(7)', f'({value})'),
+                               fixture=fixture, expected=f'{value}\n')
+            for value in invalid:
+                call = f'{name}({value})'
+                self.check(source.replace('Byte', name).replace('(7)', f'({value})'),
+                           (5, 28, 28 + len(call), 23, 27 + int(value.startswith('-'))), fixture=fixture)
+
+        fixture = {'Test': TEST, 'Byte': 'package flat/primitive/number\nclass Byte { public construct(public Byte value) {} }'}
+        self.check(source.replace('Byte(7)', 'Byte(3 + 4)'), (5, 28, 39, 23, 29), fixture=fixture)
+        self.check(source.replace('let Object boxed = Byte(7)', 'let n = 7; let Object boxed = Byte(n)'),
+                   (5, 39, 46, 28, 32), fixture=fixture)
+        for first, second in [('Int', 'Byte'), ('Byte', 'Short')]:
+            methods = [f'public construct({kind} n) {{ external js {{ console.log({i}); }} }}' for i, kind in enumerate((first, second), 1)]
+            for order in (methods, methods[::-1]):
+                wrapper = 'package app\nclass Pick { ' + ' '.join(order) + ' }'
+                self.check(source.replace('import flat/primitive/number/Byte', '').replace('Byte', 'Pick'),
+                           fixture={'Test': TEST, 'Pick': wrapper}, expected='1\n')
+
     def test_required_function_metadata(self):
         source = '''package app
 class Main {

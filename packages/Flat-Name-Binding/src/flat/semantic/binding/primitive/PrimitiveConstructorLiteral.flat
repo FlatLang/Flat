@@ -1,0 +1,48 @@
+package flat/semantic/binding/primitive
+
+import flat/parser/flat
+import flat/bound
+import flat/semantic/types
+
+/** Constructor fallback only. Keep ordinary Int and Double overloads authoritative. */
+class {
+    static decimalDigit(Char value) -> Int {
+        if (value < '0' || value > '9') return -1
+        return value - '0'
+    }
+
+    public static adapt(PrimitiveExpressionSyntax source, BoundExpression argument, SemanticType required) -> BoundExpression {
+        if (required.value() == "primitive:Float" && argument.semanticType.value() == "primitive:Double")
+            return PrimitiveFloatingLiteralBinder.bind(source, required)
+        if (argument.semanticType.value() != "primitive:Int" ||
+            (required.value() != "primitive:Byte" && required.value() != "primitive:Short")) return null
+        var BoundExpression leaf = argument
+        var BoundUnaryExpression? sign
+        if (source.class.isOfType(PrimitiveUnarySyntax.class) && argument.class.isOfType(BoundUnaryExpression.class)) {
+            sign = (BoundUnaryExpression)argument
+            if (sign.operator != "-" && sign.operator != "+") return null
+            leaf = sign.operand
+        } else if (!source.class.isOfType(PrimitiveLiteralSyntax.class)) return null
+        if (!leaf.class.isOfType(BoundLiteralExpression.class)) return null
+        let literal = (BoundLiteralExpression)leaf
+        let negative = sign && sign.operator == "-"
+        // Stop before an arbitrarily long source spelling can overflow the accumulator.
+        var Int magnitude
+        let text = literal.sourceValue
+        var Int i
+        while (i < text.count) {
+            let digit = decimalDigit(text.chars[i])
+            if (digit < 0) return null
+            i++
+            magnitude = magnitude * 10 + digit
+            if (magnitude > 32768) return null
+        }
+        if (!negative && magnitude == 32768) return null
+        // Use one source type across candidates so Byte -> Short still ranks as widening.
+        let fitsByte = magnitude <= 127 || (negative && magnitude == 128)
+        let type = fitsByte ? SemanticTypes.byteType() : SemanticTypes.shortType()
+        let value = BoundLiteralExpression(literal.range, type, literal.sourceValue)
+        if (sign) return BoundUnaryExpression(sign.range, type, sign.operator, value)
+        return value
+    }
+}

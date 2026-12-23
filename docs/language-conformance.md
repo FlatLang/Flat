@@ -582,6 +582,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Numeric representations, masks and casts
 
 - README: Integral bitwise AND (`&`)
+- README: Numeric constructor literals
+- bind: primitive/PrimitiveClassPartitionBinder: constructor literal fallback preserves signed operands and exact Int priority
 - README: Numeric-family unboxing to Double
 - Java: BinaryOperation.decodeStatement
 - Java: Cast.decodeStatement
