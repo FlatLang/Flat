@@ -4548,12 +4548,11 @@ testable class {
         }
     }
 
-    async test `applied sink array argument uses the enclosing receiver token`() {
+    async sinkContexts(String sink, String factorySource) -> PrimitiveSourceBindingContext[] {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = ["class Node {}",
             "class Array<reified E extends Node> implements List<E> { public construct(native_array E[] data, Int count) {} public probe() -> Int { return 1; } }",
-            "class Sink<U> { public consume(List<U> items) -> Int { return items.probe(); } public consume(Bool other) -> Int { return 0; } }",
-            "class Factory<reified T extends Node> { public send(Sink<T> sink, T item) -> Int { let n = 0; return sink.consume([item]); } }"]
+            sink, factorySource]
         for (source in sources) {
             let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forward-array:#{contexts.count}"), "one")
             let stream = Lexer().lex(source)
@@ -4567,6 +4566,43 @@ testable class {
             }
             contexts.add(PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [syntax], traits))
         }
+        return contexts
+    }
+
+    async test `applied sink array argument uses the enclosing receiver token`() {
+        let contexts = sinkContexts(
+            "class Sink<U> { public consume(List<U> items) -> Int { return items.probe(); } }",
+            "class Factory<reified T extends Node> { public send(Sink<T> sink, T item) -> Int { return sink.consume([item]); } }")
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let factory = units.firstOrNull({ _.identity.name == "Factory" })
+            let method = factory.functionUnits().firstOrNull({ _.name == "send" })
+            Object statement = method.statements().first
+            let returned = (BoundReturnStatement)statement
+            Object expression = returned.value
+            let call = (BoundCallExpression)expression
+            Object argument = call.argumentValues().first
+            // With one candidate the contextual literal is already converted to List<T>.
+            expect(call.argumentConversions().first.conversionKind).toBe("identity")
+            let upcast = (BoundConversionExpression)argument
+            expect(upcast.conversion.conversionKind).toBe("reference-upcast")
+            expect(upcast.semanticType.value()).toBe(call.target.parameterTypes().first.value())
+            Object nested = upcast.value
+            let construction = (BoundCallExpression)nested
+            expect(construction.target.name).toBe("Array")
+            Object application = construction.semanticType
+            let constructed = (GenericInstanceSemanticType)application
+            Object element = constructed.typeArguments().first
+            let token = (GenericParameterSemanticType)element
+            expect(token.ownerIdentity.value).toBe(factory.identity.value)
+            expect(token.runtimeReified).toBe(true)
+        }
+    }
+
+    async test `structured overloaded sink array argument uses the enclosing receiver token`() {
+        let contexts = sinkContexts(
+            "class Sink<U> { public consume(List<U> items) -> Int { return items.probe(); } public consume(Bool other) -> Int { return 0; } }",
+            "class Factory<reified T extends Node> { public send(Sink<T> sink, T item) -> Int { let n = 0; return sink.consume([item]); } }")
         for (index in 0..2) {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
             let factory = units.firstOrNull({ _.identity.name == "Factory" })
