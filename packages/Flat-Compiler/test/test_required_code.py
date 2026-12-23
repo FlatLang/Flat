@@ -41,6 +41,10 @@ class RequiredCode(unittest.TestCase):
         for label, prefix in [('size', '"new Array(" + size.'), ('callee', '"(" + functionValue.'),
                               ('lazy', 'value.setup + "return " + value.'), ('token', '"() { return " + token.')]:
             accesses[label] = 'result.' + orchestration.split(prefix, 1)[1].split(' + ', 1)[0]
+        statements = WRITER.with_name('Es6StatementEmitter.flat').read_text()
+        for label, prefix in [('external', '"{\\n" + nested.'), ('switch', '"case " + label.'),
+                              ('local', 'name + " = " + initializer.'), ('throw', '"throw " + value.')]:
+            accesses[label] = 'result.' + statements.split(prefix, 1)[1].split(' + ', 1)[0]
         accesses['unchecked'] = 'result.code'
         with tempfile.TemporaryDirectory() as tmp:
             files = []
