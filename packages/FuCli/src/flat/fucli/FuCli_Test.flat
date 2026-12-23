@@ -102,7 +102,9 @@ testable class {
         let target = CliArg("--target", aliases: ["-t"], args: [runtime])
         let cli = FuCli("tool", [target])
         expect({ cli.parse(["-t"]) }).toThrow(RequiredCliArgumentException.class)
-        expect(Object.referenceEquals(cli["--target"]["runtime"], runtime)).toBe(true)
+        let selected = cli["--target"]
+        expect(Object.referenceEquals(selected, target)).toBe(true)
+        if (selected) expect(Object.referenceEquals(selected["runtime"], runtime)).toBe(true)
         expect(runtime.values.isEmpty).toBe(true)
     }
 
