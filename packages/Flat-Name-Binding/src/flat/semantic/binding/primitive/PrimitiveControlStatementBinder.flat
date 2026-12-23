@@ -723,7 +723,10 @@ class {
                             expression.semanticType, target.semanticType,
                             explicit: value.assignmentOperator != "="
                         )
-                        if (!conversion.applicable) throw Exception("Field assignment type mismatch")
+                        if (!conversion.applicable) throw PrimitiveContextBindingException(BindingDiagnostic(
+                            "binding.field-assignment-type", "Field assignment type mismatch for '#{field.name}'",
+                            SyntaxIslandIdentity(value.value.range.snapshot, "field-assignment",
+                                value.value.range.startTokenIndex), value.value.range))
                         result.add(BoundMemberAssignmentStatement(
                             value.range, target, expression, conversion
                         ))

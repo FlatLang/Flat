@@ -3299,6 +3299,17 @@ testable class {
         }
     }
 
+    async test `nullable field assignment failures identify the source operand`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-store"), "one")
+        let stream = Lexer().lex("class Main { Main runtime; public construct(Main? input) { runtime = input; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        var String code
+        try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [syntax])]) }
+        catch (PrimitiveContextBindingException error) { code = error.diagnostic.code }
+        expect(code).toBe("binding.field-assignment-type")
+    }
+
     async test `constructor operands in instance initializers see this and earlier fields`() {
         let sources = ["class Box { public construct(visible Main owner, visible Int value) {} }",
             "class Main { visible Int n = 42; visible Box box = Box(this, n); public construct() {} }"]

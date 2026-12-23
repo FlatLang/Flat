@@ -54,6 +54,20 @@ class InitializerMetadata(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, log)
                 self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true true 1\n')
 
+    def test_nullable_field_assignment(self):
+        source = """package probe
+class Main {
+    visible Value? runtime
+    public construct(Value? input) { runtime = input }
+    public static main() { let n = Main(null).runtime; external { console.log(#{n} == null); } }
+}
+"""
+        support = 'package probe\nclass Value {}\n'
+        self.check_construction(source, support, 'true\n')
+        self.check_construction(source.replace('Value? runtime', 'Value runtime'), support, None,
+                                ('binding.field-assignment-type', "Field assignment type mismatch for 'runtime'",
+                                 48, 53, 18))
+
     def test_instance_field_constructor(self):
         source = """package probe
 class Main {
