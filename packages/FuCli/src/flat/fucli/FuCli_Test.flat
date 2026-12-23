@@ -109,7 +109,7 @@ testable class {
     }
 
     test `can create`() {
-        let value = FuCli("fucli", Array())
+        let FuCli? value = FuCli("fucli", Array())
 
         expect(value).toNotBe(null)
     }
