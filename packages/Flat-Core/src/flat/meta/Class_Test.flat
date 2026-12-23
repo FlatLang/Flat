@@ -86,8 +86,10 @@ testable class {
     test `can set field values`() {
         let instance = TestClass()
 
-        instance.class.fields[0].setValue(instance, "one")
-        instance.class.fields[1].setValue(instance, "two")
+        let fields = instance.class.fields
+        if (!fields) { throw NullAccessException() }
+        fields[0].setValue(instance, "one")
+        fields[1].setValue(instance, "two")
 
         expect(instance.a).toBe("one")
         expect(instance.b).toBe("two")

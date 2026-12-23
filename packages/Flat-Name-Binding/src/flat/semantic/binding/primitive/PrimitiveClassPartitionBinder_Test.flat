@@ -2885,6 +2885,22 @@ testable class {
         expect(booleanResult.kind()).toBe("primitive")
         expect(unitResult.kind()).toBe("unit")
     }
+    async test `nullable indexed read diagnoses the unguarded receiver`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-index"), "one")
+        let stream = Lexer().lex("class Items { this[Int i] -> Int { get { return i; } } public read(Items? items) -> Int { return items[0]; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let statement = syntax.methodValues().last.statements().first
+        let returned = (PrimitiveReturnSyntax)statement
+        let access = (PrimitiveArrayAccessSyntax)returned.value
+        var BindingDiagnostic failure
+        try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [syntax])]) }
+        catch (PrimitiveContextBindingException error) { failure = error.diagnostic }
+        expect(failure != null).toBe(true)
+        expect(failure.code).toBe("type.array-receiver")
+        expect(failure.range).toBe(access.receiver.range)
+    }
+
     async test `unsafe nullable callback calls diagnose the receiver before lambda binding`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-map"), "one")
         let stream = Lexer().lex("class Items { public map(f(Int x) -> Int) -> Int { return f(1); } public read(Items? items) -> Int { return items.map({ _ }); } }")

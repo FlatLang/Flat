@@ -2992,6 +2992,7 @@ class {
             var BoundExpression indexedReceiver = expression(
                 value.receiver, receiver, fields, locals
             )
+            requireIndexReceiver(value, indexedReceiver)
             if (indexedReceiver.semanticType.kind() == "unknown" &&
                 value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let receiverName = ((PrimitiveReferenceSyntax)value.receiver).name
@@ -4488,6 +4489,15 @@ class {
             throw Exception("Postfix update requires a numeric local or field at #{value.range.startTokenIndex}")
         }
         return BoundPostfixUpdateExpression(value.range, target.semanticType, target, value.updateOperator)
+    }
+
+    public static requireIndexReceiver(PrimitiveArrayAccessSyntax access, BoundExpression target) {
+        if (target.semanticType.kind() == "nullable") {
+            throw PrimitiveContextBindingException(BindingDiagnostic("type.array-receiver",
+                "Cannot index a nullable receiver without a guard",
+                SyntaxIslandIdentity(access.range.snapshot, "array-access", access.range.startTokenIndex),
+                access.receiver.range))
+        }
     }
 
     public static requireWritableMember(BoundMemberAccessExpression target, BoundFieldUnit[] fields,

@@ -610,6 +610,43 @@ class Main {
                 invalid = fixture['Array'].replace(old, new).replace('return f(data[0], 0, this);', 'return null;')
                 self.check(main, (8, 19, 22, 88, 89), fixture=dict(fixture, Array=invalid))
 
+    def test_nullable_indexed_metadata(self):
+        source = '''package app
+class Main {
+    public static main() {
+        let instance = Main()
+        let metadata = Metadata([Field(), Field()])
+        let fields = metadata.fields
+        if (!fields) { throw Missing() }
+        fields[0].setValue(instance, 11)
+        fields[1].setValue(instance, 22)
+        let a = fields[0].value
+        let b = fields[1].value
+        external js { console.log(#{a}, #{b}); }
+    }
+}
+'''
+        fixture = {'Test': TEST, 'Missing': 'package app\nclass Missing {}',
+                   'Field': '''package app
+class Field {
+    visible var Int value
+    public setValue(Main obj, Int next) { value = next; }
+}
+''', 'Metadata': '''package app
+import flat/datastruct/list/Array
+class Metadata { public construct(visible Field[]? fields) {} }
+''', 'Array': '''package flat/datastruct/list
+class Array<E> {
+    public construct(visible native_array E[] data, visible Int count) {}
+    this[Int index] -> E { get { return data[index]; } }
+}
+'''}
+        self.check(source, fixture=fixture, expected='11 22\n')
+        unsafe = source.replace('        if (!fields) { throw Missing() }\n', '')
+        self.check(unsafe, (7, 9, 15, 38, 39), fixture=fixture, code='type.array-receiver')
+        self.check(unsafe.replace('fields[0]', 'metadata.fields[0]', 1),
+                   (7, 9, 24, 38, 41), fixture=fixture, code='type.array-receiver')
+
     def test_indexed_argument(self):
         source = """package app
 class Main {

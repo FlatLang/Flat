@@ -1459,6 +1459,7 @@ class {
             var BoundExpression target = classExpression(
                 value.receiver, receiver, fields, locals, callables
             )
+            PrimitiveClassBinder.requireIndexReceiver(value, target)
             let index = classExpression(
                 value.index, receiver, fields, locals, callables
             )
