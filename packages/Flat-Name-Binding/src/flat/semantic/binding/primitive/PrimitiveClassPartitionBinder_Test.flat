@@ -4552,8 +4552,8 @@ testable class {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = ["class Node {}",
             "class Array<reified E extends Node> implements List<E> { public construct(native_array E[] data, Int count) {} public probe() -> Int { return 1; } }",
-            "class Sink<U> { public consume(List<U> items) -> Int { return items.probe(); } }",
-            "class Factory<reified T extends Node> { public send(Sink<T> sink, T item) -> Int { return sink.consume([item]); } }"]
+            "class Sink<U> { public consume(List<U> items) -> Int { return items.probe(); } public consume(Bool other) -> Int { return 0; } }",
+            "class Factory<reified T extends Node> { public send(Sink<T> sink, T item) -> Int { let n = 0; return sink.consume([item]); } }"]
         for (source in sources) {
             let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forward-array:#{contexts.count}"), "one")
             let stream = Lexer().lex(source)
@@ -4571,7 +4571,7 @@ testable class {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
             let factory = units.firstOrNull({ _.identity.name == "Factory" })
             let method = factory.functionUnits().firstOrNull({ _.name == "send" })
-            Object statement = method.statements().first
+            Object statement = method.statements().last
             let returned = (BoundReturnStatement)statement
             Object expression = returned.value
             let call = (BoundCallExpression)expression

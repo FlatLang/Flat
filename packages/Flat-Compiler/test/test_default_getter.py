@@ -237,12 +237,18 @@ class Main {
 }''',
             'Test': TEST,
         }
-        self.check(main, fixture=fixture, expected='true false\nfalse true\n1 1\n')
-        for declaration, code, start in [('T', 'binding.reified-argument', 32),
-                                         ('reified T', 'binding.class-bound', 33)]:
-            invalid = factory.replace('reified T extends Node', declaration)
-            self.check(main, (3, 68, 74, start, start + 3), fixture=dict(fixture, Factory=invalid),
-                       code=code, error_source='Factory')
+        structured = factory.replace('return sink.consume([item]);', 'let result = sink.consume([item]); return result;')
+        overloaded = fixture['Sink'].replace('class Sink<U> {', 'class Sink<U> { public consume(Bool other) -> Int { return 0; }')
+        returned = factory.replace('return sink.consume', 'let n = 0; return sink.consume')
+        for body, sink, column, offset in [(factory, fixture['Sink'], 68, 0),
+                                           (structured, overloaded, 74, 2), (returned, overloaded, 79, 5)]:
+            variant = dict(fixture, Factory=body, Sink=sink)
+            self.check(main, fixture=variant, expected='true false\nfalse true\n1 1\n')
+            for declaration, code, start in [('T', 'binding.reified-argument', 32),
+                                             ('reified T', 'binding.class-bound', 33)]:
+                invalid = body.replace('reified T extends Node', declaration)
+                span = (3, column, column + 6, start + offset, start + offset + 3)
+                self.check(main, span, fixture=dict(variant, Factory=invalid), code=code, error_source='Factory')
 
     def test_nested_named_constructor_callback(self):
         source = '''package app
