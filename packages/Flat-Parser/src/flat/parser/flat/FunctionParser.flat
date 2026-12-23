@@ -34,7 +34,7 @@ data class extends ParserBase {
         NodeTokenPattern([ArrowExpressionParser()], baseParser: true, optional: true),
         GroupTokenPattern([
             SingleTokenPattern(type: Token.Type.SYMBOL, value: "{"),
-            NodeGroupTokenPattern(LocalScopeParser().valueParsers, optional: true),
+            NodeGroupTokenPattern<Node>(LocalScopeParser().valueParsers, optional: true),
             SingleTokenPattern(type: Token.Type.SYMBOL, value: "}")
         ], optional: true)
     ])

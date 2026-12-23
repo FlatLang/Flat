@@ -2,6 +2,7 @@ package flat/parser/flat
 
 import flat/parser
 import flat/parser/matchers
+import flat/ast/Node
 import flat/ast/LocalScopeNode
 import flat/compiler/models/Token
 
@@ -38,7 +39,7 @@ data class extends ParserBase {
 
     override lazy TokenPattern pattern => GroupTokenPattern<LocalScopeNode>([
         SingleTokenPattern(type: Token.Type.SYMBOL, value: "{"),
-        NodeGroupTokenPattern(valueParsers, optional: true),
+        NodeGroupTokenPattern<Node>(valueParsers, optional: true),
         SingleTokenPattern(type: Token.Type.SYMBOL, value: "}")
     ])
 }

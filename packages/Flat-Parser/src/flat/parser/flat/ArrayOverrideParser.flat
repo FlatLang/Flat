@@ -2,6 +2,7 @@ package flat/parser/flat
 
 import flat/parser
 import flat/parser/matchers
+import flat/ast/Node
 import flat/ast/ArrayOverrideNode
 import flat/compiler/models/Token
 
@@ -18,7 +19,7 @@ data class extends ParserBase {
         NodeTokenPattern([ArrowExpressionParser(), DoubleArrowExpressionParser()], baseParser: true, optional: true),
         GroupTokenPattern([
             SingleTokenPattern(type: Token.Type.SYMBOL, value: "{"),
-            NodeGroupTokenPattern(arrayOverrideScopeParsers),
+            NodeGroupTokenPattern<Node>(arrayOverrideScopeParsers),
             SingleTokenPattern(type: Token.Type.SYMBOL, value: "}")
         ], optional: true),
     ])

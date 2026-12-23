@@ -28,7 +28,7 @@ data class extends ParserBase {
         ], optional: true),
         GroupTokenPattern([
             SingleTokenPattern(type: Token.Type.SYMBOL, value: "{"),
-            NodeGroupTokenPattern(classBodyParsers, optional: true),
+            NodeGroupTokenPattern<Node>(classBodyParsers, optional: true),
             SingleTokenPattern(type: Token.Type.SYMBOL, value: "}")
         ])
     ])
