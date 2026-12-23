@@ -86,8 +86,8 @@ class {
             let type = types[slot]
             if (result && result.value() != type.value()) return null
             let storage = type.kind() == "nullable" ? ((NullableSemanticType)type).underlyingType : type
-            if (storage.kind() != "generic-instance" ||
-                ((GenericInstanceSemanticType)storage).declarationType.declarationIdentity.name != "Array") return null
+            if (storage.kind() != "array" && (storage.kind() != "generic-instance" ||
+                ((GenericInstanceSemanticType)storage).declarationType.declarationIdentity.name != "Array")) return null
             if (candidate.genericParameters().isNotEmpty ||
                 (candidate.ownerGenericDeclaration && candidate.returnType.kind() != "generic-instance")) return null
             result = type

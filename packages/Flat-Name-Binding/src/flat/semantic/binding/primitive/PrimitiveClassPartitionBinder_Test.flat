@@ -5003,6 +5003,17 @@ testable class {
         }
     }
 
+    async test `mixed native constructor rejects the invalid array element`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mixed-native"), "one")
+        let stream = Lexer().lex("class Batch { public construct(native_array Int[] items, Bool flag = false) {} public static run() -> Batch { return Batch([true], flag: true); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        var String code
+        try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [syntax])]) }
+        catch (PrimitiveContextBindingException error) { code = error.diagnostic.code }
+        expect(code).toBe("type.array-element-conversion")
+    }
+
     async test `mixed constructor maps positional array storage`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

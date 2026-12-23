@@ -24,13 +24,14 @@ class Main {
 
 
 class NamedCollection(unittest.TestCase):
-    def check(self, main=MAIN, item=ITEM, error=None):
+    def check(self, main=MAIN, item=ITEM, error=None, expected='1\n', declared=True):
         with tempfile.TemporaryDirectory() as tmp:
             src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'String.flat'
             src.write_text(main)
             ext.write_text(item)
             array = CLI.parents[2] / 'test-fixtures/field-array-literal/Array.flat'
-            for i, order in enumerate(((src, ext, array), (array, ext, src))):
+            files = (src, ext, array) if declared else (src, ext)
+            for i, order in enumerate((files, files[::-1])):
                 with self.subTest(first=order[0].name):
                     out = Path(tmp) / f'out{i}.js'
                     result = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main',
@@ -40,7 +41,7 @@ class NamedCollection(unittest.TestCase):
                     if not error:
                         self.assertEqual(result.returncode, 0, log[-900:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
-                                         '1\n')
+                                         expected)
                         continue
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(out.exists())
@@ -70,3 +71,24 @@ class NamedCollection(unittest.TestCase):
                    error=('type.array-element-conversion', 'Array element', (7, 40, 7, 42)))
         self.check(source.replace('"tool"', 'true'),
                    error=('type.call-no-match', "'Option'", (7, 20, 7, 65)))
+
+    def test_native_prefix_checks_elements_like_positional(self):
+        for suffix in (', true', ', flag: true'):
+            with self.subTest(suffix=suffix):
+                source = '''package probe
+class Batch {
+    public construct(native_array Int[] items, Bool flag = false) {
+        external js { console.log(#{items}.length, #{flag}); }
+    }
+}
+class Main {
+    public static main() {
+        let empty = Batch(Int[]SUFFIX)
+        let full = Batch([1, 2]SUFFIX)
+    }
+}
+'''.replace('SUFFIX', suffix)
+                self.check(source, expected='0 true\n2 true\n', declared=False)
+                for bad in ('true', 'null'):
+                    self.check(source.replace('[1, 2]', f'[{bad}]'),
+                               error=('type.array-element-conversion', 'Array element', (10, 27, 10, 31)), declared=False)
