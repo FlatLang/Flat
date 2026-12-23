@@ -73,6 +73,36 @@ class StructuredReturns(unittest.TestCase):
                                                           endColumn=end, startTokenIndex=token,
                                                           endTokenIndex=stop[0] if stop else token + 1))
 
+    def test_guarded_name_after_while(self):
+        source = '''package probe
+class Main {
+    public static publish(String? input, Int count) -> Int {
+        let name = input
+        if (name == null) return 0
+        var Int i = 0
+        while (i < count) { i++; }
+        let header = Header(name)
+        let stored = header.name
+        external js { console.log(#{stored}); }
+        return i
+    }
+    public static main() {
+        let hit = publish("select", 3)
+        let miss = publish(null, 2)
+        external js { console.log(#{hit}, #{miss}); }
+    }
+}
+'''
+        deps = dict(Header='package probe\ndata class Header { visible String name }')
+        self.check(source, deps, 'select\n3 0\n')
+        mutable = source.replace('let name', 'var String? name').replace('i++;', 'name = null; i++;')
+        self.check(mutable, deps, error=('type.call-no-match', 8, 22, 34, 56, 60))
+        for bad in ('input', 'null'):
+            self.check(source.replace('Header(name)', f'Header({bad})'), deps,
+                       error=('type.call-no-match', 8, 22, 30 + len(bad), 50, 54))
+        self.check(source.replace('let name', 'var String name'), deps,
+                   error=('binding.local-initializer-type', 4, 9, 32, 19, 24))
+
     def test_guarded_foreach(self):
         source = '''package probe
 class Main {

@@ -674,6 +674,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - driver: CompilerEvidence: partial diagnostic evidence preserves exact typed ranges without claiming completeness
 - bind: primitive/PrimitiveCanonicalTextConversion: throwing absent branch proves the continuing local read
 - bind: primitive/PrimitiveCanonicalTextConversion: guarded throw reads a proved local without changing storage
+- bind: primitive/PrimitiveCanonicalTextConversion: guarded immutable names remain valid constructor inputs after while
 - bind: primitive/PrimitiveCanonicalTextConversion: guarded immutable snapshots survive foreach entry and exit
 - bind: primitive/PrimitiveCanonicalTextConversion: continue guards narrow the remaining iteration
 - bind: primitive/PrimitiveCanonicalTextConversion: immutable owner survives an effectful exit condition
