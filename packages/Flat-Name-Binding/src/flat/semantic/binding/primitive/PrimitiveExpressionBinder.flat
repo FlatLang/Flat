@@ -1489,6 +1489,13 @@ class {
         if (syntax.class.isOfType(PrimitiveCallSyntax.class)) {
             let value = (PrimitiveCallSyntax)syntax
             if (value.namedArgumentValues().isNotEmpty) {
+                if (!locals.any({ _.name == value.name })) {
+                    let captured = locals.reverse().firstOrNull({ _.name == "this" })
+                    let receiver = captured ? BoundReferenceExpression(value.range, captured.semanticType,
+                        captured.name, captured.identity) : null
+                    let construction = PrimitiveNamedConstruction.fromCall(value, receiver, callables)
+                    if (construction) return bindSyntax(construction, locals, callables)
+                }
                 throw Exception("Named call arguments require callable parameter binding")
             }
             // In _(_) the callable consumes the first slot before its operand.

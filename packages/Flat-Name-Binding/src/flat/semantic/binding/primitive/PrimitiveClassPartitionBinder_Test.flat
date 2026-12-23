@@ -4364,6 +4364,26 @@ testable class {
         }
     }
 
+    async test `callback nested named constructor`() {
+        let sources = [
+            "class DateTime { public construct(Int: year = 0, Int: month = 1) {} }",
+            "class Interval { public construct(DateTime? start, DateTime? end) {} }",
+            "class Test { public static expect(func()) { func(); } }",
+            "class Reader { public run() { Test.expect({ Interval(null, DateTime(year: 5)) }); } }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:named-callback:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("probe", snapshot, [syntax]))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+        let reader = units.firstOrNull({ _.identity.name == "Reader" })
+        expect(reader.functionUnits().any({ _.name == "run" })).toBe(true)
+    }
+
     async test `callback collection literal projection`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

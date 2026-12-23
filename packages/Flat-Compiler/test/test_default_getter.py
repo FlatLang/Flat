@@ -64,6 +64,33 @@ class Main {
         unrelated = dict(fixture, Array=fixture['Array'].replace(' implements List<E>', ''))
         self.check(main, (7, 19, 22, 45, 46), fixture=unrelated)
 
+    def test_nested_named_constructor_callback(self):
+        source = '''package app
+class Main {
+    public static main() { Main().run() }
+    public run() {
+        expect({ Interval(null, DateTime(year: 5)) })
+    }
+}
+'''
+        fixture = {
+            'DateTime': '''package app
+class DateTime {
+    public construct(Int: year = 0, Int: month = 1) {
+        external js { console.log(#{year}, #{month}); }
+    }
+}''',
+            'Interval': '''package app
+class Interval {
+    public construct(DateTime? start, DateTime? end) {
+        external js { console.log(#{start} == null, #{end} != null); }
+    }
+}''',
+            'Test': TEST.replace('=> Test<func()>(func)', '{ func() }'),
+        }
+        self.check(source, fixture=fixture, expected='5 1\ntrue true\n')
+        self.check(source.replace('year: 5', 'year: false'), (5, 9, 58, 24, 40), fixture=fixture)
+
     def test_callback_array_interface(self):
         source = """package app
 import flat/datastruct/list/List
