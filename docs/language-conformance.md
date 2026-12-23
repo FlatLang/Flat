@@ -367,13 +367,13 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveExpressionBinder: callback interpolation consumes implicit inputs in order
 - bind: primitive/PrimitiveClassPartitionBinder: callback reads captured interval property
 - bind: primitive/PrimitiveClassPartitionBinder: callback nested named constructor
-- bind: primitive/PrimitiveClassPartitionBinder: mixed constructor prefix binds literal to the viable declared array slot
+- bind: primitive/PrimitiveClassBinder: mixed constructor prefix binds literal to the viable declared array slot
 - bind: primitive/PrimitiveClassPartitionBinder: callback collection literal projection
 - bind: primitive/PrimitiveClassPartitionBinder: collection literal projection
 - bind: primitive/PrimitiveClassPartitionBinder: nested constructor uses optional arity
 - bind: primitive/PrimitiveClassBinder: constructor label supplies array storage
-- bind: primitive/PrimitiveClassPartitionBinder: mixed native constructor rejects the invalid array element
-- bind: primitive/PrimitiveClassPartitionBinder: mixed constructor maps positional array storage
+- bind: primitive/PrimitiveClassBinder: mixed native constructor rejects the invalid array element
+- bind: primitive/PrimitiveClassBinder: mixed constructor maps positional array storage
 - bind: primitive/PrimitiveClassPartitionBinder: structured static labels use lexical locals
 - bind: primitive/PrimitiveClassPartitionBinder: delegation context checks array elements against the target constructor
 - bind: primitive/PrimitiveClassPartitionBinder: foreach preserves guarded let storage through the body and exit
