@@ -80,6 +80,31 @@ class Main { public static main() {
         ):
             self.check(source, declaration, error='type.call-no-match', span=span, line=5)
 
+    def test_sibling_inside_callback(self):
+        owner = """package lib
+extension class Tools {
+    public matches(Int this, Items items, Int offset) -> Bool { return items.any({ matches(_, offset) }); }
+    public matches(Int this, Int item, Int offset) -> Bool { return this + offset == item; }
+}
+"""
+        client = """package app
+import lib/Tools
+import lib/Items
+class Main { public static main() {
+    let n = 40
+    let a = n.matches(Items(), 2)
+    let b = n.matches(Items(), 1)
+    external { console.log(#{a}, #{b}); }
+} }
+"""
+        items = """package lib
+class Items { public any(check(Int x) -> Bool) -> Bool { return check(42); } }
+"""
+        self.check(client, owner, matcher=items)
+        for invalid, end in [('null', 103), ('false', 104)]:
+            self.check(client, owner.replace('matches(_, offset)', f'matches(_, {invalid})'), matcher=items,
+                       error='type.call-no-match', line=3, span=(72, end, 22, 35))
+
     def test_explicit_local_sibling(self):
         owner = """package lib
 extension class Tools {

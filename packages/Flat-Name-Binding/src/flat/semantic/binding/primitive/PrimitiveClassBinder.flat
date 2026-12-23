@@ -1955,7 +1955,10 @@ class {
             PrimitiveExpressionBinder.completeCallbackInputs(syntax.range, parameters, context)
             callbackScope = context
             let capturedReceiver = locals.reverse().firstOrNull({ _.name == "this" })
-            let receiver = capturedReceiver ? BoundReferenceExpression(syntax.range,
+            // An extension captures this as a lexical argument, not an instance of its static owner.
+            let extensionInput = capturedReceiver && capturedReceiver.identity.symbolKind == "parameter" &&
+                declarationContext?.lexicalType?.extensionModifierRange != null
+            let receiver = capturedReceiver && !extensionInput ? BoundReferenceExpression(syntax.range,
                 capturedReceiver.semanticType, "this", capturedReceiver.identity) : null
             var BoundExpression body = expression(syntax.body, receiver, publishedFields, scoped)
             body = PrimitiveStringAdapter.callbackResult(body, context.returnType, declarationContext, callables, hierarchy)
