@@ -83,6 +83,33 @@ class GuardWrite(unittest.TestCase):
             self.check(MAIN.replace('arg.enabled =', target + ' ='),
                        (code, target.split('.')[1], (6, 13, 6, 13 + len(target))))
 
+    def test_nullable_error_message(self):
+        source = '''package probe
+class Main {
+    static Logger log = Logger()
+    static report(Item e) {
+        log.error(e.message ?: e.toString())
+    }
+    public static main() { report(Item("failure")); report(Item(null)) }
+}
+'''
+        item = '''package probe
+class Item {
+    public construct(visible String? message) {}
+    public toString() -> String => "Item"
+}
+'''
+        logger = '''package probe
+class Logger {
+    public error(lazy String value, Bool: newLine = true) { external { console.log(#{value}); } }
+}
+'''
+        extra = [('Logger.flat', logger)]
+        self.check(source, support=item, extra=extra, expected='failure\nItem\n')
+        self.check(source.replace('e.message ?: e.toString()', 'e.message'),
+                   ('type.call-no-match', "No overload of 'error' accepts the supplied receiver and arguments",
+                    (5, 9, 5, 12), (19, 20)), support=item, extra=extra)
+
     def test_foreach_guard(self):
         source = '''package probe
 class Main {

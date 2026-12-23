@@ -62,7 +62,7 @@ class {
             external js { #{userArgumentCount} = process.argv.length - 2; }
             Airship(getUserArguments(args, userArgumentCount)):run()
         } catch (Exception e) {
-            log.error(e.message)
+            log.error(e.message ?: e.toString())
             if (
                 !e.class.isOfType(FlatInstallationFailureException.class) &&
                 !e.class.isOfType(InvalidCommandException.class)) {
