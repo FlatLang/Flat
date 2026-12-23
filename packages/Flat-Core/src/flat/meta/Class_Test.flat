@@ -96,7 +96,8 @@ testable class {
     }
 
     test `can access all classes`() {
-        expect(Class.ALL).toNotBe(null)
+        let Class[]? classes = Class.ALL
+        expect(classes).toNotBe(null)
         expect(Class.ALL.count).toNotBe(0, "Expected ALL to not be empty")
         expect(Class.ALL.contains(this.class)).toBe(true, "Did not contain this test class")
         expect(Class.ALL.contains(Object.class)).toBe(true, "Did not contain Object class")

@@ -40,6 +40,40 @@ class Test<X> {
 
 
 class DefaultGetter(unittest.TestCase):
+    def test_metadata_presence_assertion(self):
+        source = '''package app
+import flat/meta/Class
+import flat/datastruct/list/Array
+class Main {
+    public static main() {
+        let Class[]? classes = Class.ALL
+        expect(classes).toNotBe(null)
+        expect(Class.ALL.count).toNotBe(0)
+    }
+}
+'''
+        fixture = {'Test': '''package library
+class Test<X> {
+    public construct(visible X data) {}
+    public toNotBe(X other, String? customMessage = null) => true {
+        let actual = data
+        external js { if (#{actual} === #{other}) throw Error('unexpected equality'); console.log(#{actual} != null); }
+    }
+    public static expect<T>(T obj) => Test<T>(obj)
+    public static expect(func()) => Test<func()>(func)
+}
+''', 'Array': '''package flat/datastruct/list
+class Array<E> { public construct(native_array E[] data, visible Int count) {} }
+''', 'Class': '''package flat/meta
+import flat/datastruct/list/Array
+class Class<T> { visible static lazy Class[] ALL => [Class<Int>()] }
+'''}
+        self.check(source, fixture=fixture, expected='true\ntrue\n')
+
+        direct = source.replace('        let Class[]? classes = Class.ALL\n', '').replace('expect(classes)', 'expect(Class.ALL)')
+        self.check(direct, (6, 9, 26, 25, 31), fixture=fixture)
+        self.check(source.replace('toNotBe(0)', 'toNotBe(null)'), (8, 9, 32, 44, 52), fixture=fixture)
+
     def test_metadata_contract_literal(self):
         source = '''package app
 import flat/meta/Class
