@@ -64,9 +64,9 @@ class implements Iterator<Int> {
     visible Int previous => prevPosition
     visible Int next => hasNext ? nextPosition : -1
 
-    visible String code => position != -1 ? string.substring(position, positionEnd) : null
-    visible String previousCode => prevPosition != -1 ? string.substring(prevPosition, prevPositionEnd) : null
-    visible String nextCode => hasNext ? string.substring(nextPosition, nextPositionEnd) : null
+    visible String? code => position != -1 ? string.substring(position, positionEnd) : null
+    visible String? previousCode => prevPosition != -1 ? string.substring(prevPosition, prevPositionEnd) : null
+    visible String? nextCode => hasNext ? string.substring(nextPosition, nextPositionEnd) : null
 
     visible Int codeCount => position != -1 ? positionEnd - position : -1
     visible Int previousCodeCount => prevPosition != -1 ? prevPositionEnd - prevPosition : -1

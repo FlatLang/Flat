@@ -1,6 +1,26 @@
 package flat/console
 
 testable class {
+    test `code windows distinguish missing positions before stepping and after reset`() {
+        let first = EscapeCode.ESCAPE + EscapeCode.RESET
+        let second = EscapeCode.ESCAPE + EscapeCode.DIM
+        let iterator = EscapeCodeIterator(first + second)
+        expect(iterator.code == null).toBe(true)
+        expect(iterator.previousCode == null).toBe(true)
+        expect(iterator.nextCode).toBe(first)
+        expect(iterator.stepNext).toBe(0)
+        expect(iterator.previousCode == null).toBe(true)
+        expect(iterator.nextCode).toBe(second)
+        expect(iterator.stepNext).toBe(first.count)
+        expect(iterator.previousCode).toBe(first)
+        expect(iterator.code).toBe(second)
+        expect(iterator.nextCode == null).toBe(true)
+        iterator.reset()
+        expect(iterator.previousCode == null).toBe(true)
+        expect(iterator.code == null).toBe(true)
+        expect(iterator.nextCode).toBe(first)
+    }
+
     test `can iterate single exact RESET escape code`() {
         let iterator = EscapeCodeIterator(EscapeCode.ESCAPE + EscapeCode.RESET)
 
