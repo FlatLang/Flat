@@ -834,7 +834,7 @@ class BootstrapTests(unittest.TestCase):
         root = HERE.parents[2]
         source = root / bootstrap.LIFECYCLE_SOURCE
         self.assertEqual(bootstrap.digest(source),
-                         '38de8df0fbbb33475d09fad9ad94766102bbd622a2c0f90a543502fd5ed8129c')
+                         '5a1c038f9e1ffcf333fe606dcd200047ec2c087f8f037ad135ef41a22568d0e0')
         scripts = (
             'process.exit(0);',
             "const fs=require('fs'); if(fs.readFileSync(process.argv[2],'utf8')!=='committed') process.exit(9); process.exit(7);",
