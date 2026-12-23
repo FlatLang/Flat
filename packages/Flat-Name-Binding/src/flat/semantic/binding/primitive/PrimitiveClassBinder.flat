@@ -698,8 +698,7 @@ class {
                 publishedFields, resolver, typeHierarchy, initializingOwner: typeIdentity
             )
         } catch (Exception error) {
-            if (error.class.isOfType(PrimitiveContextBindingException.class) &&
-                ((PrimitiveContextBindingException)error).diagnostic.code == "binding.member-assignment-type") throw error
+            if (error.class.isOfType(PrimitiveContextBindingException.class)) throw error
             throw Exception("Constructor #{owner.name} token #{syntax.range.startTokenIndex}: #{error.message}")
         }
         locals = bodyBinding.locals()
@@ -3260,7 +3259,7 @@ class {
             let rightLocals = value.operator == "&&" || value.operator == "||" ?
                 PrimitiveNullableLocalFlow.checkedBranch(value.left, left, value.operator == "&&", locals, receiver) :
                 PrimitiveNullableLocalFlow.available(value.left,
-                    PrimitiveNullableLocalFlow.checkedStable(left) ? locals : PrimitiveNullableLocalFlow.clear(locals))
+                    PrimitiveNullableLocalFlow.checkedStable(left) ? locals : PrimitiveNullableLocalFlow.afterCall(locals))
             var BoundExpression right = expression(value.right, receiver, fields, rightLocals,
                 fallbackConstructionTarget(value, left.semanticType))
             PrimitiveNullableLocalFlow.retainDeclarations(locals, rightLocals)

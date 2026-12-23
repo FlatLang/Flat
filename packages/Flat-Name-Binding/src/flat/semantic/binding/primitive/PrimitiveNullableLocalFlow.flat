@@ -114,7 +114,7 @@ class {
     public static statementLocals(PrimitiveStatementSyntax statement, LocalBinding[] locals) -> LocalBinding[] {
         if (statement.class.isOfType(PrimitiveAssignmentSyntax.class)) {
             let assignment = (PrimitiveAssignmentSyntax)statement
-            return stable(assignment.value) ? forget(locals, assignment.name) : clear(locals)
+            return forget(stable(assignment.value) ? locals : afterCall(locals), assignment.name)
         }
         if (statement.class.isOfType(PrimitiveMemberAssignmentSyntax.class)) return afterCall(locals)
         if (statement.class.isOfType(PrimitiveLocalDeclarationSyntax.class))

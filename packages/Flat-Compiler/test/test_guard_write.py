@@ -35,11 +35,11 @@ class Main {
 
 
 class GuardWrite(unittest.TestCase):
-    def check(self, main=MAIN, error=None):
+    def check(self, main=MAIN, error=None, support=ITEM, expected='true false true\n'):
         with tempfile.TemporaryDirectory() as tmp:
             src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'Item.flat'
             src.write_text(main)
-            ext.write_text(ITEM)
+            ext.write_text(support)
             for i, order in enumerate(((src, ext), (ext, src))):
                 with self.subTest(first=order[0].name):
                     out = Path(tmp) / f'out{i}.js'
@@ -50,17 +50,21 @@ class GuardWrite(unittest.TestCase):
                     if not error:
                         self.assertEqual(result.returncode, 0, log[-900:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
-                                         'true false true\n')
+                                         expected)
                         continue
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(out.exists())
                     report = next(json.loads(row) for row in log.splitlines()
                                   if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
-                    self.assertTrue(report['complete'], report)
+                    self.assertTrue(report['complete'] and report['cleanupSettled'], report)
+                    self.assertFalse(Path(str(out) + '.flat-incremental.json.lock').exists())
                     record, = report['records']
                     self.assertEqual(record['code'], error[0])
                     self.assertIn(error[1], record['message'])
+                    self.assertEqual(Path(record['source']).resolve(), src.resolve())
                     span = record['range']
+                    if len(error) == 4:
+                        self.assertEqual((span['startTokenIndex'], span['endTokenIndex']), error[3])
                     self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
                                      error[2])
 
@@ -73,3 +77,31 @@ class GuardWrite(unittest.TestCase):
                              ('arg.missing', 'binding.unresolved-member')]:
             self.check(MAIN.replace('arg.enabled =', target + ' ='),
                        (code, target.split('.')[1], (6, 13, 6, 13 + len(target))))
+
+    def test_guarded_index_after_assignment(self):
+        source = '''package probe
+class Main {
+    Int target = 0
+    public construct(Table<Int> input) {
+        let Table<Int>? map = true ? input : null
+        if (map) {
+            let Int n = (Int)map[1]
+            target = target ?: 0
+            target = fallback((Int)map[2])
+            external { console.log(#{n}, #{target}); }
+        }
+    }
+    fallback(Int n) -> Int => n
+    public static main() { let m = Main(Table<Int>()) }
+}
+'''
+        table = '''package probe
+class Table<T> {
+    public construct() {}
+    this[Int key] -> Int { get { return key + 41 } }
+}
+'''
+        self.check(source, support=table, expected='42 43\n')
+        self.check(source.replace('let Table', 'var Table'),
+                   ('semantic.primitive-expression', 'Array access requires an array receiver',
+                    (9, 31, 9, 42), (57, 64)), support=table)

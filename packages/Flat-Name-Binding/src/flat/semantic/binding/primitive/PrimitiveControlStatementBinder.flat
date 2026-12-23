@@ -1642,7 +1642,7 @@ class {
             let rightLocals = value.operator == "&&" || value.operator == "||" ?
                 PrimitiveNullableLocalFlow.checkedBranch(value.left, left, value.operator == "&&", locals, receiver) :
                 PrimitiveNullableLocalFlow.available(value.left,
-                    PrimitiveNullableLocalFlow.checkedStable(left) ? locals : PrimitiveNullableLocalFlow.clear(locals))
+                    PrimitiveNullableLocalFlow.checkedStable(left) ? locals : PrimitiveNullableLocalFlow.afterCall(locals))
             var BoundExpression right = classExpression(
                 value.right, receiver, fields, rightLocals, callables,
                 PrimitiveClassBinder.fallbackConstructionTarget(value, left.semanticType)

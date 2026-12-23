@@ -3278,6 +3278,27 @@ testable class {
         expect(code).toBe("type.array-element-conversion")
     }
 
+    async test `unrelated assignments retain immutable indexed receiver guards`() {
+        let sources = ["class Table<T> { public construct() {} this[Int key] -> Int { get { return key + 41; } } }",
+            "class Main { Int target = 0; public construct(Table<Int> input) { let Table<Int>? map = true ? input : null; if (map) { target = target ?: 1; target = (Int)map[2]; } } }"]
+        let declarations = ["let", "var"]
+        for (declaration in declarations) {
+            let contexts = PrimitiveSourceBindingContext[]
+            for (source in sources) {
+                let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:index-proof:#{contexts.count}"), "one")
+                let stream = Lexer().lex(source.replace("let Table", declaration + " Table"))
+                stream.emit("start")
+                let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+                contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+            }
+            var String code
+            try { PrimitiveClassPartitionBinder().bindContexts(contexts) }
+            catch (PrimitiveContextBindingException error) { code = error.diagnostic.code }
+            if (declaration == "var") expect(code).toBe("semantic.primitive-expression")
+            else expect(code).toBe(null)
+        }
+    }
+
     async test `constructor operands in instance initializers see this and earlier fields`() {
         let sources = ["class Box { public construct(visible Main owner, visible Int value) {} }",
             "class Main { visible Int n = 42; visible Box box = Box(this, n); public construct() {} }"]
