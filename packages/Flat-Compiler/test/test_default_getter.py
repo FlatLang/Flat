@@ -204,6 +204,46 @@ class Main {
         primitive = main.replace('List<Node>', 'List<Int>').replace('Node()', '1')
         self.check(primitive, (5, 42, 45, 30, 33), fixture=unbounded, code='binding.reified-argument')
 
+    def test_forwarded_array_argument(self):
+        main = '''package app
+import flat/datastruct/list
+class Main {
+    public static main() {
+        let a = Factory<Leaf>().send(Sink<Leaf>(), Leaf())
+        let b = Factory<Node>().send(Sink<Node>(), Node())
+        external js { console.log(#{a}, #{b}); }
+    }
+}
+'''
+        package = 'package flat/datastruct/list\n'
+        factory = package + '''class Factory<reified T extends Node> {
+    public send(Sink<T> sink, T item) -> Int { return sink.consume([item]); }
+}'''
+        fixture = {
+            'Factory': factory,
+            'Sink': package + 'class Sink<U> { public consume(List<U> items) -> Int { return items.probe(); } }',
+            'List': package + 'trait List<T> { public probe() -> Int }',
+            'Node': package + 'class Node {}',
+            'Leaf': package + 'class Leaf extends Node {}',
+            'Class': package + 'class Class {}',
+            'Array': package + '''class Array<reified E extends Node> implements List<E> {
+    public construct(native_array E[] data, visible Int n) {
+        let actual = E.class
+        let leaf = Leaf.class
+        let node = Node.class
+        external js { console.log(#{actual} === #{leaf}, #{actual} === #{node}); }
+    }
+    public probe() -> Int { return n; }
+}''',
+            'Test': TEST,
+        }
+        self.check(main, fixture=fixture, expected='true false\nfalse true\n1 1\n')
+        for declaration, code, start in [('T', 'binding.reified-argument', 32),
+                                         ('reified T', 'binding.class-bound', 33)]:
+            invalid = factory.replace('reified T extends Node', declaration)
+            self.check(main, (3, 68, 74, start, start + 3), fixture=dict(fixture, Factory=invalid),
+                       code=code, error_source='Factory')
+
     def test_nested_named_constructor_callback(self):
         source = '''package app
 class Main {

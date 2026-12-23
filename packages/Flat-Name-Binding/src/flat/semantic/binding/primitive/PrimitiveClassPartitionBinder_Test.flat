@@ -4548,6 +4548,46 @@ testable class {
         }
     }
 
+    async test `applied sink array argument uses the enclosing receiver token`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = ["class Node {}",
+            "class Array<reified E extends Node> implements List<E> { public construct(native_array E[] data, Int count) {} public probe() -> Int { return 1; } }",
+            "class Sink<U> { public consume(List<U> items) -> Int { return items.probe(); } }",
+            "class Factory<reified T extends Node> { public send(Sink<T> sink, T item) -> Int { return sink.consume([item]); } }"]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forward-array:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let traits = PrimitiveInterfaceSyntax[]
+            if (syntax.name == "Array") {
+                let contract = Lexer().lex("trait List<T> { public probe() -> Int }")
+                contract.emit("start")
+                traits.add(PrimitiveInterfaceParser().parse(contract.consumeAll<Token>("data"), snapshot, 100))
+            }
+            contexts.add(PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [syntax], traits))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let factory = units.firstOrNull({ _.identity.name == "Factory" })
+            let method = factory.functionUnits().firstOrNull({ _.name == "send" })
+            Object statement = method.statements().first
+            let returned = (BoundReturnStatement)statement
+            Object expression = returned.value
+            let call = (BoundCallExpression)expression
+            Object argument = call.argumentValues().first
+            let construction = (BoundCallExpression)argument
+            expect(construction.target.name).toBe("Array")
+            expect(call.argumentConversions().first.conversionKind).toBe("reference-upcast")
+            Object application = construction.semanticType
+            let constructed = (GenericInstanceSemanticType)application
+            Object element = constructed.typeArguments().first
+            let token = (GenericParameterSemanticType)element
+            expect(token.ownerIdentity.value).toBe(factory.identity.value)
+            expect(token.runtimeReified).toBe(true)
+        }
+    }
+
     async test `collection literal projection`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [
