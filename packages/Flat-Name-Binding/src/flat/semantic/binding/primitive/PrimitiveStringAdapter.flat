@@ -84,7 +84,8 @@ class {
     /** A literal may acquire selected declared collection storage; an existing
      * array expression is never reinterpreted by this operation. */
     public static materializeArrayLiteral(PrimitiveExpressionSyntax syntax, BoundExpression value,
-        SemanticType required, CallableSignature[] callables, TypeHierarchyComponent? hierarchy) -> BoundExpression {
+        SemanticType required, CallableSignature[] callables, TypeHierarchyComponent? hierarchy,
+        PrimitiveResolvedDeclarationContext? context, UserClassSemanticType? receiver = null) -> BoundExpression {
         if (!syntax || !syntax.class.isOfType(PrimitiveArraySyntax.class) ||
             !value.class.isOfType(BoundArrayExpression.class) || required.kind() != "generic-instance") return value
         var GenericInstanceSemanticType instance = (GenericInstanceSemanticType)required
@@ -108,6 +109,12 @@ class {
         if (!resolution.resolved) throw PrimitiveContextBindingException(BindingDiagnostic(
             resolution.diagnostic.code, resolution.diagnostic.message,
             SyntaxIslandIdentity(value.range.snapshot, "array-constructor", value.range.startTokenIndex), value.range))
+        // The interface supplies the element type, but the selected Array owns its constraints.
+        let declaration = resolution.selected.ownerGenericDeclaration
+        let arguments = instance.typeArguments()
+        PrimitiveClassParameters.check(declaration.genericParameters(), arguments, value.range,
+            hierarchy, context, PrimitiveClassSyntax[], value.range.snapshot)
+        PrimitiveClassParameters.requireTokens(declaration, arguments, value.range, receiver)
         let checked = CallTypeChecker.check(resolution.selected, null,
             [value.semanticType, count.semanticType], value.range, hierarchy)
         if (!checked.valid) throw Exception(checked.diagnostic.message)
@@ -248,7 +255,7 @@ class {
                 if (sourceArguments && contextualArray) {
                     try {
                         adapted.add(materializeArrayLiteral(sourceArguments[index], argument,
-                            arrayStorageType(required), callables, hierarchy))
+                            arrayStorageType(required), callables, hierarchy, context))
                     } catch (Exception error) { rejected = true }
                 } else if (required.kind() == "generic-parameter" ||
                     TypeConversions.classify(argument.semanticType, required, hierarchy: hierarchy).applicable) {

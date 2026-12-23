@@ -2053,7 +2053,8 @@ class {
             // Structured bodies retain the same member scope inside array elements.
             let array = PrimitiveExpressionBinder().bindArray((PrimitiveArraySyntax)syntax, destination,
                 callables, currentHierarchy, currentTypeResolver?.declarationContext,
-                (element, expected) => classExpression(element, receiver, fields, locals, callables, expected))
+                (element, expected) => classExpression(element, receiver, fields, locals, callables, expected),
+                receiver ? currentTypeResolver?.receiverType : null)
             return PrimitiveExpressionBinder.convertBound(array, destination, false, currentHierarchy).requireExpression()
         }
         let result = currentExpressions.bindNested(syntax, locals, callables, currentTypeResolver, currentHierarchy)

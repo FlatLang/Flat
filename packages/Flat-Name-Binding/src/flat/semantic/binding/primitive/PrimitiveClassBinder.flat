@@ -4287,7 +4287,8 @@ class {
         if (syntax.class.isOfType(PrimitiveArraySyntax.class)) {
             let array = PrimitiveExpressionBinder().bindArray((PrimitiveArraySyntax)syntax, requiredType,
                 constructors, typeHierarchy, declarationContext,
-                (element, expected) => expression(element, receiver, fields, locals, expected))
+                (element, expected) => expression(element, receiver, fields, locals, expected),
+                receiver ? boundType : null)
             return PrimitiveExpressionBinder.convertBound(array, requiredType, false, typeHierarchy).requireExpression()
         }
         let result = PrimitiveExpressionBinder().bind(

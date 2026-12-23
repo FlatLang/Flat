@@ -268,7 +268,8 @@ class {
     /** Storage and conversions belong here; element lookup belongs to the enclosing scope. */
     public bindArray(PrimitiveArraySyntax value, SemanticType? requiredType, CallableSignature[] callables,
         TypeHierarchyComponent? hierarchy, PrimitiveResolvedDeclarationContext? context,
-        bindElement(PrimitiveExpressionSyntax element, SemanticType? expected) -> BoundExpression) -> BoundExpression {
+        bindElement(PrimitiveExpressionSyntax element, SemanticType? expected) -> BoundExpression,
+        UserClassSemanticType? receiver = null) -> BoundExpression {
         currentHierarchy = hierarchy
         currentDeclarationContext = context
         // Context fixes storage representation before overload selection. Never
@@ -297,7 +298,7 @@ class {
             value.range, ArraySemanticType(elementType), elements
         )
         if (storageType && storageType.kind() == "generic-instance") {
-            return PrimitiveStringAdapter.materializeArrayLiteral(value, storage, storageType, callables, hierarchy)
+            return PrimitiveStringAdapter.materializeArrayLiteral(value, storage, storageType, callables, hierarchy, context, receiver)
         }
         return storage
     }
