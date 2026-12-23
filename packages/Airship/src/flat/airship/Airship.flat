@@ -161,21 +161,25 @@ class {
 
         log.trace("Creating Airship with CLI args: #{cli}")
 
-        flatJsonLocation = getFlatJsonLocation(cliArgs.fileArg["file"].value)
+        flatJsonLocation = getFlatJsonLocation(cliArgs.fileLocationArg.value)
         debug = cliArgs.debugArg.enabled
-        target = cliArgs.targetArg["target"].value
+        target = cliArgs.targetLanguageArg.value
 
         flatJsonFile = File(flatJsonLocation).getCanonicalFileSync()
-        flatLockJsonFile = flatJsonFile.getParent().getChild("flat-lock.json")
-        packageLocation = flatJsonFile.getParent()
+        let directory = flatJsonFile.getParent()
+        if (!directory) {
+            throw InvalidFlatJsonException("Missing package directory for '#{flatJsonLocation}'")
+        }
+        packageLocation = directory
+        flatLockJsonFile = directory.getChild("flat-lock.json")
 
         // Resolve override selection before consulting cached metadata. A path
         // alone cannot identify a package loaded for different targets/runtimes.
-        let HashMap<String, Object> map = flatJsonFile.isFile ? JsonDeserializer().parseObject(flatJsonFile) : null
+        let HashMap<String, Object>? map = flatJsonFile.isFile ? JsonDeserializer().parseObject(flatJsonFile) : null
         if (map) {
             let String defaultTarget = (String)map["defaultTarget"]
             target = target ?: defaultTarget
-            targetRuntime = cliArgs.targetRuntimeArg["runtime"].value ?: getDefaultTargetRuntime((String)map["defaultTargetRuntime"])
+            targetRuntime = cliArgs.targetRuntimeValueArg.value ?: getDefaultTargetRuntime((String)map["defaultTargetRuntime"])
         }
         let contextTarget = target ?: ""
         let contextRuntime = targetRuntime ?: ""
@@ -189,7 +193,7 @@ class {
             let airship = packageCache[cacheKey]
             package = airship.package
         } else {
-            if (flatJsonFile.isFile) {
+            if (map) {
                 log.trace("Parsing \"#{flatJsonFile.normalizedLocation}\" ...")
                 let overrideFlatJsonFiles = getFlatJsonOverrides(packageLocation)
 
@@ -603,7 +607,7 @@ class {
             args.addAll(["--flatc-jar", cliArgs.flatcJarValueArg.value])
         }
         if (cliArgs.targetRuntimeArg.enabled) {
-            args.addAll(["-r", cliArgs.targetRuntimeArg["runtime"].value])
+            args.addAll(["-r", cliArgs.targetRuntimeValueArg.value])
         }
         if (cliArgs.quietArg.enabled) {
             args.add("-q")

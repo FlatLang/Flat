@@ -694,10 +694,13 @@ testable class {
 
     test `child package arguments retain explicit generated compiler selection`() {
         let script = File("test/stage_subprocess_guard.cjs").normalizedLocation
-        let parent = Airship(["--use-links", "--flatc-runtime", "flat", "--flatc-script", script, "-t", "es6"])
+        let parent = Airship(["--use-links", "--flatc-runtime", "flat", "--flatc-script", script, "-t", "es6", "-r", "node"])
         let args = ["-f", parent.packageLocation.normalizedLocation]
         parent.propagateArgs(args)
         let child = Airship(args, parent)
+        expect(child.packageLocation.normalizedLocation).toBe(parent.packageLocation.normalizedLocation)
+        expect(child.target).toBe("es6")
+        expect(child.targetRuntime).toBe("node")
         expect(parent.parent == null).toBe(true)
         expect(child.parent == parent).toBe(true)
         expect(child.getGitProtocol()).toBe(parent.getGitProtocol())
