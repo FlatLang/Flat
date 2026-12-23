@@ -83,6 +83,34 @@ class Class<T> {
             with self.subTest(slot=new):
                 self.check(source, (7, 23, 48, 37, 48), fixture=dict(fixture, Class=fixture['Class'].replace(old, new)))
 
+    def test_nullable_metadata_callback(self):
+        source = '''package app
+class Main {
+    public static main() {
+        let instance = Main()
+        let metadata = Metadata(Fields<Field>(Field()))
+        let fields = metadata.fields
+        if (!fields) { throw Missing() }
+        let values = fields.map({ _.getValue(instance) })
+        external js { console.log(#{values} === #{instance}); }
+    }
+}
+'''
+        fixture = {'Test': TEST, 'Missing': 'package app\nclass Missing {}',
+                   'Field': 'package app\nclass Field { public getValue(Main obj) -> Main => obj }',
+                   'Metadata': 'package app\nclass Metadata { public construct(visible Fields<Field>? fields) {} }',
+                   'Fields': '''package app
+class Fields<E> {
+    public construct(visible E item) {}
+    public map<Out>(func(E x, Int i, Fields<E> array) -> Out) -> Out { return func(item, 0, this); }
+}
+'''}
+        self.check(source, fixture=fixture, expected='true\n')
+        unsafe = source.replace('        if (!fields) { throw Missing() }\n', '').replace('fields.map', 'metadata.fields.map')
+        for callback in ('{ _.getValue(instance) }', '(field) => field.getValue(instance)'):
+            self.check(unsafe.replace('{ _.getValue(instance) }', callback), (7, 22, 37, 41, 44),
+                       fixture=fixture, code='type.call-receiver')
+
     def test_nested_callback_result(self):
         source = '''package app
 import flat/datastruct/list/Array

@@ -73,7 +73,9 @@ testable class {
             b: "two"
         )
 
-        let values = instance.class.fields.map({ _.getValue(instance) })
+        let fields = instance.class.fields
+        if (!fields) { throw NullAccessException() }
+        let values = fields.map({ _.getValue(instance) })
 
         expect(values).toBe([
             "one",

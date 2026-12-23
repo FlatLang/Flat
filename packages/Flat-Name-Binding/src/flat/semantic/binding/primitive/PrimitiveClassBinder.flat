@@ -2698,7 +2698,16 @@ class {
                 !locals.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
                 !fields.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
                 implicitInstanceCandidates(((PrimitiveReferenceSyntax)argument).name, receiver).isNotEmpty)
-            if ((methodReference || value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) })) &&
+            let hasLambda = value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) })
+            // Safe access has already selected the underlying owner. A direct nullable
+            // call cannot supply a lambda context. Reject it before binding the body.
+            if (hasLambda && contextOwner.kind() == "nullable") {
+                throw PrimitiveContextBindingException(BindingDiagnostic("type.call-receiver",
+                    "Cannot call '#{value.memberName}' on a nullable receiver without a guard or safe access",
+                    SyntaxIslandIdentity(value.range.snapshot, "callback-call", value.range.startTokenIndex),
+                    value.receiver.range))
+            }
+            if ((methodReference || hasLambda) &&
                 (contextOwner.kind() == "user-class" || contextOwner.kind() == "generic-instance")) {
                 let instance = contextOwner.kind() == "generic-instance" ?
                     (GenericInstanceSemanticType)contextOwner : null
