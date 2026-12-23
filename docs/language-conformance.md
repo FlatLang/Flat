@@ -404,6 +404,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: extension field can receive a method call
 - bind: primitive/PrimitiveClassPartitionBinder: extension condition resolves a method on its lexical parameter
 - bind: primitive/PrimitiveClassPartitionBinder: structured extension condition reads lexical receiver storage
+- bind: primitive/PrimitiveClassPartitionBinder: implicit extension calls preserve inherited target and applied signature
 - bind: primitive/PrimitiveClassPartitionBinder: implicit extension lookup accepts an unscoped resolver
 - bind: primitive/PrimitiveClassPartitionBinder: implicit extension conditions prefer siblings before imported methods
 - bind: primitive/PrimitiveClassPartitionBinder: sibling callback uses the formal after the lexical receiver

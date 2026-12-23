@@ -206,6 +206,64 @@ class Main { public static main() {
         self.check(client, owner.replace('chars.measure', 'other.measure'), matcher=box, line=2,
                    error='binding.unresolved-member', span=(65, 70, 16, 17))
 
+    def test_inherited_extension_receiver(self):
+        types = '''package lib
+class Base { public ready() -> Bool => true }
+class Child extends Base {}
+'''
+        owner = '''package lib
+extension class Tools {
+    public check(Child this) -> Bool => ready()
+    public explicitCheck(Child this) -> Bool => this.ready()
+}
+'''
+        client = '''package app
+import lib/Child
+import lib/Tools
+class Main { public static main() {
+    let child = Child()
+    let a = child.check()
+    let b = child.explicitCheck()
+    external { console.log(#{a}, !#{b}); }
+} }
+'''
+        self.check(client, owner.replace('=> ready()', '=> this.ready()'), matcher=types)
+        self.check(client, owner, matcher=types)
+        self.check(client, owner.replace('=> ready()', '{ if (ready()) return true; return false; }'), matcher=types)
+        sibling = '    public ready(Child this, Int n) -> Bool => false\n'
+        self.check(client, owner.replace('    public explicitCheck', sibling + '    public explicitCheck'),
+                   matcher=types, error='type.call-no-match', line=3, span=(41, 48, 15, 18))
+
+    def test_applied_inherited_extension_receiver(self):
+        for suffix in ('', '<T>'):
+            types = f'''package lib
+class Base<T> {{ public ready(T item) -> Bool => true }}
+class Child{suffix} extends Base<{"T" if suffix else "Int"}> {{}}
+'''
+            child = 'Child<Int>' if suffix else 'Child'
+            owner = f'''package lib
+extension class Tools {{
+    public check({child} this) -> Bool => ready(42)
+    public explicitCheck({child} this) -> Bool => this.ready(42)
+}}
+'''
+            client = f'''package app
+import lib/Child
+import lib/Tools
+class Main {{ public static main() {{
+    let child = {child}()
+    let a = child.check()
+    let b = child.explicitCheck()
+    external {{ console.log(#{{a}}, !#{{b}}); }}
+}} }}
+'''
+            with self.subTest(child=child):
+                self.check(client, owner.replace('=> ready(', '=> this.ready('), matcher=types)
+                self.check(client, owner, matcher=types)
+                span = (46, 58, 18, 22) if suffix else (41, 53, 15, 19)
+                self.check(client, owner.replace('=> ready(42)', '=> ready(false)'), matcher=types,
+                           error='type.call-no-match', line=3, span=span)
+
     def test_implicit_receiver_method_in_condition(self):
         owner = """package lib
 extension class Tools {

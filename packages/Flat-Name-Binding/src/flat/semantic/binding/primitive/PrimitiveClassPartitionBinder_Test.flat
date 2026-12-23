@@ -369,6 +369,37 @@ testable class {
         expect(method.returnType.value()).toBe(SemanticTypes.boolType().value())
     }
 
+    async test `implicit extension calls preserve inherited target and applied signature`() {
+        let sources = ["class Base<T> { public ready(T item) -> Bool => true }",
+            "class Child<T> extends Base<T> {}",
+            "extension class Tools { public check(Child<Int> this) -> Bool => ready(42)\n public explicitCheck(Child<Int> this) -> Bool => this.ready(42) }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inherited:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("lib", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let tools = units.firstOrNull({ _.identity.name == "Tools" })
+            let base = units.firstOrNull({ _.identity.name == "Base" })
+            let methods = tools.functionUnits().filter({ _.name == "check" || _.name == "explicitCheck" })
+            expect(methods.count).toBe(2)
+            for (method in methods) {
+                Object statement = method.statements().first
+                BoundReturnStatement returned = (BoundReturnStatement)statement
+                Object result = returned.value
+                BoundCallExpression call = (BoundCallExpression)result
+                expect(call.target.ownerType.declarationIdentity.value).toBe(base.identity.value)
+                expect(call.target.parameterTypes().first.value()).toBe(SemanticTypes.intType().value())
+                expect(call.receiver.semanticType.value()).toBe(method.parameterValues().first.semanticType.value())
+                expect(call.argumentValues().count).toBe(1)
+            }
+        }
+    }
+
     async test `implicit extension lookup accepts an unscoped resolver`() {
         let resolver = PrimitiveStructuralTypeResolver()
         expect(PrimitiveExtensionCall.hasImplicitReceiver("matches", LocalBinding[], CallableSignature[],
