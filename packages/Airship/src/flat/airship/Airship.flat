@@ -255,7 +255,7 @@ class {
 
                 Console.log(
                     cli.getAllHelp(lineLength: columns)
-                        .filter({ _.arg.args?.isNotEmpty })
+                        .filter({ _.arg.args?.isNotEmpty ?: false })
                         .map((help) => {
                             var sanitizedHelp = help.help
 

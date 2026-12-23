@@ -83,6 +83,35 @@ class GuardWrite(unittest.TestCase):
             self.check(MAIN.replace('arg.enabled =', target + ' ='),
                        (code, target.split('.')[1], (6, 13, 6, 13 + len(target))))
 
+    def test_nullable_filter_predicate(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let yes = Item(Args(true))
+        let no = Item(Args(false))
+        let missing = Item(null)
+        let a = yes.filter({ _.args?.isNotEmpty })
+        let b = no.filter({ _.args?.isNotEmpty })
+        let c = missing.filter({ _.args?.isNotEmpty })
+        external { console.log(#{a}, #{b}, #{c}); }
+    }
+}
+'''
+        item = '''package probe
+class Item {
+    public construct(visible Args? args) {}
+    public filter(keep(Item x) -> Bool) -> Bool { return keep(this) }
+}
+'''
+        extra = [('Args.flat', 'package probe\nclass Args { public construct(visible Bool isNotEmpty) {} }\n')]
+        self.check(source, ('type.call-no-match',
+                            "No overload of 'filter' accepts the supplied receiver and arguments",
+                            (7, 17, 7, 51), (41, 53)), support=item, extra=extra)
+        self.check(source, support=item.replace('-> Bool', '-> Bool?'), extra=extra,
+                   expected='true false null\n')
+        self.check(source.replace('isNotEmpty }', 'isNotEmpty ?: false }'),
+                   support=item, extra=extra, expected='true false false\n')
+
     def test_nullable_error_message(self):
         source = '''package probe
 class Main {
