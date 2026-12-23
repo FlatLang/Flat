@@ -40,6 +40,31 @@ class Test<X> {
 
 
 class DefaultGetter(unittest.TestCase):
+    def test_applied_chain_array(self):
+        source = '''package app
+import flat/datastruct/list/Array
+class Main {
+    public static main() {
+        let value = Array<String>():addAll(["first", "last"])
+        let size = value.count
+        external js { console.log(#{size}); }
+    }
+}
+'''
+        fixture = {'Test': TEST,
+                   'String': 'package flat\nclass String { public construct(visible native String text) {} }',
+                   'Array': '''package flat/datastruct/list
+class Array<E> {
+    visible var Int count
+    public construct() {}
+    public construct(native_array E[] data, Int size) { count = size; }
+    public addAll(E[] values) -> E[] { count = values.count; return values; }
+}
+'''}
+        self.check(source, fixture=fixture, expected='2\n')
+        self.check(source.replace('"last"', 'false'), (5, 54, 59, 34, 35), fixture=fixture,
+                   code='type.array-element-conversion')
+
     def test_named_default_array_overload(self):
         source = '''package app
 class Main {

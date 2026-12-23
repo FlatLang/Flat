@@ -7206,6 +7206,25 @@ testable class {
         expect(bound.last.functionUnits().filter({ _.name == "indexOf" }).count).toBe(2)
     }
 
+    async test `applies chained receiver element type before binding text array literal`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:chain-array"), "one")
+        let stream = Lexer().lex("class Array<E> { public construct() {} public construct(native_array E[] values, Int count) {} public addAll(E[] values) -> E[] { return values; } }")
+        stream.emit("start")
+        let array = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let textStream = Lexer().lex("class String { public construct(native String text) {} }")
+        textStream.emit("start")
+        let text = PrimitiveClassParser().parse(textStream.consumeAll<Token>("data"), snapshot, 100)
+        let ownerStream = Lexer().lex("class Owner { run() -> Array<String> { return Array<String>():addAll([\"first\", \"last\"]); } }")
+        ownerStream.emit("start")
+        let owner = PrimitiveClassParser().parse(ownerStream.consumeAll<Token>("data"), snapshot, 200)
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [array, owner]),
+            PrimitiveSourceBindingContext("flat", snapshot, [text])
+        ]).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Owner" }).functionUnits().firstOrNull({ _.name == "run" })
+        expect(method.returnType.kind()).toBe("generic-instance")
+    }
+
     async test `retains constructed array for overloaded named call with omitted default`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:named-array"), "one")
         let arrayStream = Lexer().lex("class Array<E> { public construct(native_array E[] data, Int count) {} }")

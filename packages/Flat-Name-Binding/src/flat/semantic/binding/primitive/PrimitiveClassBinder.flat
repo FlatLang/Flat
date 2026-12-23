@@ -2353,7 +2353,8 @@ class {
                                 if (sourceIndex >= value.argumentValues().count) {
                                     let suppliedName = value.namedArgumentValues()[sourceIndex - value.argumentValues().count].name
                                     slot = 0
-                                    while (named[slot] != suppliedName) slot++
+                                    while (slot < named.count && named[slot] != suppliedName) slot++
+                                    if (slot == named.count) throw Exception("Missing prevalidated named argument slot")
                                 }
                                 input = PrimitiveStringAdapter.materializeArrayLiteral(inputSyntax, input,
                                     candidate.parameterTypes()[slot], constructors, typeHierarchy,
@@ -2770,8 +2771,17 @@ class {
                 return boundCalls.firstOrNull({ _.target.identity.value == resolution.selected.identity.value })
             }
             let arguments = BoundExpression[]
-            for (argument in value.argumentValues()) {
-                arguments.add(expression(argument, receiver, fields, locals))
+            let suppliedArguments = value.argumentValues()
+            for (argument in suppliedArguments) {
+                var SemanticType? expected = null
+                if (argument.class.isOfType(PrimitiveArraySyntax.class) && owner.semanticType.kind() == "generic-instance") {
+                    // Apply the receiver before inferring native storage from literal elements.
+                    let applied = appliedInstanceCandidates((GenericInstanceSemanticType)owner.semanticType,
+                        value.memberName, constructors, typeHierarchy)
+                    expected = PrimitiveExpressionBinder.literalArgumentType(argument, applied,
+                        suppliedArguments.count, arguments.count, typeHierarchy)
+                }
+                arguments.add(expression(argument, receiver, fields, locals, expected))
             }
             if (owner.semanticType.value() == SemanticTypes.charType().value() &&
                 (value.memberName == "toLowerCase" ||
