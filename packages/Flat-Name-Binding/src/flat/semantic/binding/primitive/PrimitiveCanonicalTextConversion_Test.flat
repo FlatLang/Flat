@@ -761,10 +761,11 @@ testable class {
         expect(rejected).toBe(true)
     }
 
-    async test `type class names resolve visible declarations without replacing shadowing values`() {
-        let sources = [defaultSource("app", "AnnotationParser", "class AnnotationParser {}"),
-            defaultSource("app", "Other", "class Other {}"),
-            defaultSource("app", "Probe", "class Probe { public read() -> String { return AnnotationParser.class.name; } public shadow(Other AnnotationParser) -> String { return AnnotationParser.class.name; } }")]
+    async test `declared metadata names respect lexical shadowing`() {
+        let sources = PrimitiveSourceBindingContext[]
+        sources.add(defaultSource("app", "AnnotationParser", "class AnnotationParser {}"))
+        sources.add(defaultSource("app", "Other", "class Other {}"))
+        sources.add(defaultSource("app", "Probe", "class Probe { public read() -> String { return AnnotationParser.class.name; } public shadow(Other AnnotationParser) -> String { return AnnotationParser.class.name; } }"))
         for (index in 0..2) {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
             let owner = units.firstOrNull({ _.identity.name == "Probe" })

@@ -120,7 +120,11 @@ class {
      * producer boundary constructs declared text, never an arbitrary reference. */
     public static runtimeClassName(SourceRange range, BoundExpression receiver,
         PrimitiveResolvedDeclarationContext context, CallableSignature[] callables) -> BoundExpression {
-        let intrinsic = BoundClassNameExpression(range, receiver)
+        return classNameText(BoundClassNameExpression(range, receiver), context, callables)
+    }
+
+    public static classNameText(BoundExpression intrinsic, PrimitiveResolvedDeclarationContext context,
+        CallableSignature[] callables) -> BoundExpression {
         let canonical = context ? context.candidates("flat/String") : null
         if (!canonical || canonical.isEmpty) return intrinsic
         if (canonical.count != 1) throw Exception("Runtime class name requires one canonical String declaration")

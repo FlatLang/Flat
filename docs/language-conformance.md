@@ -62,6 +62,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 - README: Abstract methods with implicit Unit
 - README: Root class metadata
+- bind: primitive/PrimitiveCanonicalTextConversion: declared metadata names respect lexical shadowing
 - README: Class literals in field initializers
 - bind: primitive/PrimitiveExpressionBinder: initializer type literals retain owner and metadata identities
 - bind: primitive/PrimitiveClassPartitionBinder: instance callback reference captures lexical receiver and forwards a checked prefix

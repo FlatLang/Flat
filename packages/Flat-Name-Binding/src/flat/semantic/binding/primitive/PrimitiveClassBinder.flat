@@ -3094,6 +3094,16 @@ class {
         }
         if (syntax.class.isOfType(PrimitiveClassNameSyntax.class)) {
             let value = (PrimitiveClassNameSyntax)syntax
+            if (declarationContext && value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                let reference = (PrimitiveReferenceSyntax)value.receiver
+                if (staticOwnerAvailable(reference.name, fields, locals) &&
+                    !classParameters.any({ _.name == reference.name }) &&
+                    declarationContext.visibleCandidates(reference.name, reference.range).isNotEmpty) {
+                    let owner = declarationContext.resolve(reference.name, reference.range)
+                    let text = BoundLiteralExpression(value.range, SemanticTypes.stringType(), "\"#{owner.name}\"")
+                    return PrimitiveStringAdapter.classNameText(text, declarationContext, constructors)
+                }
+            }
             let reflected = expression(value.receiver, receiver, fields, locals)
             return PrimitiveStringAdapter.runtimeClassName(value.range, reflected, declarationContext, constructors)
         }

@@ -1122,6 +1122,7 @@ class {
                 storageTarget: destination)
         }
         if (syntax.class.isOfType(PrimitiveRegexSyntax.class) ||
+            syntax.class.isOfType(PrimitiveClassNameSyntax.class) ||
             syntax.class.isOfType(PrimitiveArmValueSyntax.class) ||
             syntax.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class) ||
             (syntax.class.isOfType(PrimitiveConstructionSyntax.class) &&
