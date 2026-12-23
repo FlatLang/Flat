@@ -4,6 +4,19 @@ import flat/compiler/models/Token
 import flat/lexer/Lexer
 
 testable class {
+    test `empty body matches own fresh counts and populated matches retain supplied counts`() {
+        let first = FlatClassBodyMatch()
+        let second = FlatClassBodyMatch()
+        first.memberTokenCounts.add(1)
+        expect(second.memberTokenCounts.count).toBe(0)
+        expect(second.consumedTokenCount).toBe(0)
+        expect(second.matchedAll).toBe(false)
+        let counts = [2, 3]
+        let full = FlatClassBodyMatch(5, counts, true)
+        expect(full.consumedTokenCount).toBe(5)
+        expect(full.memberTokenCounts).toBe([2, 3])
+        expect(full.matchedAll).toBe(true)
+    }
     async test `classifies native modifier braced function header`() {
         let classification = FlatClassBodyMatcher().classifyPendingBraced(significant(lex(
             "public native_array native static toCharArray(Double value) -> Char[]"
