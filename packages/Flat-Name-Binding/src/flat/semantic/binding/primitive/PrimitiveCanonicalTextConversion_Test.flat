@@ -553,6 +553,17 @@ testable class {
         expect(method.statements().first.unitKind()).toBe("try")
     }
 
+    async test `guarded immutable snapshots survive foreach entry and exit`() {
+        let sources = [defaultSource("probe", "Group", "data class Group { visible Int[] spans; }"),
+            defaultSource("probe", "Reader", "class Reader { public count(Group? input) -> Int { let group = input; if (group == null) return 0; var Int n = 0; for (span in group.spans) { n += span; } return n + group.spans.count; } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "count" })
+            expect(textReturn(method.statements().last).value.semanticType.value()).toBe("primitive:Int")
+        }
+    }
+
     async test `nested condition captures retain immutable outer snapshots`() {
         let sources = [defaultSource("app", "Point", "data class Point { visible Int index; }"),
             defaultSource("app", "Span", "data class Span { visible Point start; visible Point end; }"),
