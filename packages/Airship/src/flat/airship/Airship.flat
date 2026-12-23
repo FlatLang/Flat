@@ -307,11 +307,9 @@ class {
     }
 
     public static getFlatHome() -> String {
-        return if (System.getEnv("FLAT_HOME")) {
-            File(System.getEnv("FLAT_HOME")).normalizedLocation
-        } else {
-            File("#{System.homeDirectory}/.flat").normalizedLocation
-        }
+        let configured = System.getEnv("FLAT_HOME")
+        if (configured) return File(configured).normalizedLocation
+        return File("#{System.homeDirectory}/.flat").normalizedLocation
     }
 
     getFlatJsonOverrides(File packageLocation) -> File[] => Array<File>() {

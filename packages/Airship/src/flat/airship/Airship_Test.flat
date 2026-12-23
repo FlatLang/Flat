@@ -1235,6 +1235,31 @@ testable class {
         }
     }
 
+    test `flat home reads once and only defaults an absent environment entry`() {
+        native var Int reads
+        external js {
+            const original = process.env;
+            const values = { ...original };
+            delete values.FLAT_HOME;
+            process.env = new Proxy(values, {
+                get(target, key) {
+                    if (key === 'FLAT_HOME') #{reads}++;
+                    return target[key];
+                }
+            });
+        }
+        try {
+            expect(Airship.getFlatHome()).toBe(File("#{System.homeDirectory}/.flat").normalizedLocation)
+            external js { process.env.FLAT_HOME = ''; }
+            expect(Airship.getFlatHome()).toBe(File("").normalizedLocation)
+            external js { process.env.FLAT_HOME = 'custom/../flat-home'; }
+            expect(Airship.getFlatHome()).toBe(File("custom/../flat-home").normalizedLocation)
+            expect(reads).toBe(3)
+        } finally {
+            external js { process.env = original; }
+        }
+    }
+
     test `entrypoint accepts generated user argv and legacy script-prefixed argv`() {
         let generated = Airship.getUserArguments(["--use-links", "install"], 2)
         let legacy = Airship.getUserArguments(["airship.js", "--use-links", "install"], 2)
