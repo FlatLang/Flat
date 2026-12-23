@@ -21,10 +21,10 @@ class Main {
 
 
 class NativeScope(unittest.TestCase):
-    def check(self, source, expected, error=None):
+    def check(self, source, expected, error=None, main_source=MAIN):
         with tempfile.TemporaryDirectory() as tmp:
             main, model = Path(tmp, 'Main.flat'), Path(tmp, 'Scope.flat')
-            main.write_text(MAIN)
+            main.write_text(main_source)
             model.write_text(source)
             for first, second in ((main, model), (model, main)):
                 with self.subTest(first=first.name, error=error):
@@ -39,6 +39,33 @@ class NativeScope(unittest.TestCase):
                     else:
                         self.assertEqual(run.returncode, 0, log)
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), expected)
+
+    def test_optional_comment(self):
+        writer = PLAN.with_name('Es6StatementEmitter.flat').read_text()
+        branch = writer.split('for (segment in statement.segmentValues()) {')[1].split('} else if (!segment.interpolated())')[0]
+        branch = branch.replace('code += "/* " + ', 'return ').split(' + " */"')[0]
+        fixture = '''package probe
+class Payload { public replace(String search, String replacement) -> Bool { return true } }
+class Segment { public construct(visible Payload? commentText = null) {} }
+class Renderer {
+    public static checked(Segment segment) -> Bool {
+BODY
+        }
+        return false
+    }
+}
+'''
+        self.check(fixture.replace('BODY', branch), 'true false\n', main_source='''package probe
+class Main {
+    public static main() {
+        let present = Renderer.checked(Segment(Payload()))
+        let absent = Renderer.checked(Segment())
+        external { console.log(#{present}, #{absent}); }
+    }
+}
+''')
+        self.check(fixture.replace('BODY', 'if (segment.commentText) { return segment.commentText.replace("a", "b")'), None,
+                   "type.call-no-match: No overload of 'replace'", main_source='package probe\nclass Main { public static main() {} }')
 
     def test_parent(self):
         scope = PLAN.read_text().split('class Es6NativeScope {')[1]
