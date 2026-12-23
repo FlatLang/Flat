@@ -106,29 +106,42 @@ testable class {
 
     test `can access member function from class`() {
         let instance = TestClass()
-        let func = instance.class.functions.firstWhere({ _.name == "func" })
+        let functions = instance.class.functions
+        if (!functions) { throw NullAccessException("Missing function metadata") }
+        let Function? func = functions.firstWhere({ _.name == "func" })
 
         expect(func).toNotBe(null)
+        if (!func) { throw NullAccessException("Missing func") }
         expect(func.name).toBe("func")
     }
 
     test `can call member function from class`() {
         let instance = TestClass()
-        let func = instance.class.functions.firstWhere({ _.name == "func" })
+        let functions = instance.class.functions
+        if (!functions) { throw NullAccessException("Missing function metadata") }
+        let Function? func = functions.firstWhere({ _.name == "func" })
+        if (!func) { throw NullAccessException("Missing func") }
 
         expect(func.call(instance)).toBe("hey")
     }
 
     test `can access constructor from function`() {
-        let constructor = TestClass.class.functions.firstWhere({ _.name == "construct" })
+        let functions = TestClass.class.functions
+        if (!functions) { throw NullAccessException("Missing function metadata") }
+        let Function? constructor = functions.firstWhere({ _.name == "construct" })
 
         expect(constructor).toNotBe(null)
     }
 
     test `can call constructor from function`() {
-        let constructor = TestClass.class.functions.firstWhere({ _.name == "construct" })
+        let functions = TestClass.class.functions
+        if (!functions) { throw NullAccessException("Missing function metadata") }
+        let Function? constructor = functions.firstWhere({ _.name == "construct" })
+        if (!constructor) { throw NullAccessException("Missing construct") }
 
-        expect(constructor.callStatic(TestClass.class, ["test", "bob"])).toBe(TestClass("test", "bob"))
+        let Object[] args = ["test", "bob"]
+        let actual = constructor.callStatic(TestClass.class, args)
+        expect(actual).toBe(TestClass("test", "bob"))
     }
 }
 

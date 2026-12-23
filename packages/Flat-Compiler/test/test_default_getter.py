@@ -40,6 +40,47 @@ class Test<X> {
 
 
 class DefaultGetter(unittest.TestCase):
+    def test_required_function_metadata(self):
+        source = '''package app
+class Main {
+    public static lookup(Functions? functions, Int key) -> Entry? {
+        if (!functions) { throw Missing() }
+        return functions.firstWhere({ _.key == key })
+    }
+    public static invoke(Functions? functions, Int key) -> Int {
+        let entry = lookup(functions, key)
+        if (!entry) { throw Missing() }
+        return entry.call()
+    }
+    public static main() {
+        let functions = Functions(Entry(7))
+        let result = invoke(functions, 7)
+        external js { console.log(#{result}); }
+        let missingType = Missing()
+        try { invoke(null, 7) }
+        catch (Object error) { external js { if (!(#{error} instanceof #{missingType}.constructor)) throw #{error}; console.log('no metadata'); } }
+        try { invoke(functions, 8) }
+        catch (Object error) { external js { if (!(#{error} instanceof #{missingType}.constructor)) throw #{error}; console.log('no match'); } }
+    }
+}
+'''
+        fixture = {'Test': TEST, 'Missing': 'package app\nclass Missing {}',
+                   'Entry': 'package app\nclass Entry { public construct(visible Int key) {} public call() -> Int => 42 }',
+                   'Functions': '''package app
+class Functions {
+    public construct(visible Entry item) {}
+    public firstWhere(matches(Entry x) -> Bool) -> Entry? {
+        if (matches(item)) { return item; }
+        return null;
+    }
+}
+'''}
+        self.check(source, fixture=fixture, expected='42\nno metadata\nno match\n')
+        self.check(source.replace('        if (!functions) { throw Missing() }\n', ''),
+                   (4, 16, 25, 21, 22), fixture=fixture, code='type.call-receiver')
+        self.check(source.replace('        if (!entry) { throw Missing() }\n', ''),
+                   (9, 16, 28, 69, 74), fixture=fixture, code='semantic.primitive-expression')
+
     def test_metadata_presence_assertion(self):
         source = '''package app
 import flat/meta/Class
