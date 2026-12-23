@@ -357,6 +357,29 @@ extension class Tools {
         self.check(owner=sibling, matcher=matcher, line=6,
                    error='type.call-no-match', span=(45, 55, 44, 48))
 
+    def test_receiver_default(self):
+        text = 'package lib\nclass Text { public construct(visible Int count) {} }\n'
+        owner = '''package lib
+extension class Tools {
+    public last(Text this, Int start = count - 1) -> Int { return start; }
+}
+'''
+        client = '''package app
+import lib/Text
+import lib/Tools
+class Main { public static main() {
+    let a = Text(7).last() == 6
+    let b = Text(7).last(0) != 0
+    external { console.log(#{a}, #{b}); }
+} }
+'''
+        self.check(client, owner, matcher=text)
+        self.check(client, owner.replace('count', 'missing'), matcher=text, line=3,
+                   error='binding.unresolved-member', span=(40, 47, 15, 16))
+        for invalid in ('null', 'false'):
+            self.check(client.replace('last(0)', f'last({invalid})'), owner, matcher=text,
+                       client_error=True, line=6, error='type.call-no-match', span=(13, 20, 35, 39))
+
     def test_sibling_defaults(self):
         owner = '''package lib
 extension class Tools {

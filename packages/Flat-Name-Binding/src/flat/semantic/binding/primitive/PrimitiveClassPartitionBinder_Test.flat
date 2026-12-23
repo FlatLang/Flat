@@ -354,6 +354,21 @@ testable class {
         expect(method.returnType.value()).toBe(SemanticTypes.boolType().value())
     }
 
+    async test `extension default reads storage on its earlier receiver parameter`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:extension-default"), "one")
+        let stream = Lexer().lex("class Box { public construct(visible Int count) {} } extension class Tools { public empty(Box this, Int start = count - 1) -> Bool { return start < 0; } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("lib", snapshot, classes)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let tools = units.firstOrNull({ _.identity.name == "Tools" })
+        let method = tools.functionUnits().firstOrNull({ _.name == "empty" })
+        expect(method.returnType.value()).toBe(SemanticTypes.boolType().value())
+    }
+
     async test `structured extension condition reads lexical receiver storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:extension-condition"), "one")
         let stream = Lexer().lex("class Box { public construct(visible Int count) {} } extension class Tools { public empty(Box this) -> Bool { if (count == 0) return true; return false; } }")
