@@ -100,6 +100,37 @@ class Main {
         self.check(fixture.replace('BODY', '{ let emitted = expressions.emit(segment.value)'), None,
                    "type.call-no-match: No overload of 'emit'", main_source=main)
 
+    def test_conversion(self):
+        writer = PLAN.with_name('Es6StatementOrchestrator.flat').read_text()
+        branch = writer.split('let value = (BoundLocalDeclarationStatement)statement')[1].split('return statements.emitInitializedLocal')[0]
+        branch = branch.replace('return statements.emitUninitializedLocal(value, expressions)', 'return 0').replace('return missingConversion()', 'return -1')
+        args = writer.split('return statements.emitInitializedLocal')[1].split('value.local.semanticType, ')[1].split('))')[0]
+        fixture = '''package probe
+class Operand {}
+class Proof {}
+class Local { public construct(visible Operand? initializer = null, visible Proof? conversion = null) {} }
+class Renderer {
+    public static convert(Operand operand, Proof proof) -> Int { return 42 }
+    public static checked(Local value) -> Int {
+BODY
+    }
+}
+'''
+        main = '''package probe
+class Main {
+    public static main() {
+        let present = Renderer.checked(Local(Operand(), Proof()))
+        let absent = Renderer.checked(Local())
+        let invalid = Renderer.checked(Local(Operand()))
+        external { console.log(#{present}, #{absent}, #{invalid}); }
+    }
+}
+'''
+        self.check(fixture.replace('BODY', branch + 'return convert(' + args + ')'), '42 0 -1\n', main_source=main)
+        for bad in ('value.initializer, Proof()', 'Operand(), value.conversion'):
+            self.check(fixture.replace('BODY', 'return convert(' + bad + ')'), None,
+                       "No overload of 'convert'", main_source=main)
+
     def test_parent(self):
         scope = PLAN.read_text().split('class Es6NativeScope {')[1]
         field = next(line for line in scope.splitlines() if line.endswith(' parent'))
