@@ -28,10 +28,7 @@ class {
                 let nested = Es6StatementOrchestrator(expressions, this).emit(statementValue)
                 if (!nested.emitted) return nested
                 code += "{\n" + nested.requireCode() + "}"
-            } else {
-                let operand = segment.value
-                if (!operand) throw Exception("External value interpolation requires an operand")
-                let selected = operand
+            } else if (let selected = segment.value) {
                 let emitted = expressions.emit(selected)
                 if (!emitted.emitted) return emitted
                 if (emitted.setup.count > 0) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
@@ -48,7 +45,7 @@ class {
                     throw Exception("Unsupported ES6 external interpolation rendering")
                 }
                 code += emitted.requireCode()
-            }
+            } else throw Exception("External value interpolation requires an operand")
         }
         return Es6CodeResult(code: code + "\n")
     }
