@@ -825,8 +825,8 @@ class {
                         : PrimitiveClassBinder().bindScopedExpression(
                         initialValue, receiver, fields, scopeLocals, callables,
                         currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy,
-                        storageTarget: declaredName &&
-                            initialValue.class.isOfType(PrimitiveArraySyntax.class) ? semanticType : null,
+                        storageTarget: declaredName && (initialValue.class.isOfType(PrimitiveArraySyntax.class) ||
+                            PrimitiveClassBinder.contextualConstruction(initialValue, semanticType)) ? semanticType : null,
                         inferredLocalArray: !declaredName && !value.nativeArrayStorage &&
                             !value.nativeScalarStorage && initialValue.class.isOfType(PrimitiveArraySyntax.class)
                     )

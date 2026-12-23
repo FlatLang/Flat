@@ -5311,6 +5311,27 @@ testable class {
         }
     }
 
+    async test `declared local supplies omitted constructor arguments without element evidence`() {
+        let sources = ["class Main { public static run() -> Box<Char> { Box<Char> box = Box(1); return box; } }",
+            "class Box<T> { public construct(Int size, Int capacity = size) {} }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:local-construction:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let client = units.firstOrNull({ _.identity.name == "Main" })
+            let method = client.functionUnits().firstOrNull({ _.name == "run" })
+            Object first = method.statements().first
+            BoundLocalDeclarationStatement local = (BoundLocalDeclarationStatement)first
+            expect(local.initializer.semanticType.value()).toBe(method.returnType.value())
+        }
+    }
+
     async test `declared applied return supplies nested constructor context`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [
