@@ -1979,7 +1979,7 @@ class {
                 declarationContext?.lexicalType?.extensionModifierRange != null
             let receiver = capturedReceiver && !extensionInput ? BoundReferenceExpression(syntax.range,
                 capturedReceiver.semanticType, "this", capturedReceiver.identity) : null
-            var BoundExpression body = expression(syntax.body, receiver, publishedFields, scoped)
+            var BoundExpression body = expression(syntax.body, receiver, fields, scoped)
             body = PrimitiveStringAdapter.callbackResult(body, context.returnType, declarationContext, callables, hierarchy)
             if (context.returnType.kind() != "generic-parameter" && context.returnType.kind() != "unknown" &&
                 context.returnType.value() != body.semanticType.value()) {

@@ -893,16 +893,20 @@ class {
             }
             if (value.receiver.class.isOfType(PrimitiveReferenceSyntax.class) && originalCallbackRange) {
                 let reference = (PrimitiveReferenceSyntax)value.receiver
-                if (locals.none({ _.name == reference.name }) && fields.none({ _.name == reference.name })) {
-                    let context = currentDeclarationContext
+                let context = currentDeclarationContext
+                let lexical = context?.lexicalType
+                // Recursive operands still have the lexical declaration even without a field list.
+                if (locals.none({ _.name == reference.name }) && fields.none({ _.name == reference.name }) &&
+                    (!lexical || lexical.fieldValues().none({ _.name == reference.name }))) {
                     let owners = context ? context.visibleCandidates(reference.name, reference.range) : DeclarationIdentity[]
                     if (context && owners.count == 1) {
+                        let sameOwner = lexical && context.classIdentity(lexical).value == owners.first.value
                         let methods = callables.filter((candidate) => {
                             let owner = candidate.ownerType
                             return candidate.callableKind.value == "static-method" &&
                                 candidate.name == value.memberName && owner &&
                                 owner.declarationIdentity.value == owners.first.value &&
-                                context.exportsStaticMethod(candidate)
+                                (sameOwner || context.exportsStaticMethod(candidate))
                         })
                         if (methods.isNotEmpty) {
                             if (value.suppressImplicitAwait || reference.suppressImplicitAwait || value.chainNavigation)

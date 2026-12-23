@@ -293,6 +293,45 @@ class Interval {
         self.check(source, fixture=fixture, expected='read\n')
         self.check(source.replace('hours', 'absent'), (6, 9, 36, 30, 38), fixture=fixture)
 
+    def test_callback_static_priority(self):
+        source = '''package app
+class Main {
+    public static main() {
+        let reader = Reader()
+        let field = reader.fieldCase()
+        let exact = reader.privateCase()
+        external js { console.log(#{field}, #{exact}); }
+    }
+}
+'''
+        fixture = {
+            'Reader': '''package app
+class Reader {
+    Maker Factory = Maker()
+    private static pick(Int value) -> Int => 1
+    public static pick(Int? value) -> Int => 2
+    public fieldCase() -> Bool => Check.run({ Factory.create() == 1 })
+    public privateCase() -> Bool => Check.run({ Reader.pick(1) == 1 })
+}
+''',
+            'Maker': 'package app\nclass Maker { public create() -> Int => 1 }',
+            'Factory': 'package app\nclass Factory { public static create() -> Int => 2 }',
+            'Check': 'package app\nclass Check { public static run(action() -> Bool) -> Bool => action() }',
+            'Test': 'package library\nclass Test {}',
+        }
+        self.check(source, fixture=fixture, expected='true true\n')
+        reader = fixture['Reader']
+        nested = reader.replace('Factory.create() == 1', 'Check.run({ Factory.create() == 1 })')
+        self.check(source, fixture={**fixture, 'Reader': nested}, expected='true true\n')
+        # Outside Reader only the public nullable overload participates.
+        outside = source.replace('reader.privateCase()', 'Check.run({ Reader.pick(1) == 2 })')
+        self.check(outside, fixture=fixture, expected='true true\n')
+        # An incompatible lexical receiver must not fall through to the static factory.
+        shadow = reader.replace('Maker Factory = Maker()', 'Int Factory = 1')
+        self.check(source, (6, 47, 54, 44, 45), error_source='Reader', fixture={**fixture, 'Reader': shadow})
+        self.check(source, (7, 49, 66, 67, 73), error_source='Reader',
+                   fixture={**fixture, 'Reader': reader.replace('pick(1)', 'pick(true)')})
+
     def test_callback_static_factory(self):
         source = '''package app
 class Main {

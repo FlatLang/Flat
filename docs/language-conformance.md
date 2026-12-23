@@ -358,6 +358,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: configured static calls retain indexed getter scope
 - bind: primitive/PrimitiveClassPartitionBinder: configured static calls retain wrapped getter scope
 - README: Callback extension fallback
+- bind: primitive/PrimitiveClassPartitionBinder: callback static lookup respects lexical field and private overload
 - bind: primitive/PrimitiveClassPartitionBinder: callback static factory with nested arguments
 - bind: primitive/PrimitiveExpressionBinder: callback interpolation consumes implicit inputs in order
 - bind: primitive/PrimitiveClassPartitionBinder: callback reads captured interval property

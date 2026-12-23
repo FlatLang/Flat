@@ -4827,6 +4827,40 @@ testable class {
         }
     }
 
+    async test `callback static lookup respects lexical field and private overload`() {
+        let sources = [
+            "class Maker { public create() -> Int => 1 }",
+            "class Factory { public static create() -> Int => 2 }",
+            "class Check { public static run(action() -> Bool) -> Bool => action() }",
+            "class Reader { Maker Factory = Maker()\n private static pick(Int value) -> Int => 1\n public static pick(Int? value) -> Int => 2\n public fieldCase() -> Bool => Check.run({ Factory.create() == 1 })\n public privateCase() -> Bool => Check.run({ Reader.pick(1) == 1 }) }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-priority:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (order in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(order == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            let cases = ["fieldCase", "privateCase"]
+            for (name in cases) {
+                let method = reader.functionUnits().firstOrNull({ _.name == name })
+                Object statement = method.statements().first
+                let returned = (BoundReturnStatement)statement
+                let call = (BoundCallExpression)returned.value
+                Object argument = call.argumentValues().first
+                let callback = (BoundLambdaExpression)argument
+                let comparison = (BoundBinaryExpression)callback.body
+                let selected = (BoundCallExpression)comparison.left
+                if (name == "fieldCase") expect(selected.target.ownerType.declarationIdentity.name).toBe("Maker")
+                else expect(selected.target.parameterTypes().first.value()).toBe(SemanticTypes.intType().value())
+            }
+        }
+    }
+
     async test `callback static factory with nested arguments`() {
         let sources = [
             "class DateTime { public construct(Int: year = 0) {} }",
