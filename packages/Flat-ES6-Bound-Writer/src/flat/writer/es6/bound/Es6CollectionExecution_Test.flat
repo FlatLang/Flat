@@ -50,7 +50,7 @@ testable class {
         let root = File(".flat-es6-array-add-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "array-add.js")
-        Es6ArtifactCommitter().commit(destination, emitted.fragment.code +
+        Es6ArtifactCommitter().commit(destination, emitted.requireFragment().code +
             "console.log(" + Es6NameMangler.mangle(identity.value) + "());\n")
         let response = System.execute(
             ["node", destination.normalizedLocation], silent: true, shell: false
@@ -113,7 +113,7 @@ testable class {
         let root = File(".flat-es6-c-style-for-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "c-style-for.js")
-        Es6ArtifactCommitter().commit(destination, emitted.fragment.code +
+        Es6ArtifactCommitter().commit(destination, emitted.requireFragment().code +
             "console.log(" + Es6NameMangler.mangle(functionIdentity.value) + "());\n")
         let response = System.execute(
             ["node", destination.normalizedLocation], silent: true, shell: false
@@ -134,7 +134,7 @@ testable class {
             token("String", Token.Type.IDENTIFIER), token("[", Token.Type.SYMBOL),
             token("]", Token.Type.SYMBOL)
         ], snapshot)
-        let bound = PrimitiveExpressionBinder().bind(syntax).expression
+        let bound = PrimitiveExpressionBinder().bind(syntax).requireExpression()
         let function = BoundFunctionUnit(
             identity, "empty", bound.semanticType, [
                 BoundReturnStatement(
@@ -147,7 +147,7 @@ testable class {
         let root = File(".flat-es6-empty-array-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "empty-array.js")
-        Es6ArtifactCommitter().commit(destination, emitted.fragment.code +
+        Es6ArtifactCommitter().commit(destination, emitted.requireFragment().code +
             "console.log(" + Es6NameMangler.mangle(identity.value) + "().length);\n")
         let response = System.execute(
             ["node", destination.normalizedLocation], silent: true, shell: false
@@ -212,7 +212,7 @@ testable class {
         let root = File(".flat-es6-collection-foreach-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "collection-foreach.js")
-        Es6ArtifactCommitter().commit(destination, emitted.fragment.code +
+        Es6ArtifactCommitter().commit(destination, emitted.requireFragment().code +
             "console.log(" + Es6NameMangler.mangle(functionIdentity.value) + "([1,2,3]));\n")
         let response = System.execute(
             ["node", destination.normalizedLocation], silent: true, shell: false
@@ -233,7 +233,7 @@ testable class {
             token("5", Token.Type.INTEGER), token(")", Token.Type.SYMBOL),
             token(")", Token.Type.SYMBOL), token(")", Token.Type.SYMBOL)
         ], snapshot)
-        let bound = PrimitiveExpressionBinder().bind(syntax).expression
+        let bound = PrimitiveExpressionBinder().bind(syntax).requireExpression()
         let identity = DeclarationIdentity(
             SyntaxIslandIdentity(snapshot, "function", 1), "function", "run"
         )
@@ -245,7 +245,7 @@ testable class {
         let root = File(".flat-es6-collection-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "collection.js")
-        Es6ArtifactCommitter().commit(destination, emitted.fragment.code +
+        Es6ArtifactCommitter().commit(destination, emitted.requireFragment().code +
             "console.log(" + Es6NameMangler.mangle(identity.value) + "());\n")
         let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
         if (response.exitCode != 0) throw Exception(response.stderr.join(""))
