@@ -188,6 +188,19 @@ class Main {
     def test_default_getters(self):
         self.check()
 
+    def test_wrapped_property(self):
+        for operand, result, end, last in (
+                ('!matcher.partial', 'true', 33, 43),
+                ('matcher.partial ? false : true', 'true', 47, 46),
+                ('true ? matcher.partial : true', 'false', 46, 46),
+                ('false ? true : matcher.partial', 'false', 47, 46),
+                ('pass(matcher.partial)', 'false', 38, 45)):
+            with self.subTest(operand=operand):
+                source = MAIN.replace('matcher.partial).toBe(false)', f'{operand}).toBe({result})').replace(
+                    '    }\n}', '    }\n    public pass(Bool flag) => flag\n}')
+                self.check(source, expected=f'{result}\ntrue\n')
+                self.check(source.replace('partial', 'unknown'), (7, 9, end, 36, last))
+
     def test_comparison_operands(self):
         source = MAIN.replace('matcher.partial', 'Keys.key(1) == Keys.key(2)').replace(
             'ordinary.emitted', 'matcher.partial != ordinary.emitted')

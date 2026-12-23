@@ -1101,6 +1101,19 @@ class {
     }
 
     needsMemberScope(PrimitiveExpressionSyntax argument) -> Bool {
+        if (argument.class.isOfType(PrimitiveUnarySyntax.class)) {
+            return needsMemberScope(((PrimitiveUnarySyntax)argument).operand)
+        }
+        if (argument.class.isOfType(PrimitiveConditionalSyntax.class)) {
+            let branch = (PrimitiveConditionalSyntax)argument
+            return needsMemberScope(branch.condition) || needsMemberScope(branch.whenTrue) ||
+                needsMemberScope(branch.whenFalse)
+        }
+        if (argument.class.isOfType(PrimitiveCallSyntax.class)) {
+            let call = (PrimitiveCallSyntax)argument
+            return call.argumentValues().any({ needsMemberScope(_) }) ||
+                call.namedArgumentValues().any({ needsMemberScope(_.value) })
+        }
         if (argument.class.isOfType(PrimitiveBinarySyntax.class)) {
             let binary = (PrimitiveBinarySyntax)argument
             return needsMemberScope(binary.left) || needsMemberScope(binary.right)
