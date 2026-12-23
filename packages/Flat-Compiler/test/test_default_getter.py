@@ -88,6 +88,37 @@ class String {
         self.check(reordered, fixture=fixture, expected="3\n")
         self.check(source.replace('true', '1'), (4, 9, 59, 11, 30), fixture=fixture)
 
+        literal = "[' ', 'a', 'b']"
+        nullable = dict(fixture, String=fixture['String'].replace('Char[] searches', 'Char[]? searches')
+                        .replace('return searches.count', 'if (!searches) return -2; return searches.count'))
+        self.check(source, fixture=nullable, expected='3\n')
+        self.check(reordered, fixture=nullable, expected='3\n')
+        empty = dict(nullable, Array='''package flat/datastruct/list
+class Array<E> { public construct(visible Int count = 0) {} }''')
+        self.check(source.replace(literal, 'Char[]').replace('toBe(3)', 'toBe(0)'), fixture=empty, expected='0\n')
+        self.check(source.replace(literal, '[]'), (4, 32, 33, 18, 19), fixture=fixture,
+                   code='invalid-expression-syntax')
+
+        direct = source.replace('expect(', 'let result = ').replace(
+            ').toBe(3)', '\n        external js { console.log(#{result}); }')
+        ordered = direct.replace('    public static main()', '''    public static flag() -> Bool { external js { console.log(1); } return true; }
+    public static mark(Int n) -> Char { external js { console.log(#{n}); } return 'a'; }
+    public static main()''').replace(literal + ', invert: true', 'invert: flag(), searches: [mark(2), mark(3)]')
+        self.check(ordered, fixture=nullable, expected='1\n2\n3\n2\n')
+        # The first array overload cannot bind these elements. The second needs
+        # declared String storage, not the native type inferred from the literal.
+        strings = nullable['String'].replace('Char search,', 'Bool[] search,').replace('Char[]?', 'String[]?')
+        self.check(direct.replace(literal, '["ab", "x"]'), fixture=dict(nullable, String=strings), expected='2\n')
+        self.check(direct.replace("'a'", 'false'), (4, 43, 48, 21, 22), fixture=nullable,
+                   code='type.array-element-conversion')
+        bounded = dict(nullable, Array=fixture['Array'].replace('Array<E>', 'Array<reified E extends Node>'),
+                       Node='package flat/datastruct/list\nclass Node {}')
+        self.check(direct, (4, 37, 52, 18, 25), fixture=bounded, code='binding.class-bound')
+        ambiguous = nullable['String'].replace('Char search,', 'Char[]? search,').replace(
+            'invert = false) -> Int { return -1', 'invert = false, Int extra = 1) -> Int { return -1')
+        self.check(direct, (4, 22, 67, 14, 30), fixture=dict(nullable, String=ambiguous),
+                   code='type.call-ambiguous')
+
     def test_array_interface(self):
         main = '''package app
 import flat/datastruct/list/List

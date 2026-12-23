@@ -7230,7 +7230,7 @@ testable class {
         let arrayStream = Lexer().lex("class Array<E> { public construct(native_array E[] data, Int count) {} }")
         arrayStream.emit("start")
         let array = PrimitiveClassParser().parse(arrayStream.consumeAll<Token>("data"), snapshot)
-        let ownerStream = Lexer().lex("class Owner { search(Char x, Int start = 0, Bool invert = false) -> Int { return 0; } search(Char[] x, Int start = 0, Bool invert = false) -> Int { return 1; } run() -> Int { return this.search(['a'], invert: true); } }")
+        let ownerStream = Lexer().lex("class Owner { search(Char x, Int start = 0, Bool invert = false) -> Int { return 0; } search(Char[]? x, Int start = 0, Bool invert = false) -> Int { return 1; } run() -> Int { return this.search(['a'], invert: true); } }")
         ownerStream.emit("start")
         let owner = PrimitiveClassParser().parse(ownerStream.consumeAll<Token>("data"), snapshot, 100)
         let units = PrimitiveClassPartitionBinder().bindContexts([
@@ -7242,6 +7242,11 @@ testable class {
         let arguments = ((BoundFunctionInvocationExpression)invocation).argumentValues()
         expect(arguments[1].semanticType.kind()).toBe("generic-instance")
         expect(arguments[1].class.isOfType(BoundCallExpression.class)).toBe(true)
+        Object function = ((BoundFunctionInvocationExpression)invocation).functionValue
+        Object first = ((BoundLambdaExpression)function).statementValues().first
+        let parameter = (BoundLocalDeclarationStatement)first
+        expect(parameter.local.semanticType.kind()).toBe("nullable")
+        expect(parameter.conversion.conversionKind).toBe("nullable-lift")
     }
 
     async test `binds real String indexOf overload with six positional arguments`() {
