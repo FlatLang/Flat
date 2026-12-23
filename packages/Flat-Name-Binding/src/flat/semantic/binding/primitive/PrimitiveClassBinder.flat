@@ -2710,88 +2710,22 @@ class {
                     constructors.filter((method) => method.callableKind.value == "instance-method" &&
                         method.name == value.memberName && method.ownerType.value() == contextOwner.value())
                 let supplied = value.argumentValues().count
-                let candidates = methods.filter((method) => supplied <= method.parameterTypes().count &&
+                var CallableSignature[] candidates = methods.filter((method) => supplied <= method.parameterTypes().count &&
                     supplied >= method.parameterTypes().count - method.optionalParameterCount)
                 let explicitTypes = value.typeArgumentNames().map({ typeOf(_) })
                 let checks = CallCheckResult[]
                 let boundCalls = BoundCallExpression[]
-                for (declaration in candidates) {
-                    try {
-                        let candidate = explicitTypes.isEmpty ? declaration : appliedMethod(declaration, explicitTypes)
-                        let arguments = BoundExpression[]
-                        let formals = SemanticType[]
-                        let actuals = SemanticType[]
-                        var Int index
-                        for (argument in value.argumentValues()) {
-                            if (argument.class.isOfType(PrimitiveLambdaSyntax.class) ||
-                                (receiver && argument.class.isOfType(PrimitiveReferenceSyntax.class) &&
-                                 candidate.parameterTypes()[index].kind() == "function" &&
-                                 !locals.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
-                                 !fields.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
-                                 implicitInstanceCandidates(((PrimitiveReferenceSyntax)argument).name, receiver).isNotEmpty)) arguments.add(null)
-                            else {
-                                var BoundExpression bound = expression(argument, receiver, fields, locals)
-                                // A source text literal infers the visible language String contract.
-                                // Explicit native expressions keep their storage representation.
-                                if (argument.class.isOfType(PrimitiveLiteralSyntax.class) &&
-                                    ((PrimitiveLiteralSyntax)argument).tokenType == Token.Type.STRING &&
-                                    bound.semanticType.value() == SemanticTypes.stringType().value() && declarationContext) {
-                                    let formal = candidate.parameterTypes()[index]
-                                    let strings = declarationContext.candidates("flat/String")
-                                    if (strings.count == 1 && (formal.kind() == "generic-parameter" ||
-                                        formal.value() == UserClassSemanticType(strings.first).value()))
-                                        bound = PrimitiveStringAdapter.wrap(bound, UserClassSemanticType(strings.first),
-                                            declarationContext, constructors, typeHierarchy)
-                                }
-                                arguments.add(bound)
-                                formals.add(candidate.parameterTypes()[index])
-                                actuals.add(bound.semanticType)
-                            }
-                            index++
-                        }
-                        var GenericSubstitution substitution = GenericSubstitution(GenericParameterSemanticType[], SemanticType[])
-                        if (candidate.genericParameters().isNotEmpty) {
-                            let partial = GenericInference.inferPartial(GenericDeclaration(
-                                candidate.identity.declaration, candidate.genericParameters(), candidate.returnType
-                            ), formals, actuals, value.range)
-                            if (!partial.inferred) throw Exception(partial.diagnostic.message)
-                            substitution = partial.substitution
-                        }
-                        index = 0
-                        for (argument in value.argumentValues()) {
-                            if (arguments[index] == null) {
-                                let context = substitution.apply(candidate.parameterTypes()[index])
-                                if (context.kind() != "function") throw Exception("Lambda argument requires function parameter")
-                                if (argument.class.isOfType(PrimitiveReferenceSyntax.class)) {
-                                    arguments[index] = bindReceiverCallback((PrimitiveReferenceSyntax)argument,
-                                        receiver, (FunctionSemanticType)context, callbackDeclaration(candidate, index), true)
-                                    index++
-                                    continue
-                                }
-                                let callbackLocals = PrimitiveNullableLocalFlow.clear(locals)
-                                if (receiver) callbackLocals.add(LocalBinding("this", receiver.symbolIdentity,
-                                    classParameters.isNotEmpty ? GenericInstanceSemanticType(boundType, classParameters) : receiver.semanticType))
-                                let bound = bindCallback(
-                                    (PrimitiveLambdaSyntax)argument, (FunctionSemanticType)context,
-                                    callbackLocals, constructors, typeHierarchy,
-                                    originalContract: callbackDeclaration(candidate, index), fields: fields)
-                                arguments[index] = bound.requireExpression()
-                            }
-                            index++
-                        }
-                        let checked = CallTypeChecker.check(candidate, contextOwner,
-                            arguments.map({ _.semanticType }), value.range, typeHierarchy)
-                        if (checked.valid) {
-                            checks.add(checked)
-                            let resultType = value.safeAccess && checked.semanticType.kind() != "nullable" ?
-                                NullableSemanticType(checked.semanticType) : checked.semanticType
-                            boundCalls.add(BoundCallExpression(value.range, resultType, checked.target,
-                                owner, arguments, checked.argumentConversions(), safeAccess: value.safeAccess,
-                                receiverConversion: TypeConversions.classifyReceiver(contextOwner,
-                                    checked.target.receiverType(), typeHierarchy)))
-                        }
-                    } catch (Exception error) {
-                        // Contextual failure rejects this candidate, not unrelated overloads.
+                checkCallbackCalls(value, candidates, explicitTypes, owner, contextOwner, receiver, fields, locals,
+                    checks, boundCalls)
+                // Never break an ordinary ambiguity by consulting imported extensions.
+                if (checks.isEmpty) {
+                    let extensions = PrimitiveExtensionCall.candidatesFor(value, declarationContext, constructors)
+                        .filter((method) => supplied + 1 <= method.parameterTypes().count &&
+                            supplied + 1 >= method.parameterTypes().count - method.optionalParameterCount)
+                    if (extensions.isNotEmpty) {
+                        candidates = extensions
+                        checkCallbackCalls(value, candidates, explicitTypes, owner, contextOwner, receiver, fields, locals,
+                            checks, boundCalls)
                     }
                 }
                 // A callback accepting only a prefix can fit both an override
@@ -5117,6 +5051,103 @@ class {
     }
 
     /** Shape narrows contextual typing only; the normal checker still selects the overload. */
+    checkCallbackCalls(PrimitiveMemberCallSyntax value, CallableSignature[] candidates, SemanticType[] explicitTypes,
+        BoundExpression owner, SemanticType contextOwner, BoundReferenceExpression? receiver, BoundFieldUnit[] fields,
+        LocalBinding[] locals, CallCheckResult[] checks, BoundCallExpression[] boundCalls) {
+        for (declaration in candidates) {
+            try {
+                let candidate = explicitTypes.isEmpty ? declaration : appliedMethod(declaration, explicitTypes)
+                let arguments = BoundExpression[]
+                let formals = SemanticType[]
+                let actuals = SemanticType[]
+                // A static extension receives the already-bound owner in slot zero.
+                let extensionCall = candidate.callableKind.value == "static-method"
+                if (extensionCall) {
+                    arguments.add(owner)
+                    formals.add(candidate.parameterTypes().first)
+                    actuals.add(owner.semanticType)
+                }
+                var Int index = arguments.count
+                for (argument in value.argumentValues()) {
+                    if (argument.class.isOfType(PrimitiveLambdaSyntax.class) ||
+                        (receiver && argument.class.isOfType(PrimitiveReferenceSyntax.class) &&
+                         candidate.parameterTypes()[index].kind() == "function" &&
+                         !locals.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
+                         !fields.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
+                         implicitInstanceCandidates(((PrimitiveReferenceSyntax)argument).name, receiver).isNotEmpty)) arguments.add(null)
+                    else {
+                        var BoundExpression bound = expression(argument, receiver, fields, locals)
+                        // A source text literal infers the visible language String contract.
+                        // Explicit native expressions keep their storage representation.
+                        if (argument.class.isOfType(PrimitiveLiteralSyntax.class) &&
+                            ((PrimitiveLiteralSyntax)argument).tokenType == Token.Type.STRING &&
+                            bound.semanticType.value() == SemanticTypes.stringType().value() && declarationContext) {
+                            let formal = candidate.parameterTypes()[index]
+                            let strings = declarationContext.candidates("flat/String")
+                            if (strings.count == 1 && (formal.kind() == "generic-parameter" ||
+                                formal.value() == UserClassSemanticType(strings.first).value()))
+                                bound = PrimitiveStringAdapter.wrap(bound, UserClassSemanticType(strings.first),
+                                    declarationContext, constructors, typeHierarchy)
+                        }
+                        arguments.add(bound)
+                        formals.add(candidate.parameterTypes()[index])
+                        actuals.add(bound.semanticType)
+                    }
+                    index++
+                }
+                var GenericSubstitution substitution = GenericSubstitution(GenericParameterSemanticType[], SemanticType[])
+                if (candidate.genericParameters().isNotEmpty) {
+                    let partial = GenericInference.inferPartial(GenericDeclaration(
+                        candidate.identity.declaration, candidate.genericParameters(), candidate.returnType
+                    ), formals, actuals, value.range)
+                    if (!partial.inferred) throw Exception(partial.diagnostic.message)
+                    substitution = partial.substitution
+                }
+                index = extensionCall ? 1 : 0
+                for (argument in value.argumentValues()) {
+                    if (arguments[index] == null) {
+                        let context = substitution.apply(candidate.parameterTypes()[index])
+                        if (context.kind() != "function") throw Exception("Lambda argument requires function parameter")
+                        if (argument.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                            arguments[index] = bindReceiverCallback((PrimitiveReferenceSyntax)argument,
+                                receiver, (FunctionSemanticType)context, callbackDeclaration(candidate, index), true)
+                            index++
+                            continue
+                        }
+                        let callbackLocals = PrimitiveNullableLocalFlow.clear(locals)
+                        if (receiver) callbackLocals.add(LocalBinding("this", receiver.symbolIdentity,
+                            classParameters.isNotEmpty ? GenericInstanceSemanticType(boundType, classParameters) : receiver.semanticType))
+                        let bound = bindCallback(
+                            (PrimitiveLambdaSyntax)argument, (FunctionSemanticType)context,
+                            callbackLocals, constructors, typeHierarchy,
+                            originalContract: callbackDeclaration(candidate, index), fields: fields)
+                        arguments[index] = bound.requireExpression()
+                    }
+                    index++
+                }
+                let checked = CallTypeChecker.check(candidate, extensionCall ? null : contextOwner,
+                    arguments.map({ _.semanticType }), value.range, typeHierarchy)
+                if (checked.valid) {
+                    if (extensionCall) {
+                        boundCalls.add(BoundCallExpression(value.range, checked.semanticType, checked.target,
+                            arguments, checked.argumentConversions()))
+                        checks.add(checked)
+                        continue
+                    }
+                    let resultType = value.safeAccess && checked.semanticType.kind() != "nullable" ?
+                        NullableSemanticType(checked.semanticType) : checked.semanticType
+                    boundCalls.add(BoundCallExpression(value.range, resultType, checked.target,
+                        owner, arguments, checked.argumentConversions(), safeAccess: value.safeAccess,
+                        receiverConversion: TypeConversions.classifyReceiver(contextOwner,
+                            checked.target.receiverType(), typeHierarchy)))
+                    checks.add(checked)
+                }
+            } catch (Exception error) {
+                // Contextual failure rejects this candidate, not unrelated overloads.
+            }
+        }
+    }
+
     callbackArgumentShape(CallableSignature candidate, PrimitiveExpressionSyntax[] arguments) -> Bool {
         let types = candidate.parameterTypes()
         if (arguments.count > types.count || arguments.count < types.count - candidate.optionalParameterCount) return false

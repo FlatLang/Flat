@@ -61,15 +61,20 @@ class {
                 candidate.parameterNames().first == "this" && scope.importsExtension(candidate))))
     }
 
+    public static candidatesFor(PrimitiveMemberCallSyntax source, PrimitiveResolvedDeclarationContext? context,
+        CallableSignature[] callables, Bool propertyRead = false) -> CallableSignature[] {
+        if (!context || source.safeAccess || source.typeArgumentNames().isNotEmpty ||
+            source.namedArgumentValues().isNotEmpty) return CallableSignature[]
+        return callables.filter((candidate) => candidate.name == source.memberName &&
+            candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
+            candidate.parameterNames().first == "this" && context.importsExtension(candidate, propertyRead, true))
+    }
+
     /** Infer against a matching applied edge, then check conversions from the original operand. */
     public static bind(PrimitiveMemberCallSyntax source, BoundExpression receiver, BoundExpression[] arguments,
         PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
         TypeHierarchyComponent? hierarchy, Bool propertyRead = false) -> BoundCallExpression {
-        if (!context || source.safeAccess || source.typeArgumentNames().isNotEmpty ||
-            source.namedArgumentValues().isNotEmpty) return null
-        let candidates = callables.filter((candidate) => candidate.name == source.memberName &&
-            candidate.callableKind.value == "static-method" && candidate.parameterNames().isNotEmpty &&
-            candidate.parameterNames().first == "this" && context.importsExtension(candidate, propertyRead, true))
+        let candidates = candidatesFor(source, context, callables, propertyRead)
         if (candidates.isEmpty) return null
         let operands = BoundExpression[]
         operands.add(receiver)
