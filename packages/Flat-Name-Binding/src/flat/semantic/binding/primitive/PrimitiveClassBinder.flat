@@ -2385,17 +2385,11 @@ class {
                                     while (slot < named.count && named[slot] != suppliedName) slot++
                                     if (slot == named.count) throw Exception("Missing prevalidated named argument slot")
                                 }
-                                let target = candidate.parameterTypes()[slot]
-                                // Retain concrete storage; the parameter local below owns the nullable lift.
-                                let storage = target.kind() == "nullable" ? ((NullableSemanticType)target).underlyingType : target
-                                let contextual = adaptationPass == 1 && storage.kind() == "generic-instance"
                                 try {
-                                    input = PrimitiveExpressionBinder().bindArray((PrimitiveArraySyntax)inputSyntax,
-                                        contextual ? storage : null, constructors, typeHierarchy, declarationContext,
-                                        (element, expected) => expression(element, receiver, fields, locals, expected),
-                                        receiver ? boundType : null)
+                                    input = namedArrayInput((PrimitiveArraySyntax)inputSyntax, candidate.parameterTypes()[slot],
+                                        adaptationPass, receiver, fields, locals)
                                 } catch (PrimitiveContextBindingException error) {
-                                    if (contextual && !arrayFailure) arrayFailure = error
+                                    if (adaptationPass == 1 && !arrayFailure) arrayFailure = error
                                     break
                                 }
                             } else input = expression(inputSyntax, receiver, fields, locals)
@@ -2411,6 +2405,7 @@ class {
                     }
                     let defaultLocals = LocalBinding[]
                     var Bool complete = true
+                    var Bool reordered = false
                     var Int argumentIndex
                     while (argumentIndex < candidate.parameterTypes().count) {
                         var PrimitiveExpressionSyntax? argumentSyntax
@@ -2435,9 +2430,21 @@ class {
                                 namedIndex++
                             }
                         }
-                        var BoundExpression argument = omitted ? (inputIndex >= 0 ? inputReferences[inputIndex] :
-                            bindNamedDefault(candidate, argumentSyntax, retained, defaultLocals)) :
-                            expression(argumentSyntax, receiver, fields, locals)
+                        if (!omitted && inputIndex != argumentIndex) reordered = true
+                        var BoundExpression argument
+                        if (omitted) {
+                            argument = inputIndex >= 0 ? inputReferences[inputIndex] :
+                                bindNamedDefault(candidate, argumentSyntax, retained, defaultLocals)
+                        } else if (argumentSyntax.class.isOfType(PrimitiveArraySyntax.class)) {
+                            try {
+                                argument = namedArrayInput((PrimitiveArraySyntax)argumentSyntax,
+                                    candidate.parameterTypes()[argumentIndex], adaptationPass, receiver, fields, locals)
+                            } catch (PrimitiveContextBindingException error) {
+                                if (adaptationPass == 1 && !arrayFailure) arrayFailure = error
+                                complete = false
+                                break
+                            }
+                        } else argument = expression(argumentSyntax, receiver, fields, locals)
                         if (adaptationPass == 1 &&
                             !TypeConversions.classify(argument.semanticType,
                                 candidate.parameterTypes()[argumentIndex], hierarchy: typeHierarchy).applicable) {
@@ -2466,7 +2473,7 @@ class {
                             supplied.map({ _.semanticType }), value.range, typeHierarchy)
                         if (checked.valid) {
                             checks.add(checked)
-                            if (candidate.lazyParameters().isNotEmpty) {
+                            if (reordered || candidate.lazyParameters().isNotEmpty) {
                                 calls.add(namedLazyCall(value.range, checked, adaptText(owner, candidateReceiverType),
                                     supplied, value.argumentValues().count, value.namedArgumentValues()))
                                 continue
@@ -4640,6 +4647,18 @@ class {
         if (assignmentOperator == "/=") return "/"
         if (assignmentOperator == "%=") return "%"
         throw Exception("Unsupported member assignment value operator '#assignmentOperator'")
+    }
+
+    // Try native storage first. Only literals can acquire declared storage on the
+    // adaptation pass; the call or retained parameter owns any nullable lift.
+    namedArrayInput(PrimitiveArraySyntax syntax, SemanticType target, Int adaptationPass,
+        BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
+        let storage = target.kind() == "nullable" ? ((NullableSemanticType)target).underlyingType : target
+        let contextual = adaptationPass == 1 && storage.kind() == "generic-instance"
+        return PrimitiveExpressionBinder().bindArray(syntax, contextual ? storage : null,
+            constructors, typeHierarchy, declarationContext,
+            (element, expected) => expression(element, receiver, fields, locals, expected),
+            receiver ? boundType : null)
     }
 
     /** Defaults belong to the selected declaration, never the caller's lexical receiver. */

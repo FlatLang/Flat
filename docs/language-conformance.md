@@ -371,7 +371,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: callback collection literal projection
 - bind: primitive/PrimitiveClassPartitionBinder: collection literal projection
 - bind: primitive/PrimitiveClassPartitionBinder: nested constructor uses optional arity
-- bind: primitive/PrimitiveClassPartitionBinder: constructor label supplies array storage
+- bind: primitive/PrimitiveClassBinder: constructor label supplies array storage
 - bind: primitive/PrimitiveClassPartitionBinder: mixed native constructor rejects the invalid array element
 - bind: primitive/PrimitiveClassPartitionBinder: mixed constructor maps positional array storage
 - bind: primitive/PrimitiveClassPartitionBinder: structured static labels use lexical locals
@@ -383,6 +383,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: same owner static labels inside constructor operands preserve argument errors
 - bind: primitive/PrimitiveClassPartitionBinder: qualified static named calls retain optional slots in both source orders
 - bind: primitive/PrimitiveClassPartitionBinder: sparse static inference uses supplied slots
+- bind: primitive/PrimitiveClassBinder: complete named member calls materialize declared array slots
 - ir: BoundParentEvidence: static method slots survive lowering and cannot skip required inputs
 - type: OverloadResolver: exact arity outranks otherwise identical defaulted overload
 - ir: BoundIR: selected call snapshots checked arguments and preserves widening through lowering
@@ -538,8 +539,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: constructor array context survives omitted trailing defaults
 - bind: primitive/PrimitiveCanonicalTextConversion: structured constructor arguments retain array member scope
 - bind: primitive/PrimitiveClassPartitionBinder: applied member array parameters contextualize sibling elements before optional defaults
-- bind: primitive/PrimitiveClassPartitionBinder: field stores materialize declared array literals and preserve native storage
-- bind: primitive/PrimitiveClassPartitionBinder: constructor materializes array literals before nullable lift alongside native storage
+- bind: primitive/PrimitiveClassBinder: field stores materialize declared array literals and preserve native storage
+- bind: primitive/PrimitiveClassBinder: constructor materializes array literals before nullable lift alongside native storage
 - README: Generic indexer keys
 - bind: primitive/PrimitiveClassPartitionBinder: cast indexed arguments retain canonical key context in constructors
 - bind: primitive/PrimitiveClassPartitionBinder: indexed source text constructs the canonical key after substitution

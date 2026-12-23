@@ -296,6 +296,42 @@ class Array<E> {
         self.check(source.replace('"last"', 'false'), (5, 54, 59, 34, 35), fixture=fixture,
                    code='type.array-element-conversion')
 
+    def test_complete_named_layer_arrays(self):
+        source = '''package app
+import flat/datastruct/list/Array
+class Main {
+    public static main() {
+        let fixture = Fixture()
+        var Int count = fixture.lookup(locals: [fixture.layer([1])], parameters: fixture.layer([2]), imports: [fixture.layer([3]), fixture.layer([4])])
+        external js { console.log(#{count}); }
+    }
+}
+'''
+        fixture = {'Test': TEST,
+                   'Array': 'package flat/datastruct/list\nclass Array<E> { visible Int count = 0; public construct() {} public construct(native_array E[] data, Int size) { count = size; } }',
+                   'Fixture': '''package app
+import flat/datastruct/list/Array
+class Layer {}
+class Fixture {
+    public layer(Int[] values) -> Layer { return Layer() }
+    public lookup(Layer[] locals = Layer[], Layer? parameters = null, Layer[] imports = Layer[]) -> Int {
+        if (!parameters) return 0
+        return locals.count + imports.count
+    }
+}
+'''}
+        self.check(source, fixture=fixture, expected='3\n')
+        ordered = source.replace('locals: [fixture.layer([1])], parameters: fixture.layer([2]), imports: [fixture.layer([3]), fixture.layer([4])]',
+                                 'imports: [fixture.mark(3), fixture.mark(4)], parameters: fixture.mark(2), locals: [fixture.mark(1)]')
+        effects = fixture['Fixture'].replace('    public layer', '''    public mark(Int n) -> Layer { external js { console.log(#{n}); } return Layer() }
+    public layer''')
+        self.check(ordered, fixture=dict(fixture, Fixture=effects), expected='3\n4\n2\n1\n3\n')
+        self.check(source.replace('fixture.layer([4])', 'false'), (6, 132, 137, 69, 70),
+                   fixture=fixture, code='type.array-element-conversion')
+        raw = source.replace('locals: [fixture.layer([1])]', 'locals: raw').replace(
+            'var Int count', 'native_array Layer[] raw = [fixture.layer([1])]\n        var Int count')
+        self.check(raw, (7, 25, 135, 45, 86), fixture=fixture)
+
     def test_named_default_array_overload(self):
         source = '''package app
 class Main {
