@@ -67,7 +67,7 @@ class {
 
     public emitClass(
         String stableIdentity,
-        String parentIdentity,
+        String? parentIdentity,
         String[] fields,
         String[] methods
     ) -> String {
