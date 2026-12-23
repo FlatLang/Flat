@@ -333,7 +333,8 @@ class {
                 fields.any((candidate) => candidate.staticField && candidate.name == ((PrimitiveReferenceSyntax)fieldSource).name)) {
                 let value = expression(fieldSource, null, fields, LocalBinding[], fieldType)
                 initializer = fieldInitializer(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
-            } else if (fieldSource != null && (contextualConstruction(fieldSource, fieldType) ||
+            } else if (fieldSource != null && (fieldSource.class.isOfType(PrimitiveRegexSyntax.class) ||
+                contextualConstruction(fieldSource, fieldType) ||
                 (fieldSource.class.isOfType(PrimitiveCallSyntax.class) && constructors.any((candidate) =>
                     candidate.callableKind.value == "constructor" && candidate.name == ((PrimitiveCallSyntax)fieldSource).name)) ||
                 (fieldSource.class.isOfType(PrimitiveMemberCallSyntax.class) &&
