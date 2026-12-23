@@ -598,6 +598,18 @@ testable class {
         expect(method.statements().first.unitKind()).toBe("try")
     }
 
+    async test `qualified child construction resolves before native call fallback`() {
+        let sources = [defaultSource("probe", "LiteralParser", "class LiteralParser { data class StringLiteralParser { visible Int pattern; } }"),
+            defaultSource("probe", "Other", "class Other { data class StringLiteralParser { visible Bool pattern; } }"),
+            defaultSource("probe", "Reader", "class Reader { public static read() -> Int { return LiteralParser.StringLiteralParser(17).pattern; } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "read" })
+            expect(textReturn(method.statements().first).value.semanticType.value()).toBe("primitive:Int")
+        }
+    }
+
     async test `constructor operands consume guarded parameters in evaluation order`() {
         let sources = [defaultSource("probe", "Location", "data class Location { visible Int column; }"),
             defaultSource("probe", "Token", "data class Token { visible Location location; }"),
