@@ -598,6 +598,19 @@ testable class {
         expect(method.statements().first.unitKind()).toBe("try")
     }
 
+    async test `constructor operands consume guarded parameters in evaluation order`() {
+        let sources = [defaultSource("probe", "Location", "data class Location { visible Int column; }"),
+            defaultSource("probe", "Token", "data class Token { visible Location location; }"),
+            defaultSource("probe", "Span", "data class Span { visible Location start; visible Int end; }"),
+            defaultSource("probe", "Reader", "class Reader { public endLocation(Token token) => token.location.column + 1; public read(Token? token) -> Int { if (token && token.location) { let span = Span(token.location, endLocation(token)); return span.end; } return 0; } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "read" })
+            expect(method.statements().first.unitKind()).toBe("if")
+        }
+    }
+
     async test `guarded immutable names remain valid constructor inputs after while`() {
         let sources = [defaultSource("probe", "Header", "data class Header { visible String name; }"),
             defaultSource("probe", "Reader", "class Reader { public publish(String? input, Int count) -> Int { let name = input; if (name == null) return 0; var Int i = 0; while (i < count) { i++; } let header = Header(name); if (count > 0) { i++; } let body = Header(name); return i; } }")]
