@@ -171,6 +171,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassBinder: delegating constructor cannot pass a named parameter positionally
 - type: OverloadResolver: constructor labels restrict positional applicability before ranking
 - README: Calls in constructor defaults
+- README: Applied trait method dispatch
 - README: Array literal interface dispatch
 - bind: primitive/PrimitiveClassPartitionBinder: collection literal projection
 - README: Empty array defaults
