@@ -853,6 +853,30 @@ class Main {
             self.check(source.replace('if (!cleanupError) { throw marker }', guard),
                        (13, 9, 37, first, first + 6), fixture=fixture)
 
+    def test_consecutive_diagnostic_guards(self):
+        source = '''package app
+class Main {
+    public static main() { Main().run() }
+    public run() {
+        let a = Failure.lookup("first")
+        let b = Failure.lookup("second")
+        if (!a) throw Failure("missing")
+        if (!b) throw Failure("missing")
+        if (a.code == "private") return
+        expect(a.code).toBe("first")
+        expect(b.code).toBe("second")
+    }
+}
+'''
+        fixture = {'Failure':'''package app
+class Failure {
+    public construct(visible String code) {}
+    public static lookup(String message) -> Failure? => null { return Failure(message) }
+}
+''','Test': TEST}
+        self.check(source, fixture=fixture, expected='first\nsecond\n')
+        self.check(source.replace('let a =', 'var Failure? a ='), (10, 9, 23, 73, 79), fixture=fixture)
+
     def test_default_getters(self):
         self.check()
 

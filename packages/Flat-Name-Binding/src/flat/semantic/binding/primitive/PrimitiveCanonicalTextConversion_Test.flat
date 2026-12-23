@@ -1984,6 +1984,25 @@ testable class {
         expect(method.statements().last.unitKind()).toBe("return")
     }
 
+    async test `immutable owner survives an effectful exit condition`() {
+        let sources = [defaultSource("app", "Owner", "class Owner {}"),
+            defaultSource("app", "Layer", "class Layer { public skip() => false\n" +
+                "public contains(Owner value) => true\n" +
+                "public visibleTo(Owner? candidate) -> Bool { let owner = candidate; if (!owner) return false; " +
+                "if (skip()) return false; return contains(owner); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let layer = units.firstOrNull({ _.identity.name == "Layer" })
+            let method = layer.functionUnits().firstOrNull({ _.name == "visibleTo" })
+            Object last = method.statements().last
+            let returned = (BoundReturnStatement)last
+            let call = (BoundCallExpression)returned.value
+            expect(method.parameterValues().first.semanticType.kind()).toBe("nullable")
+            expect(call.target.name).toBe("contains")
+            expect(call.argumentValues().first.semanticType.kind()).toBe("user-class")
+        }
+    }
+
     async test `guarded throw reads a proved local without changing storage`() {
         let sources = [defaultSource("app", "Box",
             "class Box { static run(Box? value) { if (value != null) { throw value; } } }")]
