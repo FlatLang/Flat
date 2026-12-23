@@ -11,7 +11,7 @@ class {
         if (tokens.isEmpty) return FlatClassBodyMatch()
 
         let group = grammarMatch(tokens)
-        if (!group) return FlatClassBodyMatch()
+        if (group == null) return FlatClassBodyMatch()
 
         let counts = Int[]
         var Int pendingMetadataTokenCount
@@ -87,7 +87,8 @@ class {
         ]
         for (candidate in candidates) {
             let group = grammarMatch(candidate)
-            if (!group || group.tokens.count != candidate.count) continue
+            if (group == null) continue
+            if (group.tokens.count != candidate.count) continue
 
             let spans = group.directSpans.filter({
                 _.parserName != AnnotationParser.class.name
@@ -127,7 +128,7 @@ class {
         return values
     }
 
-    grammarMatch(Token[] tokens) -> NodeGroupTokenMatch {
+    grammarMatch(Token[] tokens) -> NodeGroupTokenMatch? => null {
         let pattern = NodeGroupTokenPattern<Node>(ClassParser().classBodyParsers)
         let matcher = pattern.getMatcher()
         let classParser = ClassParser()
