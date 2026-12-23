@@ -20,7 +20,7 @@ class extends BoundTreeLoweringPass {
         }
         let output = BoundStatement[]
         for (statement in plan.preBaseStatements()) lowerStatement(statement, output)
-        if (plan.parentCall) lowerExpressions(plan.parentCall.argumentValues())
+        if (plan.parentCall) lowerExpressions(plan.requireParentCall().argumentValues())
         for (call in plan.initializationCalls()) lowerExpressions(call.argumentValues())
     }
 

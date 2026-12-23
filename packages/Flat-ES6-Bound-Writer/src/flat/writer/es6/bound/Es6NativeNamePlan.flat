@@ -28,7 +28,7 @@ class extends BoundTreeLoweringPass {
         scan(values)
         if (functionUnit.constructorPlan) {
             let plan = functionUnit.constructorPlan
-            if (plan.parentCall) lowerExpressions(plan.parentCall.argumentValues())
+            if (plan.parentCall) lowerExpressions(plan.requireParentCall().argumentValues())
             for (call in plan.initializationCalls()) lowerExpressions(call.argumentValues())
         } else {
             if (functionUnit.parentConstructorCall) lowerExpressions(functionUnit.parentConstructorCall.argumentValues())

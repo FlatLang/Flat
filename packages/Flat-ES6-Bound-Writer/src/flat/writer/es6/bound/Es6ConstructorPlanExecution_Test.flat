@@ -346,10 +346,11 @@ testable class {
         }
     }
 
-    planned(Es6BoundWriter_TestFixture fixture, CallableSignature target, BoundParentConstructorCall parent,
+    planned(Es6BoundWriter_TestFixture fixture, CallableSignature target, BoundParentConstructorCall? parent,
         DeclarationIdentity[] path, BoundStatement[] setup, BoundFunctionParameter[] parameters,
         BoundExpression[] arguments, Bool parentAfterBody = false) -> BoundFunctionUnit {
         let owner = target.ownerType
+        if (!owner) throw Exception("Planned constructor requires an owner")
         let receiver = BoundReferenceExpression(fixture.range(), owner, "this", SymbolIdentity(owner.declarationIdentity, "receiver"))
         let calls = BoundCallExpression[]
         calls.add(stage(fixture, owner, BoundConstructorPlan.fieldInitializerIdentity(owner.declarationIdentity), receiver))

@@ -6,7 +6,7 @@ import flat/compiler/models
 /** Cross-reference validation at one immutable type publication boundary. */
 class {
     public static validate(DeclarationIdentity identity, UserClassSemanticType owner,
-        UserClassSemanticType parent, BoundFunctionUnit[] functions) {
+        UserClassSemanticType? parent, BoundFunctionUnit[] functions) {
         let constructors = functions.filter((value) => value.constructorFunction)
         if (constructors.none((value) => value.constructorPlan != null)) return
         if (constructors.any((value) => value.constructorPlan == null)) {
@@ -18,7 +18,7 @@ class {
             if (plan.entry.ownerType.value() != owner.value() ||
                 plan.fieldInitializer.value != fieldIdentity.value ||
                 (parent != null) != (plan.parentCall != null) ||
-                (parent && plan.parentCall.target.ownerType.value() != parent.value())) {
+                (parent && plan.requireParentCall().target.ownerType.value() != parent.value())) {
                 throw Exception("Constructor plan requires exact owner and direct parent: " + constructor.identity.value)
             }
             let expectedOptional = constructor.parameterValues().filter((parameter) => parameter.defaultValue != null).count

@@ -21,6 +21,17 @@ testable class {
         let path = DeclarationIdentity[]:addAll([identity])
         let setup = BoundStatement[]
         let plan = BoundConstructorPlan(entry, fieldIdentity, setup, null, calls, path, fixture.range())
+        expect(plan.parentCall).toBe(null)
+        var Bool missingParent
+        try { plan.requireParentCall() }
+        catch (Exception error) { missingParent = error.message.contains("no parent") }
+        expect(missingParent).toBe(true)
+        let base = UserClassSemanticType(fixture.declaration("class", "Base", 952))
+        let target = CallableSignature(fixture.symbol("constructor", "Base", 953), "Base",
+            CallableKind("constructor"), SemanticType[], base, base)
+        let edge = BoundParentConstructorCall(target, BoundExpression[], TypeConversion[], fixture.range())
+        let derived = BoundConstructorPlan(entry, fieldIdentity, setup, edge, calls, path, fixture.range(), true)
+        expect(derived.requireParentCall()).toBe(edge)
         var Bool rejected
         try { BoundConstructorPlan(entry, fieldIdentity, setup, null, calls, path, fixture.range(), parentAfterBody: true) }
         catch (Exception error) { rejected = true }
