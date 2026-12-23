@@ -25,26 +25,24 @@ class {
             kind == "array-access" || kind == "lambda" || kind == "function-reference"
     }
 
-    public static diagnoseStatement(String kind) -> Es6BackendDiagnostic {
-        if (supportsStatement(kind)) return null
-        return Es6BackendDiagnostic(
+    public static diagnoseStatement(String kind) -> Es6BackendDiagnostic? => null {
+        if (!supportsStatement(kind)) return Es6BackendDiagnostic(
             "es6.unsupported-statement",
             "ES6 backend does not support reduced statement '#kind'"
         )
     }
 
-    public static diagnoseExpression(String kind) -> Es6BackendDiagnostic {
-        if (supportsExpression(kind)) return null
-        return Es6BackendDiagnostic(
+    public static diagnoseExpression(String kind) -> Es6BackendDiagnostic? => null {
+        if (!supportsExpression(kind)) return Es6BackendDiagnostic(
             "es6.unsupported-expression",
             "ES6 backend does not support reduced expression '#kind'"
         )
     }
 
-    public static diagnoseMetadata(String kind) -> Es6BackendDiagnostic {
-        if (kind == "data-class" || kind == "generic" || kind == "reified" ||
-            kind == "annotation" || kind == "implements") return null
-        return Es6BackendDiagnostic(
+    public static diagnoseMetadata(String kind) -> Es6BackendDiagnostic? => null {
+        let supported = kind == "data-class" || kind == "generic" || kind == "reified" ||
+            kind == "annotation" || kind == "implements"
+        if (!supported) return Es6BackendDiagnostic(
             "es6.unsupported-metadata",
             "ES6 backend does not support metadata '#kind'"
         )

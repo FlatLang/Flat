@@ -58,12 +58,19 @@ testable class {
         expect(Es6TargetCapabilities.supportsExpression("native-call")).toBe(true)
         expect(Es6TargetCapabilities.supportsExpression("array-construction")).toBe(true)
         expect(Es6TargetCapabilities.diagnoseMetadata("reified")).toBe(null)
-        expect(Es6TargetCapabilities.diagnoseStatement("conditional-branch").code)
-            .toBe("es6.unsupported-statement")
+        expect(Es6TargetCapabilities.diagnoseStatement("return")).toBe(null)
+        expect(Es6TargetCapabilities.diagnoseExpression("lambda")).toBe(null)
+        let statement = Es6TargetCapabilities.diagnoseStatement("conditional-branch")
+        if (!statement) throw Exception("Missing unsupported statement diagnostic")
+        expect(statement.code).toBe("es6.unsupported-statement")
+        let expression = Es6TargetCapabilities.diagnoseExpression("unknown")
+        if (!expression) throw Exception("Missing unsupported expression diagnostic")
+        expect(expression.code).toBe("es6.unsupported-expression")
         expect(Es6TargetCapabilities.supportsExpression("lambda")).toBe(true)
         expect(Es6TargetCapabilities.supportsExpression("function-reference")).toBe(true)
-        expect(Es6TargetCapabilities.diagnoseMetadata("target-specific").code)
-            .toBe("es6.unsupported-metadata")
+        let metadata = Es6TargetCapabilities.diagnoseMetadata("target-specific")
+        if (!metadata) throw Exception("Missing unsupported metadata diagnostic")
+        expect(metadata.code).toBe("es6.unsupported-metadata")
     }
 
     test `fragment identity and canonical position are explicit`() {
