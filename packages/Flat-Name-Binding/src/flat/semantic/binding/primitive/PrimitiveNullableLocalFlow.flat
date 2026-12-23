@@ -41,36 +41,42 @@ class {
     }
 
     /** Effects and unmodelled syntax conservatively invalidate all retained facts. */
-    public static stable(PrimitiveExpressionSyntax? syntax) -> Bool {
+    public static stable(PrimitiveExpressionSyntax? syntax, LocalBinding[]? lexical = null) -> Bool {
         if (!syntax) return true
-        if (syntax.class.isOfType(PrimitiveReferenceSyntax.class) ||
-            syntax.class.isOfType(PrimitiveLiteralSyntax.class)) return true
+        if (syntax.class.isOfType(PrimitiveLiteralSyntax.class)) return true
+        if (syntax.class.isOfType(PrimitiveReferenceSyntax.class)) {
+            // Before binding array elements a bare name may still invoke a getter.
+            if (!lexical) return true
+            let name = ((PrimitiveReferenceSyntax)syntax).name
+            let binding = lexical.reverse().firstOrNull({ _.name == name })
+            return binding && (binding.identity.symbolKind == "local" || binding.identity.symbolKind == "parameter")
+        }
         // Member reads can be properties; they may execute user code.
         if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class)) return false
         if (syntax.class.isOfType(PrimitiveUnarySyntax.class)) {
             let value = (PrimitiveUnarySyntax)syntax
-            return value.operator == "!" && stable(value.operand)
+            return value.operator == "!" && stable(value.operand, lexical)
         }
         if (syntax.class.isOfType(PrimitiveBinarySyntax.class)) {
             let value = (PrimitiveBinarySyntax)syntax
             return (value.operator == "&&" || value.operator == "||" ||
                 ((value.operator == "==" || value.operator == "!=") && (isNull(value.left) || isNull(value.right)))) &&
-                stable(value.left) && stable(value.right)
+                stable(value.left, lexical) && stable(value.right, lexical)
         }
         if (syntax.class.isOfType(PrimitiveConditionalSyntax.class)) {
             let value = (PrimitiveConditionalSyntax)syntax
-            return stable(value.condition) && stable(value.whenTrue) && stable(value.whenFalse)
+            return stable(value.condition, lexical) && stable(value.whenTrue, lexical) && stable(value.whenFalse, lexical)
         }
         return false
     }
 
     // A sole array argument reads its elements before constructing the array.
     // Construction itself can call user code, so it is not stable for later arguments.
-    static stableArrayArgument(PrimitiveExpressionSyntax[] arguments) -> Bool {
+    static stableArrayArgument(PrimitiveExpressionSyntax[] arguments, LocalBinding[] locals) -> Bool {
         if (arguments.count != 1) return false
         let argument = arguments.first
         if (!argument.class.isOfType(PrimitiveArraySyntax.class)) return false
-        return ((PrimitiveArraySyntax)argument).elementValues().all((item) => stable(item))
+        return ((PrimitiveArraySyntax)argument).elementValues().all((item) => stable(item, locals))
     }
 
     /** Evaluate a call's effect-free receiver/arguments under current facts;
@@ -88,7 +94,7 @@ class {
         if (syntax.class.isOfType(PrimitiveCallSyntax.class)) {
             let value = (PrimitiveCallSyntax)syntax
             let arguments = value.argumentValues()
-            return (stableArrayArgument(arguments) || arguments.all((argument) => stable(argument))) &&
+            return (stableArrayArgument(arguments, locals) || arguments.all((argument) => stable(argument))) &&
                 value.namedArgumentValues().isEmpty ? locals : afterCall(locals)
         }
         if (syntax.class.isOfType(PrimitiveMemberCallSyntax.class)) {
@@ -96,7 +102,7 @@ class {
             // Creating a callback does not execute its body. Keep the receiver
             // proof until selection; callback captures are checked without it.
             let arguments = value.argumentValues()
-            return stable(value.receiver) && (stableArrayArgument(arguments) || arguments.all((argument) =>
+            return stable(value.receiver) && ((stableArrayArgument(arguments, locals) && stable(value.receiver, locals)) || arguments.all((argument) =>
                 stable(argument) || argument.class.isOfType(PrimitiveLambdaSyntax.class))) &&
                 value.namedArgumentValues().isEmpty ? locals : afterCall(locals)
         }
