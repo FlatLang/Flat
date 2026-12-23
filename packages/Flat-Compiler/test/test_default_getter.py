@@ -250,6 +250,32 @@ class Main {
                 span = (3, column, column + 6, start + offset, start + offset + 3)
                 self.check(main, span, fixture=dict(variant, Factory=invalid), code=code, error_source='Factory')
 
+    def test_callback_static_factory(self):
+        source = '''package app
+class Main {
+    public static main() { Main().run() }
+    public run() {
+        expect({ Interval.create(DateTime(year: 5), DateTime(year: 4)) })
+    }
+}
+'''
+        fixture = {
+            'DateTime': '''package app
+class DateTime {
+    public construct(Int: year = 0) { external js { console.log(#{year}); } }
+}''',
+            'Interval': '''package app
+class Interval {
+    public static create(DateTime? start = null, DateTime? end = null) -> Interval {
+        external js { console.log(#{start} != null, #{end} != null); }
+        return Interval()
+    }
+}''',
+            'Test': TEST.replace('=> Test<func()>(func)', '{ func() }'),
+        }
+        self.check(source, fixture=fixture, expected='5\n4\ntrue true\n')
+        self.check(source.replace('DateTime(year: 4)', 'false'), (5, 9, 62, 24, 42), fixture=fixture)
+
     def test_nested_named_constructor_callback(self):
         source = '''package app
 class Main {

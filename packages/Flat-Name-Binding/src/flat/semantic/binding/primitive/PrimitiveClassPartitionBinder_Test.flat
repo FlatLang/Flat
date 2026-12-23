@@ -4736,6 +4736,26 @@ testable class {
         }
     }
 
+    async test `callback static factory with nested arguments`() {
+        let sources = [
+            "class DateTime { public construct(Int: year = 0) {} }",
+            "class Interval { public static create(DateTime? start = null, DateTime? end = null) -> Interval => Interval() }",
+            "class Test { public static expect(func()) { func(); } }",
+            "class Reader { public run() { Test.expect({ Interval.create(DateTime(year: 5), DateTime(year: 4)) }); } }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:factory-callback:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("probe", snapshot, [syntax]))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+        let reader = units.firstOrNull({ _.identity.name == "Reader" })
+        expect(reader.functionUnits().any({ _.name == "run" })).toBe(true)
+    }
+
     async test `callback nested named constructor`() {
         let sources = [
             "class DateTime { public construct(Int: year = 0, Int: month = 1) {} }",

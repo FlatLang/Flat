@@ -891,6 +891,23 @@ class {
                 if (!conversion.applicable) throw Exception("Array add argument type mismatch")
                 return BoundArrayExpression(value.range, arrayType, [argument])
             }
+            if (value.receiver.class.isOfType(PrimitiveReferenceSyntax.class) && originalCallbackRange) {
+                let reference = (PrimitiveReferenceSyntax)value.receiver
+                if (locals.none({ _.name == reference.name }) && fields.none({ _.name == reference.name })) {
+                    let context = currentDeclarationContext
+                    let owners = context ? context.visibleCandidates(reference.name, reference.range) : DeclarationIdentity[]
+                    if (owners.count == 1) {
+                        let methods = callables.filter((candidate) => candidate.callableKind.value == "static-method" &&
+                            candidate.name == value.memberName && candidate.ownerType.declarationIdentity.value == owners.first.value)
+                        if (methods.isNotEmpty) {
+                            let inputs = value.argumentValues().map({ bindSyntax(_, locals, callables) })
+                            return PrimitiveStringAdapter.call(value.memberName, methods, null, inputs,
+                                context, callables, currentHierarchy, callRange: value.range,
+                                sourceArguments: value.argumentValues(), sourceTextOnly: true)
+                        }
+                    }
+                }
+            }
             let receiver = bindSyntax(value.receiver, locals, callables)
             let candidates = callables.filter((candidate) =>
                 candidate.callableKind.value == "instance-method" &&
@@ -1367,7 +1384,8 @@ class {
                     body = BoundLiteralExpression(value.range, resultType, "null")
                 } else body = value.emptyBody
                     ? BoundLiteralExpression(value.range, SemanticTypes.unitType(), "null")
-                    : bindSyntax(value.body, lambdaLocals, callables, expected ? expected.returnType : null)
+                    : bindSyntax(value.body, lambdaLocals, callables, expected ? expected.returnType : null,
+                        fields, availableFields, typeResolver)
             } finally {
                 implicitParameters = previousImplicitParameters
                 implicitParameterIndex = previousImplicitIndex
