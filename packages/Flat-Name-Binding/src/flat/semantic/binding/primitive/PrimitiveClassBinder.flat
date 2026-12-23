@@ -1266,7 +1266,9 @@ class {
                     let alpha = overrideSubstitution(signature, publishedSignature)
                     if (!alpha) continue
                     if (!syntax.publicMethod) {
-                        let contract = declarationContext.interfaceFor(signature.ownerType.declarationIdentity)
+                        let traitOwner = signature.ownerType
+                        if (!traitOwner) continue
+                        let contract = declarationContext.interfaceFor(traitOwner.declarationIdentity)
                         if (contract) requireOverrideVisibility(interfaceMember(contract, signature), syntax)
                     }
                     let expected = alpha.apply(signature.returnType)
@@ -2370,7 +2372,7 @@ class {
                     var Bool complete = true
                     var Int argumentIndex
                     while (argumentIndex < candidate.parameterTypes().count) {
-                        var PrimitiveExpressionSyntax argumentSyntax
+                        var PrimitiveExpressionSyntax? argumentSyntax
                         if (argumentIndex < value.argumentValues().count) {
                             argumentSyntax = value.argumentValues()[argumentIndex]
                         } else {
@@ -4642,27 +4644,32 @@ class {
             hierarchy: typeHierarchy)
     }
 
-    interfaceMember(PrimitiveInterfaceSyntax contract, CallableSignature target) -> PrimitiveInterfaceMethodSyntax {
+    interfaceMember(PrimitiveInterfaceSyntax contract, CallableSignature target) -> PrimitiveInterfaceMethodSyntax? => null {
         return contract.methodValues().firstOrNull((candidate) =>
             candidate.range && candidate.range.snapshot == target.identity.declaration.syntaxIdentity.snapshot &&
             candidate.range.startTokenIndex == target.identity.declaration.syntaxIdentity.ordinal)
     }
 
-    public static requireOverrideVisibility(PrimitiveInterfaceMethodSyntax member, PrimitiveFunctionSyntax method) {
-        if (!method.publicMethod && member && member.declaration()?.publicMethod) {
+    public static requireOverrideVisibility(PrimitiveInterfaceMethodSyntax? member, PrimitiveFunctionSyntax method) {
+        if (!member || method.publicMethod) return
+        let declaration = member.declaration()
+        if (declaration && declaration.publicMethod) {
             throw PrimitiveContextBindingException(BindingDiagnostic(
                 "type.interface-visibility", "Interface method '#{method.name}' must be public",
                 SyntaxIslandIdentity(method.range.snapshot, "interface-visibility", method.range.startTokenIndex), method.range))
         }
     }
 
-    namedDefaultSyntax(CallableSignature target, Int index) -> PrimitiveExpressionSyntax {
-        let owner = declarationContext ? declarationContext.classFor(target.ownerType.declarationIdentity) : null
+    namedDefaultSyntax(CallableSignature target, Int index) -> PrimitiveExpressionSyntax? => null {
+        let targetOwner = target.ownerType
+        if (!targetOwner || !declarationContext) return null
+        let owner = declarationContext.classFor(targetOwner.declarationIdentity)
         if (!owner) {
-            let contract = declarationContext ? declarationContext.interfaceFor(target.ownerType.declarationIdentity) : null
+            let contract = declarationContext.interfaceFor(targetOwner.declarationIdentity)
             if (!contract) return null
             let member = interfaceMember(contract, target)
-            let declaration = member ? member.declaration() : null
+            if (!member) return null
+            let declaration = member.declaration()
             if (!declaration || index >= declaration.parameterValues().count) return null
             return declaration.parameterValues()[index].defaultValue
         }
@@ -4934,10 +4941,11 @@ class {
     public static overrideSubstitution(CallableSignature inherited,
         CallableSignature implementation) -> GenericSubstitution? => null {
         let receiver = inherited.ownerInstance
+        let ownerType = implementation.ownerType
         let owner = implementation.ownerGenericDeclaration
         let formals = inherited.genericParameters()
         let actuals = implementation.genericParameters()
-        if (!receiver || !implementation.ownerType || inherited.name != implementation.name ||
+        if (!receiver || !ownerType || inherited.name != implementation.name ||
             implementation.callableKind.value != "instance-method" ||
             inherited.asyncFunction != implementation.asyncFunction || formals.count != actuals.count ||
             inherited.parameterTypes().count != implementation.parameterTypes().count ||
@@ -4945,8 +4953,8 @@ class {
             inherited.optionalParameterCount > implementation.optionalParameterCount) return null
         if (formals.any({ _.constraint != null }) || actuals.any({ _.constraint != null })) return null
         let alpha = GenericSubstitution(formals, actuals.map({ _ }))
-        let SemanticType selfType = owner ? GenericInstanceSemanticType(implementation.ownerType,
-            owner.genericParameters().map({ _ })) : implementation.ownerType
+        let SemanticType selfType = owner ? GenericInstanceSemanticType(ownerType,
+            owner.genericParameters().map({ _ })) : ownerType
         let inputs = implementation.parameterTypes()
         var Int index
         for (parameter in inherited.parameterTypes()) {
