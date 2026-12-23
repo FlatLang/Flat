@@ -65,6 +65,22 @@ testable class {
         }
     }
 
+    async test `first rejected brace uses the incoming token range before cleanup`() {
+        let subject = scanner(32)
+        let token = significant(lex("  }")).first
+        var ParseFailure failure
+        try { subject.accept(token, 17) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure).toNotBe(null)
+        expect(failure.diagnostic.code).toBe("invalid-non-braced-member")
+        expect(failure.diagnostic.range.startTokenIndex).toBe(17)
+        expect(failure.diagnostic.range.endTokenIndex).toBe(18)
+        expect(failure.diagnostic.range.start.column).toBe(token.location.column)
+        expect(failure.diagnostic.range.end.column).toBe(token.endColumn)
+        expect(subject.finished).toBe(true)
+        expect(subject.retainedTokenCount).toBe(0)
+    }
+
     async test `incomplete expression braces retain sparse source range before cleanup`() {
         let values = significant(lex("public read() => value => { 1"))
         let subject = scanner(32)

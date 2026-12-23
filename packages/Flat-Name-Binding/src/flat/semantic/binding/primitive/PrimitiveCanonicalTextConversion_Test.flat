@@ -602,7 +602,7 @@ testable class {
         let sources = [defaultSource("probe", "Location", "data class Location { visible Int column; }"),
             defaultSource("probe", "Token", "data class Token { visible Location location; }"),
             defaultSource("probe", "Span", "data class Span { visible Location start; visible Int end; }"),
-            defaultSource("probe", "Reader", "class Reader { public endLocation(Token token) => token.location.column + 1; public read(Token? token) -> Int { if (token && token.location) { let span = Span(token.location, endLocation(token)); return span.end; } return 0; } }")]
+            defaultSource("probe", "Reader", "class Reader { public endLocation(Token token) -> Int { return token.location.column + 1; } public read(Token? token) -> Int { if (token && token.location) { let span = Span(token.location, endLocation(token)); return span.end; } return 0; } }")]
         for (index in 0..2) {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
             let owner = units.firstOrNull({ _.identity.name == "Reader" })
