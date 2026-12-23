@@ -131,6 +131,37 @@ class Main {
             self.check(fixture.replace('BODY', 'return convert(' + bad + ')'), None,
                        "No overload of 'convert'", main_source=main)
 
+    def test_scope_walk(self):
+        writer = PLAN.with_name('Es6StatementOrchestrator.flat').read_text()
+        walk = writer.split('scopeClosures(BoundStatement[] values) -> String {')[1].split('        return code\n')[0]
+        walk = walk.replace('var String code = ""', 'var Int code = 0').replace('code += "}\\n"', 'code += 1')
+        walk = walk.replace('            if (!value.class.isOfType(BoundLocalDeclarationStatement.class)) continue\n', '').replace('(BoundLocalDeclarationStatement)value', 'value')
+        fixture = '''package probe
+class Identity { visible Int value => 7 }
+class Reference { visible Identity symbolIdentity => Identity() }
+class Local { visible Reference local => Reference() }
+class Plan { public opensScope(Int id) -> Bool { return id == 7 } }
+class Expressions { public construct(visible Plan? namePlan = null) {} }
+class Renderer {
+    public static count(Expressions expressions, Local[] values) -> Int {
+BODY
+        return code
+    }
+}
+'''
+        main = '''package probe
+class Main {
+    public static main() {
+        let found = Renderer.count(Expressions(Plan()), [Local()])
+        let absent = Renderer.count(Expressions(), [Local()])
+        external { console.log(#{found}, #{absent}); }
+    }
+}
+'''
+        self.check(fixture.replace('BODY', walk), '1 0\n', main_source=main)
+        self.check(fixture.replace('BODY', 'var Int code = 0\nif (expressions.namePlan.opensScope(7)) code += 1'), None,
+                   "No overload of 'opensScope'", main_source=main)
+
     def test_parent(self):
         scope = PLAN.read_text().split('class Es6NativeScope {')[1]
         field = next(line for line in scope.splitlines() if line.endswith(' parent'))
