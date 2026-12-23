@@ -598,6 +598,17 @@ testable class {
         expect(method.statements().first.unitKind()).toBe("try")
     }
 
+    async test `guarded immutable names remain valid constructor inputs after while`() {
+        let sources = [defaultSource("probe", "Header", "data class Header { visible String name; }"),
+            defaultSource("probe", "Reader", "class Reader { public publish(String? input, Int count) -> Int { let name = input; if (name == null) return 0; var Int i = 0; while (i < count) { i++; } let header = Header(name); return i; } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "publish" })
+            expect(textReturn(method.statements().last).value.semanticType.value()).toBe("primitive:Int")
+        }
+    }
+
     async test `guarded immutable snapshots survive foreach entry and exit`() {
         let sources = [defaultSource("probe", "Group", "data class Group { visible Int[] spans; }"),
             defaultSource("probe", "Reader", "class Reader { public count(Group? input) -> Int { let group = input; if (group == null) return 0; var Int n = 0; for (span in group.spans) { n += span; } return n + group.spans.count; } }")]
