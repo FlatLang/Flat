@@ -33,7 +33,7 @@ class {
 
     /** Self result retains the declaration-owned class argument, never a method generic. */
     selfType(UserClassSemanticType type) -> SemanticType {
-        return classParameters.isNotEmpty ? GenericInstanceSemanticType(type, classParameters) : type
+        return PrimitiveClassParameters.selfType(type, classParameters)
     }
 
     public bind(
@@ -2590,7 +2590,7 @@ class {
                                     }
                                     let callbackLocals = LocalBinding[]:addAll(locals)
                                     if (receiver) callbackLocals.add(LocalBinding("this", receiver.symbolIdentity,
-                                        classParameters.isNotEmpty ? GenericInstanceSemanticType(boundType, classParameters) : receiver.semanticType))
+                                        classParameters.isNotEmpty ? selfType(boundType) : receiver.semanticType))
                                     let bound = bindCallback(
                                         (PrimitiveLambdaSyntax)argument, (FunctionSemanticType)context,
                                         callbackLocals, constructors, typeHierarchy,
@@ -3389,7 +3389,7 @@ class {
                 if (value.name == "this" && classParameters.isNotEmpty && receiver &&
                     local.identity.value == receiver.symbolIdentity.value) {
                     return BoundReferenceExpression(value.range,
-                        GenericInstanceSemanticType(boundType, classParameters), local.name, local.identity)
+                        selfType(boundType), local.name, local.identity)
                 }
                 return BoundReferenceExpression(
                     value.range, local.semanticType, local.name, local.identity
@@ -3399,7 +3399,7 @@ class {
                 if (!receiver) throw Exception("Static method cannot reference 'this'")
                 if (classParameters.isNotEmpty) {
                     return BoundReferenceExpression(value.range,
-                        GenericInstanceSemanticType(boundType, classParameters),
+                        selfType(boundType),
                         receiver.name, receiver.symbolIdentity)
                 }
                 return receiver
@@ -3864,7 +3864,7 @@ class {
                     (locals.reverse().firstOrNull({ _.name == "this" }) == null ||
                         locals.reverse().firstOrNull({ _.name == "this" }).identity == receiver.symbolIdentity)) {
                     arguments.add(BoundReferenceExpression(
-                        argument.range, GenericInstanceSemanticType(boundType, classParameters),
+                        argument.range, selfType(boundType),
                         "this", receiver.symbolIdentity
                     ))
                 } else {
@@ -5148,7 +5148,7 @@ class {
                         }
                         let callbackLocals = PrimitiveNullableLocalFlow.clear(locals)
                         if (receiver) callbackLocals.add(LocalBinding("this", receiver.symbolIdentity,
-                            classParameters.isNotEmpty ? GenericInstanceSemanticType(boundType, classParameters) : receiver.semanticType))
+                            classParameters.isNotEmpty ? selfType(boundType) : receiver.semanticType))
                         // Infer the producer before checking an open result such as
                         // Array<Out>. CallTypeChecker still unifies the full contract.
                         var FunctionSemanticType callback = (FunctionSemanticType)context

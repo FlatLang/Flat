@@ -399,8 +399,10 @@ class {
         for (parameter in classParameters) {
             if (name == parameter.name) return parameter
         }
-        if (name == "this" && receiverType) return classParameters.isNotEmpty ?
-            GenericInstanceSemanticType(receiverType, classParameters) : receiverType
+        if (name == "this") {
+            let owner = receiverType
+            if (owner) return PrimitiveClassParameters.selfType(owner, classParameters)
+        }
         if (name == "Unknown") return SemanticTypes.unknownType()
         if (name == "Bool") return SemanticTypes.boolType()
         if (name == "Byte") return SemanticTypes.byteType()

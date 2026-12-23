@@ -83,6 +83,26 @@ testable class {
         expect(lookup.candidates(other, "get", signatures).count).toBe(1)
         expect(lookup.candidates(owner, "get", signatures).first.returnType.value()).toBe(SemanticTypes.intType().value())
     }
+    test `self arguments preserve declaration identity and order`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:self-arguments"), "one")
+        let owner = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 0), "class", "Pair")
+        let type = UserClassSemanticType(owner)
+        let parameters = GenericParameterSemanticType[]
+        expect(PrimitiveClassParameters.selfType(type, parameters)).toBe(type)
+        let key = GenericParameterSemanticType(owner, "K", 0)
+        let value = GenericParameterSemanticType(owner, "V", 1, runtimeReified: true)
+        parameters.add(key)
+        parameters.add(value)
+        let result = PrimitiveClassParameters.selfType(type, parameters)
+        let instance = (GenericInstanceSemanticType)result
+        parameters.clear()
+        expect(instance.declarationType).toBe(type)
+        let arguments = instance.typeArguments()
+        expect(arguments.count).toBe(2)
+        expect(Object.referenceEquals(arguments.first, key)).toBe(true)
+        expect(Object.referenceEquals(arguments.last, value)).toBe(true)
+    }
+
     async test `implicit data inputs default to their own storage without changing declared types`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:boundary"), "one")
         let stream = Lexer().lex("data class Boundary { visible Int length; visible Bool incomplete; visible String kind; }")

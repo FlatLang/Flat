@@ -7,6 +7,17 @@ import flat/semantic/binding/BindingDiagnostic
 
 /** Binds class parameter identities and their bounds in the declaring scope. */
 class {
+    // Mutable arrays are invariant. Widen each declaration-owned parameter, not its storage.
+    public static selfType(UserClassSemanticType type, GenericParameterSemanticType[] parameters) -> SemanticType {
+        if (parameters.count == 0) return type
+        let arguments = SemanticType[]
+        for (parameter in parameters) {
+            let SemanticType argument = parameter
+            arguments.add(argument)
+        }
+        return GenericInstanceSemanticType(type, arguments)
+    }
+
     public static bind(PrimitiveClassSyntax syntax, DeclarationIdentity owner,
         PrimitiveResolvedDeclarationContext? declarationContext = null,
         CallableSignature[] callables = CallableSignature[],

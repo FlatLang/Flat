@@ -24,7 +24,7 @@ class {
         let bound = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
         let parameters = PrimitiveClassParameters.bind(syntax, bound.identity)
         let declaration = GenericDeclaration(bound.identity, parameters,
-            GenericInstanceSemanticType(bound.semanticType, parameters))
+            PrimitiveClassParameters.selfType(bound.semanticType, parameters))
         let work = memo.instantiate(declaration, arguments)
         let metadata = bound.metadata()
         for (parameter in parameters) {

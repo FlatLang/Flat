@@ -297,10 +297,8 @@ class {
                         let memberResolver = PrimitiveStructuralTypeResolver(interfaces: contracts,
                             methodGenericParameters: visibleParameters, declarationContext: scope,
                             lookupRange: member.range)
-                        let selfArguments = SemanticType[]
-                        for (parameter in parameters) selfArguments.add(parameter)
                         var SemanticType returnType = implementation.inferredReturnType ? SemanticTypes.unknownType() :
-                            implementation.returnTypeName == "this" ? (parameters.isEmpty ? owner : GenericInstanceSemanticType(owner, selfArguments)) :
+                            implementation.returnTypeName == "this" ? PrimitiveClassParameters.selfType(owner, parameters) :
                             implementation.nativeArrayReturnModifierRange ? memberResolver.resolveNativeArrayStorage(implementation.returnTypeName) :
                             implementation.nativeReturnModifierRange && implementation.returnTypeName == "String" ? SemanticTypes.stringType() :
                             memberResolver.resolve(implementation.returnTypeName)
@@ -1580,8 +1578,7 @@ class {
             let owner = UserClassSemanticType(ownerIdentity)
             let classGeneric = PrimitiveClassParameters.bind(syntax, ownerIdentity, signatureContext,
                 syntaxes: syntaxes, snapshot: snapshot, interfaces: interfaces)
-            var SemanticType selfType = owner
-            if (syntax.genericParameterName) selfType = GenericInstanceSemanticType(owner, classGeneric)
+            let selfType = PrimitiveClassParameters.selfType(owner, classGeneric)
             var Int ordinal
             for (method in syntax.methodValues()) {
                 if (method.staticInitializer) continue
