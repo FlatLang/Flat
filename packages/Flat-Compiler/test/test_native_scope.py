@@ -162,6 +162,28 @@ class Main {
         self.check(fixture.replace('BODY', 'var Int code = 0\nif (expressions.namePlan.opensScope(7)) code += 1'), None,
                    "No overload of 'opensScope'", main_source=main)
 
+    def test_class_parent(self):
+        writer = PLAN.with_name('Es6UnitEmitter.flat').read_text()
+        method = writer.split('    public emitClass(', 1)[1].split('    public emitClass(String stableIdentity, String[] methods)')[0]
+        method = method.replace('return "class " + name + extension + " {\\n" + indent(fields.join("") + methods.join(""), "  ") + "}\\n"', 'return name + extension')
+        fixture = '''package probe
+class Es6NameMangler { public static mangle(String name) -> String { return name } }
+class Renderer {
+    public emitClass(''' + method + '}\n'
+        main = '''package probe
+class Main {
+    public static main() {
+        let renderer = Renderer()
+        let root = renderer.emitClass("Base", String[], String[])
+        let child = renderer.emitClass("Child", "Base", String[], String[])
+        external { console.log(#{root}, #{child}); }
+    }
+}
+'''
+        self.check(fixture, 'Base Child extends Base\n', main_source=main)
+        self.check(fixture.replace('String? parentIdentity', 'String parentIdentity'), None,
+                   "Unknown function 'emitClass'", main_source=main)
+
     def test_parent(self):
         scope = PLAN.read_text().split('class Es6NativeScope {')[1]
         field = next(line for line in scope.splitlines() if line.endswith(' parent'))
