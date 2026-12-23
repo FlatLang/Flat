@@ -22,6 +22,51 @@ class Main {
 
 
 class RequiredCode(unittest.TestCase):
+    def test_rendering(self):
+        writer = WRITER.with_name('Es6StatementEmitter.flat').read_text()
+        branch = writer.split('structured evaluation insertion point", segment.range))')[1].split('if (selected.semanticType')[0]
+        source = '''package flat
+class Main {
+    public static backing(String? rendering) -> Bool {
+BODY
+            return true
+        }
+        return false
+    }
+    public static main() {
+        let yes = backing("es6-string-backing")
+        let no = backing("identity")
+        external { console.log(#{yes}, #{no}); }
+    }
+}
+'''
+        model = STRING.replace('    public plus', '''    public equals(String other) -> Bool {
+        var Bool same = false
+        external { #{same} = #{text} === #{other.text}; }
+        return same
+    }
+    public plus''')
+        with tempfile.TemporaryDirectory() as tmp:
+            main, text, plus = [Path(tmp, n + '.flat') for n in ('Main', 'String', 'PlusOperator')]
+            text.write_text(model)
+            plus.write_text('package flat/operators\ntrait PlusOperator<In, Out> { public plus(In other) -> Out }')
+            for invalid in (False, True):
+                body = 'if (rendering == "es6-string-backing") {' if invalid else branch.replace('segment.rendering', 'rendering')
+                main.write_text(source.replace('BODY', body))
+                for files in ((main, text, plus), (plus, text, main)):
+                    with self.subTest(first=files[0].name, invalid=invalid):
+                        out = Path(tmp, files[0].stem + str(invalid) + '.js')
+                        run = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'flat/Main', '-o', out], cwd=tmp, capture_output=True, text=True, timeout=60)
+                        log = (run.stdout + run.stderr)[-1000:]
+                        if invalid:
+                            self.assertNotEqual(run.returncode, 0)
+                            self.assertIn("type.binary: Operator '==' is invalid", log)
+                            self.assertIn('Main.flat:4:', log)
+                            self.assertFalse(out.exists())
+                        else:
+                            self.assertEqual(run.returncode, 0, log)
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true false\n')
+
     def test_checked_text(self):
         result = WRITER.with_name('Es6CodeResult.flat').read_text()
         method = result.partition('    public requireCode(')[2]
