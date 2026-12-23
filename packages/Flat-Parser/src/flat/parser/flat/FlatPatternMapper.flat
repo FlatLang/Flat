@@ -2,6 +2,7 @@ package flat/parser/flat
 
 import flat/ast
 import flat/parser
+import flat/parser/matchers/TokenPattern
 import flat/annotations
 
 class {
@@ -77,6 +78,11 @@ class {
         :addPattern(ValueTypeParser().pattern)
         :addPattern(VariableDeclarationParser().pattern)
         :addPattern(WhileLoopParser().pattern)
-        :addResolver({ _.isOfType(Modifier.class) ? ModifierParser().pattern : null })
-        :addResolver({ _.isOfType(AnnotationNode.class) ? AnnotationParser().pattern : null })
+        :addResolver({ resolvePattern(_) })
+
+    static resolvePattern(Class<Node> nodeType) -> TokenPattern? => null {
+        if (nodeType.isOfType(Modifier.class)) return ModifierParser().pattern
+        if (nodeType.isOfType(AnnotationNode.class)) return AnnotationParser().pattern
+        return null
+    }
 }

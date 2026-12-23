@@ -19,6 +19,8 @@ class extends Writer {
     PatternMapper mapper = FlatPatternMapper.getMapper()
 
     override public getPattern(Class<Node> nodeType) -> TokenPattern {
-        return mapper.getPattern(nodeType)
+        let pattern = mapper.getPattern(nodeType)
+        if (!pattern) throw Exception("No Flat pattern for '#{nodeType.name}'")
+        return pattern
     }
 }

@@ -7,9 +7,9 @@ import flat/parser/matchers
 
 class {
     HashMap<Class<Node>, TokenPattern> patternMap = HashMap()
-    Array<resolver(Class<Node>) -> TokenPattern> resolvers = Array()
+    Array<resolver(Class<Node>) -> TokenPattern?> resolvers = Array()
 
-    public getPattern(Class<Node> nodeType) -> TokenPattern {
+    public getPattern(Class<Node> nodeType) -> TokenPattern? => null {
         return patternMap[nodeType] ?: resolvers.firstNonNull({ _(nodeType) })
     }
 
@@ -17,7 +17,7 @@ class {
         patternMap[pattern.getNodeType()] = pattern
     }
 
-    public addResolver(resolver(Class<Node>) -> TokenPattern) {
+    public addResolver(resolver(Class<Node>) -> TokenPattern?) {
         resolvers.add(resolver)
     }
 }

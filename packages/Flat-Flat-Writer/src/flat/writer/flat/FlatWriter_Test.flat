@@ -1,9 +1,24 @@
 package flat/writer/flat
 
+import flat/ast
+
 testable class {
+    test `requires a registered or resolved pattern`() {
+        let writer = FlatWriter()
+        expect(writer.getPattern(FieldNode.class)).toNotBe(null)
+
+        var Bool rejected = false
+        try { writer.getPattern(UnmappedNode.class) } catch (Exception error) {
+            rejected = error.message == "No Flat pattern for '#{UnmappedNode.class.name}'"
+        }
+        expect(rejected).toBe(true)
+    }
+
     test `can create`() {
         let value = FlatWriter()
 
         expect(value).toNotBe(null)
     }
 }
+
+class UnmappedNode extends Node {}
