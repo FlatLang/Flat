@@ -3842,6 +3842,9 @@ class {
                     let slot = enclosing.first.parameterTypes()[suppliedIndex]
                     if (call.argumentValues().isEmpty && call.namedArgumentValues().isEmpty &&
                         contextualConstruction(call, slot)) nested = slot
+                } else if (argument.class.isOfType(PrimitiveArraySyntax.class) && literalConstructors.isEmpty &&
+                    possibleInstanceCandidates.isEmpty && contextualStaticCandidates.isEmpty) {
+                    nested = PrimitiveNamedConstruction.positionalArrayContext(enclosing, supplied.count, suppliedIndex)
                 }
                 let requiredArgumentType = nested ? nested : argument.class.isOfType(PrimitiveArraySyntax.class) &&
                     literalConstructors.count == 1 ? literalConstructors.first.parameterTypes()[suppliedIndex] :

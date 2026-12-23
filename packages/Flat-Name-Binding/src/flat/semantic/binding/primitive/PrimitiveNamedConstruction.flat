@@ -41,6 +41,24 @@ class {
         return slots
     }
 
+    // A positional literal can use a concrete array slot even when the caller
+    // omits trailing defaults. Never choose among competing constructor shapes.
+    public static positionalArrayContext(CallableSignature[] candidates, Int supplied, Int index) -> SemanticType? => null {
+        var SemanticType? result = null
+        for (candidate in candidates) {
+            let types = candidate.parameterTypes()
+            if (supplied > types.count || supplied < types.count - candidate.optionalParameterCount ||
+                (candidate.positionalLimit >= 0 && supplied > candidate.positionalLimit)) continue
+            if (result || candidate.ownerGenericDeclaration || candidate.genericParameters().isNotEmpty) return null
+            let type = types[index]
+            let storage = type.kind() == "nullable" ? ((NullableSemanticType)type).underlyingType : type
+            if (storage.kind() != "array" && (storage.kind() != "generic-instance" ||
+                ((GenericInstanceSemanticType)storage).declarationType.declarationIdentity.name != "Array")) return null
+            result = type
+        }
+        return result
+    }
+
     // Give a literal its mapped destination only when all shape-compatible
     // overloads agree. Ordinary call checking still selects the constructor.
     public static arrayContext(PrimitiveConstructionSyntax site, CallableSignature[] candidates,

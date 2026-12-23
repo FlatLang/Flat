@@ -112,6 +112,20 @@ testable class {
         expect(edge.argumentConversions().first.toType.kind()).toBe("nullable")
     }
 
+    async test `constructor array context survives omitted trailing defaults`() {
+        let sources = [defaultSource("app", "Item", "class Item {}"),
+            defaultSource("app", "First", "class First extends Item {}"),
+            defaultSource("app", "Second", "class Second extends Item {}"),
+            defaultSource("app", "Batch", "class Batch { public construct(Item[] items, Int flag = 7) {} }"),
+            defaultSource("app", "Use", "class Use { public run() -> Batch { if (false) return Batch([First()]); return Batch([First(), Second()]); } }")]
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Use" })
+        let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+        let call = textCall(textReturn(method.statements().last).value)
+        expect(call.argumentValues().count).toBe(1)
+        expect(call.argumentValues().first.semanticType.value()).toBe(call.target.parameterTypes().first.value())
+    }
+
     async test `structured constructor arguments retain array member scope`() {
         let sources = [defaultSource("flat", "Source", "class Source { public construct(visible Int element) {} }"),
             defaultSource("flat", "Target", "class Target { public construct(native_array Int[] items) {} }"),

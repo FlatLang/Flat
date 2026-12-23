@@ -58,6 +58,53 @@ class ArrayMemberArgumentTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, log[-1200:])
                     self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42,8,9\n')
 
+    def test_constructor_with_trailing_default(self):
+        types = '''package probe
+class Item {}
+class First extends Item { public construct() { external js { console.log(1); } } }
+class Second extends Item { public construct() { external js { console.log(2); } } }
+class Batch {
+    public construct(Item[] items, Int flag = 7) {
+        let size = items.count
+        external js { console.log(#{size}, #{flag}); }
+    }
+}
+'''
+        source = '''package probe
+class Main {
+    public static main() { Main().run() }
+    public run() {
+        if (false) return
+        let batch = Batch([First(), ELEMENT])
+    }
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            main = Path(tmp) / 'Main.flat'
+            model = Path(tmp) / 'Types.flat'
+            model.write_text(types)
+            for element in ('Second()', '42', 'null'):
+                main.write_text(source.replace('ELEMENT', element))
+                for i, files in enumerate(((main, model), (model, main))):
+                    with self.subTest(element=element, order=i):
+                        out = Path(tmp) / f'{i}-{len(element)}.js'
+                        proc = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                              cwd=tmp, capture_output=True, text=True, timeout=60)
+                        log = proc.stdout + proc.stderr
+                        if element == 'Second()':
+                            self.assertEqual(proc.returncode, 0, log[-700:])
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '1\n2\n2 7\n')
+                        else:
+                            self.assertNotEqual(proc.returncode, 0)
+                            self.assertFalse(out.exists())
+                            record, = next(json.loads(line)['records'] for line in log.splitlines()
+                                           if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                            self.assertEqual(record['code'], 'type.array-element-conversion')
+                            self.assertTrue(main.samefile(record['source']))
+                            span = record['range']
+                            self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
+                                             (6, 37, 6, 37 + len(element)))
+
     def test_field_and_getter_order(self):
         self.check_member('element')
 

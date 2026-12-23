@@ -2043,16 +2043,17 @@ class {
                     invocationArguments
                 )
             }
-            let arguments = BoundExpression[]
-            for (argument in value.argumentValues()) {
-                arguments.add(classExpression(
-                    argument, receiver, fields, locals, callables
-                ))
-            }
             let constructorCandidates = callables.filter((candidate) =>
                 candidate.callableKind.value == "constructor" &&
                 candidate.name == value.name
             )
+            let arguments = BoundExpression[]
+            let supplied = value.argumentValues()
+            for (argument in supplied) {
+                let expected = argument.class.isOfType(PrimitiveArraySyntax.class) ?
+                    PrimitiveNamedConstruction.positionalArrayContext(constructorCandidates, supplied.count, arguments.count) : null
+                arguments.add(classExpression(argument, receiver, fields, locals, callables, expected))
+            }
             if (constructorCandidates.isNotEmpty) {
                 for (candidate in constructorCandidates) PrimitiveClassParameters.requireTokens(
                     candidate.ownerGenericDeclaration, SemanticType[], value.range, null)
