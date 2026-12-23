@@ -663,6 +663,30 @@ testable class {
         }
     }
 
+    async test `callback extension receives the instance before the contextual lambda`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-extension"), "one")
+        let stream = Lexer().lex("class Text { public split(Int n) -> Bool { return false; } } " +
+            "extension class Tools { public split(Text this, check(Int x) -> Bool) -> Bool { return check(1); } } " +
+            "class Client { static run(Text text) -> Bool { return text.split({ _ == 1 }); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes,
+            defaultImports: [PrimitiveDefaultImport("probe/Tools", true)])]).typeUnits()
+        let client = units.firstOrNull({ _.identity.name == "Client" })
+        let statement = client.functionUnits().firstOrNull({ _.name == "run" }).statements().last
+        let returned = (BoundReturnStatement)statement
+        let call = (BoundCallExpression)returned.value
+        expect(call.target.callableKind.value).toBe("static-method")
+        expect(call.target.ownerType.declarationIdentity.name).toBe("Tools")
+        expect(call.receiver == null).toBe(true)
+        expect(call.argumentValues().count).toBe(2)
+        expect(call.argumentValues().first.class.isOfType(BoundReferenceExpression.class)).toBe(true)
+        expect(call.argumentValues().last.class.isOfType(BoundLambdaExpression.class)).toBe(true)
+    }
+
     async test `imported extension receives the guarded generic local as a static argument`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:extension-call"), "one")
         let stream = Lexer().lex("class Bag<T> { construct(visible T item) {} } extension class Tools { public read<T>(Bag<T> this) -> T { return this.item; } } class Client { static run(Bag<Int>? input) -> Int { let box = input; if (!box) return 0; return box.read(); } }")
