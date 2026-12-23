@@ -45,8 +45,8 @@ class {
             if (!body.emitted) return body
             if (!advance.emitted) return advance
             return Es6CodeResult(code: "while (true) {\n" + condition.setup +
-                "if (!(" + condition.code + ")) break;\n" + latch + ": {\n" + body.code +
-                "}\n" + advance.code + "}\n")
+                "if (!(" + condition.requireCode() + ")) break;\n" + latch + ": {\n" + body.requireCode() +
+                "}\n" + advance.requireCode() + "}\n")
         }
         if (statement.class.isOfType(BoundContinueStatement.class)) {
             return Es6CodeResult(code: expressions.continueTarget ?
@@ -86,11 +86,11 @@ class {
             expressions.setBreakTarget(outerBreak)
             if (!body.emitted) return body
             let emitted = statements.emitForEach(value, initialization, condition,
-                Es6CodeResult(code: latch + ": {\n" + body.code + "}\n"), advance)
+                Es6CodeResult(code: latch + ": {\n" + body.requireCode() + "}\n"), advance)
             if (!emitted.emitted) return emitted
             let naming = expressions.namePlan
             if (!naming || !naming.hasNativeStorage()) return emitted
-            return Es6CodeResult(code: "{\n" + emitted.code + scopeClosures(value.initialization()) + "}\n")
+            return Es6CodeResult(code: "{\n" + emitted.requireCode() + scopeClosures(value.initialization()) + "}\n")
         }
         if (statement.class.isOfType(BoundWhileStatement.class)) {
             let value = (BoundWhileStatement)statement
@@ -112,7 +112,7 @@ class {
                 if (!body.emitted) return body
                 let handler = statements.emitCatch(caught, body, expressions)
                 if (!handler.emitted) return handler
-                catches.add(handler.code)
+                catches.add(handler.requireCode())
             }
             let tryBody = emitAll(value.tryValues())
             if (!tryBody.emitted) return tryBody
@@ -187,7 +187,7 @@ class {
         if (!selected.emitted) return selected
         let input = expressions.freshTemporary()
         let index = expressions.freshTemporary()
-        var String code = exit + ": {\n" + selected.setup + "let " + input + " = " + selected.code + ";\n" +
+        var String code = exit + ": {\n" + selected.setup + "let " + input + " = " + selected.requireCode() + ";\n" +
             "let " + index + " = -1;\n"
         var String cases = ""
         var Int ordinal
@@ -197,14 +197,14 @@ class {
             else {
                 let label = expressions.emit(caseValue.label)
                 if (!label.emitted) return label
-                code += "if (" + index + " === -1) {\n" + label.setup + "if (" + input + " === " + label.code +
+                code += "if (" + index + " === -1) {\n" + label.setup + "if (" + input + " === " + label.requireCode() +
                     ") " + index + " = " + ordinal + ";\n}\n"
             }
             let body = emitAll(caseValue.statementValues())
             if (!body.emitted) return body
             let naming = expressions.namePlan
             let scoped = naming && naming.hasNativeStorage()
-            cases += "case " + ordinal + ":\n" + (scoped ? "{\n" : "") + body.code + (caseValue.fallsThrough ? "" : "break;\n") + (scoped ? "}\n" : "")
+            cases += "case " + ordinal + ":\n" + (scoped ? "{\n" : "") + body.requireCode() + (caseValue.fallsThrough ? "" : "break;\n") + (scoped ? "}\n" : "")
             ordinal++
         }
         code += "if (" + index + " === -1) " + index + " = " + defaultIndex + ";\n"
@@ -222,7 +222,7 @@ class {
         if (plan.diagnostic) return Es6CodeResult(diagnostic: plan.diagnostic)
         let result = statements.emitAssignmentValue(expressions.emit(location), expressions.emit(selected))
         if (!result.emitted) return result
-        return Es6CodeResult(code: plan.code + result.code)
+        return Es6CodeResult(code: plan.code + result.requireCode())
     }
 
     scopeClosures(BoundStatement[] values) -> String {
@@ -261,7 +261,7 @@ class {
                             local.initializer, local.conversion))
                         if (!selected.emitted) return selected
                         let temporary = expressions.freshTemporary()
-                        code += selected.setup + "let " + temporary + " = " + selected.code + ";\n"
+                        code += selected.setup + "let " + temporary + " = " + selected.requireCode() + ";\n"
                         initializer = " = " + temporary
                     }
                     code += "{\nlet " + expressions.storageName(local.local.symbolIdentity.value) + initializer + ";\n" +
@@ -271,7 +271,7 @@ class {
             }
             let emitted = emit(value)
             if (!emitted.emitted) return emitted
-            code += emitted.code
+            code += emitted.requireCode()
         }
         return Es6CodeResult(code: code + (closeScopes ? scopeClosures(values) : ""))
     }

@@ -93,7 +93,7 @@ BODY
         control = WRITER.with_name('Es6StatementOrchestrator.flat').read_text()
         for label, prefix in [('latch', '"if (!(" + condition.'), ('label', '" === " + label.'),
                               ('selected', '" = " + selected.')]:
-            accesses[label] = 'result.' + control.split(prefix, 1)[1].split(' + ', 1)[0]
+            accesses[label] = 'result.' + control.split(prefix, 1)[1].split()[0]
         accesses['unchecked'] = 'result.code'
         with tempfile.TemporaryDirectory() as tmp:
             files = []
