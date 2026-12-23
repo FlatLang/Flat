@@ -600,7 +600,7 @@ testable class {
 
     async test `guarded immutable names remain valid constructor inputs after while`() {
         let sources = [defaultSource("probe", "Header", "data class Header { visible String name; }"),
-            defaultSource("probe", "Reader", "class Reader { public publish(String? input, Int count) -> Int { let name = input; if (name == null) return 0; var Int i = 0; while (i < count) { i++; } let header = Header(name); return i; } }")]
+            defaultSource("probe", "Reader", "class Reader { public publish(String? input, Int count) -> Int { let name = input; if (name == null) return 0; var Int i = 0; while (i < count) { i++; } let header = Header(name); if (count > 0) { i++; } let body = Header(name); return i; } }")]
         for (index in 0..2) {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
             let owner = units.firstOrNull({ _.identity.name == "Reader" })
