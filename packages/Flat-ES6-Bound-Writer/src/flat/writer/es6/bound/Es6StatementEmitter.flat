@@ -18,22 +18,26 @@ class {
                 return Es6CodeResult(diagnostic: Es6BackendDiagnostic("es6.native-storage-plan", "Native storage requires a complete enclosing lexical name plan", statement.range))
         }
         for (segment in statement.segmentValues()) {
-            if (segment.commentText != null) {
+            let comment = segment.commentText
+            if (comment != null) {
                 // Preserve quote escapes verbatim, but never let payload text end the block.
-                code += "/* " + segment.commentText.replace("*/", "*\\/") + " */"
+                code += "/* " + comment.replace("*/", "*\\/") + " */"
             } else if (!segment.interpolated()) code += segment.text
-            else if (segment.statement) {
+            else if (let statementValue = segment.statement) {
                 // Use the enclosing name plan and keep any evaluation setup at the insertion site.
-                let nested = Es6StatementOrchestrator(expressions, this).emit(segment.statement)
+                let nested = Es6StatementOrchestrator(expressions, this).emit(statementValue)
                 if (!nested.emitted) return nested
                 code += "{\n" + nested.requireCode() + "}"
             } else {
-                let emitted = expressions.emit(segment.value)
+                let operand = segment.value
+                if (!operand) throw Exception("External value interpolation requires an operand")
+                let selected = operand
+                let emitted = expressions.emit(selected)
                 if (!emitted.emitted) return emitted
                 if (emitted.setup.count > 0) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
                     "es6.external-evaluation-context", "Opaque external code requires a structured evaluation insertion point", segment.range))
                 if (segment.rendering == "es6-string-backing") {
-                    if (segment.value.semanticType.value() != ArraySemanticType(SemanticTypes.charType()).value())
+                    if (selected.semanticType.value() != ArraySemanticType(SemanticTypes.charType()).value())
                         return Es6CodeResult(diagnostic: Es6BackendDiagnostic("es6.invalid-string-backing",
                             "String projection requires native character storage", segment.range))
                     code += "((data) => Array.isArray(data) ? data.join('') : data)(" + emitted.requireCode() + ")"
