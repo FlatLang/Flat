@@ -544,7 +544,9 @@ class {
     }
 
     wrapLine(String content, String prefix = "") => content {
-        let Int width = lineLength ?: 0
+        let configured = lineLength
+        if (configured == null) return content
+        let Int width = (Int)configured
         if (width > 0) {
             let lines = content.split(/\n/)
 
