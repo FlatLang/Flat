@@ -776,25 +776,32 @@ class {
             } else {
                 let parentResolution = OverloadResolver.resolve(parentConstructor.name,
                     directParentConstructors, null, arguments.map({ _.semanticType }), syntax.range, typeHierarchy)
-                if (!parentResolution.resolved) {
+                let parentDiagnostic = parentResolution.diagnostic
+                if (parentDiagnostic) {
                     let evidence = String[]
                     for (candidate in directParentConstructors) {
                         let check = CallTypeChecker.check(candidate, null, arguments.map({ _.semanticType }),
                             syntax.range, typeHierarchy)
+                        let candidateDiagnostic = check.diagnostic
+                        let candidateOwner = candidate.ownerType
+                        if (!candidateOwner) throw Exception("Parent constructor candidate requires an owner")
                         evidence.add("id=" + candidate.identity.value + "; kind=" + candidate.callableKind.value +
-                            "; owner=" + candidate.ownerType.value() + "; result=" + candidate.returnType.value() +
+                            "; owner=" + candidateOwner.value() + "; result=" + candidate.returnType.value() +
                             "; expected=(" + candidate.parameterTypes().map({ _.value() }).join(",") + ")" +
                             "; optional=" + candidate.optionalParameterCount +
                             "; ownerGeneric=" + (candidate.ownerGenericDeclaration != null) +
-                            "; check=" + (check.diagnostic ? check.diagnostic.message : "valid"))
+                            "; check=" + (candidateDiagnostic ? candidateDiagnostic.message : "valid"))
                     }
-                    throw Exception(parentResolution.diagnostic.message + "; receiver=none; actual=(" +
+                    throw Exception(parentDiagnostic.message + "; receiver=none; actual=(" +
                         arguments.map({ _.semanticType.value() }).join(",") + "); candidates=[" + evidence.join(" | ") + "]")
                 }
+                let parentTarget = parentResolution.selected
+                if (!parentTarget) throw Exception("Parent constructor has no selected signature")
                 let checked = CallTypeChecker.check(
-                    parentResolution.selected, null, arguments.map({ _.semanticType }), syntax.range, typeHierarchy
+                    parentTarget, null, arguments.map({ _.semanticType }), syntax.range, typeHierarchy
                 )
-                if (!checked.valid) throw Exception(checked.diagnostic.message)
+                let failure = checked.diagnostic
+                if (failure) throw Exception(failure.message)
                 parentCall = BoundParentConstructorCall(
                     checked.target, arguments, checked.argumentConversions(), syntax.range
                 )
@@ -852,15 +859,19 @@ class {
                 type.declarationIdentity.name, candidates, null,
                 arguments.map({ _.semanticType }), value.range
             )
-            if (!resolution.resolved) throw PrimitiveContextBindingException(BindingDiagnostic(
-                resolution.diagnostic.code, resolution.diagnostic.message,
+            let diagnostic = resolution.diagnostic
+            if (diagnostic) throw PrimitiveContextBindingException(BindingDiagnostic(
+                diagnostic.code, diagnostic.message,
                 SyntaxIslandIdentity(value.range.snapshot, "constructor-delegation", value.range.startTokenIndex), value.range))
+            let selected = resolution.selected
+            if (!selected) throw Exception("Constructor delegation has no selected signature")
             let checked = CallTypeChecker.check(
-                resolution.selected, null, arguments.map({ _.semanticType }), value.range
+                selected, null, arguments.map({ _.semanticType }), value.range
             )
-            if (!checked.valid) throw Exception(checked.diagnostic.message)
+            let failure = checked.diagnostic
+            if (failure) throw Exception(failure.message)
             return BoundConstructorDelegation(
-                resolution.selected, arguments, checked.argumentConversions(), value.range
+                selected, arguments, checked.argumentConversions(), value.range
             )
         }
     }
@@ -934,9 +945,12 @@ class {
             edges.add(BoundConstructorDelegation(candidate, supplied, conversions, range, slots))
         }
         if (!sources && checks.isEmpty) return null
-        let selected = OverloadResolver.resolveChecked(name, candidates, checks, range)
-        if (!selected.resolved) throw Exception(selected.diagnostic.message)
-        return edges.firstOrNull((edge) => edge.target.identity.value == selected.selected.identity.value)
+        let resolution = OverloadResolver.resolveChecked(name, candidates, checks, range)
+        let diagnostic = resolution.diagnostic
+        if (diagnostic) throw Exception(diagnostic.message)
+        let selected = resolution.selected
+        if (!selected) throw Exception("Named constructor has no selected signature")
+        return edges.firstOrNull((edge) => edge.target.identity.value == selected.identity.value)
     }
 
     bindConstructorOpaqueCode(
@@ -2678,8 +2692,9 @@ class {
                 let resolution = OverloadResolver.resolveChecked(
                     value.memberName, candidates, direct.isEmpty ? checks : direct, value.range
                 )
-                if (resolution.diagnostic) throw PrimitiveContextBindingException(BindingDiagnostic(
-                    resolution.diagnostic.code, resolution.diagnostic.message,
+                let diagnostic = resolution.diagnostic
+                if (diagnostic) throw PrimitiveContextBindingException(BindingDiagnostic(
+                    diagnostic.code, diagnostic.message,
                     SyntaxIslandIdentity(value.range.snapshot, "named-call", value.range.startTokenIndex), value.range))
                 let selected = resolution.selected
                 if (!selected) throw Exception("Named call has no selected signature")

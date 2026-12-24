@@ -855,9 +855,18 @@ testable class {
         let stream = Lexer().lex("class Box { construct(Int: size) {} construct() => this(2) }")
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let site = syntax.constructorValues().last.statements().first.range
         var Bool rejected
         try { PrimitiveClassBinder().bind(syntax, snapshot) }
-        catch (Exception error) { rejected = error.message.contains("No overload of 'Box'") }
+        catch (PrimitiveContextBindingException error) {
+            let diagnostic = error.diagnostic
+            expect(diagnostic.code).toBe("type.call-no-match")
+            expect(diagnostic.workIdentity.snapshot).toBe(snapshot)
+            expect(diagnostic.workIdentity.kind).toBe("constructor-delegation")
+            expect(diagnostic.workIdentity.ordinal).toBe(site.startTokenIndex)
+            expect(diagnostic.range).toBe(site)
+            rejected = diagnostic.name.contains("No overload of 'Box'")
+        }
         expect(rejected).toBe(true)
     }
 
