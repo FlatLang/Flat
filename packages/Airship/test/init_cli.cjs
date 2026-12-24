@@ -46,7 +46,14 @@ async function init(options, mainClass = 'HelloWorld') {
     assert.match(source, /expect\(value\)\.toNotBe\(null\)/);
     const suite = read(`src/${mainClass}_TestSuite.flat`);
     assert.equal(suite.match(/\[TestSuite \[\s*(\w+)\s*\]\]/)?.[1], `${className}_Test`);
-    assert.match(read('.github/workflows/test.yml'), /name: Test HelloWorld/);
+    const workflow = read('.github/workflows/test.yml');
+    assert.match(workflow, /name: Test HelloWorld/);
+    assert.match(workflow, /^ +uses: actions\/cache@v4$/m);
+    assert.ok(workflow.includes('key: ${{ runner.os }}-build-${{ env.cache-name }}'));
+    assert.deepEqual(workflow.match(/node airship\.js .+/g), [
+        'node airship.js install test -t es6',
+        'node airship.js run test -t es6',
+    ]);
 }
 
 test('init creates the documented project from an empty directory', t => init(sandbox(t)));
