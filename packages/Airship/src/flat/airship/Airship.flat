@@ -575,16 +575,18 @@ class {
         if (ancestor) return ancestor.getWorkspacePackagesDirectory()
         if (!cliArgs.useLinksArg.enabled) return null
 
-        var File? current = packageLocation
+        var current = packageLocation
 
-        while (current) {
+        while (true) {
             let packages = current.getChild("packages")
 
             if (packages.isDirectory && packageLocation.normalizedLocation.startsWith(packages.normalizedLocation + "/")) {
                 return packages
             }
 
-            current = current.getParent()
+            let next = current.getParent()
+            if (!next) return null
+            current = next
         }
     }
 
