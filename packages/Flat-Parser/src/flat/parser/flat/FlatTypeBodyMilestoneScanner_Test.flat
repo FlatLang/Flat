@@ -270,6 +270,44 @@ testable class {
         scanner.cancel()
     }
 
+    async test `handoff resumes at the next ordinal and cancellation never republishes`() {
+        let subject = scanner(4)
+        let islands = SyntaxIsland[]
+        var Int index
+        for (value in significant(lex("run() {} next()"))) {
+            islands.addAll(subject.accept(value, index))
+            index++
+        }
+        islands.addAll(subject.end())
+        expect(islands.count).toBe(3)
+        expect(islands[0].identity.ordinal).toBe(20)
+        expect(((BracedMemberBodySyntaxIsland)islands[1]).headerIdentity).toBe(islands[0].identity)
+        expect(islands[1].identity.ordinal).toBe(21)
+        expect(((NonBracedMemberHeaderSyntaxIsland)islands[2]).name).toBe("next")
+        expect(islands[2].identity.ordinal).toBe(22)
+        expect(subject.nextOrdinal).toBe(23)
+        expect(subject.retainedTokenCount).toBe(0)
+        expect(subject.end().isEmpty).toBe(true)
+
+        String[] prefixes = ["run(", "run() {", "run() {} next("]
+        for (prefix in prefixes) {
+            let active = scanner(4)
+            index = 0
+            for (value in significant(lex(prefix))) {
+                active.accept(value, index)
+                index++
+            }
+            let ordinal = active.nextOrdinal
+            active.cancel()
+            active.cancel()
+            expect(active.finished).toBe(true)
+            expect(active.retainedTokenCount).toBe(0)
+            expect(active.accept(token("}", Token.Type.SYMBOL, 18), index).isEmpty).toBe(true)
+            expect(active.end().isEmpty).toBe(true)
+            expect(active.nextOrdinal).toBe(ordinal)
+        }
+    }
+
     async test `bounds undecided member header retention`() {
         let scanner = scanner(2)
         scanner.accept(token("run", Token.Type.IDENTIFIER, 1), 0)

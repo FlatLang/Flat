@@ -91,6 +91,33 @@ class StructuredReturns(unittest.TestCase):
         self.check('package probe\nimport other/Value as\n', deps,
                    error=('invalid-front-matter', 2, 1, 22, 4, 11))
 
+    def test_type_body_scanner_handoff(self):
+        scanner = (PACKAGE.parent / 'Flat-Parser/src/flat/parser/flat/FlatTypeBodyMilestoneScanner.flat').read_text()
+        fields = '\n'.join(line for line in scanner.splitlines() if line.startswith('    var Flat'))
+        source = '''package probe
+class Main {
+FIELDS
+    public run() -> Int {
+        nonBraced = FlatNonBracedMemberMilestoneScanner(20)
+        let pending = nonBraced
+        if (!pending) return -1
+        braced = FlatBracedMemberMilestoneScanner(pending.ordinal + 1)
+        nonBraced = null
+        let active = braced
+        if (!active) return -2
+        braced = null
+        return active.ordinal
+    }
+    public static main() {
+        let result = Main().run()
+        external js { console.log(#{result}); }
+    }
+}
+'''.replace('FIELDS', fields)
+        deps = {name: 'package probe\nclass ' + name + ' { public construct(visible Int ordinal) {} }'
+                for name in ('FlatNonBracedMemberMilestoneScanner', 'FlatBracedMemberMilestoneScanner')}
+        self.check(source, deps, '21\n')
+
     def test_pending_header_reset(self):
         source = '''package probe
 class Main {
