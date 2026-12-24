@@ -44,8 +44,9 @@ class {
         let allocate = existing + " || Object.create(" + mostDerived + ".prototype)"
         var String allocation = allocate
         var String parentSetup = ""
-        if (plan.parentCall) {
-            let parent = plan.parentCall
+        let edge = plan.parentCall
+        if (edge) {
+            let parent = edge
             let converted = BoundExpression[]
             let arguments = parent.argumentValues()
             let conversions = parent.argumentConversions()
