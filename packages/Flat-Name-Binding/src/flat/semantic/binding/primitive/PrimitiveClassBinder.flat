@@ -445,17 +445,23 @@ class {
             ))
             constructorIndex++
         }
-        for (override in syntax.arrayOverrideValues()) {
-            let getter = arrayGetter
-            if (getter) functions.add(bindArrayOverrideAccessor(
-                override, getter, typeIdentity, type, fields, parentFields,
-                override.getterValues(), false
-            ))
-            let setter = arraySetter
-            if (setter) functions.add(bindArrayOverrideAccessor(
-                override, setter, typeIdentity, type, fields, parentFields,
-                override.setterValues(), true
-            ))
+        // Keep inferred accessors first. A typed accessor can use its published
+        // signature while a same-owner call in its body awaits return inference.
+        let overrides = syntax.arrayOverrideValues()
+        var Bool pendingAccessors
+        for (override in overrides) {
+            if (override.elementTypeName == "inferred") continue
+            let inputs = [override.indexParameter.name]
+            for (statement in override.getterValues()) {
+                if (awaitSameOwnerStatement(statement, type, inputs)) pendingAccessors = true
+            }
+            let setterInputs = [override.indexParameter.name, "value"]
+            for (statement in override.setterValues()) {
+                if (awaitSameOwnerStatement(statement, type, setterInputs)) pendingAccessors = true
+            }
+        }
+        if (!pendingAccessors) {
+            for (override in overrides) bindAccessors(override, functions, typeIdentity, type, fields, parentFields)
         }
         let methods = syntax.methodValues()
         // Inference can finish out of order; only pending slots may be empty.
@@ -521,6 +527,9 @@ class {
                 methodIndex++
             }
             if (!progressed) throw Exception("Cyclic inferred method return in '#{syntax.name}'")
+        }
+        if (pendingAccessors) {
+            for (override in overrides) bindAccessors(override, functions, typeIdentity, type, fields, parentFields)
         }
         for (boundMethod in boundMethods) {
             if (!boundMethod) throw Exception("Missing bound method in '#{syntax.name}'")
@@ -921,6 +930,21 @@ class {
         return owner && owner.value() == expectedOwner
     }
 
+    bindAccessors(PrimitiveArrayOverrideSyntax override, BoundFunctionUnit[] functions,
+        DeclarationIdentity typeIdentity, UserClassSemanticType type,
+        BoundFieldUnit[] fields, BoundFieldUnit[] parentFields) {
+        let getter = arrayGetter
+        if (getter) functions.add(bindArrayOverrideAccessor(
+            override, getter, typeIdentity, type, fields, parentFields,
+            override.getterValues(), false
+        ))
+        let setter = arraySetter
+        if (setter) functions.add(bindArrayOverrideAccessor(
+            override, setter, typeIdentity, type, fields, parentFields,
+            override.setterValues(), true
+        ))
+    }
+
     bindArrayOverrideAccessor(
         PrimitiveArrayOverrideSyntax syntax,
         CallableSignature signature,
@@ -1045,6 +1069,12 @@ class {
     awaitSameOwnerExpression(PrimitiveExpressionSyntax? value, UserClassSemanticType type,
         String[] shadowed) -> Bool {
         if (!value) return false
+        if (value.class.isOfType(PrimitiveConditionalSyntax.class)) {
+            let branch = (PrimitiveConditionalSyntax)value
+            return awaitSameOwnerExpression(branch.condition, type, shadowed) ||
+                awaitSameOwnerExpression(branch.whenTrue, type, shadowed) ||
+                awaitSameOwnerExpression(branch.whenFalse, type, shadowed)
+        }
         if (value.class.isOfType(PrimitiveIndexedAssignmentValueSyntax.class)) {
             let write = (PrimitiveIndexedAssignmentValueSyntax)value
             return awaitSameOwnerExpression(write.target, type, shadowed) ||
@@ -2206,6 +2236,11 @@ class {
             let candidates = BoundFieldUnit[]
             candidates.addAll(fields)
             candidates.addAll(publishedFields)
+            if (ownerType.kind() == "generic-instance") {
+                let applied = PrimitiveAppliedProperty.bind(access, owner, (GenericInstanceSemanticType)ownerType,
+                    candidates, constructors, typeHierarchy, boundType)
+                if (applied) return applied
+            }
             let field = candidates.firstOrNull((candidate) =>
                 !candidate.staticField && candidate.name == access.memberName &&
                 ownerType.value() == "class:#{candidate.canonicalOwner().value}")

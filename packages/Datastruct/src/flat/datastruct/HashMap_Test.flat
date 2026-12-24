@@ -18,6 +18,13 @@ testable class {
         expect(copy["a"]).toBe(3)
     }
 
+    test `lookup distinguishes missing entries from empty values`() {
+        let map = HashMap<String, String>()
+        map.add("a", "")
+        expect(map["a"]).toBe("")
+        expect(map["absent"] == null).toBe(true)
+    }
+
     test `can create`() {
         let value = HashMap()
 

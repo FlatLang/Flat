@@ -51,8 +51,10 @@ class {
                     if (!declaration) throw PrimitiveClassBinder.memberFailure(access, "binding.unresolved-member",
                         "Missing generic owner for field '#{field.name}'")
                     let substitution = GenericSubstitution(declaration.genericParameters(), owner.typeArguments())
-                    let BoundExpression read = BoundMemberAccessExpression(access.range, substitution.apply(field.semanticType),
-                        receiver, field.name, field.identity)
+                    let storage = substitution.apply(field.semanticType)
+                    let resultType = access.safeAccess && storage.kind() != "nullable" ? NullableSemanticType(storage) : storage
+                    let BoundExpression read = BoundMemberAccessExpression(access.range, resultType,
+                        receiver, field.name, field.identity, safeAccess: access.safeAccess)
                     selected = read
                 } else if (getter) {
                     let target = getter.instantiateReceiver(owner)
@@ -60,8 +62,11 @@ class {
                     let diagnostic = checked.diagnostic
                     if (diagnostic) throw Exception(diagnostic.message)
                     let conversion = TypeConversions.classify(appliedReceiver, checked.target.receiverType(), hierarchy: typeHierarchy)
-                    let BoundExpression call = BoundCallExpression(access.range, checked.semanticType, checked.target,
-                        receiver, BoundExpression[], checked.argumentConversions(), receiverConversion: conversion)
+                    let resultType = access.safeAccess && checked.semanticType.kind() != "nullable" &&
+                        checked.semanticType.kind() != "unit" ? NullableSemanticType(checked.semanticType) : checked.semanticType
+                    let BoundExpression call = BoundCallExpression(access.range, resultType, checked.target,
+                        receiver, BoundExpression[], checked.argumentConversions(), safeAccess: access.safeAccess,
+                        receiverConversion: conversion)
                     selected = call
                 } else if (hierarchy && !selected) {
                     ancestors.addAll(hierarchy.appliedParents(owner))

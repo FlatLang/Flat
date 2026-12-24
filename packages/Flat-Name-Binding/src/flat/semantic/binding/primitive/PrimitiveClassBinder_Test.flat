@@ -143,6 +143,23 @@ testable class {
         }
     }
 
+    async test `typed indexer reads an applied field through a later inferred method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:safe-applied-field"), "one")
+        let stream = Lexer().lex("class Pair<Key, Value> { public construct(public Key key, public Value value) {} } class Lookup<K, V> { public construct(visible Pair<K, V>? entry) {} this[K key] -> V? { get { return getPair(key)?.value; } } getPair(K key) => choose(key)\n    choose(K key) => entry\n}")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("lib", snapshot, classes)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let lookup = units.firstOrNull({ _.identity.name == "Lookup" })
+        if (!lookup) throw Exception("Missing Lookup unit")
+        let getter = lookup.functionUnits().firstOrNull({ _.name == "getAt" })
+        if (!getter) throw Exception("Missing index getter")
+        expect(getter.returnType.kind()).toBe("nullable")
+    }
+
     async test `constructor literal fallback preserves signed operands and exact Int priority`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:narrow-construct"), "one")
         let stream = Lexer().lex("class Box { public construct(Byte n) {} public construct(Short n) {} public static make() -> Box { return Box(-128); } } class Pick { public construct(Byte n) {} public construct(Int n) {} public static make() -> Pick { return Pick(7); } }")
