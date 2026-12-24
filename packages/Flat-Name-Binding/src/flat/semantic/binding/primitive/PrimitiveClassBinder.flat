@@ -258,8 +258,9 @@ class {
                 ? selfType(type) : methodTypeOf(method.returnTypeName, method)
             let methodReturnType = PrimitiveStructuralTypeResolver(interfaces: interfaces).fallbackResultType(
                 method, declaredMethodReturnType)
+            let methodKey = methodIdentity.value
             let existing = constructors.firstOrNull((candidate) =>
-                candidate.identity.declaration.value == methodIdentity.value && matchesOwner(candidate, type.value())
+                candidate.identity.declaration.value == methodKey && matchesOwner(candidate, type.value())
             )
             let methodGenerics = methodParametersFor(method, methodIdentity)
             if (!existing) constructors.add(CallableSignature(
@@ -475,10 +476,11 @@ class {
                     boundMethods[methodIndex] = boundMethod
                     remaining--
                     progressed = true
+                    let boundMethodKey = boundMethod.identity.value
                     var Int signatureIndex
                     while (signatureIndex < constructors.count) {
                         let signature = constructors[signatureIndex]
-                        if (signature.identity.declaration.value == boundMethod.identity.value &&
+                        if (signature.identity.declaration.value == boundMethodKey &&
                             matchesOwner(signature, type.value()) &&
                             signature.returnType.kind() == "unknown" &&
                             boundMethod.returnType.kind() != "unknown") {
@@ -1291,8 +1293,9 @@ class {
         for (field in inheritedFieldBindings(inheritedFields)) {
             if (!locals.any({ _.name == field.name })) locals.add(field)
         }
+        let methodKey = identity.value
         let publishedSignature = constructors.firstOrNull((candidate) =>
-            candidate.identity.declaration.value == identity.value && matchesOwner(candidate, type.value())
+            candidate.identity.declaration.value == methodKey && matchesOwner(candidate, type.value())
         )
         let publishedInferredReturn = syntax.inferredReturnType && publishedSignature &&
             publishedSignature.returnType.kind() != "unknown"

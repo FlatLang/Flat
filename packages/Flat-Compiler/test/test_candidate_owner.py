@@ -52,9 +52,12 @@ class CandidateOwner(unittest.TestCase):
         helper = re.search(r'^    (matchesOwner\(CallableSignature .*?\n    })', source, re.M | re.S)
         for name in ('existing', 'publishedSignature'):
             with self.subTest(name=name):
-                lookup = re.search(rf'let {name} = (constructors.firstOrNull\(.*?\n +\))', source, re.S)
+                lookup = re.search(
+                    rf'(let methodKey = (?:methodIdentity|identity)\.value\s+)'
+                    rf'let {name} = (constructors\.firstOrNull\(.*?\n +\))', source, re.S)
                 self.assertIsNotNone(lookup)
-                main = MAIN.replace('LOOKUP', lookup[1]).replace('HELPER', helper[1] if helper else '')
+                body = lookup[1] + 'return ' + lookup[2]
+                main = MAIN.replace('return LOOKUP', body).replace('HELPER', helper[1] if helper else '')
                 test_guard_write.GuardWrite.check(self, main, support=MODEL, expected='true true\n')
 
     def test_nullable_owner_reread_is_invalid(self):
