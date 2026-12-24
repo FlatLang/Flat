@@ -1,6 +1,23 @@
 package flat/datastruct
 
 testable class {
+    test `entry construction preserves replacement order and add results`() {
+        let entries = Array<Pair<String, Int>>()
+        entries.add(Pair<String, Int>("a", 1))
+        entries.add(Pair<String, Int>("b", 2))
+        entries.add(Pair<String, Int>("a", 3))
+        let map = HashMap<String, Int>(entries)
+        expect(map.count).toBe(2)
+        expect(map["a"]).toBe(3)
+        expect(map["b"]).toBe(2)
+        expect(map.add("a", 4)).toBe(4)
+        let copy = HashMap<String, Int>()
+        copy.addAll(map)
+        expect(copy["a"]).toBe(4)
+        copy.addAll(entries)
+        expect(copy["a"]).toBe(3)
+    }
+
     test `can create`() {
         let value = HashMap()
 

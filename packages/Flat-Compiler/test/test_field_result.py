@@ -100,6 +100,14 @@ class FieldResult(unittest.TestCase):
     def test_applied_constructor_callback(self):
         self.check(TABLE, bag=PAIR_BAG, output=1)
 
+    def test_value_returning_insert_needs_unit_callback(self):
+        source = TABLE.replace('add(K key, V value) { count++ }',
+                               'add(K key, V value) -> V { count++; return value; }')
+        self.check(source, error='type.call-no-match', bag=PAIR_BAG, rejected=(51, 31, 48))
+        adapted = source.replace('add(_x.key, _x.value)', 'insertEntry(_)').replace(
+            '    public add(K key', '    insertEntry(Pair<K, V> pair) { add(pair.key, pair.value) }\n    public add(K key')
+        self.check(adapted, bag=PAIR_BAG, output=1)
+
     def test_applied_callback_rejects_wrong_inputs(self):
         for source, span in [
             (TABLE.replace('_x.key, _x.value', '_x.value, _x.key'), (51, 31, 48)),
