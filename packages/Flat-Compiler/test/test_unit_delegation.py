@@ -46,3 +46,27 @@ class UnitDelegation(unittest.TestCase):
                                 ('Result(functionUnit.constructorDelegation.target)', "binding.unresolved-member: Unknown member 'target'")]:
             self.check(MODEL.replace('BODY', 'return ' + bad).replace('return Result(arguments.code + target)', ''),
                        None, diagnostic, main_source=MAIN)
+
+    def test_parent_arguments(self):
+        source = harness.WRITER.with_name('Es6UnitOrchestrator.flat').read_text()
+        branch = source.split('var String parentSetup = ""', 1)[1].split('let factory =', 1)[0]
+        branch = branch.replace('statements.expressions.', '').replace('emitted.requireCode()', 'emitted.code')
+        branch = branch.replace('parentSetup = emitted.setup', 'return Result(parentArguments)')
+        model = MODEL.replace('constructorDelegation', 'parentConstructorCall').replace(
+            'public argumentValues()', 'public parameterSlots() -> Int { return target }\n    public argumentValues()').replace(
+            'emitArguments(Result result) -> Result { return result }',
+            'emitArguments(Result result, Int slot) -> Result { if (!result.emitted) return result; return Result(result.code + slot) }').replace(
+            'return Result(arguments.code + target)', 'return Result(0)')
+        self.check(model.replace('BODY', 'var Int parentArguments = 0\n' + branch), '0 42 true\n', main_source=MAIN)
+        self.check(model.replace('BODY', 'let slot = functionUnit.parentConstructorCall.parameterSlots()'), None,
+                   "No overload of 'parameterSlots'", main_source=MAIN)
+
+    def test_factory_parent(self):
+        source = harness.WRITER.with_name('Es6UnitEmitter.flat').read_text()
+        parameter = source.split('public emitConstructorFactory(', 1)[1].split(',')[2].strip()
+        model = MODEL.replace('BODY', 'return Result(parent(null) + parent("Base"))').replace(
+            '        return Result(arguments.code + target)', '').replace('    public render',
+            '    public parent(' + parameter + ') -> Int { return parentIdentity ? 42 : 0 }\n    public render')
+        self.check(model, '42 42 false\n', main_source=MAIN)
+        self.check(model.replace('String? parentIdentity', 'String parentIdentity'), None,
+                   "Unknown function 'parent'", main_source=MAIN)
