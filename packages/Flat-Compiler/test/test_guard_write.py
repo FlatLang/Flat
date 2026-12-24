@@ -121,6 +121,51 @@ class Main {
         self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
                    ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
 
+    def test_nested_data_copy(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let sources = Table<Source>(Pair<Source>(Source(2, null, Items<Binary>(Binary(7, null)))))
+        let updated = sources.mapValues({
+            let source = _x.value
+            let outDirectory = source.outDirectory
+            let outFile = source.outFile
+            let updatedSource = source.copy(
+                outDirectory: outDirectory,
+                outFile: outFile,
+                binaries: source.binaries.map({
+                    return _x.value != null ? _x : _x.copy(value: outDirectory + (outFile ? outFile : 0))
+                })
+            )
+            return updatedSource
+        })
+        let result = updated.entry.value.binaries.item.value
+        let name = updated.entry.value.binaries.item.name
+        external { console.log(#{name}, #{result}); }
+    }
+}
+'''
+        extra = [
+            ('Table.flat', '''package probe
+class Table<V> { public construct(visible Pair<V> entry) {} public mapValues<Out>(func(Pair<V> x) -> Out) -> Table<Out> { return Table<Out>(Pair<Out>(func(entry))) } }
+'''),
+            ('Pair.flat', '''package probe
+class Pair<V> { public construct(visible V value) {} }
+'''),
+            ('Items.flat', '''package probe
+class Items<T> { public construct(visible T item) {} public map<Out>(func(T x) -> Out) -> Items<Out> { return Items<Out>(func(item)) } }
+'''),
+            ('Binary.flat', '''package probe
+data class Binary { public construct(visible Int name, visible Int? value) {} }
+'''),
+            ('Source.flat', '''package probe
+data class Source { public construct(visible Int outDirectory, visible Int? outFile, visible Items<Binary> binaries) {} }
+'''),
+        ]
+        self.check(source, extra=extra, expected='7 2\n')
+        self.check(source.replace('copy(value:', 'copy(other:'),
+                   ('type.call-no-match', "No overload of 'mapValues'", (5, 23, 17, 11), (48, 127)), extra=extra)
+
     def test_single_parent_guard(self):
         source = '''package probe
 class Main {

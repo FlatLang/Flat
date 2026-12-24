@@ -2381,6 +2381,11 @@ class {
                     constructors.filter((candidate) => candidate.callableKind.value == "instance-method" &&
                         candidate.ownerType && candidate.ownerType.value() == candidateReceiverType.value() &&
                         candidate.name == value.memberName)
+                // Data copy uses the storage constructor, with missing inputs
+                // read from one retained receiver rather than constructor defaults.
+                let copyTarget = methods.isEmpty && value.memberName == "copy" && !value.safeAccess ?
+                    dataCopyConstructor(candidateReceiverType) : null
+                if (copyTarget) methods.add(copyTarget)
                 let candidates = methods.filter((candidate) => candidate.parameterNames().isNotEmpty &&
                     candidate.parameterTypes().count >= positional + value.namedArgumentValues().count &&
                     value.namedArgumentValues().all((argument) => candidate.parameterNames().indexOf(argument.name) >= positional))
@@ -2415,7 +2420,7 @@ class {
                         if (callbacks.count != positional) continue
                     }
                     let supplied = BoundExpression[]
-                    let omitted = candidate.parameterNames().skip(value.argumentValues().count)
+                    let omitted = copyTarget != null || candidate.parameterNames().skip(value.argumentValues().count)
                         .any((name) => !value.namedArgumentValues().any({ _.name == name }))
                     if (omitted && candidate.lazyParameters().isNotEmpty) continue
                     let retainedIdentity = SymbolIdentity(DeclarationIdentity(
@@ -2479,6 +2484,8 @@ class {
                                 _.name == named[argumentIndex]
                             })
                             if (matching) argumentSyntax = matching.value
+                            else if (copyTarget) argumentSyntax = PrimitiveMemberAccessSyntax(value.range,
+                                PrimitiveReferenceSyntax(value.range, "this"), named[argumentIndex])
                             else argumentSyntax = namedDefaultSyntax(candidate, argumentIndex)
                         }
                         if (!argumentSyntax) {
@@ -2534,7 +2541,7 @@ class {
                         argumentIndex++
                     }
                     if (complete) {
-                        let checked = CallTypeChecker.check(candidate, candidateReceiverType,
+                        let checked = CallTypeChecker.check(candidate, copyTarget ? null : candidateReceiverType,
                             supplied.map({ _.semanticType }), value.range, typeHierarchy, positionalCount: positional)
                         if (checked.valid) {
                             checks.add(checked)
@@ -2544,7 +2551,7 @@ class {
                                 continue
                             }
                             let invocation = BoundCallExpression(value.range, checked.semanticType, checked.target,
-                                omitted ? retained : adaptText(owner, candidateReceiverType), supplied, checked.argumentConversions())
+                                copyTarget ? null : (omitted ? retained : adaptText(owner, candidateReceiverType)), supplied, checked.argumentConversions())
                             if (omitted) {
                                 statements.add(BoundReturnStatement(value.range, checked.semanticType, invocation,
                                     TypeConversions.classify(checked.semanticType, checked.semanticType)))
@@ -4753,6 +4760,24 @@ class {
             constructors, typeHierarchy, declarationContext,
             (element, expected) => expression(element, receiver, fields, locals, expected),
             receiver ? boundType : null)
+    }
+
+    dataCopyConstructor(SemanticType type) -> CallableSignature? => null {
+        if (!declarationContext || type.kind() != "user-class") return null
+        let owner = (UserClassSemanticType)type
+        let syntax = declarationContext.classFor(owner.declarationIdentity)
+        if (!syntax || !syntax.dataClass || syntax.parentName || syntax.genericParameters().isNotEmpty) return null
+        // The primary constructor must itself promote every stored input.
+        // Additional computed properties do not participate in data copies.
+        let inputs = syntax.constructorValue.parameterValues()
+        if (inputs.isEmpty || syntax.fieldValues().any((field) => field.visibleField && !field.staticField &&
+            !field.initializer && !field.dataIgnoreRange)) return null
+        for (input in inputs) {
+            if (!input.visibleParameter || input.nativeArrayStorage || input.nativeScalarStorage) return null
+        }
+        return constructors.firstOrNull((target) => target.callableKind.value == "constructor" &&
+            target.ownerType && target.ownerType.value() == owner.value() &&
+            target.identity.declaration.syntaxIdentity.ordinal == syntax.constructorValue.range.startTokenIndex)
     }
 
     /** Defaults belong to the selected declaration, never the caller's lexical receiver. */

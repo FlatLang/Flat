@@ -8,6 +8,18 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `named data copy retains receiver fields through the storage constructor`() {
+        let sources = [defaultSource("probe", "Entry", "data class Entry { public construct(visible Int key, visible Int value) {} }"),
+            defaultSource("probe", "Reader", "class Reader { public read(Entry input) -> Entry => input.copy(value: 7) }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            Object statement = reader.functionUnits().firstOrNull({ _.name == "read" }).statements().first
+            let returned = (BoundReturnStatement)statement
+            expect(returned.value.class.isOfType(BoundFunctionInvocationExpression.class)).toBe(true)
+        }
+    }
+
     async test `regular and chained match labels resolve lexical static fields after locals`() {
         let source = defaultSource("probe", "Scanner", "class Scanner {\n static Int FIRST = 1\n static Int SECOND = 2\n static Int LAST = 3\n public read(Int state, Int SECOND) -> Int { match state { FIRST => SECOND => return 7; LAST => return 9; } return 0; } }")
         let unit = PrimitiveClassPartitionBinder().bindContexts([source]).typeUnits().first
