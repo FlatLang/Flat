@@ -324,7 +324,7 @@ testable class {
         let bodyIdentity = BoundConstructorPlan.bodyInitializerIdentity(identity)
         let target = CallableSignature(SymbolIdentity(bodyIdentity, "instance-method"), "body", CallableKind("instance-method"), [arrayType], SemanticTypes.unitType(), owner)
         let call = BoundCallExpression(range, SemanticTypes.unitType(), target, receiver, [chars], [TypeConversions.classify(arrayType, arrayType)])
-        let setup = [
+        let BoundStatement[] setup = [
             BoundLocalDeclarationStatement(range, chars),
             BoundLocalDeclarationStatement(range, collision, BoundLiteralExpression(range, SemanticTypes.intType(), "1"), TypeConversions.classify(SemanticTypes.intType(), SemanticTypes.intType())),
             BoundExternalStatement(range, "es6", [BoundExternalCodeSegment(range, "chars=[c];__flatConstructed+=1;events.push(__flatConstructed);")],
