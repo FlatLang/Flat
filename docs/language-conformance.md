@@ -342,6 +342,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Calls, labels, defaults and overloads
 
 - README: Bare methods with defaults after calls
+- parse: FlatSourceTypePartitioner: body rejects missing and mismatched type headers
+- parse: FlatSourceTypePartitioner: adjacent implicit and named types consume distinct headers at capacity
 - parse: FlatSourceTypePartitioner: bare method defaults survive an adjacent expression body call
 - README: Contextual `range` calls
 - parse: PrimitiveExpressionParser: range distinguishes ordinary arguments from a single canonical operand

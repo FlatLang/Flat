@@ -22,16 +22,16 @@ class {
     var Int typeKeywordOffset = -1
     var Int metadataBracketDepth
     var Int bodyDepth
-    var FlatTypeBodyMilestoneScanner activeMembers
+    var FlatTypeBodyMilestoneScanner? activeMembers
     visible var Int nextOrdinal
     var Int lastTokenIndex = -1
-    var SyntaxIslandIdentity activeHeaderIdentity
-    var String activeKind
-    var String activeName
+    var SyntaxIslandIdentity? activeHeaderIdentity
+    var String? activeKind
+    var String? activeName
     var Int bodyStartTokenIndex
-    var Location bodyStart
+    var Location? bodyStart
     // One extra location scalar tracks the observed end without retaining body tokens.
-    var Location observedEnd
+    var Location? observedEnd
 
     visible var Bool finished
     visible Int retainedHeaderTokenCount =>
@@ -92,12 +92,13 @@ class {
             let keyword = headerTokens[typeKeywordOffset]
             activeKind = keyword.value
             activeName = findTypeName()
-            activeHeaderIdentity = identity("type-header")
+            let headerIdentity = identity("type-header")
+            activeHeaderIdentity = headerIdentity
 
             let header = TopLevelTypeHeaderSyntaxIsland(
-                activeHeaderIdentity,
+                headerIdentity,
                 headerRange(tokenIndex, token.location),
-                activeKind,
+                keyword.value,
                 activeName,
                 headerTokens.skipLast(1).map({ _.value }).join(" ")
             )
@@ -108,7 +109,7 @@ class {
             bodyStart = token.location
             activeMembers = FlatTypeBodyMilestoneScanner(
                 snapshot,
-                activeHeaderIdentity,
+                headerIdentity,
                 maxRetainedHeaderTokens,
                 nextOrdinal
             )
@@ -123,12 +124,15 @@ class {
         if (finished) return SyntaxIsland[]
 
         if (state == BODY) {
+            let start = bodyStart
+            let end = observedEnd
+            if (!start || !end) throw Exception("Missing top-level type body range")
             let diagnostic = ParserDiagnostic(
                 "incomplete-type-body",
                 "Flat source ended inside an incomplete top-level type body",
                 snapshot,
                 SourceRange(snapshot, bodyStartTokenIndex - 1, lastTokenIndex + 1,
-                    bodyStart, observedEnd)
+                    start, end)
             )
             finished = true
             clearHeader()
@@ -153,13 +157,15 @@ class {
     }
 
     acceptBody(Token token, Int tokenIndex) -> SyntaxIsland[] {
+        let members = activeMembers
+        if (!members) throw Exception("Missing active top-level member scanner")
         if (token.type == Token.Type.COMMENT || token.type == Token.Type.WS) {
-            return activeMembers.accept(token, tokenIndex)
+            return members.accept(token, tokenIndex)
         }
 
         if (token.type == Token.Type.CODE) {
-            let islands = activeMembers.accept(token, tokenIndex)
-            nextOrdinal = activeMembers.nextOrdinal
+            let islands = members.accept(token, tokenIndex)
+            nextOrdinal = members.nextOrdinal
             peakRetainedHeaderTokenCount = Math.max(
                 peakRetainedHeaderTokenCount,
                 retainedHeaderTokenCount
@@ -174,8 +180,14 @@ class {
 
             if (bodyDepth < 0) rejectSyntax("Top-level type body contains an unmatched closing brace")
             if (bodyDepth == 0) {
-                let islands = activeMembers.end()
-                nextOrdinal = activeMembers.nextOrdinal
+                let header = activeHeaderIdentity
+                let kind = activeKind
+                let start = bodyStart
+                if (!header) throw Exception("Missing top-level type header")
+                if (!kind) throw Exception("Missing top-level type kind")
+                if (!start) throw Exception("Missing top-level body start")
+                let islands = members.end()
+                nextOrdinal = members.nextOrdinal
                 activeMembers = null
 
                 let body = TopLevelTypeBodySyntaxIsland(
@@ -184,11 +196,11 @@ class {
                         snapshot,
                         bodyStartTokenIndex,
                         tokenIndex,
-                        Location(lineNumber: bodyStart.lineNumber, column: bodyStart.column + 1),
+                        Location(lineNumber: start.lineNumber, column: start.column + 1),
                         token.location
                     ),
-                    activeHeaderIdentity,
-                    activeKind,
+                    header,
+                    kind,
                     activeName
                 )
 
@@ -199,8 +211,8 @@ class {
             }
         }
 
-        let islands = activeMembers.accept(token, tokenIndex)
-        nextOrdinal = activeMembers.nextOrdinal
+        let islands = members.accept(token, tokenIndex)
+        nextOrdinal = members.nextOrdinal
         peakRetainedHeaderTokenCount = Math.max(
             peakRetainedHeaderTokenCount,
             retainedHeaderTokenCount
@@ -237,7 +249,7 @@ class {
         }
     }
 
-    findTypeName() -> String => null {
+    findTypeName() -> String? => null {
         let next = typeKeywordOffset + 1
         if (next < headerTokens.count && headerTokens[next].type == Token.Type.IDENTIFIER &&
             headerTokens[next].value != "extends" && headerTokens[next].value != "implements") {
@@ -284,7 +296,7 @@ class {
     }
 
     rejectSyntax(String message) {
-        var SourceRange range
+        var SourceRange? range
         if (headerTokens.isNotEmpty) {
             range = SourceRange(snapshot, headerTokenIndexes.first,
                 headerTokenIndexes.last + 1, headerTokens.first.location,

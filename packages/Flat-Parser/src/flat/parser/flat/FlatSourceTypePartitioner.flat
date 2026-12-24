@@ -468,19 +468,18 @@ class {
         var String packageName
         let imports = String[]
         let result = FlatSourceTypePartition[]
-        var TopLevelTypeHeaderSyntaxIsland header
+        var TopLevelTypeHeaderSyntaxIsland? pending = null
         for (island in islands) {
             if (island.class.isOfType(PackageSyntaxIsland.class)) {
                 packageName = ((PackageSyntaxIsland)island).packageName
             } else if (island.class.isOfType(ImportSyntaxIsland.class)) {
                 imports.add(((ImportSyntaxIsland)island).importedName)
             } else if (island.class.isOfType(TopLevelTypeHeaderSyntaxIsland.class)) {
-                header = (TopLevelTypeHeaderSyntaxIsland)island
+                if (pending) throw Exception("Flat source type header requires matching body")
+                pending = (TopLevelTypeHeaderSyntaxIsland)island
             } else if (island.class.isOfType(TopLevelTypeBodySyntaxIsland.class)) {
                 let body = (TopLevelTypeBodySyntaxIsland)island
-                if (!header || body.headerIdentity != header.identity) {
-                    throw Exception("Flat source type body requires matching header")
-                }
+                let header = body.requireHeader(pending)
                 let count = body.range.endTokenIndex - header.range.startTokenIndex + 1
                 if (count > maxTypeTokens) {
                     throw Exception("Flat source type exceeds configured token capacity")
@@ -493,9 +492,10 @@ class {
                     header.range.startTokenIndex,
                     partitionTokens.skip(header.range.startTokenIndex).take(count)
                 ))
-                header = null
+                pending = null
             }
         }
+        if (pending) throw Exception("Flat source type header requires matching body")
         return result
     }
 }

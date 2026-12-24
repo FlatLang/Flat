@@ -11,7 +11,7 @@ data class {
         visible String packageName,
         String[] importValues,
         visible String declarationKind,
-        visible String name,
+        visible String? name,
         visible Int startTokenIndex,
         Token[] tokenValues
     ) {

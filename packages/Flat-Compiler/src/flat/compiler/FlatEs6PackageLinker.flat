@@ -51,7 +51,7 @@ class {
         }
     }
 
-    implicitName(String identity, String partitionName) -> String {
+    implicitName(String identity, String? partitionName) -> String {
         if (partitionName) return partitionName
         let slash = identity.lastIndexOf("/", defaultReturnValue: -1)
         let dot = identity.indexOf(".", start: slash + 1, defaultReturnValue: identity.count)

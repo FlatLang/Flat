@@ -7,5 +7,10 @@ import flat/compiler/models
 data class extends SyntaxIsland {
     visible SyntaxIslandIdentity headerIdentity
     visible String declarationKind
-    visible String name
+    visible String? name
+
+    public requireHeader(TopLevelTypeHeaderSyntaxIsland? header) -> TopLevelTypeHeaderSyntaxIsland {
+        if (header && headerIdentity == header.identity) return header
+        throw Exception("Flat source type body requires matching header")
+    }
 }

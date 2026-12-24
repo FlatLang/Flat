@@ -66,30 +66,31 @@ testable class {
         let source = "class Example implements Comparable<String>, PlusOperator<String>, EqualsOperator, MultiplyOperator<Int, String> { value() { nested() } }"
         let tokens = lex(source)
         let scanner = scanner(32)
-        var TopLevelTypeHeaderSyntaxIsland header
-        var TopLevelTypeBodySyntaxIsland body
+        var TopLevelTypeHeaderSyntaxIsland? pending
+        var TopLevelTypeBodySyntaxIsland? completed
         var Int index
 
         for (token in tokens) {
             let islands = scanner.accept(token, index)
             for (island in islands) {
                 if (island.class.isOfType(TopLevelTypeHeaderSyntaxIsland.class)) {
-                    header = (TopLevelTypeHeaderSyntaxIsland)island
-                    expect(body).toBe(null)
+                    pending = (TopLevelTypeHeaderSyntaxIsland)island
+                    expect(completed).toBe(null)
                     expect(scanner.retainedHeaderTokenCount).toBe(0)
                 } else if (island.class.isOfType(TopLevelTypeBodySyntaxIsland.class)) {
-                    body = (TopLevelTypeBodySyntaxIsland)island
+                    completed = (TopLevelTypeBodySyntaxIsland)island
                 }
             }
             index++
         }
         scanner.end()
 
-        expect(header).toNotBe(null)
+        let body = completed
+        if (!body) throw Exception("Missing type body")
+        let header = body.requireHeader(pending)
         expect(header.declarationKind).toBe("class")
         expect(header.name).toBe("Example")
         expect(header.headerText).toBe("class Example implements Comparable < String > , PlusOperator < String > , EqualsOperator , MultiplyOperator < Int , String >")
-        expect(body).toNotBe(null)
         expect(body.headerIdentity).toBe(header.identity)
         expect(body.declarationKind).toBe("class")
         expect(body.name).toBe("Example")
@@ -99,8 +100,8 @@ testable class {
     async test `records an exact end exclusive top level body range`() {
         let tokens = lex("class Example { one() { two() } }")
         let scanner = scanner(12)
-        var TopLevelTypeHeaderSyntaxIsland header
-        var TopLevelTypeBodySyntaxIsland body
+        var TopLevelTypeHeaderSyntaxIsland? pending
+        var TopLevelTypeBodySyntaxIsland? completed
         var Int opening = -1
         var Int closing = -1
         var Int depth
@@ -117,14 +118,17 @@ testable class {
 
             for (island in scanner.accept(token, index)) {
                 if (island.class.isOfType(TopLevelTypeHeaderSyntaxIsland.class)) {
-                    header = (TopLevelTypeHeaderSyntaxIsland)island
+                    pending = (TopLevelTypeHeaderSyntaxIsland)island
                 } else if (island.class.isOfType(TopLevelTypeBodySyntaxIsland.class)) {
-                    body = (TopLevelTypeBodySyntaxIsland)island
+                    completed = (TopLevelTypeBodySyntaxIsland)island
                 }
             }
             index++
         }
 
+        let body = completed
+        if (!body) throw Exception("Missing type body")
+        let header = body.requireHeader(pending)
         expect(header.range.endTokenIndex).toBe(opening)
         expect(body.range.startTokenIndex).toBe(opening + 1)
         expect(body.range.endTokenIndex).toBe(closing)
