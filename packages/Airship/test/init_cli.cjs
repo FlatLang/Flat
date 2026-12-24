@@ -26,6 +26,7 @@ async function init(options) {
         pending += chunk;
         if (pending.endsWith(': ') && answers.length) {
             child.stdin.write(answers.shift() + '\n');
+            if (!answers.length) child.stdin.end();
             pending = '';
         }
     });
