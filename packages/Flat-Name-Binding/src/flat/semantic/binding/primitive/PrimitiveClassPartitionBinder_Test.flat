@@ -23,8 +23,11 @@ testable class {
         }
         for (index in 0..2) {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
-            let methods = units.firstOrNull({ _.identity.name == "Local" }).functionUnits()
+            let local = units.firstOrNull({ _.identity.name == "Local" })
+            if (!local) throw Exception("Missing Local")
+            let methods = local.functionUnits()
             let read = methods.firstOrNull({ _.name == "read" })
+            if (!read) throw Exception("Missing Local.read")
             let picks = methods.filter({ _.name == "pick" })
             expect(picks.count).toBe(2)
             Object statement = read.statements().first
@@ -7851,6 +7854,17 @@ testable class {
 
     async test `cyclic forwarding does not publish a concrete result to typed consumers`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forward-cycle"), "one")
+        let stream = Lexer().lex("class Loop { static left() => right()\n static right() => left()\n static take(Int n) -> Int => n\n static use() -> Int => take(left())\n }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        var Exception failure
+        try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [syntax])]) }
+        catch (Exception error) { failure = error }
+        expect(failure ? failure.message : "cycle accepted").toBe("Cyclic inferred method return in 'Loop'")
+    }
+
+    async test `unrelated concrete method does not mask a forwarding cycle`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forward-cycle-unrelated"), "one")
         let stream = Lexer().lex("class Loop { static unrelated() => 1\n static left() => right()\n static right() => left()\n static take(Int n) -> Int => n\n static use() -> Int => take(left())\n }")
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)

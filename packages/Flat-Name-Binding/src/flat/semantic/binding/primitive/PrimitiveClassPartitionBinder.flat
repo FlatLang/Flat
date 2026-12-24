@@ -971,8 +971,8 @@ class {
             let ownerIdentity = signatureContext ? signatureContext.classIdentity(syntax) :
                 DeclarationIdentity(SyntaxIslandIdentity(syntax.range.snapshot, "class", syntax.range.startTokenIndex),
                     "class", syntax.name)
-            let candidates = signatures.filter((candidate) => candidate.ownerType &&
-                candidate.name == value.name && candidate.ownerType.declarationIdentity.value == ownerIdentity.value &&
+            let candidates = signatures.filter((candidate) => candidate.name == value.name &&
+                matchesReadinessOwner(candidate, ownerIdentity) &&
                 callbackArgumentShapeForReadiness(candidate, value.argumentValues()))
             var Int argumentIndex
             for (argument in value.argumentValues()) {
@@ -1010,6 +1010,11 @@ class {
             } else return false
         }
         return CallTypeChecker.check(candidate, null, inputs, call.range).valid
+    }
+
+    matchesReadinessOwner(CallableSignature candidate, DeclarationIdentity ownerIdentity) -> Bool {
+        let owner = candidate.ownerType
+        return owner && owner.declarationIdentity.value == ownerIdentity.value
     }
 
     /** Only use an unambiguous callback shape to discover a suspended declaration dependency. */
