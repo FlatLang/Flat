@@ -29,7 +29,7 @@ testable class {
             Object statement = method.statements().first
             Object result = ((BoundReturnStatement)statement).value
             let call = (BoundCallExpression)result
-            expect(call.target.identity.value).toBe(root.functionUnits().firstOrNull({ _.name == "score" }).identity.value)
+            expect(call.target.identity.declaration.value).toBe(root.functionUnits().firstOrNull({ _.name == "score" }).identity.value)
             Object receiver = call.receiver
             let conversion = (BoundConversionExpression)receiver
             expect(conversion.semanticType.value()).toBe(root.semanticType.value())
