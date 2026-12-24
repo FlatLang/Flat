@@ -30,18 +30,20 @@ data class extends ParserBase {
     ])
 
     override public traverseNodes(func(Node, ParseContext, TokenPattern)) {
+        let completed = lastMatch
+        if (!completed) return
         let importNode = ImportNode()
 
-        lastMatch.inflateNode(importNode)
+        completed.inflateNode(importNode)
 
-        let components = lastMatch.tokens
+        let components = completed.tokens
             .skip(importNode.type?.value == "static" ? 2 : 1)
             .map({ _.value })
 
         func(
             importNode.copy(location: components.join()),
-            lastMatch.context,
-            lastMatch.pattern
+            completed.context,
+            completed.pattern
         )
     }
 }

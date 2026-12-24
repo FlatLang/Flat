@@ -10,7 +10,8 @@ abstract data class {
     visible lazy TokenPattern pattern => null
     visible lazy TokenMatcher matcher => pattern?.getMatcher()
 
-    public data_ignore var TokenMatch lastMatch
+    // The last completed match survives partial input until reset or release.
+    public data_ignore var TokenMatch? lastMatch = null
     public data_ignore var ParseContext context
 
     public generateNode() -> Node {
@@ -42,7 +43,8 @@ abstract data class {
         }
 
         if (let match = matcher.match(token, context))    {
-            return lastMatch = match
+            lastMatch = match
+            return match
         }
     }
 
