@@ -2387,7 +2387,7 @@ testable class {
         expect(Object.referenceEquals(entries.first, parsed.constructorValue)).toBe(true)
         expect(entries.first.implicitData).toBe(false)
         expect(entries.last.implicitData).toBe(true)
-        expect(entries.last.parameterValues().map({ _.name })).toBe(["id", "size"])
+        expect(entries.last.parameterValues().map({ _.name })).toBe(["id", "cache", "size"])
         expect(entries.last.parameterValues().all({ _.initializesExistingField })).toBe(true)
         entries.clear()
         expect(parsed.constructorValues().count).toBe(2)
@@ -2405,12 +2405,15 @@ testable class {
         }
     }
 
-    async test `data constructor uses only uninitialized visible instance storage`() {
+    async test `data constructor retains initialized visible storage in declaration order`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Record.flat"), "one")
         let stream = Lexer().lex("data class Record { visible static Int count; Int hidden; visible Int size = 3; visible String name; }")
         stream.emit("start")
         let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
-        expect(parsed.constructorValue.parameterValues().map({ _.name })).toBe(["name"])
+        let inputs = parsed.constructorValue.parameterValues()
+        expect(inputs.map({ _.name })).toBe(["size", "name"])
+        expect(inputs.first.range).toBe(parsed.fieldValues()[2].range)
+        expect(inputs.first.initializesExistingField).toBe(true)
     }
 
     async test `rejects repeated or reversed data modifiers at the offending token`() {

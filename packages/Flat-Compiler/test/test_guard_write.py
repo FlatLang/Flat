@@ -178,7 +178,9 @@ data class Item {
 }
 '''
         self.check(source, support=item, expected='field\nexplicit\nfield\nfield\n7 8 0\n')
-        for name, end in [('hidden', 32), ('ignored', 33), ('cached', 32)]:
+        self.check(source.replace('Item(value: 8).value', 'Item(cached: 8).cached'),
+                   support=item, expected='field\nexplicit\nfield\n7 8 0\n')
+        for name, end in [('hidden', 32), ('ignored', 33), ('absent', 32)]:
             self.check(source.replace('value: 8', f'{name}: 8'),
                        ('type.call-no-match', "No overload of 'Item'", (5, 17, 5, end), (23, 29)), support=item)
 
