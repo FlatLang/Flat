@@ -118,3 +118,26 @@ jobs:
       - name: Run Flat-Compiler Test
         run: |
           node airship.js --use-links -f packages/Flat-Compiler run test
+
+      # The printed pair pin stays in the log. Neither it nor the artifact
+      # establishes trusted provenance, a release, or self-host acceptance.
+      - name: Package opt-in Java-bootstrapped development pair
+        id: dev_pair
+        if: success() && github.event_name == 'push' && vars.FLAT_EXPORT_DEV_PAIR == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -IB tools/offline_toolchain.py "$RUNNER_TEMP/flat-dev-pair" package "$GITHUB_WORKSPACE"
+          test -s "$RUNNER_TEMP/flat-dev-pair/airship.js"
+          test -s "$RUNNER_TEMP/flat-dev-pair/index.js"
+
+      - name: Upload development pair only
+        if: success() && steps.dev_pair.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: flat-dev-pair-java-bootstrapped
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/flat-dev-pair/airship.js
+            ${{ runner.temp }}/flat-dev-pair/index.js
