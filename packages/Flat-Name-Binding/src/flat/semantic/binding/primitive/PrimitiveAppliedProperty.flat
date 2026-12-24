@@ -10,7 +10,7 @@ class {
     public static bind(PrimitiveMemberAccessSyntax access, BoundExpression receiver,
         GenericInstanceSemanticType appliedReceiver, BoundFieldUnit[] publishedFields,
         CallableSignature[] constructors, TypeHierarchyComponent? typeHierarchy,
-        UserClassSemanticType? lexicalOwner) -> BoundExpression? => null {
+        UserClassSemanticType? lexicalOwner, PrimitiveResolvedDeclarationContext? context) -> BoundExpression? => null {
         let hierarchy = typeHierarchy
         let visited = Array<String>()
         var SemanticType[] candidates = Array<SemanticType>()
@@ -25,7 +25,7 @@ class {
                 let field = publishedFields.firstOrNull((candidate) => !candidate.staticField &&
                     candidate.name == access.memberName &&
                     candidate.canonicalOwner().value == owner.declarationType.declarationIdentity.value)
-                // Fields need the generic declaration; otherwise take the first matching getter.
+                // Fields need the generic declaration; otherwise require a unique getter.
                 var CallableSignature? property = null
                 var GenericDeclaration? genericOwner = null
                 for (candidate in constructors) {
@@ -36,8 +36,10 @@ class {
                         if (genericOwner) break
                     } else if (candidate.callableKind.value == "instance-method" &&
                         candidate.name == access.memberName && candidate.parameterTypes().isEmpty) {
+                        if (property && property.identity.value != candidate.identity.value)
+                            throw PrimitiveClassBinder.memberFailure(access, "binding.ambiguous-member",
+                                "Ambiguous getter '#{access.memberName}'")
                         property = candidate
-                        break
                     }
                 }
                 let getter = property
@@ -57,6 +59,19 @@ class {
                         receiver, field.name, field.identity, safeAccess: access.safeAccess)
                     selected = read
                 } else if (getter) {
+                    let identity = owner.declarationType.declarationIdentity
+                    if (access.safeAccess && context && (!lexicalOwner || lexicalOwner.declarationIdentity.value != identity.value)) {
+                        let syntax = context.classFor(identity)
+                        let origin = getter.identity.declaration.syntaxIdentity
+                        if (syntax) {
+                            for (method in syntax.methodValues()) {
+                                if (method.range.snapshot.value != origin.snapshot.value || method.range.startTokenIndex != origin.ordinal) continue
+                                if (method.propertyGetter && !method.publicMethod)
+                                    throw PrimitiveClassBinder.memberFailure(access, "binding.inaccessible-member",
+                                        "Getter '#{access.memberName}' is not visible")
+                            }
+                        }
+                    }
                     let target = getter.instantiateReceiver(owner)
                     let checked = CallTypeChecker.check(target, appliedReceiver, SemanticType[], access.range, typeHierarchy)
                     let diagnostic = checked.diagnostic

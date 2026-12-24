@@ -37,7 +37,7 @@ class Main { public static main() {
 
 
 class SafeAppliedField(unittest.TestCase):
-    def check(self, main, pair=PAIR, error=None, span=(39, 58, 36, 42)):
+    def check(self, main, pair=PAIR, error=None, span=(39, 58, 36, 42), line=4, output='42 true\n'):
         with tempfile.TemporaryDirectory() as tmp:
             src, model = Path(tmp, 'Main.flat'), Path(tmp, 'Pair.flat')
             src.write_text(main)
@@ -50,7 +50,7 @@ class SafeAppliedField(unittest.TestCase):
                     log = run.stdout + run.stderr
                     if not error:
                         self.assertEqual(run.returncode, 0, log[-600:])
-                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42 true\n')
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), output)
                         continue
                     self.assertNotEqual(run.returncode, 0)
                     self.assertFalse(out.exists())
@@ -60,7 +60,7 @@ class SafeAppliedField(unittest.TestCase):
                     self.assertEqual(record['code'], error)
                     self.assertEqual(Path(record['source']).resolve(), src.resolve())
                     start, end, i, j = span
-                    self.assertEqual(record['range'], dict(startLine=4, endLine=4, startColumn=start,
+                    self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=start,
                                                            endColumn=end, startTokenIndex=i, endTokenIndex=j))
 
     def test_receiver(self):
@@ -75,3 +75,31 @@ class SafeAppliedField(unittest.TestCase):
         self.check(MAIN.replace('-> V?', '-> V'), error='type.return', span=(38, 57, 35, 41))
         self.check(MAIN.replace('-> V?', '-> K?'), error='type.return')
         self.check(MAIN, PAIR.replace('public Value', 'private Value'), 'binding.inaccessible-field')
+
+    def test_arrow_getters(self):
+        getter = PAIR.replace('public Value value) {}', 'public Value stored) {}\n public Value value => stored\n')
+        self.check(MAIN, getter)
+        self.check(MAIN, getter.replace('public Value value', 'private Value value'), 'binding.inaccessible-member')
+        self.check(MAIN, getter.replace('=> stored', '=> stored\n public Value value => stored'),
+                   'binding.ambiguous-member')
+
+    def test_applied_trait_default(self):
+        model = """package probe
+class Pair<A,B> { public construct(public A key, public B value) {} }
+trait Items<T> { public filter(func(T x, Int i, Items<T> list) -> Bool) -> Int { return 1; } }
+"""
+        main = """package probe
+class Table<K,V> implements Items<Pair<K,V>> {
+    visible Int entries => filter({ true })
+    public construct() {}
+    override public filter(func(Pair<K,V> x, Int i, Table<K,V> map) -> Bool) -> Int { return 42; }
+}
+class Main { public static main() {
+    let hit = Table<Bool,Int>().entries
+    external { console.log(#{hit}); }
+} }
+"""
+        self.check(main, model, output='42\n')
+        for expr in ('1', 'null'):
+            self.check(main.replace('true', expr), model, 'type.callback-return',
+                       (37, 37 + len(expr), 27, 28), line=3)

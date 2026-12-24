@@ -15,7 +15,12 @@ class Kind { visible String value => "instance-method" }
 class Access { visible String memberName => "ready" }
 class Inputs { visible Bool isEmpty => true }
 class GenericDeclaration {}
+class Exception { public construct(visible String message) {} }
+class PrimitiveClassBinder {
+    public static memberFailure(Access access, String code, String message) -> Exception => Exception(message)
+}
 class CallableSignature {
+    visible Kind identity => Kind()
     visible GenericDeclaration? ownerGenericDeclaration = null
     public construct(visible Type? ownerType) {}
     visible Kind callableKind => Kind()

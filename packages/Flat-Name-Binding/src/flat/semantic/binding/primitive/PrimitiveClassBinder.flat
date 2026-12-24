@@ -449,20 +449,26 @@ class {
         // Keep inferred accessors first. A typed accessor can use its published
         // signature while a same-owner call in its body awaits return inference.
         let overrides = syntax.arrayOverrideValues()
-        var Bool pendingAccessors
+        let pendingAccessors = PrimitiveArrayOverrideSyntax[]
+        let accessorGroups = BoundFunctionUnit[][]
         for (override in overrides) {
-            if (override.elementTypeName == "inferred") continue
+            let group = BoundFunctionUnit[]
+            accessorGroups.add(group)
+            if (override.elementTypeName == "inferred") {
+                bindAccessors(override, group, typeIdentity, type, fields, parentFields)
+                continue
+            }
+            var Bool pendingAccessor
             let inputs = [override.indexParameter.name]
             for (statement in override.getterValues()) {
-                if (awaitSameOwnerStatement(statement, type, inputs)) pendingAccessors = true
+                if (awaitSameOwnerStatement(statement, type, inputs)) pendingAccessor = true
             }
             let setterInputs = [override.indexParameter.name, "value"]
             for (statement in override.setterValues()) {
-                if (awaitSameOwnerStatement(statement, type, setterInputs)) pendingAccessors = true
+                if (awaitSameOwnerStatement(statement, type, setterInputs)) pendingAccessor = true
             }
-        }
-        if (!pendingAccessors) {
-            for (override in overrides) bindAccessors(override, functions, typeIdentity, type, fields, parentFields)
+            if (pendingAccessor) pendingAccessors.add(override)
+            else bindAccessors(override, group, typeIdentity, type, fields, parentFields)
         }
         let methods = syntax.methodValues()
         // Inference can finish out of order; only pending slots may be empty.
@@ -529,8 +535,13 @@ class {
             }
             if (!progressed) throw Exception("Cyclic inferred method return in '#{syntax.name}'")
         }
-        if (pendingAccessors) {
-            for (override in overrides) bindAccessors(override, functions, typeIdentity, type, fields, parentFields)
+        // Binding may finish out of order, publication may not.
+        var Int accessorIndex
+        for (override in overrides) {
+            let group = accessorGroups[accessorIndex]
+            accessorIndex++
+            if (pendingAccessors.contains(override)) bindAccessors(override, group, typeIdentity, type, fields, parentFields)
+            functions.addAll(group)
         }
         for (boundMethod in boundMethods) {
             if (!boundMethod) throw Exception("Missing bound method in '#{syntax.name}'")
@@ -2268,7 +2279,7 @@ class {
             candidates.addAll(publishedFields)
             if (ownerType.kind() == "generic-instance") {
                 let applied = PrimitiveAppliedProperty.bind(access, owner, (GenericInstanceSemanticType)ownerType,
-                    candidates, constructors, typeHierarchy, boundType)
+                    candidates, constructors, typeHierarchy, boundType, declarationContext)
                 if (applied) return applied
             }
             let field = candidates.firstOrNull((candidate) =>
@@ -4409,7 +4420,7 @@ class {
                 let instanceObject = (Object)projectedReceiver.semanticType
                 let instance = (GenericInstanceSemanticType)instanceObject
                 let member = PrimitiveAppliedProperty.bind(access, projectedReceiver, instance,
-                    publishedFields, constructors, typeHierarchy, boundType)
+                    publishedFields, constructors, typeHierarchy, boundType, declarationContext)
                 if (member) return member
             }
             if (projectedReceiver.semanticType.kind() == "user-class") {
@@ -5270,11 +5281,25 @@ class {
             return appliedInstanceCandidates((GenericInstanceSemanticType)receiver.semanticType,
                 name, constructors, typeHierarchy, instanceLookup)
         }
-        let candidates = constructors.filter((candidate) => candidate.name == name &&
+        var CallableSignature[] candidates = constructors.filter((candidate) => candidate.name == name &&
             candidate.callableKind.value == "instance-method" &&
             TypeConversions.classifyReceiver(receiver.semanticType, candidate.receiverType(), typeHierarchy).applicable)
         // A nearer declaration hides only the same parameter contract, not other
         // overloads. Preserve the original selected callable and default metadata.
+        // Check inherited slots after applying the actual implements edge,
+        // not by pairing the owner type parameters positionally.
+        if (candidates.count > 1 && appliedTraits.isNotEmpty && boundType && receiver.semanticType.value() == boundType.value()) {
+            let own = candidates.filter({ matchesOwner(_, boundType.value()) })
+            if (own.isNotEmpty) {
+                let hidden = String[]
+                for (edge in appliedTraits) {
+                    for (slot in appliedInstanceCandidates(edge, name, constructors, typeHierarchy, instanceLookup)) {
+                        if (own.any({ overrideSubstitution(slot, _) != null })) hidden.add(slot.identity.value)
+                    }
+                }
+                if (hidden.isNotEmpty) candidates = candidates.filter((item) => matchesOwner(item, boundType.value()) || !hidden.contains(item.identity.value))
+            }
+        }
         return candidates.filter((candidate) => !candidates.any((other) =>
             (other.identity.value == candidate.identity.value ||
                 implementationParameters(candidate, other)) &&

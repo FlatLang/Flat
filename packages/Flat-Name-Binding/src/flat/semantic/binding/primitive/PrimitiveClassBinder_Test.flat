@@ -28,6 +28,45 @@ testable class {
         return contexts
     }
 
+    async test `omits matching default for applied callback implementation`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Pair<A,B> { public construct(public A key, public B value) {} }",
+            "trait Items<T> { public filter(func(T x, Int i, Items<T> list) -> Bool) -> Int { return 1; } }",
+            "class Table<K,V> implements Items<Pair<K,V>> { visible Int entries => filter({ true })\n override public filter(func(Pair<K,V> x, Int i, Table<K,V> map) -> Bool) -> Int { return 42; } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-filter:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let classes = PrimitiveClassSyntax[]
+            let traits = PrimitiveInterfaceSyntax[]
+            if (source.startsWith("trait")) traits.add(PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot))
+            else classes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+            contexts.add(PrimitiveSourceBindingContext("probe", snapshot, classes, traits))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let table = units.firstOrNull({ _.identity.name == "Table" })
+            if (!table) throw Exception("Missing callback override owner")
+            expect(table.functionUnits().filter({ _.name == "filter" }).count).toBe(1)
+        }
+    }
+
+    async test `mixed indexer bodies publish in declaration order after inference`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mixed-index"), "one")
+        let source = "class Buffer { this[Int index] => index\n this[Int key] -> Int { get { return read(key); } } read(Int key) => this[key]\n}"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let methods = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit.functionUnits()
+        let getters = methods.filter({ _.name == "getAt" })
+        expect(getters.count).toBe(2)
+        expect(getters.first.returnType.value()).toBe("primitive:Int")
+        expect(getters.first.range.startTokenIndex < getters.last.range.startTokenIndex).toBe(true)
+        expect(methods.last.name).toBe("read")
+    }
+
     async test `unit callback preserves effects of an implicit value returning method`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-effect"), "one")
         let stream = Lexer().lex("class Pair<Key, Value> { public construct(public Key key, public Value value) {} } class Bag<T> { public construct(visible T item) {} public forEach(func(T x, Int i, Bag<T> array)) => this { func(item, 0, this) } } class Table<K, V> { visible var Int count = 0 public construct(Bag<Pair<K, V>> entries) { entries.forEach({ add(_x.key, _x.value) }) } public add(K key, V value) -> V { count++; return value; } public add(Pair<K, V> pair) { count++ } }")

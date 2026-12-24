@@ -1421,12 +1421,12 @@ class {
         for (member in contract.methodValues()) {
             let implementation = member.implementation()
             if (!implementation || syntax.methodValues().any((method) =>
-                overridesTraitMethod(syntax, implementedName, contract, method, member))) continue
+                overridesTraitMethod(syntax, arguments, contract, method, member))) continue
             if (methods.any((method) => method.name == member.name &&
                 method.range.snapshot == implementation.range.snapshot &&
                 method.range.startTokenIndex == implementation.range.startTokenIndex)) continue
             if (methods.any((method) =>
-                overridesTraitMethod(syntax, implementedName, contract, method, member))) {
+                overridesTraitMethod(syntax, arguments, contract, method, member))) {
                 throw Exception("Ambiguous trait default '#{member.name}' requires a class implementation")
             }
             methods.add(implementation)
@@ -1441,14 +1441,12 @@ class {
 
     /** Compare instantiated trait parameters with a class declaration. A callback may
      * specialize a self-typed trait parameter to its implementing class. */
-    overridesTraitMethod(PrimitiveClassSyntax syntax, String implementedName,
+    overridesTraitMethod(PrimitiveClassSyntax syntax, String[] arguments,
         PrimitiveInterfaceSyntax contract, PrimitiveFunctionSyntax method,
         PrimitiveInterfaceMethodSyntax member) -> Bool {
         if (method.name != member.name ||
             method.parameterValues().count != member.parameterTypeNames().count) return false
-        let genericStart = implementedName.indexOf("<", defaultReturnValue: -1)
-        let arguments = genericStart < 0 ? String[] :
-            splitOverrideTypes(implementedName.substring(genericStart + 1, implementedName.count - 1))
+        // Reuse the qualified edge: nested arguments belong to the implementing scope.
         let parameters = contract.genericParameterNames()
         if (arguments.count != parameters.count) return false
         let memberGenerics = member.implementation()?.genericParameterNames() ?: String[]
@@ -1470,7 +1468,7 @@ class {
             if (!sameOverrideType(qualifyTraitEdge(memberTypes[index], traitParameters, memberContext, member.range),
                 qualifyTraitEdge(methodParameters[index].typeName, classParameters, methodContext, method.range),
                 contract.name, syntax.name, parameters, arguments,
-                memberGenerics, methodGenerics)) return false
+                memberGenerics, methodGenerics, classGenericNames(syntax))) return false
             index++
         }
         return true
@@ -1478,7 +1476,7 @@ class {
 
     sameOverrideType(String traitType, String classType, String traitName,
         String className, String[] parameters, String[] arguments,
-        String[] memberGenerics, String[] methodGenerics) -> Bool {
+        String[] memberGenerics, String[] methodGenerics, String[] ownerParameters) -> Bool {
         var Int index
         while (index < parameters.count) {
             if (traitType == parameters[index]) return classType == arguments[index]
@@ -1503,7 +1501,7 @@ class {
             index = 0
             while (index < traitArgs.count) {
                 if (!sameOverrideType(traitArgs[index], classArgs[index], traitName,
-                    className, parameters, arguments, memberGenerics, methodGenerics)) return false
+                    className, parameters, arguments, memberGenerics, methodGenerics, ownerParameters)) return false
                 index++
             }
             return true
@@ -1525,11 +1523,16 @@ class {
         if (traitArgs.count != classArgs.count ||
             !sameOverrideType(traitType.substring(traitClose + 1),
                 classType.substring(classClose + 1), traitName, className,
-                parameters, arguments, memberGenerics, methodGenerics)) return false
+                parameters, arguments, memberGenerics, methodGenerics, ownerParameters)) return false
         index = 0
+        // Only direct callback inputs may specialize the exact applied trait
+        // self. The implementing owner can have a different generic arity.
+        let traitSelf = traitName + "<" + parameters.join(",") + ">"
+        let classSelf = className + "<" + ownerParameters.join(",") + ">"
         while (index < traitArgs.count) {
-            if (!sameOverrideType(traitArgs[index], classArgs[index], traitName,
-                className, parameters, arguments, memberGenerics, methodGenerics)) return false
+            let exactSelf = traitArgs[index] == traitSelf && classArgs[index] == classSelf
+            if (!exactSelf && !sameOverrideType(traitArgs[index], classArgs[index], traitName,
+                className, parameters, arguments, memberGenerics, methodGenerics, ownerParameters)) return false
             index++
         }
         return true
