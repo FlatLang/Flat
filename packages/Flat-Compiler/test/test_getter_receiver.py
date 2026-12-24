@@ -66,6 +66,16 @@ class GetterReceiver(unittest.TestCase):
                             'public read(Text name) -> Int { return EXPR }').replace('Main().result', 'Main().read(Text(11))')
         self.check('name.slice(name.slice(end: name.count))', 33, main=main)
 
+    def test_getter_before_same_named_class(self):
+        main = MAIN + 'class name { public static slice(Int start) -> Int { return 99 } }\n'
+        self.check('name.slice(3)', 10, main=main)
+
+    def test_generic_owner(self):
+        main = MAIN.replace('class Main {', 'class Reader<T> {').replace(
+            '    public static main()', '}\nclass Main { public static main()').replace(
+            'Main().result', 'Reader<Int>().result')
+        self.check('name.slice(3)', 10, main=main)
+
     def test_rejected(self):
         self.check('missing.slice(3)', error=('binding.type-unresolved', 'missing', 43, 23))
         self.check('missing.slice(end: 3)', error=('binding.unresolved-reference', "'missing'", 34, 18))

@@ -4813,8 +4813,9 @@ class {
     }
 
     implicitProperty(CallableSignature candidate, String name, BoundReferenceExpression? receiver) -> Bool {
-        return receiver && candidate.name == name && candidate.callableKind.value == "instance-method" &&
-            candidate.ownerType.value() == receiver.semanticType.value() && candidate.parameterTypes().isEmpty
+        let owner = candidate.ownerType
+        return receiver && owner && candidate.name == name && candidate.callableKind.value == "instance-method" &&
+            owner.value() == receiver.semanticType.value() && candidate.parameterTypes().isEmpty
     }
 
     staticOwnerAvailable(String name, BoundFieldUnit[] fields, LocalBinding[] locals) -> Bool {
