@@ -15,10 +15,10 @@ function sandbox(t) {
     return { cwd, env: { ...process.env, HOME: root, FLAT_HOME: root } };
 }
 
-async function init(options) {
+async function init(options, mainClass = 'HelloWorld') {
     const child = spawn(process.execPath, [cli, 'init', 'HelloWorld'], { ...options, timeout: 30000 });
     // Each readline question owns a new interface. Send one answer per prompt.
-    const answers = ['', 'y', '', 'Flat Hello World program', 'Your Name', '', '', 'HelloWorld', 'y', 'y', ''];
+    const answers = ['', 'y', '', 'Flat Hello World program', 'Your Name', '', '', mainClass, 'y', 'y', ''];
     let log = '', pending = '';
     child.stderr.on('data', chunk => { log += chunk; });
     child.stdout.on('data', chunk => {
@@ -36,15 +36,22 @@ async function init(options) {
     const root = path.join(options.cwd, 'HelloWorld');
     const read = file => fs.readFileSync(path.join(root, file), 'utf8');
     const { main, test } = JSON.parse(read('flat.json')).sources;
-    assert.equal(main.mainClass, 'HelloWorld');
-    assert.equal(test.mainClass, 'HelloWorld_TestSuite');
-    assert.match(read('src/HelloWorld.flat'), /public static main\(String\[\] args\)/);
-    assert.match(read('src/HelloWorld_Test.flat'), /let value = HelloWorld\(\)/);
-    assert.match(read('src/HelloWorld_TestSuite.flat'), /\[TestSuite \[\s*HelloWorld_Test\s*\]\]/);
+    const className = path.posix.basename(mainClass);
+    assert.equal(main.mainClass, mainClass);
+    assert.equal(test.mainClass, `${mainClass}_TestSuite`);
+    assert.match(read(`src/${mainClass}.flat`), /public static main\(String\[\] args\)/);
+    const source = read(`src/${mainClass}_Test.flat`);
+    assert.ok(source.includes(`import ${mainClass}\n`), source);
+    assert.ok(source.includes(`let ${className}? value = ${className}()`), source);
+    assert.match(source, /expect\(value\)\.toNotBe\(null\)/);
+    const suite = read(`src/${mainClass}_TestSuite.flat`);
+    assert.equal(suite.match(/\[TestSuite \[\s*(\w+)\s*\]\]/)?.[1], `${className}_Test`);
     assert.match(read('.github/workflows/test.yml'), /name: Test HelloWorld/);
 }
 
 test('init creates the documented project from an empty directory', t => init(sandbox(t)));
+
+test('init uses the imported class name for a namespaced test', t => init(sandbox(t), 'example/app/Greeter'));
 
 test('suite generation under a dotted parent with an existing project', async t => {
     const options = sandbox(t);
