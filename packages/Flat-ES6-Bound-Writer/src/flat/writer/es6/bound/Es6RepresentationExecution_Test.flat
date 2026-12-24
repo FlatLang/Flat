@@ -9,6 +9,30 @@ import flat/time/Time
 
 /** Backend representation and evaluation-order regressions. Execution is deferred to the suite. */
 testable class {
+    async test `generic root equality compares scalars strictly and dispatches references once`() {
+        let f = Es6BoundWriter_TestFixture()
+        let root = UserClassSemanticType(f.declaration("class", "Object", 1))
+        let generic = GenericParameterSemanticType(f.declaration("class", "Holder", 2), "T", 0)
+        let other = NullableSemanticType(root)
+        let target = CallableSignature(f.symbol("instance-method", "equals", 3), "equals",
+            CallableKind("instance-method"), [other], SemanticTypes.boolType(), root)
+        let receiver = BoundConversionExpression(f.range(), root,
+            BoundNativeCallExpression(f.range(), generic, "left", BoundExpression[]),
+            TypeConversion(generic, root, "reference-upcast", true, true, false, 10))
+        let argument = BoundNativeCallExpression(f.range(), other, "right", BoundExpression[])
+        let call = BoundCallExpression(f.range(), target.returnType, target, receiver, [argument],
+            [TypeConversions.classify(other, other)])
+        let emitted = Es6ExpressionOrchestrator().emit(call)
+        expect(emitted.emitted).toBe(true)
+        let slot = Es6NameMangler.mangle(target.identity.declaration.value)
+        execute("let events = '', a, b; globalThis.left=()=>{events+='L';return a}; globalThis.right=()=>{events+='R';return b};\n" +
+            "function check(x,y,want,order='LR'){a=x;b=y;events='';const got=" + emitted.requireCode() +
+            ";if(got!==want||events!==order)throw Error('comparison '+events)}\n" +
+            "check('a','a',true);check('1',1,false);check(false,0,false);check(0,0,true);check(' ',null,false);\n" +
+            "const obj={" + slot + "(value){events+='D';return this===obj&&value===7}};check(obj,7,true,'LRD');\n" +
+            "let failed=false;try{check({},null,false)}catch(e){failed=e instanceof TypeError}if(!failed)throw Error('missing method');console.log('ok');\n")
+    }
+
     async test `sparse constructor plan defers slot two until each read`() {
         let f = Es6BoundWriter_TestFixture()
         let owner = UserClassSemanticType(f.declaration("class", "Record", 1))
