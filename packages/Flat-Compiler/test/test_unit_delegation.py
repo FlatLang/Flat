@@ -97,3 +97,17 @@ class Main {
         self.check(model, '42 42 false\n', main_source=MAIN)
         self.check(model.replace('String? parentIdentity', 'String parentIdentity'), None,
                    "Unknown function 'parent'", main_source=MAIN)
+
+    def test_sections(self):
+        source = harness.WRITER.with_name('Es6UnitOrchestrator.flat').read_text()
+        branch = source.split('let emitted = emitTypeSections(typeUnit, ordinal)', 1)[1].split('let effects =', 1)[0]
+        branch = branch.replace('Es6EmissionResult(diagnostic: emitted.diagnostic)', 'emitted.failure')
+        model = MODEL.replace('class Renderer', '''class Emission {
+    public construct(visible Result? sections, visible Result failure) {}
+    visible Bool emitted => sections != null
+}
+class Renderer''').replace('BODY', '''let emitted = Emission(functionUnit.constructorDelegation == null ? null : Result(42), Result(0))
+''' + branch).replace('Result(arguments.code + target)', 'Result(sections.code)')
+        self.check(model, '0 42 false\n', main_source=MAIN)
+        self.check(model.replace('Result(sections.code)', 'Result(emitted.sections.code)'), None,
+                   "Unknown member 'code'", main_source=MAIN)
