@@ -30,17 +30,9 @@ data class {
         let String author = (String)map["author"]
         let String license = (String)map["license"]
         let String defaultTarget = (String)map["defaultTarget"]
-        let String[] assets = (Array)map["assets"]
-        let HashMap<String, Object> scripts = (HashMap)map["scripts"]
-
-        let HashMap<String, HashMap> sourcesMap = (HashMap)map["sources"]
-        var HashMap<String, PackageSource> sources
-
-        if (!sourcesMap || !sourcesMap.class.isOfType(HashMap.class)) {
-            sources = HashMap()
-        } else {
-            sources = sourcesMap.mapValues({ PackageSource(dependencyService, _x.key, (HashMap)_x.value) })
-        }
+        let assets = readAssets(map["assets"])
+        let scripts = readScripts(map["scripts"])
+        let sources = readSources(dependencyService, map["sources"])
 
         this(
             name: name,
@@ -49,9 +41,41 @@ data class {
             author: author,
             license: license,
             defaultTarget: defaultTarget,
-            assets: assets ?: Array<String>(0),
+            assets: assets,
             scripts: scripts,
             sources: sources
         )
+    }
+
+    // JSON arrays contain arbitrary objects. Check each path and keep a separate
+    // array so later writes through the input cannot invalidate that check.
+    static readAssets(Object input) -> String[] {
+        let paths = Array<String>()
+        if (!input) return paths
+        if (!input.class.isOfType(Array.class)) throw Exception("Invalid package assets: expected an array")
+        let Object[] values = (Array<Object>)input
+        for (path in values) {
+            if (!path || !path.class.isOfType(String.class)) throw Exception("Invalid package asset: expected a string")
+            paths.add((String)path)
+        }
+        return paths
+    }
+
+    // JsonDeserializer produces string-keyed objects; command values stay
+    // heterogeneous until RunScriptService interprets them.
+    static readScripts(Object input) -> HashMap<String, Object> {
+        if (input && !input.class.isOfType(HashMap.class)) throw Exception("Invalid package scripts: expected an object")
+        return (HashMap<String, Object>)input
+    }
+
+    static readSources(DependencyService service, Object input) -> HashMap<String, PackageSource> {
+        if (!input || !input.class.isOfType(HashMap.class)) return HashMap<String, PackageSource>()
+        let HashMap<String, Object> entries = (HashMap<String, Object>)input
+        return entries.mapValues({ readSource(service, _x.key, _x.value) })
+    }
+
+    static readSource(DependencyService service, String name, Object value) -> PackageSource {
+        if (!value || !value.class.isOfType(HashMap.class)) throw Exception("Invalid package source: expected an object")
+        return PackageSource(service, name, (HashMap<String, Object>)value)
     }
 }

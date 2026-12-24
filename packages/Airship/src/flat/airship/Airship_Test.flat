@@ -1222,6 +1222,38 @@ testable class {
         }
     }
 
+    test `package JSON keeps optional collections and owns checked asset paths`() {
+        let service = Airship(["--use-links", "-t", "es6"]).dependencyService
+        let json = JsonDeserializer()
+        let String[] inputs = ["{}", "{\"assets\":null,\"scripts\":null,\"sources\":null}", "{\"assets\":[],\"sources\":false}"]
+        for (text in inputs) {
+            let empty = Package(service, json.parseObject(text))
+            expect(empty.assets.count).toBe(0)
+            expect(empty.scripts == null).toBe(true)
+            expect(empty.sources.count).toBe(0)
+        }
+        let map = json.parseObject("{\"assets\":[\"a\",\"b\",\"a\"],\"scripts\":{\"run\":[\"node\"]},\"sources\":{\"main\":{\"source\":\"src\"}}}")
+        let loaded = Package(service, map)
+        let Object[] original = (Array<Object>)map["assets"]
+        original[0] = Bool(false)
+        expect(loaded.assets.join(",")).toBe("a,b,a")
+        expect(loaded.scripts["run"].class.isOfType(Array.class)).toBe(true)
+        expect(loaded.mainSource.source).toBe("src")
+    }
+
+    test `package JSON rejects malformed collection inputs before publication`() {
+        let service = Airship(["--use-links", "-t", "es6"]).dependencyService
+        let json = JsonDeserializer()
+        let String[] inputs = ["{\"assets\":\"src\"}", "{\"assets\":[\"src\",null]}", "{\"assets\":[false]}",
+            "{\"assets\":[1]}", "{\"assets\":[{}]}", "{\"scripts\":[]}", "{\"sources\":{\"main\":null}}", "{\"sources\":{\"main\":42}}"]
+        for (text in inputs) {
+            var Bool rejected = false
+            try { Package(service, json.parseObject(text)) }
+            catch (Exception error) { rejected = error.message.startsWith("Invalid package ") }
+            expect(rejected).toBe(true)
+        }
+    }
+
     test `JSON source entries preserve export flags and reject invalid objects`() {
         let json = JsonDeserializer()
         let values = json.parseArray("[\"flat/io\",{\"location\":\"flat/test\",\"static\":true},{\"location\":\"flat/log\"},{}]")
