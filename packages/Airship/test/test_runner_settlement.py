@@ -227,6 +227,56 @@ class RunnerSettlementTests(unittest.TestCase):
                                       HERE / 'unused-log', HERE / 'unused-journal')
         channel.close.assert_called_once_with()
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'Darwin zombie metadata')
+    def test_exit_before_first_identity_read(self):
+        # Hold the parent after spawn until the kernel reports an unreaped exit.
+        spawn = subprocess.Popen
+        def exited(*args, **kwargs):
+            process = spawn(*args, **kwargs)
+            deadline = bootstrap.time.monotonic() + 5
+            while not bootstrap.unreaped_child_finished(process.pid):
+                if bootstrap.time.monotonic() >= deadline:
+                    process.wait(timeout=2)
+                    self.fail('child did not exit before identity capture')
+                bootstrap.time.sleep(0.001)
+            return process
+
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(bootstrap.subprocess, 'Popen', side_effect=exited):
+            root = Path(directory)
+            with self.assertRaises(bootstrap.CommandFailure) as raised:
+                bootstrap.run_command([sys.executable, '-c', 'raise SystemExit(7)'], root,
+                                      os.environ.copy(), root / 'log', root / 'journal')
+            self.assertEqual(raised.exception.exit_code, 7)
+            identity = json.loads((root / 'log.process.json').read_text())['identity']
+            self.assertEqual(identity['state'], 'Z')
+            self.assertEqual(identity['pid'], identity['pgid'])
+            self.assertEqual(identity['pid'], identity['session'])
+            self.assertGreater(int(identity['start'].split(':')[0]), 0)
+            terminal = json.loads((root / 'log.settlement.json').read_text())
+            self.assertEqual(terminal['identity'], identity)
+            self.assertEqual(terminal['status'], 'settled')
+            self.assertTrue(terminal['child_reaped'])
+            self.assertTrue(terminal['process_group_absent'])
+
+    def test_spawn_lookup_loss_requires_unreaped_child_and_kernel_metadata(self):
+        for terminal in (False, True):
+            with self.subTest(terminal=terminal), \
+                    mock.patch.object(bootstrap.sys, 'platform', 'darwin'), \
+                    mock.patch.object(bootstrap, 'process_identity', side_effect=ProcessLookupError(3, 'gone')) as read, \
+                    mock.patch.object(bootstrap, 'unreaped_child_finished', return_value=terminal), \
+                    mock.patch.object(bootstrap.time, 'sleep'), \
+                    mock.patch.object(bootstrap.os, 'killpg') as signal_group:
+                process = Process(known=False)
+                with self.assertRaises(ProcessLookupError):
+                    bootstrap.spawned_session_identity(process)
+                calls = [mock.call(process.pid)]
+                if terminal:
+                    calls.append(mock.call(process.pid, exited_leader=True))
+                self.assertEqual(read.call_args_list, calls)
+                self.assertFalse(bootstrap.owned_process_identity(process))
+                signal_group.assert_not_called()
+
     def test_identity_capture_failure_still_waits_and_writes_unknown_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

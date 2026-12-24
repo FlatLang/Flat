@@ -146,7 +146,7 @@ class ScopeChannel:
             os.close(fd)
 
 
-def process_identity(pid):
+def process_identity(pid, *, exited_leader=False):
     """Kernel start identity; never infer ownership from a PID or command text."""
     if sys.platform.startswith('linux'):
         fields = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()
@@ -168,10 +168,23 @@ def process_identity(pid):
         libproc.proc_pidinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64,
                                         ctypes.c_void_p, ctypes.c_int]
         libproc.proc_pidinfo.restype = ctypes.c_int
-        size = libproc.proc_pidinfo(pid, 3, 0, ctypes.byref(info), ctypes.sizeof(info))
-        if size != ctypes.sizeof(info) or info.pid != pid:
+        # PROC_PIDTBSDINFO with arg=1 includes zombies. Only request this
+        # for a WNOWAIT-confirmed child spawned with start_new_session=True.
+        size = libproc.proc_pidinfo(pid, 3, int(exited_leader), ctypes.byref(info), ctypes.sizeof(info))
+        if size == 0:
             raise OSError(ctypes.get_errno(), 'Cannot obtain kernel process identity')
-        return {'pid': pid, 'pgid': info.pgid, 'session': os.getsid(pid),
+        if size != ctypes.sizeof(info) or info.pid != pid:
+            raise OSError('Invalid kernel process identity')
+        if exited_leader:
+            if (info.status != 5 or info.ppid != os.getpid() or info.pgid != pid
+                    or not info.start_sec or not unreaped_child_finished(pid)):
+                raise OSError('Unconfirmed exited session leader')
+            # getsid no longer works. Successful setsid at spawn made this
+            # child the session leader; it cannot change sessions thereafter.
+            session = pid
+        else:
+            session = os.getsid(pid)
+        return {'pid': pid, 'pgid': info.pgid, 'session': session,
                 'start': f'{info.start_sec}:{info.start_usec}',
                 'state': 'Z' if info.status == 5 else 'running', 'source': 'proc-pidinfo'}
     raise OSError('Kernel process start identity unsupported on this platform')
@@ -180,7 +193,7 @@ def process_identity(pid):
 def unreaped_child_finished(pid):
     """Observe our exited child without releasing its kernel PID reservation.
 
-    Darwin libproc stops reporting BSD identity for zombies. waitid WNOWAIT
+    Darwin's default libproc lookup excludes zombies. waitid WNOWAIT
     proves this is still our unreaped direct child, not a recycled PID.
     """
     if sys.platform != 'darwin':
@@ -195,6 +208,22 @@ def unreaped_child_finished(pid):
     if result != 0:
         raise OSError(ctypes.get_errno(), 'Cannot observe unreaped child')
     return info[0] == signal.SIGCHLD and info[3] == pid and info[2] in (1, 2, 3)
+
+
+def spawned_session_identity(process):
+    try:
+        return process_identity(process.pid)
+    except ProcessLookupError:
+        if sys.platform != 'darwin' or process.returncode is not None:
+            raise
+        # The leader may exit before the first sample or between libproc
+        # and getsid. Allow the same bounded exit transition as process_finished.
+        for attempt in range(6):
+            if attempt:
+                time.sleep(0.01)
+            if unreaped_child_finished(process.pid):
+                return process_identity(process.pid, exited_leader=True)
+        raise
 
 
 def owned_process_identity(process):
@@ -712,7 +741,7 @@ def _run_command(command, cwd, env, log, journal, timeout, budget, ready_gate,
                                    pass_fds=(channel.write, channel.ack_read) if channel else ())
         deadline = time.monotonic() + timeout
         try:
-            identity = process_identity(process.pid)
+            identity = spawned_session_identity(process)
             if identity['pgid'] != process.pid or identity['session'] != process.pid:
                 raise ValueError('Spawn did not create an owned process session')
             process._stage_identity = identity
