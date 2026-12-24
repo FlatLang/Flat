@@ -69,6 +69,10 @@ jobs:
         run: |
           node packages/Airship/dist/airship.js --use-links -f packages/Airship install -t ${{ matrix.target }}
 
+      - name: Test Airship init CLI
+        if: matrix.target == 'es6'
+        run: node packages/Airship/test/init_cli.cjs packages/Airship/dist/airship.js
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
