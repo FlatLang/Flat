@@ -75,13 +75,14 @@ class {
     emitConstructorDelegation(
         BoundFunctionUnit functionUnit
     ) -> Es6CodeResult {
-        if (!functionUnit.constructorDelegation) return Es6CodeResult(code: "")
+        let delegation = functionUnit.constructorDelegation
+        if (!delegation) return Es6CodeResult(code: "")
         let arguments = statements.expressions.emitArguments(
-            functionUnit.constructorDelegation.argumentValues()
+            delegation.argumentValues()
         )
         if (!arguments.emitted) return arguments
         let target = Es6NameMangler.mangle(
-            functionUnit.constructorDelegation.target.identity.declaration.value
+            delegation.target.identity.declaration.value
         )
         return Es6CodeResult(code: arguments.setup + "this." + target + "(" + arguments.requireCode() + ");\n")
     }
