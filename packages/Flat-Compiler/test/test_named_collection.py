@@ -77,6 +77,42 @@ class Main {
             self.check(main.replace('let Statement[]', declaration), model,
                        error=('type.call-no-match', "'planned'", (8, 14, 8, 28)))
 
+    def test_literal_storage_requires_the_resolved_array_owner(self):
+        main = '''package probe
+IMPORT
+class Expr {}
+class Child extends Expr {}
+class Call {
+    public construct(Expr receiver, Array<Expr> args, Bool flag = false) { external js { console.log('long'); } }
+    public construct(Int receiver, Int flag) {}
+}
+class Main {
+    public static main() {
+        let x = Call(Expr(), [Child()])
+    }
+}
+'''
+        other = """package unrelated
+class Array<E> { public construct(native_array E[] data, Int size) { external js { console.log('fake'); } } }
+"""
+        for path in ('flat/datastruct/list/Array', 'flat/datastruct/list', ''):
+            source = main.replace('IMPORT', 'import ' + path if path else '')
+            self.check(source, other, expected='long\n')
+        imported = main.replace('IMPORT', 'import unrelated/Array')
+        self.check(imported.replace('[Child()]', 'Array<Expr>([Expr()], 1)'), other,
+                   expected='fake\nlong\n')
+        self.check(imported.replace('Call(Expr(), [Child()])', '[Child()]'), other, expected='')
+        self.check(imported.replace('unrelated/Array', 'flat/Array'),
+                   other.replace('package unrelated', 'package flat'), expected='fake\nlong\n')
+        for element in ('Child', 'Expr'):
+            source = imported.replace('[Child()]', f'[{element}()]')
+            self.check(source, other, error=('type.call-no-match', "'Call'", (11, 17, 11, 35 + len(element))))
+        self.check(imported.replace('unrelated/Array', 'unrelated/Array as Other'), other,
+                   error=('binding.import-alias-unsupported', 'unrelated/Array', (2, 1, 2, 32)))
+        existing = main.replace('IMPORT', '').replace('let x = Call(Expr(), [Child()])',
+            'let Child[] items = [Child()]\n        let x = Call(Expr(), items)')
+        self.check(existing, other, error=('type.call-no-match', "'Call'", (12, 17, 12, 36)))
+
     def test_competing_constructor_array_destinations(self):
         main = '''package probe
 class Main {

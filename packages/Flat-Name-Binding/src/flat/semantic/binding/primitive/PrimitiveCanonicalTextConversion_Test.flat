@@ -82,6 +82,24 @@ testable class {
         }
     }
 
+    async test `explicit unrelated Array cannot materialize a constructor literal`() {
+        let array = "class Array<E> { public construct(native_array E[] data, Int n) {} }"
+        let call = defaultSource("probe", "Call", "class Call { public construct(Expr receiver, Array<Expr> args, Bool flag = false) {} public construct(Int receiver, Int flag) {} }")
+        let imported = PrimitiveBindingImport("unrelated/Array", call.classValues().first.range)
+        let sources = [defaultSource("flat/datastruct/list", "Array", array),
+            defaultSource("unrelated", "Array", array),
+            defaultSource("probe", "Expr", "class Expr {}"),
+            defaultSource("probe", "Child", "class Child extends Expr {}"),
+            PrimitiveSourceBindingContext("probe", call.snapshot, call.classValues(), importValues: [imported]),
+            defaultSource("probe", "Writer", "class Writer { run() { let call = Call(Expr(), [Child()]); } }")]
+        for (index in 0..2) {
+            var Bool rejected = false
+            try { PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()) }
+            catch (Exception error) { rejected = error.message.contains("No overload of 'Call'") }
+            expect(rejected).toBe(true)
+        }
+    }
+
     async test `competing exact constructor cannot impose its array slot on a defaulted candidate`() {
         let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
             defaultSource("probe", "Expr", "class Expr {}"),
