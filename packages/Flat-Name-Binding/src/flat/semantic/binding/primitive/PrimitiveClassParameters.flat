@@ -90,9 +90,10 @@ class {
         if (parameters.none({ _.constraint != null })) return
         let substitution = GenericSubstitution(parameters, arguments)
         for (parameter in parameters) {
-            if (!parameter.constraint) continue
+            let constraint = parameter.constraint
+            if (!constraint) continue
             let argument = arguments[parameter.ordinal]
-            let required = substitution.apply(parameter.constraint)
+            let required = substitution.apply(constraint)
             let component = hierarchy ?: ancestry(argument, context, syntaxes, snapshot)
             if (TypeConversions.classify(argument, required, hierarchy: component).applicable) continue
             let site = references.isEmpty ? range : references[parameter.ordinal].range

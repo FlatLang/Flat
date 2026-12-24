@@ -137,8 +137,9 @@ class {
                 let substitution = GenericSubstitution(parameters, arguments)
                 var Int index
                 for (parameter in parameters) {
-                    if (parameter.constraint && !TypeConversions.classify(arguments[index],
-                        substitution.apply(parameter.constraint), hierarchy: typeHierarchy).applicable)
+                    let constraint = parameter.constraint
+                    if (constraint && !TypeConversions.classify(arguments[index],
+                        substitution.apply(constraint), hierarchy: typeHierarchy).applicable)
                         throw Exception("Declared parent generic constraint rejected: " + candidate.identity.value)
                     index++
                 }
@@ -4922,7 +4923,10 @@ class {
         let substitution = GenericSubstitution(parameters, types)
         var Int i
         for (parameter in parameters) {
-            if (parameter.constraint && !TypeConversions.classify(types[i], substitution.apply(parameter.constraint), hierarchy: typeHierarchy).applicable) throw Exception("Explicit type argument violates method constraint")
+            let constraint = parameter.constraint
+            if (constraint && !TypeConversions.classify(types[i],
+                substitution.apply(constraint), hierarchy: typeHierarchy).applicable)
+                throw Exception("Explicit type argument violates method constraint")
             i++
         }
         return CallableSignature(candidate.identity, candidate.name, candidate.callableKind,
