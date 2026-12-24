@@ -98,6 +98,7 @@ BODY
         for name in ('defaults', 'body', 'delegation', 'arguments', 'initializer'):
             access = unit.split(' + ' + name + '.', 1)[1].split()[0]
             accesses['unit-' + name] = 'result.' + access.removesuffix(')') if name == 'body' else 'result.' + access
+        # Concatenation formats missing text, but a required method parameter must still reject it.
         accesses['unchecked'] = 'result.code'
         with tempfile.TemporaryDirectory() as tmp:
             files = []
@@ -108,7 +109,10 @@ BODY
                 path.write_text(source)
                 files.append(path)
             for emitter, operand in accesses.items():
-                files[0].write_text(MAIN.replace('METHOD', method).replace('ACCESS', operand))
+                source = MAIN.replace('METHOD', method).replace('ACCESS', operand)
+                if emitter == 'unchecked':
+                    source = source.replace('prefix + result.code', 'prefix.plus(result.code)')
+                files[0].write_text(source)
                 for order in (files, files[::-1]):
                     with self.subTest(first=order[0].name, emitter=emitter):
                         out = Path(tmp, emitter + order[0].stem + '.js')
@@ -118,7 +122,7 @@ BODY
                         if emitter == 'unchecked':
                             self.assertNotEqual(result.returncode, 0)
                             self.assertFalse(out.exists())
-                            self.assertIn('String addition requires a declared text conversion contract', log)
+                            self.assertIn("type.call-no-match: No overload of 'plus'", log)
                         else:
                             self.assertEqual(result.returncode, 0, log)
                             self.assertEqual(subprocess.check_output(['node', out], cwd=tmp, text=True, timeout=10), 'ab\n')

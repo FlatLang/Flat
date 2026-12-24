@@ -209,7 +209,7 @@ class {
             context.candidates("flat/operators/PlusOperator").isNotEmpty) {
             let segments = ((BoundInterpolatedStringExpression)value).segmentValues()
             if (segments.any((part) => !part.literal() && (declaredTextReference(part.expression.semanticType) ||
-                nullableTextSegment(part.expression.semanticType, owner)))) {
+                nullableCanonicalText(part.expression.semanticType, owner)))) {
                 var BoundExpression result
                 for (part in segments) {
                     var BoundExpression operand = part.literal() ? BoundLiteralExpression(part.range, SemanticTypes.stringType(),
@@ -219,14 +219,9 @@ class {
                     if (operand.semanticType.kind() == "primitive") {
                         operand = BoundInterpolatedStringExpression(part.range, [part])
                     }
-                    // Coalesce only a canonical String? segment. The bound coalescing
-                    // operator evaluates its left operand once and the fallback lazily.
-                    if (nullableTextSegment(operand.semanticType, owner)) {
-                        let absent = BoundLiteralExpression(part.range, SemanticTypes.stringType(), "\"null\"")
-                        operand = BoundBinaryExpression(part.range, owner, "?:", operand,
-                            wrap(absent, owner, context, callables, hierarchy))
-                    }
-                    if (!result) result = textOperand(operand, required, context, callables, hierarchy)
+                    if (nullableCanonicalText(operand.semanticType, owner))
+                        operand = presentText(operand, owner, context, callables, hierarchy)
+                    if (!result) result = textOperand(operand, owner, context, callables, hierarchy)
                     else {
                         result = plus(result, operand, context, callables, hierarchy, value.range)
                         if (!result) throw Exception("Declared interpolation requires canonical String addition")
@@ -419,24 +414,41 @@ class {
         }
         if (!implemented) return null
         let receiver = textOperand(left, ownerType, context, callables, hierarchy)
-        let argument = textOperand(right, ownerType, context, callables, hierarchy)
         let candidates = callables.filter((candidate) => candidate.callableKind.value == "instance-method" &&
             candidate.ownerType.value() == ownerType.value() && candidate.name == "plus" &&
             candidate.returnType.value() == ownerType.value())
+        // A declared overload accepting the nullable argument takes precedence.
+        if (nullableCanonicalText(right.semanticType, ownerType)) {
+            let direct = OverloadResolver.resolve("plus", candidates, receiver.semanticType,
+                [right.semanticType], callRange ?: left.range, hierarchy)
+            if (direct.applicableCandidates().isNotEmpty)
+                return call("plus", candidates, receiver, [right], context, callables, hierarchy, callRange: callRange)
+        }
+        let argument = textOperand(right, ownerType, context, callables, hierarchy)
         return call("plus", candidates, receiver, [argument], context, callables, hierarchy, callRange: callRange)
     }
 
-    static nullableTextSegment(SemanticType type, UserClassSemanticType owner) -> Bool =>
+    static nullableCanonicalText(SemanticType type, UserClassSemanticType owner) -> Bool =>
         type.kind() == "nullable" && ((NullableSemanticType)type).underlyingType.value() == owner.value()
+
+    // Bound coalescing evaluates the operand once and constructs the fallback lazily.
+    static presentText(BoundExpression value, UserClassSemanticType owner,
+        PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
+        TypeHierarchyComponent? hierarchy) -> BoundExpression {
+        let absent = BoundLiteralExpression(value.range, SemanticTypes.stringType(), "\"null\"")
+        return BoundBinaryExpression(value.range, owner, "?:", value,
+            wrap(absent, owner, context, callables, hierarchy))
+    }
 
     static declaredTextReference(SemanticType type) -> Bool => type.kind() == "generic-parameter" ||
         type.kind() == "user-class" || type.kind() == "generic-instance"
 
     /** Primitive concatenation follows canonical source-declared scalar toString contracts. */
-    static textOperand(BoundExpression value, SemanticType required,
+    static textOperand(BoundExpression value, UserClassSemanticType required,
         PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
         TypeHierarchyComponent? hierarchy) -> BoundExpression {
         if (value.semanticType.value() == required.value()) return value
+        if (nullableCanonicalText(value.semanticType, required)) return presentText(value, required, context, callables, hierarchy)
         if (value.semanticType.kind() == "string") return wrap(value, required, context, callables, hierarchy)
         if (declaredTextReference(value.semanticType)) {
             let roots = context.candidates("flat/Object")

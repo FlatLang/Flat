@@ -1940,6 +1940,28 @@ testable class {
         }
     }
 
+    async test `declared String addition coalesces nullable canonical operands only`() {
+        let sources = textSources("Int")
+        sources.add(textSource("flat", "Report",
+            "class Report { public append(String prefix, String? message) -> String { return prefix + message; } public prepend(String? message, String suffix) -> String { return message + suffix; } }"))
+        for (order in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(order == 0 ? sources : sources.reverse()).typeUnits()
+            let report = units.firstOrNull({ _.identity.name == "Report" })
+            let text = units.firstOrNull({ _.identity.name == "String" })
+            let names = ["append", "prepend"]
+            for (name in names) {
+                let method = report.functionUnits().firstOrNull({ _.name == name })
+                let call = textCall(textReturn(method.statements().first).value)
+                expect(call.target.name).toBe("plus")
+                Object operand = name == "append" ? call.argumentValues().first : call.receiver
+                BoundBinaryExpression fallback = (BoundBinaryExpression)operand
+                expect(fallback.operator).toBe("?:")
+                expect(fallback.left.semanticType.kind()).toBe("nullable")
+                expect(textCall(fallback.right).target.ownerType.value()).toBe(text.semanticType.value())
+            }
+        }
+    }
+
     async test `nullable canonical interpolation coalesces before Exception argument lift`() {
         let sources = textSources("Int")
         sources.add(textSource("flat/exception", "Exception",
