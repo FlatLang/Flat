@@ -45,6 +45,20 @@ class {
         let canonical = context ? context.candidates("flat/String") : null
         if (!canonical || canonical.count != 1 ||
             target.value() != UserClassSemanticType(canonical.first).value()) return value
+        // Adapt each source producer before addition. Wrapping the native sum
+        // would both admit raw references and bypass declared interpolation.
+        if (value.semanticType.kind() == "string" && syntax.class.isOfType(PrimitiveBinarySyntax.class) &&
+            value.class.isOfType(BoundBinaryExpression.class)) {
+            let source = (PrimitiveBinarySyntax)syntax
+            let binary = (BoundBinaryExpression)value
+            if (source.operator != "+" || binary.operator != "+") return value
+            let left = storageText(source.left, binary.left, target, context, callables, hierarchy)
+            let right = storageText(source.right, binary.right, target, context, callables, hierarchy)
+            if (left.semanticType.value() != target.value() || right.semanticType.value() != target.value()) return value
+            let joined = plus(left, right, context, callables, hierarchy, value.range)
+            if (joined) return joined
+            return value
+        }
         // A source-text choice acquires storage inside each arm. Never wrap the
         // joined native value: an arm may be a native reference, not source text.
         if (value.semanticType.kind() == "string" && syntax.class.isOfType(PrimitiveConditionalSyntax.class) &&
