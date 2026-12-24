@@ -19,6 +19,25 @@ testable class {
         Logger.resetLoggingLevels()
     }
 
+    async test `nested indentation preserves single and repeated tabs and restores the prefix`() {
+        Logger.defaultLinePrefix = "root:"
+        Logger.increaseTab()
+        expect(Logger.defaultLinePrefix).toBe("root:    ")
+        Logger.increaseTab(tab: "->")
+        expect(Logger.defaultLinePrefix).toBe("root:    ->")
+        Logger.increaseTab(2, "-")
+        expect(Logger.defaultLinePrefix).toBe("root:    ->--")
+        Logger.decreaseTab(2, "-")
+        Logger.decreaseTab(tab: "->")
+        Logger.decreaseTab()
+        expect(Logger.defaultLinePrefix).toBe("root:")
+        Logger.defaultLinePrefix = null
+        Logger.increaseTab(0)
+        expect(Logger.defaultLinePrefix).toBe("")
+        Logger.decreaseTab(0)
+        expect(Logger.defaultLinePrefix == null).toBe(true)
+    }
+
     async test `optional destinations preserve single shared and per level precedence`() {
         let defaults = Logger(null, label: null, stream: null, streams: null, infoStreams: null)
         expect(Object.referenceEquals(defaults.infoStreams, Logger.defaultInfoStreams)).toBe(true)

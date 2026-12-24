@@ -622,7 +622,7 @@ class {
     }
 
     public static increaseTab(Int tabCount = 1, String tab = "    ") {
-        defaultLinePrefix = (defaultLinePrefix ?: "") + tab.repeat(tabCount)
+        defaultLinePrefix = (defaultLinePrefix ?: "") + (tabCount == 1 ? tab : tab.repeat(tabCount))
     }
 
     public static decreaseTab(Int tabCount = 1, String tab = "    ") {
