@@ -1296,7 +1296,7 @@ class {
                                 "type.interface-result", "Invalid interface result for '#{syntax.name}'",
                                 SyntaxIslandIdentity(syntax.range.snapshot, "interface-result", syntax.range.startTokenIndex), syntax.range))
                     }
-                    let slot = signature.identity.declaration.value
+                    let slot = signature.dispatchIdentity ?: signature.identity.declaration.value
                     if (traitSlot && traitSlot != slot) throw Exception("Ambiguous interface slot for '#{syntax.name}'")
                     traitSlot = slot
                 }
@@ -4405,8 +4405,27 @@ class {
         let result = CallableSignature[]:addAll(own)
         for (parent in hierarchy.appliedParents(receiver)) {
             for (candidate in appliedInstanceCandidates((GenericInstanceSemanticType)parent, name, callables, hierarchy, lookup)) {
-                if (!own.any((method) => method.parameterTypes().map({ _.value() }) == candidate.parameterTypes().map({ _.value() })) &&
-                    !result.any((method) => method.identity.value == candidate.identity.value && method.receiverType().value() == candidate.receiverType().value())) result.add(candidate)
+                let hidden = own.firstOrNull((method) => method.parameterTypes().map({ _.value() }) == candidate.parameterTypes().map({ _.value() }))
+                if (hidden) {
+                    // A redeclared trait method keeps its nearest signature but shares
+                    // the inherited dispatch slot with calls through the parent.
+                    if (receiver.declarationType.declarationIdentity.declarationKind == "interface" &&
+                        candidate.asyncFunction == hidden.asyncFunction && candidate.lazyParameters() == hidden.lazyParameters() &&
+                        candidate.genericParameters().count == hidden.genericParameters().count &&
+                        candidate.returnType.value() == hidden.returnType.value()) {
+                        let slot = candidate.dispatchIdentity ?: candidate.identity.declaration.value
+                        let index = own.indexOf(hidden)
+                        let method = result[index]
+                        if (method.dispatchIdentity && method.dispatchIdentity != slot)
+                            throw Exception("Ambiguous interface slot for '#name'")
+                        result[index] = CallableSignature(method.identity, method.name, method.callableKind,
+                            method.parameterTypes(), method.returnType, method.ownerType, method.optionalParameterCount,
+                            method.parameterNames(), method.genericParameters(), method.ownerGenericDeclaration,
+                            method.ownerInstance, method.asyncFunction, method.externalName, slot,
+                            positionalLimit: method.positionalLimit, lazySlots: method.lazyParameters())
+                    }
+                } else if (!result.any((method) => method.identity.value == candidate.identity.value &&
+                    method.receiverType().value() == candidate.receiverType().value())) result.add(candidate)
             }
         }
         return result

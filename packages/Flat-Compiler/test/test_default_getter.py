@@ -683,6 +683,36 @@ class Main {
         self.check(source, fixture=fixture, expected='1\n')
         self.check(source.replace('"-t"', 'true'), (8, 9, 38, 54, 67), fixture=fixture)
 
+    def test_inherited_collection_return(self):
+        main = """package app
+import flat/datastruct/list/Sequence
+class Main {
+    public static read() -> Sequence<Int> { return [2, 3]; }
+    public static main() {
+        let values = read()
+        let size = values.size()
+        external js { console.log(#{size}); }
+    }
+}
+"""
+        package = 'package flat/datastruct/list\n'
+        fixture = {
+            'Test': TEST,
+            'Sequence': package + 'trait Sequence<E> { public size() -> Int }',
+            'Pair': package + 'trait Pair<Left,Right> implements Sequence<Right> { public size() -> Int }',
+            'Array': package + ('class Array<E> implements Pair<E,E> { '
+                                'public construct(native_array E[] data, visible Int n) {} '
+                                'public size() -> Int { return n; } }'),
+        }
+        self.check(main, fixture=fixture, expected='2\n')
+        self.check(main.replace('2, 3', '2, false'), (4, 56, 61, 28, 29), fixture=fixture,
+                   code='type.array-element-conversion')
+        raw = main.replace('read()', 'read(native_array Int[] raw)', 1).replace('[2, 3]', 'raw')
+        self.check(raw.replace('values = read()', 'values = read([2, 3])'), (4, 74, 77, 30, 31),
+                   fixture=fixture, code='type.return')
+        missing = dict(fixture, Array=fixture['Array'].replace('native_array E[] data, ', ''))
+        self.check(main, (4, 52, 58, 25, 30), fixture=missing)
+
     def test_array_parent_and_parameter_dispatch(self):
         main = """package app
 import flat/datastruct/list/List

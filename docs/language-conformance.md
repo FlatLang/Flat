@@ -174,6 +174,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Calls in constructor defaults
 - README: Applied trait method dispatch
 - README: Array literal interface dispatch
+- bind: primitive/PrimitiveClassPartitionBinder: collection return constructs the selected array through an applied ancestor
+- driver: Compiler: executes declared collection return
 - bind: primitive/PrimitiveClassPartitionBinder: collection literal projection
 - README: Empty array defaults
 - bind: primitive/PrimitiveClassPartitionBinder: empty parameter defaults distinguish declared and native arrays

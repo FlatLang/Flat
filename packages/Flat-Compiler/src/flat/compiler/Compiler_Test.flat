@@ -2301,7 +2301,7 @@ testable class {
 
     async test `executes declared collection return`() {
         let identity = "memory:array-factory"
-        let source = "class Factory { static read() -> Sequence<Int> { return [2, 3]; } }"
+        let source = "class Factory { static run() -> Int { let values = read(); return values.size(); } static read() -> Sequence<Int> { return [2, 3]; } }"
         let snapshot = SourceSnapshotIdentity(SourceIdentity(identity), "compiler-input")
         let stream = Lexer().lex(source)
         stream.emit("start")
@@ -2310,26 +2310,34 @@ testable class {
         let typeIdentity = DeclarationIdentity(
             SyntaxIslandIdentity(snapshot, "class", syntax.range.startTokenIndex), "class", "Factory")
         let methodIdentity = DeclarationIdentity(
-            SyntaxIslandIdentity(snapshot, "static-method", method.range.startTokenIndex), "static-method", "read")
+            SyntaxIslandIdentity(snapshot, "static-method", method.range.startTokenIndex), "static-method", "run")
         let arrayIdentity = "memory:buffer-declaration"
         let arraySnapshot = SourceSnapshotIdentity(SourceIdentity(arrayIdentity), "compiler-input")
         let arrayDeclaration = DeclarationIdentity(SyntaxIslandIdentity(arraySnapshot, "class", 0), "class", "Buffer")
-        let code = FlatEs6PackageLinker().link([
+        let sources = [
             CompilerSource(identity, source),
-            CompilerSource(arrayIdentity, "class Buffer<E> implements Pair<E,E> { size() -> Int { return 0; } }"),
-            CompilerSource("memory:pair-interface", "trait Pair<Left,Right> implements Sequence<Right> { size() -> Int }"),
-            CompilerSource("memory:sequence-interface", "trait Sequence<E> { size() -> Int }")
-        ], arrayDeclaration: arrayDeclaration)
-        let root = File(".flat-compiler-array-interface-test-#{Time.currentTimeMillis}")
-        Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "program.js")
-        Es6ArtifactCommitter().commit(destination, code + "console.log(" +
-            Es6NameMangler.mangle(typeIdentity.value) + "." +
-            Es6NameMangler.mangle(methodIdentity.value) + "().join(','));\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("2,3\n")
-        Es6ArtifactFiles.remove(root)
+            CompilerSource(arrayIdentity, "class Buffer<E> implements Pair<E,E> { " +
+                "public construct(native_array E[] data, visible Int n) { external js { console.log(" + '#' + "{data}.join(',')); } } " +
+                "public size() -> Int { return n; } }"),
+            CompilerSource("memory:pair-interface", "trait Pair<Left,Right> implements Sequence<Right> { public size() -> Int }"),
+            CompilerSource("memory:sequence-interface", "trait Sequence<E> { public size() -> Int }")
+        ]
+        for (index in 0..2) {
+            let code = FlatEs6PackageLinker().link(index == 0 ? sources : sources.reverse(), arrayDeclaration: arrayDeclaration)
+            let root = File(".flat-compiler-array-interface-test-#{Time.currentTimeMillis}")
+            Es6ArtifactFiles.ensureDirectory(root)
+            try {
+                let destination = File(root, "program.js")
+                Es6ArtifactCommitter().commit(destination, code + "console.log(" +
+                    Es6NameMangler.mangle(typeIdentity.value) + "." +
+                    Es6NameMangler.mangle(methodIdentity.value) + "());\n")
+                let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+                if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+                expect(response.stdout.join("")).toBe("2,3\n2\n")
+            } finally {
+                Es6ArtifactFiles.remove(root)
+            }
+        }
     }
 
     fixtureOwner(PrimitiveClassSyntax syntax) -> DeclarationIdentity {

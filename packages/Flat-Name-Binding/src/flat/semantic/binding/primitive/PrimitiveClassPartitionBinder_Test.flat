@@ -4794,6 +4794,43 @@ testable class {
         }
     }
 
+    async test `collection return constructs the selected array through an applied ancestor`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Factory { public static read() -> Sequence<Int> { return [2, 3]; } }",
+            "class Array<E> implements Pair<E,E> { public construct(native_array E[] data, visible Int n) {} public size() -> Int { return n; } }",
+            "trait Pair<Left,Right> implements Sequence<Right> { public size() -> Int }",
+            "trait Sequence<E> { public size() -> Int }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:collection-return:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let classes = PrimitiveClassSyntax[]
+            let traits = PrimitiveInterfaceSyntax[]
+            if (source.startsWith("trait")) traits.add(PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot))
+            else classes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+            contexts.add(PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, classes, traits))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let array = units.firstOrNull({ _.identity.name == "Array" })
+            let size = array.functionUnits().firstOrNull({ _.name == "size" })
+            expect(size.dispatchIdentity.contains("memory:collection-return:3@")).toBe(true)
+            let factory = units.firstOrNull({ _.identity.name == "Factory" })
+            let method = factory.functionUnits().firstOrNull({ _.name == "read" })
+            Object statement = method.statements().first
+            BoundReturnStatement returned = (BoundReturnStatement)statement
+            Object result = returned.value
+            BoundConversionExpression upcast = (BoundConversionExpression)result
+            expect(upcast.conversion.conversionKind).toBe("reference-upcast")
+            Object allocated = upcast.value
+            BoundCallExpression collection = (BoundCallExpression)allocated
+            expect(collection.target.name).toBe("Array")
+            expect(collection.argumentConversions().first.conversionKind).toBe("identity")
+        }
+    }
+
     async test `collection literal projection`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

@@ -1028,7 +1028,7 @@ class {
      * substituted parent. An implements clause alone supplies no runtime slots. */
     arrayImplements(PrimitiveClassSyntax array, String applied, PrimitiveInterfaceSyntax contract,
         PrimitiveResolvedDeclarationContext? scope, String[] path, UserClassSemanticType owner,
-        GenericInstanceSemanticType edge, CallableSignature[] signatures) -> Bool {
+        GenericInstanceSemanticType edge, CallableSignature[] signatures, UserClassSemanticType[] ancestors) -> Bool {
         let key = contract.range.snapshot.value + ":#{contract.range.startTokenIndex}"
         if (path.contains(key)) return false
         let methods = array.methodValues()
@@ -1072,7 +1072,8 @@ class {
             let resolved = GenericSubstitution(formal, edge.typeArguments()).apply(resolver.resolve(parent))
             if (resolved.kind() != "generic-instance" || !arrayImplements(array, substituteTraitTypeNames(parent,
                 contract.genericParameterNames(), arguments), inherited,
-                scope.scopeFor(identity), visited, owner, (GenericInstanceSemanticType)resolved, signatures)) return false
+                scope.scopeFor(identity), visited, owner, (GenericInstanceSemanticType)resolved, signatures, ancestors)) return false
+            ancestors.add(((GenericInstanceSemanticType)resolved).declarationType)
         }
         return true
     }
@@ -1107,10 +1108,14 @@ class {
             if (!contract || instance.typeArguments().count != contract.genericParameterNames().count) {
                 throw Exception("Array interface type argument count must match its declaration")
             }
+            let ancestors = UserClassSemanticType[]
             if (registerArray && !array.abstractClass && arrayImplements(array, name, contract,
-                context ? context.scopeFor(declaration.declarationIdentity) : null, String[], type, instance, signatures)) {
+                context ? context.scopeFor(declaration.declarationIdentity) : null, String[], type, instance, signatures, ancestors)) {
                 hierarchy.registerArrayContract(declaration,
                     contract.methodValues().isEmpty && contract.parentTypeNames().isEmpty)
+                // Publish only after the whole edge checks. Inherited contracts allow
+                // literal construction, never a raw-storage marker conversion.
+                for (ancestor in ancestors) hierarchy.registerArrayContract(ancestor, false)
             }
             if (!parents.any({ _.value() == declaration.value() })) {
                 publishInterface(contract, declaration, syntaxes, snapshot, hierarchy, published,
