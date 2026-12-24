@@ -28,6 +28,54 @@ testable class {
         )
     }
 
+    test `declaration keys follow copies without becoming data fields`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("file"), "rev")
+        let syntax = SyntaxIslandIdentity(snapshot, "header", 2)
+        let original = DeclarationIdentity(syntax, "class", " Box ")
+        let renamed = original.copy(name: "Other")
+        expect(original.copy()).toBe(original)
+        expect(renamed == original).toBe(false)
+        expect(renamed.value).toBe("file@rev:header:2:declaration:class:Other")
+        expect(original.value).toBe("file@rev:header:2:declaration:class: Box ")
+        expect(original.toJson()).toBe("{\"syntaxIdentity\":" + syntax.toJson() +
+            ",\"declarationKind\":\"class\",\"name\":\" Box \"}")
+        expect(original.toString().contains(":declaration:")).toBe(false)
+        var Int rejected
+        try { original.copy(name: "  ") } catch (Exception error) { rejected++ }
+        try { original.copy(declarationKind: "  ") } catch (Exception error) { rejected++ }
+        expect(rejected).toBe(2)
+    }
+
+    test `declaration keys do not alias returned characters or hide input changes`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("file"), "rev")
+        let syntax = SyntaxIslandIdentity(snapshot, "header", 2)
+        let declaration = DeclarationIdentity(syntax, "class", "Box")
+        let key = declaration.value
+        key.chars[0] = 'X'
+        expect(declaration.value).toBe("file@rev:header:2:declaration:class:Box")
+        declaration.name.chars[0] = 'F'
+        expect(declaration.value).toBe("file@rev:header:2:declaration:class:Fox")
+        snapshot.revision.chars[0] = 'R'
+        expect(declaration.value).toBe("file@Rev:header:2:declaration:class:Fox")
+    }
+
+    test `declaration keys track ordinal changes without mutating copy targets`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("file"), "rev")
+        let syntax = SyntaxIslandIdentity(snapshot, "header", 2)
+        let declaration = DeclarationIdentity(syntax, "class", "Box")
+        let next = syntax.copyTo(syntax, ordinal: 7)
+        let changed = declaration.copyTo(declaration, syntaxIdentity: next)
+        expect(changed.value).toBe("file@rev:header:7:declaration:class:Box")
+        expect(declaration.value).toBe("file@rev:header:2:declaration:class:Box")
+
+        // ES6 callers can write the nested ordinal directly, unlike Flat copyTo.
+        external js {
+            #{syntax}.ordinal = 11;
+        }
+        expect(declaration.value).toBe("file@rev:header:11:declaration:class:Box")
+        expect(changed.value).toBe("file@rev:header:7:declaration:class:Box")
+    }
+
     test `source scope identity does not require a declaration`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:source"), "revision:1")
         let scope = ScopeIdentity(snapshot, "source")
