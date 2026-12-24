@@ -59,6 +59,42 @@ class StatementConsumers(unittest.TestCase):
                     self.assertEqual(subprocess.check_output(['node', out], cwd=tmp, text=True,
                                                              timeout=10), expected)
 
+    def test_transfer_owner_before_arguments(self):
+        transfer = ORCHESTRATOR.split('let edge = ((BoundConstructorTransfer)statement).edge', 1)[1]
+        guard = transfer.split('let arguments = edge.argumentValues()', 1)[0]
+        read = transfer.split('let owner = ', 1)[1].splitlines()[0]
+        model = '''package probe
+class Identity { visible String value => "selected" }
+class Owner { visible Identity declarationIdentity => Identity() }
+class Target { public construct(visible Owner? ownerType) {} }
+class Edge {
+    public construct(visible Target target) {}
+    public argumentValues() { external { console.log('args'); } }
+}
+class Es6NameMangler { public static mangle(String value) -> String => value }
+class Es6BackendDiagnostic { public construct(visible String code, String message) {} }
+class Es6CodeResult {
+    public construct(visible Es6BackendDiagnostic diagnostic) {}
+}
+'''
+        source = '''package probe
+class Main {
+    public static emit(Edge edge) -> Es6CodeResult {
+GUARD
+        edge.argumentValues()
+        let owner = READ
+        return Es6CodeResult(Es6BackendDiagnostic(owner, "ok"))
+    }
+    public static main() {
+        let missing = emit(Edge(Target(null))).diagnostic.code
+        let present = emit(Edge(Target(Owner()))).diagnostic.code
+        external { console.log(#{missing}, #{present}); }
+    }
+}
+'''
+        self.replay(source.replace('GUARD', guard).replace('READ', read), model,
+                    'args\nes6.missing-constructor-owner selected\n')
+
     def test_statement_decisions(self):
         generic = ORCHESTRATOR.split('value.requiredType, operand, conversion))', 1)[1]
         generic = generic.split('                result = expressions.expressions.emitGenericResult', 1)[0]

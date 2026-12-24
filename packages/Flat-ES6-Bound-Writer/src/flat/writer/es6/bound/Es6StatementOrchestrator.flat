@@ -39,6 +39,9 @@ class {
             if (!transferObject) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
                 "es6.missing-constructor-plan", "Constructor transfer outside allocation helper"))
             let edge = ((BoundConstructorTransfer)statement).edge
+            let ownerType = edge.target.ownerType
+            if (!ownerType) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
+                "es6.missing-constructor-owner", "Constructor transfer requires its declared owner"))
             let arguments = edge.argumentValues()
             let conversions = edge.argumentConversions()
             let converted = BoundExpression[]
@@ -49,7 +52,7 @@ class {
             }
             let emitted = expressions.emitArguments(converted, edge.parameterSlots())
             if (!emitted.emitted) return emitted
-            let owner = Es6NameMangler.mangle(edge.target.ownerType.declarationIdentity.value)
+            let owner = Es6NameMangler.mangle(ownerType.declarationIdentity.value)
             let helper = Es6ConstructorPlanEmitter.allocationName(edge.target.identity.declaration)
             return Es6CodeResult(code: emitted.setup + transferObject + " = " + owner + "." + helper +
                 "(" + transferInputs + (converted.isEmpty ? "" : ", " + emitted.requireCode()) + ");\n")
