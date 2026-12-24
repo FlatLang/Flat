@@ -36,7 +36,7 @@ class {
         if (!defaults.emitted) return defaults
         let body = statements.emitAll(functionUnit.statements(), includePrelude: false)
         if (!body.emitted) return body
-        return Es6CodeResult(code: statements.expressions.scopePrelude(functionUnit.statements()) + defaults.code + body.code)
+        return Es6CodeResult(code: statements.expressions.scopePrelude(functionUnit.statements()) + defaults.requireCode() + body.requireCode())
     }
 
     public emitFunction(BoundFunctionUnit functionUnit, Int ordinal) -> Es6EmissionResult {
@@ -64,8 +64,8 @@ class {
         if (!body.emitted) return Es6EmissionResult(diagnostic: body.diagnostic)
         let parameters = parameterNames(loweredFunction)
         let code = loweredFunction.constructorFunction ?
-            units.emitConstructor(parameters, body.code) :
-            units.emitFunction(loweredFunction.identity.value, parameters, body.code,
+            units.emitConstructor(parameters, body.requireCode()) :
+            units.emitFunction(loweredFunction.identity.value, parameters, body.requireCode(),
                 asyncFunction: loweredFunction.asyncFunction, externalName: loweredFunction.externalName)
         return Es6EmissionResult(
             fragment: Es6ArtifactFragment(loweredFunction.identity.value, ordinal, code)
@@ -83,7 +83,7 @@ class {
         let target = Es6NameMangler.mangle(
             functionUnit.constructorDelegation.target.identity.declaration.value
         )
-        return Es6CodeResult(code: arguments.setup + "this." + target + "(" + arguments.code + ");\n")
+        return Es6CodeResult(code: arguments.setup + "this." + target + "(" + arguments.requireCode() + ");\n")
     }
 
     public emitMethod(BoundFunctionUnit functionUnit) -> Es6CodeResult {
@@ -115,14 +115,14 @@ class {
         let parameters = parameterNames(functionUnit)
         if (functionUnit.constructorFunction) {
             return Es6CodeResult(code: units.emitConstructor(
-                parameters, statements.expressions.scopePrelude(functionUnit.statements()) + defaults.code + delegation.code + body.code
+                parameters, statements.expressions.scopePrelude(functionUnit.statements()) + defaults.requireCode() + delegation.requireCode() + body.requireCode()
             ))
         }
         let name = functionUnit.dispatchIdentity ?: functionUnit.identity.value
         return Es6CodeResult(code: units.emitMethod(
             name,
             parameters,
-            statements.expressions.scopePrelude(functionUnit.statements()) + defaults.code + body.code,
+            statements.expressions.scopePrelude(functionUnit.statements()) + defaults.requireCode() + body.requireCode(),
             functionUnit.staticFunction,
             functionUnit.asyncFunction,
             functionUnit.externalName
@@ -154,7 +154,7 @@ class {
         let name = functionUnit.identity.value
         let prelude = statements.expressions.scopePrelude(functionUnit.statements())
         let initializer = units.emitConstructorInitializer(
-            name, parameters, prelude + defaults.code + delegation.code + body.code
+            name, parameters, prelude + defaults.requireCode() + delegation.requireCode() + body.requireCode()
         )
         var String parentArguments = ""
         var String parentSetup = ""
@@ -163,13 +163,13 @@ class {
                 functionUnit.parentConstructorCall.argumentValues(), functionUnit.parentConstructorCall.parameterSlots()
             )
             if (!emitted.emitted) return emitted
-            parentArguments = emitted.code
+            parentArguments = emitted.requireCode()
             parentSetup = emitted.setup
         }
         let factory = units.emitConstructorFactory(
             name, typeUnit.identity.value,
             typeUnit.parentType ? typeUnit.parentType.declarationIdentity.value : null,
-            parameters, parentArguments, prelude + defaults.code + parentSetup,
+            parameters, parentArguments, prelude + defaults.requireCode() + parentSetup,
             statements.expressions.generatedName("value")
         )
         return Es6CodeResult(code: initializer + factory)
@@ -203,8 +203,8 @@ class {
         if (!parentArguments.emitted) return parentArguments
         let parameters = parameterNames(functionUnit)
         return Es6CodeResult(code: units.emitConstructor(
-            parameters, statements.expressions.scopePrelude(functionUnit.statements()) + defaults.code + parentArguments.setup + "super(" + parentArguments.code + ");\n" +
-                delegation.code + body.code
+            parameters, statements.expressions.scopePrelude(functionUnit.statements()) + defaults.requireCode() + parentArguments.setup + "super(" + parentArguments.requireCode() + ");\n" +
+                delegation.requireCode() + body.requireCode()
         ))
     }
 
@@ -274,7 +274,7 @@ class {
         let methods = String[]
         let inherited = statements.expressions.emitParentTokens(loweredType)
         if (!inherited.emitted) return Es6TypeSectionsResult(diagnostic: inherited.diagnostic)
-        if (inherited.code.isNotEmpty) methods.add(inherited.code)
+        if (inherited.requireCode().isNotEmpty) methods.add(inherited.requireCode())
         for (functionUnit in loweredFunctions) {
             if (functionUnit.abstractFunction || (emptyFields && emptyFields.value == functionUnit.identity.value)) continue
             let method = functionUnit.constructorPlan ?
@@ -284,7 +284,7 @@ class {
                 ? emitTypeConstructorOverload(functionUnit, typeUnit)
                 : emitTypeMethod(functionUnit, typeUnit)
             if (!method.emitted) return Es6TypeSectionsResult(diagnostic: method.diagnostic)
-            methods.add(method.code)
+            methods.add(method.requireCode())
         }
         let classCode = units.emitClass(
             loweredType.identity.value,
@@ -303,7 +303,7 @@ class {
             }
             let fieldOwner = Es6NameMangler.mangle(field.canonicalOwner().value)
             staticFields += initializer.setup + fieldOwner + "." + Es6NameMangler.mangle(field.identity.value) +
-                " = " + initializer.code + ";\n"
+                " = " + initializer.requireCode() + ";\n"
         }
         var String metadata = emitMetadata(loweredType)
         let blocks = loweredType.functionUnits().filter({ _.identity.declarationKind == "static-initializer" })
