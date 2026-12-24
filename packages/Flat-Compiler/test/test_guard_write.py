@@ -127,6 +127,34 @@ class Main {
         self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
                    ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
 
+    def test_branch_setup_before_named_delegation(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let a = Item(true).value
+        let b = Item(false).value
+        external { console.log(#{a}, #{b}); }
+    }
+}
+'''
+        item = '''package probe
+class Item {
+    public construct(visible Int value, Int other) { external { console.log(#{other}); } }
+    public static mark(Int n) -> Int { external { console.log(#{n}); } return n }
+    public construct(Bool flag) {
+        let x = mark(1)
+        var Int n
+        if (flag) { n = mark(2) } else { n = mark(3) }
+        this(other: mark(4), value: mark(n + x))
+    }
+}
+'''
+        self.check(source, support=item, expected='1\n2\n4\n3\n4\n1\n3\n4\n4\n4\n3 4\n')
+        self.check(source, ('flow.unassigned', "local 'n' is not definitely assigned", (9, 42, 9, 43), (80, 81)),
+                   support=item.replace(' else { n = mark(3) }', ''), error_file='Item.flat')
+        self.check(source, ('binding.constructor-before-base', 'uninitialized receiver', (5, 12, 10, 6), (39, 94)),
+                   support=item.replace('n = mark(2)', 'n = this.value'), error_file='Item.flat')
+
     def test_native_prefix_into_conditional_delegation(self):
         source = '''package probe
 class Main {

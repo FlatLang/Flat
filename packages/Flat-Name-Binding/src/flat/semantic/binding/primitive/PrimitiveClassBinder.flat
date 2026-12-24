@@ -687,7 +687,7 @@ class {
             !sourceStatements[prefixCount].class.isOfType(PrimitiveConstructorDelegationSyntax.class)) prefixCount++
         if (delegationValues.isEmpty) prefixCount = 0
         let prefix = sourceStatements.take(prefixCount)
-        // Admit only the native-local setup form. Never move arbitrary user effects
+        // Keep the native-local setup form separate. Never move arbitrary user effects
         // across delegation, nor leave setup locals captured by a later body helper.
         var Bool nativeLocals = true
         for (statement in prefix) {
@@ -704,7 +704,9 @@ class {
             statement.class.isOfType(PrimitiveExternalStatementSyntax.class)) &&
             prefix.any({ _.class.isOfType(PrimitiveLocalDeclarationSyntax.class) }) &&
             prefixCount + 1 == sourceStatements.count
-        if (delegationValues.count > 1 || (prefixCount > 0 && !nativeSetup)) {
+        let localSetup = prefix.isNotEmpty && prefixCount + 1 == sourceStatements.count &&
+            prefix.first.class.isOfType(PrimitiveLocalDeclarationSyntax.class) && PrimitiveConstructorSetup.admits(prefix)
+        if (delegationValues.count > 1 || (prefixCount > 0 && !nativeSetup && !localSetup)) {
             throw Exception("Constructor delegation must be the single first statement" +
                 "; type=" + typeIdentity.value + "; constructor=" + identity.value +
                 "; source=" + syntax.range.snapshot.source.value +
@@ -738,10 +740,10 @@ class {
                 constructorSetupUnits.add(BoundFunctionUnit(identity, owner.name, SemanticTypes.unitType(),
                     setup.statements(), syntax.range))
             }
-            bodyBinding = PrimitiveControlStatementBinder(instanceLookup, decision ? this : null,
+            bodyBinding = PrimitiveControlStatementBinder(instanceLookup, (decision || localSetup) ? this : null,
                 identity, type).bind(
                 PrimitiveStatementSyntaxResult(sourceStatements.filter({
-                    !_.class.isOfType(PrimitiveConstructorDelegationSyntax.class)
+                    localSetup || !_.class.isOfType(PrimitiveConstructorDelegationSyntax.class)
                 })), syntax.range.snapshot,
                 locals, constructors, receiver, allFields, arrayGetter, arraySetter,
                 publishedFields, resolver, typeHierarchy, initializingOwner: typeIdentity
@@ -757,6 +759,18 @@ class {
                 throw Exception("Constructor decision must delegate or throw")
             constructorSetupUnits.add(BoundFunctionUnit(identity, owner.name, SemanticTypes.unitType(),
                 bodyBinding.statements(), syntax.range))
+        } else if (localSetup) {
+            // Bind the tail in its actual lexical scope, then keep the selected
+            // edge linear. No branch has transferred control before this point.
+            let values = bodyBinding.statements()
+            Object lastStatement = values.last
+            BoundConstructorTransfer transfer = (BoundConstructorTransfer)lastStatement
+            let setup = values.take(values.count - 1)
+            let flow = PrimitiveConstructorSetup()
+            flow.validate(prefix, setup)
+            flow.lowerExpressions(transfer.edge.argumentValues())
+            delegation = transfer.edge
+            constructorSetupUnits.add(BoundFunctionUnit(identity, owner.name, SemanticTypes.unitType(), setup, syntax.range))
         } else if (prefixCount > 0) {
             let setupStatements = bodyBinding.statements()
             var Int setupOrdinal
@@ -775,7 +789,7 @@ class {
             constructorSetupUnits.add(BoundFunctionUnit(identity, owner.name, SemanticTypes.unitType(),
                 setupStatements, syntax.range))
         } else statements.addAll(bodyBinding.statements())
-        if (delegationSyntax) {
+        if (delegationSyntax && !localSetup) {
             let value = (PrimitiveConstructorDelegationSyntax)delegationSyntax
             delegation = selectDelegation(value, identity, type, receiver, fields, locals)
         }

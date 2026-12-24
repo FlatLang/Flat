@@ -1,0 +1,73 @@
+package flat/semantic/binding/primitive
+
+import flat/bound
+import flat/compiler/models
+import flat/parser/flat
+import flat/semantic/binding/BindingDiagnostic
+
+/** Fall-through setup for a single trailing delegation. Only ordinary local
+ * stores establish assignment, never expression side effects or callback writes. */
+class extends BoundTreeLoweringPass {
+    var String[] pending = String[]
+    override public name() => "constructor-setup-assignment"
+    override public inputInvariant() => "bound local setup"
+    override public outputInvariant() => "assigned delegation inputs"
+
+    public static admits(PrimitiveStatementSyntax[] values) -> Bool {
+        for (statement in values) {
+            if (statement.class.isOfType(PrimitiveLocalDeclarationSyntax.class)) {
+                let local = (PrimitiveLocalDeclarationSyntax)statement
+                if (local.nativeScalarStorage || local.nativeArrayStorage) return false
+            } else if (statement.class.isOfType(PrimitiveIfSyntax.class)) {
+                let branch = (PrimitiveIfSyntax)statement
+                if (!admits(branch.thenValues()) || !admits(branch.elseValues())) return false
+            } else if (!statement.class.isOfType(PrimitiveAssignmentSyntax.class)) return false
+        }
+        return true
+    }
+
+    public validate(PrimitiveStatementSyntax[] sources, BoundStatement[] statements) {
+        if (sources.count != statements.count) throw Exception("Constructor setup statement mismatch")
+        var Int index
+        for (statement in statements) {
+            let source = sources[index++]
+            if (statement.class.isOfType(BoundLocalDeclarationStatement.class)) {
+                let local = (BoundLocalDeclarationStatement)statement
+                lowerExpression(local.initializer)
+                // A synthesized storage default is not a source assignment.
+                if (!((PrimitiveLocalDeclarationSyntax)source).initializer) pending.add(local.local.symbolIdentity.value)
+            } else if (statement.class.isOfType(BoundAssignmentStatement.class)) {
+                let store = (BoundAssignmentStatement)statement
+                lowerExpression(store.value)
+                if (store.target.symbolIdentity.symbolKind != "local") throw Exception("Constructor setup requires local storage")
+                pending = pending.filter({ _ != store.target.symbolIdentity.value })
+            } else if (statement.class.isOfType(BoundIfStatement.class)) {
+                let branch = (BoundIfStatement)statement
+                let syntax = (PrimitiveIfSyntax)source
+                lowerExpression(branch.condition)
+                let outer = pending
+                pending = String[]:addAll(outer)
+                validate(syntax.thenValues(), branch.thenValues())
+                let left = pending
+                pending = String[]:addAll(outer)
+                validate(syntax.elseValues(), branch.elseValues())
+                let right = pending
+                pending = outer.filter((key) => left.contains(key) || right.contains(key))
+            } else throw Exception("Invalid constructor setup statement")
+        }
+    }
+
+    override public lowerExpression(BoundExpression expression) -> BoundExpression {
+        if (!expression || pending.isEmpty) return expression
+        if (expression.class.isOfType(BoundReferenceExpression.class)) {
+            let read = (BoundReferenceExpression)expression
+            if (pending.contains(read.symbolIdentity.value)) throw PrimitiveContextBindingException(BindingDiagnostic(
+                "flow.unassigned", "Constructor setup local '#{read.name}' is not definitely assigned",
+                SyntaxIslandIdentity(read.range.snapshot, "constructor-setup", read.range.startTokenIndex), read.range))
+        }
+        if (expression.class.isOfType(BoundLambdaExpression.class)) {
+            for (capture in ((BoundLambdaExpression)expression).captureValues()) lowerExpression(capture)
+        }
+        return super.lowerExpression(expression)
+    }
+}

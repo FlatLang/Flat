@@ -554,6 +554,21 @@ testable class {
         expect(Object.referenceEquals(arguments.last, value)).toBe(true)
     }
 
+    async test `branch assignments before one named delegation keep a linear plan`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:setup"), "one")
+        let stream = Lexer().lex("class Choice { public construct(visible Int value, Int other) {} " +
+            "public construct(Bool flag) { let x = 1; var Int n; if (flag) { n = 2; } else { n = 3; } " +
+            "this(other: x, value: n); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let plan = unit.functionUnits().filter({ _.constructorFunction }).last.constructorPlan
+        expect(plan.conditional).toBe(false)
+        expect(plan.branchEdges().count).toBe(0)
+        expect(plan.delegationPath().count).toBe(2)
+        expect(plan.preBaseStatements()[2].class.isOfType(BoundIfStatement.class)).toBe(true)
+    }
+
     async test `constructor choices retain distinct checked edges and reject a cycle in either arm`() {
         let targets = ["this(n)", "this(false)"]
         for (target in targets) {

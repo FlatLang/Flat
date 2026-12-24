@@ -71,7 +71,10 @@ class {
                 let setup = setupUnits.firstOrNull((unit) => unit.identity.value == current.identity.value)
                 if (setup) {
                     let values = setup.statements()
-                    conditional = values.any({ _.class.isOfType(BoundIfStatement.class) }) && !current.parentConstructorCall
+                    // An if may only compute inputs for a later linear edge.
+                    let edges = BoundConstructorDelegation[]
+                    conditional = !current.parentConstructorCall &&
+                        BoundConstructorTransfer.collect(values, edges, linearPrefix: true) && edges.isNotEmpty
                     preBase.addAll(rewrite.lowerStatements(values))
                 }
                 let stageIdentity = BoundConstructorPlan.bodyInitializerIdentity(current.identity)
