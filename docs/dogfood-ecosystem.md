@@ -33,9 +33,9 @@ JSON `build` and `run` are repo-root argv arrays for separate operations; `null`
 
 ```sh
 # Representative targets, not part of the inventory check
- airship --use-links -f packages/Flat-Parser install test --flatc-runtime flat -t es6
+ airship --use-links -f packages/Flat-Parser install test --flatc-runtime flat -t es6 &&
  airship --use-links -f packages/Flat-Parser run test
- airship --use-links -f packages/Stability-Test install test --flatc-runtime flat -t es6 --runtime node
+ airship --use-links -f packages/Stability-Test install test --flatc-runtime flat -t es6 --runtime node &&
  airship --use-links -f packages/Stability-Test run test --target es6
  airship --use-links -f packages/Svg install --flatc-runtime flat -t es6
  mvn -f packages/Flat-ES6/pom.xml install

@@ -44,7 +44,7 @@ session `be12989b-866f-45c8-9ccf-96b55d08e7e2`, event 561).
 From the repository root, substitute each package name and serialize builds that share generated outputs:
 
 ```sh
-airship --use-links -f packages/<Package> install test -t es6
+airship --use-links -f packages/<Package> install test -t es6 &&
 airship --use-links -f packages/<Package> run test
 ```
 
@@ -53,7 +53,7 @@ stage's generated compiler. The harness uses the current stage's newly built
 Airship for both commands:
 
 ```sh
-airship --use-links -f packages/<Package> --flatc-runtime flat install test -t es6 --flatc-script "$COMPILER_SEED"
+airship --use-links -f packages/<Package> --flatc-runtime flat install test -t es6 --flatc-script "$COMPILER_SEED" &&
 airship --use-links -f packages/<Package> --flatc-runtime flat run test -t es6
 ```
 
