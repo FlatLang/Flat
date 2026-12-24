@@ -184,26 +184,17 @@ class {
     publishImport() -> ImportSyntaxIsland {
         let staticImport = retained.count > 1 && retained[1].value == "static"
         let start = staticImport ? 2 : 1
-        var Int aliasIndex = -1
-        var Int index = start
-
-        while (index < retained.count) {
-            if (retained[index].value == "as") {
-                aliasIndex = index
-                break
-            }
-            index++
-        }
-
-        let end = aliasIndex < 0 ? retained.count : aliasIndex
+        // Only the completed suffix is an alias; a path component may be named as.
+        let hasAlias = state == IMPORT_AFTER_ALIAS
+        let end = hasAlias ? retained.count - 2 : retained.count
         let components = String[]
-        index = start
+        var Int index = start
         while (index < end) {
             components.add(retained[index].value)
             index++
         }
         let name = components.join()
-        let alias = aliasIndex < 0 ? null : retained[aliasIndex + 1].value
+        let alias = hasAlias ? retained.last.value : null
         let island = ImportSyntaxIsland(
             identity("import"),
             range(),
@@ -246,7 +237,7 @@ class {
     }
 
     rejectSyntax(String message, Token? token = null) {
-        var SourceRange diagnosticRange = retained.isNotEmpty ? range() : null
+        var SourceRange? diagnosticRange = retained.isNotEmpty ? range() : null
         if (token && token.location && retained.isNotEmpty) {
             diagnosticRange = SourceRange(snapshot, retainedIndexes.first, lastTokenIndex + 1,
                 retained.first.location,

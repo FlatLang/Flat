@@ -6,5 +6,5 @@ import flat/compiler/models
 data class extends SyntaxIsland {
     visible String importedName
     visible Bool staticImport
-    visible String alias
+    visible String? alias
 }

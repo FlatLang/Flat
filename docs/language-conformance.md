@@ -22,6 +22,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 - README: Explicit static imports
 - Java: Import.decodeStatement
+- parse: FlatSyntaxMilestoneScanner: only a parsed alias suffix sets the import alias
+- parse: FlatSyntaxMilestoneScanner: missing or invalid import alias fails without publishing a plain import
 - parse: ImportParser: can parse import declaration
 - parse: ImportParser: only a complete import path publishes an AST node
 - parse: PackageParser: only a complete package path publishes an AST node
