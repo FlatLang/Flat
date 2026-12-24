@@ -51,6 +51,11 @@ jobs:
         with:
           prebuild-targets: es6
 
+      - name: Check Flat and native exception output
+        run: |
+          node airship.js --use-links -f packages/Flat-ES6/test/catch --flatc-runtime java --flatc-jar "$PWD/packages/Flat/target/flatc.jar" install probe -t es6
+          node packages/Flat-ES6/test/catch/test.cjs
+
       - name: Install Stability Test
         run: |
           node airship.js --use-links -f packages/Stability-Test install test -t es6
