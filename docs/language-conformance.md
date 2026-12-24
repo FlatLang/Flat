@@ -536,6 +536,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Lists, arrays and indexers
 
+- parse: FunctionCallParser: can generate node for function call with empty lambda argument
+
 - bind: primitive/PrimitiveExpressionBinder: only effect free array arguments inherit guarded parameter reads
 
 - README: Nullable declared array arguments

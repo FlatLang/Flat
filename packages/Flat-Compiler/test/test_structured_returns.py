@@ -308,23 +308,22 @@ class Main {
 import flat/ast
 import flat/datastruct/list/Array
 class Main {
-    public static take(Node[] nodes) -> Int => nodes.count
+    public take(Node[] nodes) -> Int => nodes.count
     public static main() {
         let item = LambdaNode()
-        let result = take([FunctionCallNode(), item, LocalScopeNode()])
+        let result = Main().take([FunctionCallNode(), item, LocalScopeNode()])
         external js { console.log(#{result}); }
     }
 }
 '''
         self.check(source, deps, '3\n')
         self.check(source.replace('item, LocalScopeNode()', 'Other()'), deps,
-                   error=('type.array-element-conversion', 8, 48, 55, 54, 57))
+                   error=('type.array-element-conversion', 8, 55, 62, 57, 60))
         self.check(source.replace('let item =', 'var LambdaNode? item ='), deps,
-                   error=('type.array-element-conversion', 8, 48, 52, 56, 57))
+                   error=('type.array-element-conversion', 8, 55, 59, 59, 60))
         existing = source.replace('let item = LambdaNode()', 'LambdaNode[] item = [LambdaNode()]')
-        self.check(existing.replace('let result = take([FunctionCallNode(), item, LocalScopeNode()])',
-                                    'Node[] result = item'), deps,
-                   error=('binding.local-initializer-type', 8, 9, 29, 48, 54))
+        self.check(existing.replace('[FunctionCallNode(), item, LocalScopeNode()]', 'item'), deps,
+                   error=('type.call-no-match', 8, 22, 28, 50, 53))
 
     def test_declared_array(self):
         deps = dict(Array=(PACKAGE / 'test-fixtures/field-array-literal/Array.flat').read_text(),

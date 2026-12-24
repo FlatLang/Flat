@@ -1,4 +1,4 @@
 package flat/ast
 
-data class implements Expression {
+data class extends Node implements Expression {
 }
