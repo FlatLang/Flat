@@ -111,3 +111,38 @@ class Renderer''').replace('BODY', '''let emitted = Emission(functionUnit.constr
         self.check(model, '0 42 false\n', main_source=MAIN)
         self.check(model.replace('Result(sections.code)', 'Result(emitted.sections.code)'), None,
                    "Unknown member 'code'", main_source=MAIN)
+
+    def test_static_initializer_and_plan(self):
+        source = harness.WRITER.with_name('Es6UnitOrchestrator.flat').read_text()
+        init = source.split('for (field in loweredType.fieldUnits().filter({ _.staticField })) {')[1].split('if (!initializer.emitted)')[0]
+        plan = source.split('var DeclarationIdentity? emptyFields = null')[1].split('if (loweredFunctions.any')[0]
+        model = '''package probe
+class Plan { visible Int fieldInitializer = 40 }
+class Method { public construct(visible Plan? constructorPlan = null) {} }
+class Field { public construct(visible Int? initializer = null) {} }
+class Renderer {
+    public emit(Int input) -> Int { return input }
+    public render(Method? constructor, Field[] values) -> Int {
+        var Int code
+PLAN
+                code += field
+        }
+        for (field in values) {
+INIT
+            code += initializer
+        }
+        return code
+    }
+}
+'''
+        main = '''package probe
+class Main {
+    public static main() {
+        let result = Renderer().render(Method(Plan()), [Field(), Field(2)])
+        let missing = Renderer().render(Method(), [Field()])
+        external { console.log(#{result}, #{missing}); }
+    }
+}
+'''
+        model = model.replace('PLAN', plan).replace('INIT', init.replace('statements.expressions.', ''))
+        self.check(model, '42 0\n', main_source=main)
