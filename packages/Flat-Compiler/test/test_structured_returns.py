@@ -73,6 +73,37 @@ class StructuredReturns(unittest.TestCase):
                                                           endColumn=end, startTokenIndex=token,
                                                           endTokenIndex=stop[0] if stop else token + 1))
 
+    def test_guarded_constructor_order(self):
+        source = '''package probe
+class Main {
+    public static endLocation(Token token) => token.location.column + 1
+    public static read(Token? token) -> Int {
+        if (token && token.location) {
+            let span = Span(token.location, endLocation(token))
+            return span.end
+        }
+        return 0
+    }
+    public static main() {
+        let hit = read(Token(Location(4)))
+        let miss = read(null)
+        external js { console.log(#{hit}, #{miss}); }
+    }
+}
+'''
+        deps = dict(Token='package probe\ndata class Token { visible Location location }',
+                    Span='package probe\ndata class Span { visible Location start\n visible Int end }',
+                    Location='package probe\ndata class Location { visible Int column }')
+        self.check(source, deps, '5 0\n')
+        member = 'binding.unresolved-member'
+        self.check(source.replace('token && token.location', 'true'), deps, error=(member, 6, 29, 43, 41, 44))
+        self.check(source.replace('endLocation(token)', 'token.missing'), deps, error=(member, 6, 45, 58, 49, 52))
+        earlier_call = source.replace('token.location, endLocation(token)', 'getLocation(token), token.location.column')
+        earlier_call = earlier_call.replace('    public static read',
+                                            '    public static getLocation(Token t) => t.location\n    public static read')
+        self.check(earlier_call, deps, error=(member, 7, 49, 63, 61, 64))
+        self.check(source.replace('endLocation(token)', 'null'), deps, error=('type.call-no-match', 6, 24, 50, 43, 51))
+
     def test_guarded_name_after_while(self):
         source = '''package probe
 class Main {

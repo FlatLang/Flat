@@ -2047,12 +2047,19 @@ class {
                 candidate.callableKind.value == "constructor" &&
                 candidate.name == value.name
             )
+            // Positional construction evaluates operands left to right. A later
+            // call cannot invalidate an earlier read; a getter or call already
+            // evaluated can invalidate mutable proofs for the remaining slots.
+            var LocalBinding[] argumentLocals = constructorCandidates.isEmpty ? locals : incomingLocals
             let arguments = BoundExpression[]
             let supplied = value.argumentValues()
             for (argument in supplied) {
                 let expected = argument.class.isOfType(PrimitiveArraySyntax.class) ?
                     PrimitiveNamedConstruction.positionalArrayContext(constructorCandidates, supplied.count, arguments.count) : null
-                arguments.add(classExpression(argument, receiver, fields, locals, callables, expected))
+                let operand = classExpression(argument, receiver, fields, argumentLocals, callables, expected)
+                arguments.add(operand)
+                if (constructorCandidates.isNotEmpty && !PrimitiveNullableLocalFlow.checkedStable(operand))
+                    argumentLocals = PrimitiveNullableLocalFlow.afterCall(argumentLocals)
             }
             if (constructorCandidates.isNotEmpty) {
                 for (candidate in constructorCandidates) PrimitiveClassParameters.requireTokens(

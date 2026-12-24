@@ -3857,6 +3857,10 @@ class {
                 candidate.callableKind.value == "constructor" && candidate.name == value.name &&
                 supplied.count <= candidate.parameterTypes().count &&
                 supplied.count >= candidate.parameterTypes().count - candidate.optionalParameterCount)
+            // Only positional constructors consume incoming proofs in source
+            // order. Other calls retain their existing contextual/lazy policy.
+            let orderedConstructor = constructorCall && possibleInstanceCandidates.isEmpty && contextualStaticCandidates.isEmpty
+            var LocalBinding[] operandLocals = orderedConstructor ? receiverLocals : locals
             var Int suppliedIndex
             for (argument in supplied) {
                 var SemanticType? nested = null
@@ -3891,7 +3895,7 @@ class {
                 } else {
                     var BoundExpression boundArgument
                     try {
-                        boundArgument = expression(argument, receiver, fields, locals, requiredArgumentType,
+                        boundArgument = expression(argument, receiver, fields, operandLocals, requiredArgumentType,
                             originalCallbackContract: scopedTypeResolver && contextualInstanceCandidates.count == 1 ?
                                 scopedTypeResolver.defaultCallbackContract(contextualInstanceCandidates.first, suppliedIndex) : null)
                     } catch (Exception error) {
@@ -3914,6 +3918,8 @@ class {
                             rejected.diagnostic.message + ": " + failure.name, failure.workIdentity,
                             argument.range, failure.candidateValues))
                     }
+                    if (orderedConstructor && !PrimitiveNullableLocalFlow.checkedStable(boundArgument))
+                        operandLocals = PrimitiveNullableLocalFlow.afterCall(operandLocals)
                     if (possibleInstanceCandidates.isEmpty && contextualStaticCandidates.count == 1 &&
                         suppliedIndex < contextualStaticCandidates.first.parameterTypes().count) {
                         let staticRequiredType = contextualStaticCandidates.first.parameterTypes()[suppliedIndex]
