@@ -740,12 +740,14 @@ class {
             let value = (PrimitiveConstructorDelegationSyntax)delegationSyntax
             let supplied = value.argumentValues()
             let named = value.namedArgumentValues()
+            // this(...) constructs the same applied owner even when no argument mentions its parameters.
+            let delegatedOwner = selfType(type)
             let candidates = constructors.filter((candidate) =>
                 candidate.callableKind.value == "constructor" &&
                 matchesOwner(candidate, type.value()) &&
                 candidate.identity.declaration.value != identity.value &&
                 (candidate.positionalLimit < 0 || supplied.count <= candidate.positionalLimit)
-            )
+            ).map((candidate) => contextualConstructor(candidate, delegatedOwner))
             let arguments = BoundExpression[]
             for (argumentSyntax in supplied) {
                 var SemanticType? expected = null
@@ -775,7 +777,9 @@ class {
                     owner.name, candidates, null,
                     arguments.map({ _.semanticType }), value.range
                 )
-                if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
+                if (!resolution.resolved) throw PrimitiveContextBindingException(BindingDiagnostic(
+                    resolution.diagnostic.code, resolution.diagnostic.message,
+                    SyntaxIslandIdentity(value.range.snapshot, "constructor-delegation", value.range.startTokenIndex), value.range))
                 let checked = CallTypeChecker.check(
                     resolution.selected, null, arguments.map({ _.semanticType }), value.range
                 )

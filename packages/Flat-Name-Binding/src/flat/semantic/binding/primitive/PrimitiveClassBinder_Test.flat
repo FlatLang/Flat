@@ -677,6 +677,18 @@ testable class {
         }
     }
 
+    async test `same owner delegation preserves generic arguments absent from the target inputs`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-delegation"), "one")
+        let stream = Lexer().lex("class Box<K, V> { public construct(Int size, Int width) {} public construct(K key, V value, Int size, Int width) { this(size, width) } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let constructors = unit.functionUnits().filter({ _.constructorFunction })
+        let plan = constructors.last.constructorPlan
+        expect(plan != null).toBe(true)
+        expect(plan.delegationPath().count).toBe(2)
+    }
+
     async test `delegating constructor cannot pass a named parameter positionally`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:label-required"), "one")
         let stream = Lexer().lex("class Box { construct(Int: size) {} construct() => this(2) }")

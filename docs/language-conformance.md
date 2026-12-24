@@ -172,6 +172,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: compact nullable constructor labels reject repeated nullable suffixes
 - driver: CompilerPackage: compact nullable constructor labels execute defaults and reject positional input
 - parse: PrimitiveClassParser: constructor colon requires a name at the next token
+- bind: primitive/PrimitiveClassBinder: same owner delegation preserves generic arguments absent from the target inputs
 - bind: primitive/PrimitiveClassBinder: delegating constructor cannot pass a named parameter positionally
 - type: OverloadResolver: constructor labels restrict positional applicability before ranking
 - README: Calls in constructor defaults

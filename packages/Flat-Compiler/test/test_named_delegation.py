@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -7,6 +8,48 @@ PACKAGE = Path(__file__).resolve().parents[1]
 
 
 class NamedDelegationTest(unittest.TestCase):
+    def test_generic_self_delegation(self):
+        box = """package probe
+class Box<K, V> {
+    public construct(visible Int size = 5, private Int width = 5) {}
+    public construct(K key, V value, Int size = 5, private Int width = 5) {
+        this(size, width)
+    }
+}
+"""
+        main = """package probe
+class Main { public static main() {
+    let size = Box<Bool, Bool>(true, false, 17).size
+    external { console.log(#{size}); }
+} }
+"""
+        for args in ('size, width', 'false, width', 'null, width'):
+            with tempfile.TemporaryDirectory() as tmp:
+                src, client = Path(tmp, 'Box.flat'), Path(tmp, 'Main.flat')
+                src.write_text(box.replace('this(size, width)', f'this({args})'))
+                client.write_text(main)
+                for i, files in enumerate(((src, client), (client, src))):
+                    with self.subTest(args=args, first=files[0].name):
+                        out = Path(tmp, f'{i}.js')
+                        result = subprocess.run(['node', PACKAGE / 'dist/es6/index.js', *files,
+                                                 '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                                cwd=tmp, capture_output=True, text=True, timeout=90)
+                        log = result.stdout + result.stderr
+                        if args == 'size, width':
+                            self.assertEqual(result.returncode, 0, log[-700:])
+                            self.assertEqual(subprocess.check_output(['node', out], text=True), '17\n')
+                            continue
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(out.exists())
+                        report = next(json.loads(line) for line in log.splitlines() if 'diagnostics.v1' in line)
+                        self.assertTrue(report['complete'])
+                        record, = report['records']
+                        self.assertEqual(record['code'], 'type.call-no-match')
+                        self.assertEqual(Path(record['source']).resolve(), src.resolve())
+                        self.assertEqual(record['range'], dict(startLine=5, endLine=5, startColumn=9,
+                                                               endColumn=15 + len(args), startTokenIndex=48,
+                                                               endTokenIndex=54))
+
     def test_evaluation_order_and_skipped_default(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / 'main.js'
