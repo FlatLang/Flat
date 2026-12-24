@@ -2700,6 +2700,24 @@ testable class {
         expect(method.statements().count).toBe(2)
     }
 
+    async test `scoped dependent default binds to a retained input`() {
+        let stream = Lexer().lex("class Worker { public sum(Int first, Int middle = first, Int last = 1) -> Int { return first + middle + last; } public run(Bool enabled) -> Int { if (enabled) { let result = sum(30, last: 5); return result; } return 0; } }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:scoped-default"), "one")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let type = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let method = type.functionUnits().firstOrNull({ _.name == "run" })
+        let branch = (BoundIfStatement)method.statements().first
+        let result = (BoundLocalDeclarationStatement)branch.thenValues().first
+        expect(result.initializer.expressionKind()).toBe("function-invocation")
+        let invocation = (BoundFunctionInvocationExpression)result.initializer
+        let lambda = (BoundLambdaExpression)invocation.functionValue
+        let first = (BoundLocalDeclarationStatement)lambda.statementValues().first
+        let middle = (BoundLocalDeclarationStatement)lambda.statementValues()[1]
+        let reference = (BoundReferenceExpression)middle.initializer
+        expect(reference.symbolIdentity.value).toBe(first.local.symbolIdentity.value)
+    }
+
     async test `binds omitted callback default in named instance call`() {
         let stream = Lexer().lex(
             "class Value { read(Int count = -1, next(Int value) = {}) -> Int { next(count); return count; } run() -> Int { return read(count: 7); } }"
