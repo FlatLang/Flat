@@ -121,6 +121,41 @@ class Main {
         self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
                    ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
 
+    def test_single_parent_guard(self):
+        source = '''package probe
+class Main {
+    public static check(File file) -> Bool {
+        if (file.exists) {
+            if (file.isDirectory) return true
+        } else {
+            let parent = file.getParent()
+            if (parent && parent.isDirectory) return file.mkdir()
+        }
+        return false
+    }
+    public static main() {
+        let root = File(true, true)
+        let a = check(root)
+        let b = check(File(true, false))
+        let c = check(File(false, false))
+        let d = check(File(false, false, File(false, false)))
+        let e = check(File(false, false, root))
+        external { console.log(#{a}, #{b}, #{c}, #{d}, #{e}); }
+    }
+}
+'''
+        file = '''package probe
+class File {
+    public construct(visible Bool exists, visible Bool isDirectory, visible File? owner = null) {}
+    public getParent() -> File? { external { console.log('parent'); } return owner }
+    public mkdir() -> Bool { external { console.log('mkdir'); } return true }
+}
+'''
+        extra = [('File.flat', file)]
+        self.check(source, extra=extra, expected='parent\nparent\nparent\nmkdir\ntrue false false false true\n')
+        self.check(source.replace('parent && parent.isDirectory', 'file.getParent().isDirectory'),
+                   ('binding.unresolved-member', "Unknown member 'isDirectory'", (8, 17, 8, 45), (43, 50)), extra=extra)
+
     def test_explicit_pair_callback_casts(self):
         source = '''package probe
 class Main {

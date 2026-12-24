@@ -540,16 +540,18 @@ class {
     }
 
     async checkFlatHome() => true {
-        let flatHomeFile = File("#{flatHome}")
-
-        if (!flatHomeFile.isDirectory) {
-            if (!flatHomeFile.getParent().isDirectory) {
-                log.error("Invalid FLAT_HOME directory location '#{flatHome}'")
-                return false
+        let home = flatHome
+        let flatHomeFile = File(home)
+        if (flatHomeFile.exists) {
+            if (flatHomeFile.isDirectory) return true
+        } else {
+            let parent = flatHomeFile.getParent()
+            if (parent && parent.isDirectory) {
+                return flatHomeFile.mkdir()
             }
-
-            flatHomeFile.mkdirs()
         }
+        log.error("Invalid FLAT_HOME directory location '#{home}'")
+        return false
     }
 
     public async getGitOriginUrl() -> String => null {

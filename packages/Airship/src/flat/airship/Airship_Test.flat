@@ -1235,6 +1235,47 @@ testable class {
         }
     }
 
+    test async `flat home only creates a missing leaf with a directory parent`() {
+        let root = File(".airship-home-#{Time.currentTimeMillis}")
+        root.mkdir()
+        let leaf = File(root, "home")
+        let missing = File(root, "missing/home")
+        let occupied = File(root, "file")
+        FileWriter(occupied):write("keep"):close()
+        external js {
+            const saved = Airship.flatHome;
+            const parent = File.prototype.getParent;
+            const check = async (path, expected, reads, absent) => {
+                Airship.flatHome = path;
+                let count = 0;
+                File.prototype.getParent = function () {
+                    count++;
+                    return absent ? flat_null : parent.call(this);
+                };
+                const valid = await Airship.prototype.checkFlatHome();
+                if (valid !== expected || count !== reads) throw new Error(`home validation: ${valid}, reads: ${count}`);
+            };
+        }
+        try {
+            external js {
+                await check(#{occupied.location}, false, 0, false);
+                await check(#{missing.location}, false, 1, false);
+                await check(#{leaf.location}, false, 1, true);
+            }
+            expect(occupied.isFile).toBe(true)
+            expect(File(root, "missing").exists).toBe(false)
+            expect(leaf.exists).toBe(false)
+            external js {
+                await check(#{leaf.location}, true, 1, false);
+                await check(#{leaf.location}, true, 0, false);
+            }
+            expect(leaf.isDirectory).toBe(true)
+        } finally {
+            external js { File.prototype.getParent = parent; Airship.flatHome = saved; }
+            root.delete(recursive: true)
+        }
+    }
+
     test `flat home reads once and only defaults an absent environment entry`() {
         native var Int reads
         external js {
