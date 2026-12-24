@@ -193,9 +193,10 @@ def restore_pair(root, stage, args):
 
 
 def update(root, state, stage, command, args):
-    current, previous = json.loads(state.read_text()) if state.exists() else (None, None)
+    has_state = state.exists()
+    current, previous = json.loads(state.read_text()) if has_state else (None, None)
     if command == 'install':
-        if current is not None:
+        if has_state:
             verified(root, current)  # Don't displace a good backup with damaged files.
         key = restore_pair(root, stage, args).name
         if key != current:

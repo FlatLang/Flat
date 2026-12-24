@@ -171,6 +171,19 @@ if (process.argv.includes('install')) {
         self.cli('rollback')
         self.assertEqual(self.cli('flatc'), '1')
 
+    def test_upgrade_preserves_backup_when_current_pin_is_null(self):
+        first = self.install()
+        self.compiler.write_text('console.log("2")')
+        self.install()
+        state = self.root / 'releases.json'
+        damaged = f'[null, "{first.name}"]'
+        state.write_text(damaged)
+        self.compiler.write_text('console.log("3")')
+        self.install(success=False)
+        self.assertEqual(state.read_text(), damaged)
+        self.assertEqual(Path(self.cli('rollback')), first)
+        self.assertEqual(self.cli('flatc'), '1')
+
     def test_modified_backup_not_activated(self):
         first = self.install()
         self.compiler.write_text('console.log("2")')
