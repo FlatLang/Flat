@@ -2385,8 +2385,9 @@ class {
                 // read from one retained receiver rather than constructor defaults.
                 let copyTarget = methods.isEmpty && value.memberName == "copy" && !value.safeAccess ?
                     dataCopyConstructor(candidateReceiverType) : null
-                if (copyTarget) methods.add(copyTarget)
-                let candidates = methods.filter((candidate) => candidate.parameterNames().isNotEmpty &&
+                let available = copyTarget ? CallableSignature[] : methods
+                if (copyTarget) available.add(copyTarget)
+                let candidates = available.filter((candidate) => candidate.parameterNames().isNotEmpty &&
                     candidate.parameterTypes().count >= positional + value.namedArgumentValues().count &&
                     value.namedArgumentValues().all((argument) => candidate.parameterNames().indexOf(argument.name) >= positional))
                 let checks = CallCheckResult[]
@@ -4763,21 +4764,24 @@ class {
     }
 
     dataCopyConstructor(SemanticType type) -> CallableSignature? => null {
-        if (!declarationContext || type.kind() != "user-class") return null
+        let context = declarationContext
+        if (!context || type.kind() != "user-class") return null
         let owner = (UserClassSemanticType)type
-        let syntax = declarationContext.classFor(owner.declarationIdentity)
+        let syntax = context.classFor(owner.declarationIdentity)
         if (!syntax || !syntax.dataClass || syntax.parentName || syntax.genericParameters().isNotEmpty) return null
         // The primary constructor must itself promote every stored input.
         // Additional computed properties do not participate in data copies.
-        let inputs = syntax.constructorValue.parameterValues()
+        let constructor = syntax.constructorValue
+        if (!constructor) return null
+        let inputs = constructor.parameterValues()
         if (inputs.isEmpty || syntax.fieldValues().any((field) => field.visibleField && !field.staticField &&
             !field.initializer && !field.dataIgnoreRange)) return null
         for (input in inputs) {
             if (!input.visibleParameter || input.nativeArrayStorage || input.nativeScalarStorage) return null
         }
         return constructors.firstOrNull((target) => target.callableKind.value == "constructor" &&
-            target.ownerType && target.ownerType.value() == owner.value() &&
-            target.identity.declaration.syntaxIdentity.ordinal == syntax.constructorValue.range.startTokenIndex)
+            matchesOwner(target, owner.value()) &&
+            target.identity.declaration.syntaxIdentity.ordinal == constructor.range.startTokenIndex)
     }
 
     /** Defaults belong to the selected declaration, never the caller's lexical receiver. */

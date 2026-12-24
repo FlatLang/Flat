@@ -121,6 +121,27 @@ class Main {
         self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
                    ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
 
+    def test_copy_receiver_and_source_order(self):
+        source = '''package probe
+class Main {
+    public static make() -> Entry { external { console.log('receiver'); } return Entry(7, 0, 0) }
+    public static mark(Int n) -> Int { external { console.log(#{n}); } return n }
+    public static main() {
+        let next = make().copy(last: mark(3), middle: mark(2))
+        let a = next.first
+        let b = next.middle
+        let c = next.last
+        external { console.log(#{a}, #{b}, #{c}); }
+    }
+}
+'''
+        entry = ('package probe\ndata class Entry { public construct(visible Int first, '
+                 'visible Int middle, visible Int last) {} }\n')
+        self.check(source, extra=[('Entry.flat', entry)], expected='receiver\n3\n2\n7 2 3\n')
+        for invalid in (entry.replace('data class', 'class'), entry.replace('visible Int first', 'private Int first')):
+            self.check(source, ('type.call-no-match', "No overload of 'copy'", (6, 20, 6, 63), (53, 73)),
+                       extra=[('Entry.flat', invalid)])
+
     def test_nested_data_copy(self):
         source = '''package probe
 class Main {
