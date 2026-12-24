@@ -50,6 +50,36 @@ class DelegationDiagnostic(unittest.TestCase):
             '    public static consume(BindingDiagnostic error) -> Int => error.code + error.message\n    public static main()')
         test_guard_write.GuardWrite.check(self, source, support=MODEL, expected='read\nread\n42 0\n')
 
+    def test_parent_name_survives_argument_binding(self):
+        method = BINDER.read_text().split('var BoundParentConstructorCall? parentCall', 1)[1]
+        guard = method.split('            let arguments = BoundExpression[]', 1)[0]
+        named = method.split('let edge = constructorEdge(', 1)[1].split(',', 1)[0]
+        direct = method.split('let parentResolution = OverloadResolver.resolve(', 1)[1].split(',', 1)[0]
+        source = '''package probe
+class Main {
+    public static touch() { external js { console.log("argument"); } }
+    public static bind(Signature? parentConstructor, Bool delegation, Bool decision, Bool named) -> Int {
+GUARD
+            touch()
+            if (named) return NAMED
+            return DIRECT
+        }
+        return 0
+    }
+    public static main() {
+        let a = bind(Signature(42), false, false, true)
+        let b = bind(Signature(43), false, false, false)
+        let c = bind(null, false, false, true)
+        let d = bind(Signature(1), true, false, false)
+        let e = bind(Signature(2), false, true, true)
+        external js { console.log(#{a}, #{b}, #{c}, #{d}, #{e}); }
+    }
+}
+'''.replace('GUARD', guard).replace('NAMED', named).replace('DIRECT', direct)
+        support = 'package probe\nclass Signature { public construct(visible Int name) {} }\n'
+        test_guard_write.GuardWrite.check(self, source, support=support,
+                                          expected='argument\nargument\n42 43 0 0 0\n')
+
     def test_repeated_lookup_is_not_guarded(self):
         source = MAIN.replace('BODY', '        if (resolution.diagnostic) return resolution.diagnostic.code')
         test_guard_write.GuardWrite.check(self, source, ('binding.unresolved-member', "Unknown member 'code'",

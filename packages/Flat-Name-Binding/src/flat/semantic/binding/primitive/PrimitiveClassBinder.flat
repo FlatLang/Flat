@@ -762,7 +762,8 @@ class {
         if (syntax.parentAfterBody && (!parentConstructor || delegation))
             throw Exception("Trailing super call requires a parent and cannot combine with this delegation")
         var BoundParentConstructorCall? parentCall
-        if (parentConstructor && !delegation && !decision) {
+        let selectedParent = parentConstructor
+        if (selectedParent && !delegation && !decision) {
             let arguments = BoundExpression[]
             for (argumentSyntax in syntax.parentArgumentValues()) {
                 arguments.add(expression(argumentSyntax, receiver, fields, locals))
@@ -770,11 +771,11 @@ class {
             let named = syntax.parentNamedArgumentValues()
             if (named.isNotEmpty || arguments.any({ _.semanticType.kind() == "string" })) {
                 for (label in named) arguments.add(expression(label.value, receiver, fields, locals))
-                let edge = constructorEdge(parentConstructor.name, directParentConstructors, arguments, named,
+                let edge = constructorEdge(selectedParent.name, directParentConstructors, arguments, named,
                     syntax.range, syntax.parentArgumentValues())
                 parentCall = BoundParentConstructorCall(edge.target, edge.argumentValues(), edge.argumentConversions(), syntax.range, edge.parameterSlots())
             } else {
-                let parentResolution = OverloadResolver.resolve(parentConstructor.name,
+                let parentResolution = OverloadResolver.resolve(selectedParent.name,
                     directParentConstructors, null, arguments.map({ _.semanticType }), syntax.range, typeHierarchy)
                 let parentDiagnostic = parentResolution.diagnostic
                 if (parentDiagnostic) {
