@@ -2364,6 +2364,39 @@ class {
                         candidate.name == value.memberName
                     ) : null
                 let candidateReceiverType = declaredString ? declaredString.ownerType : owner.semanticType
+                // A fully supplied, declaration-order named suffix needs no
+                // default or reorder setup. Specialize the generic receiver before
+                // binding the callback, but never discard names during lookup.
+                if (!value.safeAccess && candidateReceiverType.kind() == "generic-instance" &&
+                    value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) })) {
+                    let instance = (GenericInstanceSemanticType)candidateReceiverType
+                    let inputs = value.argumentValues()
+                    let positional = inputs.count
+                    for (argument in value.namedArgumentValues()) inputs.add(argument.value)
+                    let methods = appliedInstanceCandidates(instance, value.memberName, constructors, typeHierarchy, instanceLookup)
+                    let aligned = methods.filter((method) => {
+                        let names = method.parameterNames()
+                        if (names.count != inputs.count || method.lazyParameters().isNotEmpty) return false
+                        var Int slot = positional
+                        for (argument in value.namedArgumentValues()) {
+                            if (names[slot++] != argument.name) return false
+                        }
+                        return true
+                    })
+                    let call = PrimitiveMemberCallSyntax(value.range, value.receiver, value.memberName, inputs)
+                    let matches = CallCheckResult[]
+                    let invocations = BoundCallExpression[]
+                    checkCallbackCalls(call, aligned, SemanticType[], owner, candidateReceiverType,
+                        receiver, fields, locals, matches, invocations)
+                    let direct = matches.filter({ _.target.ownerType.value() == instance.declarationType.value() })
+                    let selected = OverloadResolver.resolveChecked(value.memberName, aligned,
+                        direct.isEmpty ? matches : direct, value.range)
+                    if (!selected.resolved) throw PrimitiveContextBindingException(BindingDiagnostic(
+                        selected.diagnostic.code, selected.diagnostic.message,
+                        SyntaxIslandIdentity(value.range.snapshot, "callback-call", value.range.startTokenIndex),
+                        selected.diagnostic.range))
+                    return invocations.firstOrNull({ _.target.identity.value == selected.selected.identity.value })
+                }
                 let candidates = constructors.filter((candidate) =>
                     candidate.callableKind.value == "instance-method" &&
                     candidate.ownerType.value() == candidateReceiverType.value() &&

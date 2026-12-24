@@ -366,8 +366,9 @@ class {
                     let howManyExtension1 = extensions.howMany({ extensions1.contains(_) })
                     let howManyExtension2 = extensions.howMany({ extensions2.contains(_) })
 
-                    extension1Score = howManyExtension1
-                    extension2Score = howManyExtension2
+                    // Each count is bounded by extensions.count (Int).
+                    extension1Score = (Int)howManyExtension1
+                    extension2Score = (Int)howManyExtension2
 
                     log.trace("|
                             Same score, checking howMany matches:

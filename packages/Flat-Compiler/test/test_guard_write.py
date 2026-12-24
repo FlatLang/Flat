@@ -121,6 +121,61 @@ class Main {
         self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
                    ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
 
+    def test_sort_score_narrowing(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let value = File(2).sort({
+            var Int first = 0
+            var Int second = 0
+            if (first == second) {
+                first = (Int)_a.howMany()
+                second = (Int)_b.howMany()
+            }
+            return second - first
+        })
+        external { console.log(#{value}); }
+    }
+}
+'''
+        file = '''package probe
+class File {
+    public construct(visible Int score) {}
+    public howMany() -> Long => score
+    public sort(comparator(File a, File b) -> Int) -> Int { return comparator(this, File(5)) }
+}
+'''
+        extra = [('File.flat', file)]
+        self.check(source, extra=extra, expected='3\n')
+        self.check(source.replace('(Int)', ''), ('type.call-no-match', "No overload of 'sort'",
+                                               (4, 21, 12, 11), (14, 60)), extra=extra)
+
+    def test_generic_callback_named_fallback(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let values = File<Int>(2)
+        let first = values.findIndex({ _ == 2 }, defaultReturnValue: 4)
+        let second = values.findIndex({ _ == 3 }, defaultReturnValue: 4)
+        external { console.log(#{first}, #{second}); }
+    }
+}
+'''
+        search = '''package probe
+class File<T> {
+    public construct(visible T item) {}
+    public findIndex(condition(T x) -> Bool, Int defaultReturnValue = -1) -> Int {
+        if (condition(item)) return 0
+        return defaultReturnValue
+    }
+}
+'''
+        extra = [('File.flat', search)]
+        self.check(source, extra=extra, expected='0 4\n')
+        for invalid in (source.replace('_ == 2', '_ +  2'), source.replace('defaultReturnValue:', 'unknownReturnValue:')):
+            self.check(invalid, ('type.call-no-match', "No overload of 'findIndex'",
+                                 (5, 21, 5, 72), (24, 38)), extra=extra)
+
     def test_canonical_text_match(self):
         source = '''package probe
 class Main {
