@@ -28,6 +28,36 @@ testable class {
         return contexts
     }
 
+    async test `implicit getter receives positional call around named call`() {
+        let sources = [
+            "class Text { public construct(visible Int count) {} public slice(Int start = 0, Int end = 0) -> Int { return count + start + end; } }",
+            "class Reader { visible Text name => Text(7)\n visible Int result => name.slice(name.slice(end: name.count)) }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:getter-receiver:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            if (!reader) throw Exception("Missing Reader type")
+            let result = reader.functionUnits().firstOrNull({ _.name == "result" })
+            if (!result) throw Exception("Missing result getter")
+            let statement = result.statements().first
+            let returned = (BoundReturnStatement)statement
+            let call = (BoundCallExpression)returned.value
+            let owner = call.receiver
+            if (!owner) throw Exception("Missing slice receiver")
+            let selected = (BoundCallExpression)owner
+            expect(call.target.name).toBe("slice")
+            expect(selected.target.name).toBe("name")
+        }
+    }
+
     async test `incompatible ancestor result rejects collection dispatch`() {
         let sources = collectionSources("Bool")
         for (index in 0..2) {

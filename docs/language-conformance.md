@@ -418,7 +418,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: negation waits for the imported extension predicate result
 - bind: primitive/PrimitiveClassPartitionBinder: inapplicable instance overload permits imported extension
 - bind: primitive/PrimitiveClassPartitionBinder: extension property calls imported method on lexical receiver
-- bind: primitive/PrimitiveClassPartitionBinder: implicit getter receives positional call around named call
+- bind: primitive/PrimitiveClassBinder: implicit getter receives positional call around named call
 - bind: primitive/PrimitiveClassPartitionBinder: constructor callback resolves implicit overload on applied self
 - bind: primitive/PrimitiveClassPartitionBinder: contextual instance callback preserves omitted trailing default
 - bind: primitive/PrimitiveClassPartitionBinder: extension field can receive a method call

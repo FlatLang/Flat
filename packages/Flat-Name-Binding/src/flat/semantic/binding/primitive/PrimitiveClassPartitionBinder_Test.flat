@@ -527,32 +527,6 @@ testable class {
         expect(method.returnType.value()).toBe(SemanticTypes.intType().value())
     }
 
-    async test `implicit getter receives positional call around named call`() {
-        let sources = [
-            "class Text { public construct(visible Int count) {} public slice(Int start = 0, Int end = 0) -> Int { return count + start + end; } }",
-            "class Reader { visible Text name => Text(7)\n visible Int result => name.slice(name.slice(end: name.count)) }"
-        ]
-        let contexts = PrimitiveSourceBindingContext[]
-        for (source in sources) {
-            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:getter-receiver:#{contexts.count}"), "one")
-            let stream = Lexer().lex(source)
-            stream.emit("start")
-            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
-            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
-        }
-        for (index in 0..2) {
-            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
-            let reader = units.firstOrNull({ _.identity.name == "Reader" })
-            let result = reader.functionUnits().firstOrNull({ _.name == "result" })
-            let statement = result.statements().first
-            let returned = (BoundReturnStatement)statement
-            let call = (BoundCallExpression)returned.value
-            let selected = (BoundCallExpression)call.receiver
-            expect(call.target.name).toBe("slice")
-            expect(selected.target.name).toBe("name")
-        }
-    }
-
     async test `extension getter supplies this before omitted sibling defaults`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:words"), "one")
         let methods = Lexer().lex("extension class Words { public Bool String.ready => check()\n public check(String this, Int start = 0) -> Bool { return start == 0; } }")
