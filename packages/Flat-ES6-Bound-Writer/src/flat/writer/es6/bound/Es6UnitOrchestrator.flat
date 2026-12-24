@@ -228,7 +228,9 @@ class {
         let implemented = typeUnit.metadata().filter({ _.metadataKind == "implements" })
         let identityValues = String[]
         for (entry in implemented) {
-            if (let identity = entry.declarationIdentity) identityValues.add(metadataLiteral(identity.value))
+            if (let identity = entry.declarationIdentity) {
+                identityValues.add(metadataLiteral(identity.value))
+            }
         }
         result += owner + ".__flatType.interfaceIdentities = [" + identityValues.join(", ") + "];\n"
         if (implemented.isNotEmpty) {
