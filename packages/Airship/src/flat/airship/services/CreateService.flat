@@ -309,7 +309,7 @@ class {
 
                 testable class {
                     test `can create`() {
-                        let value = #{classFile.name}()
+                        let #{classFile.name}? value = #{classFile.name}()
 
                         expect(value).toNotBe(null)
                     }
