@@ -2006,8 +2006,14 @@ class {
                 declarationContext?.lexicalType?.extensionModifierRange != null
             let receiver = capturedReceiver && !extensionInput ? BoundReferenceExpression(syntax.range,
                 capturedReceiver.semanticType, "this", capturedReceiver.identity) : null
-            var BoundExpression body = expression(syntax.body, receiver, fields, scoped)
-            body = PrimitiveStringAdapter.callbackResult(body, context.returnType, declarationContext, callables, hierarchy)
+            let effect = expression(syntax.body, receiver, fields, scoped)
+            let statements = BoundStatement[]
+            var BoundExpression body = effect
+            // Match expression binding: evaluate the checked expression once for a Unit callback.
+            if (context.returnType.kind() == "unit" && effect.semanticType.kind() != "unit") {
+                statements.add(BoundExpressionStatement(syntax.body.range, effect))
+                body = BoundLiteralExpression(syntax.range, SemanticTypes.unitType(), "null")
+            } else body = PrimitiveStringAdapter.callbackResult(body, context.returnType, declarationContext, callables, hierarchy)
             if (context.returnType.kind() != "generic-parameter" && context.returnType.kind() != "unknown" &&
                 context.returnType.value() != body.semanticType.value()) {
                 let conversion = TypeConversions.classify(body.semanticType, context.returnType, hierarchy: hierarchy)
@@ -2019,13 +2025,13 @@ class {
                 let selected = locals.reverse().firstOrNull({ _.name == local.name })
                 if (selected.identity.value == local.identity.value &&
                     !parameters.any({ _.name == local.name }) &&
-                    callbackReferences(body, local.identity.value)) {
+                    callbackReferences(effect, local.identity.value)) {
                     captures.add(BoundReferenceExpression(syntax.range, local.semanticType, local.name, local.identity))
                 }
             }
             return PrimitiveExpressionBindingResult(expression: BoundLambdaExpression(syntax.range,
                 FunctionSemanticType(parameters.map({ _.semanticType }), body.semanticType,
-                    context.asyncFunction), parameters, captures, body,
+                    context.asyncFunction), parameters, captures, body, statements,
                 declarationContract: originalContract ?: context,
                 resultBoxingConstructor: PrimitiveExpressionBinder.callbackBoxingConstructor(
                     body.semanticType, originalContract ?: context, declarationContext, callables)))
