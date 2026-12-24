@@ -740,6 +740,42 @@ testable class {
         expect(partition.tokenValues().last.value).toBe("}")
     }
 
+    test `body rejects missing and mismatched type headers`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-header"), "one")
+        let start = Location(lineNumber: 1, column: 1)
+        let range = SourceRange(snapshot, 0, 0, start, start)
+        let identity = SyntaxIslandIdentity(snapshot, "type-header", 0)
+        let body = TopLevelTypeBodySyntaxIsland(SyntaxIslandIdentity(snapshot, "type-body", 1),
+            range, identity, "class", "A")
+        let other = TopLevelTypeHeaderSyntaxIsland(SyntaxIslandIdentity(snapshot, "type-header", 2),
+            range, "class", "A", "class A")
+        var Int rejected
+        try { body.requireHeader(null) } catch (Exception error) {
+            expect(error.message).toBe("Flat source type body requires matching header")
+            rejected++
+        }
+        try { body.requireHeader(other) } catch (Exception error) {
+            expect(error.message).toBe("Flat source type body requires matching header")
+            rejected++
+        }
+        expect(rejected).toBe(2)
+    }
+
+    async test `adjacent implicit and named types consume distinct headers at capacity`() {
+        let stream = Lexer().lex("class {} class Named {} class {}")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:paired-headers"), "one")
+        let parts = FlatSourceTypePartitioner(maxTypeTokens: 4, maxTypes: 3).partition(tokens, snapshot)
+        expect(parts.count).toBe(3)
+        expect(parts[0].name).toBe(null)
+        expect(parts[1].name).toBe("Named")
+        expect(parts[2].name).toBe(null)
+        expect(parts[1].startTokenIndex).toBe(3)
+        expect(parts[2].startTokenIndex).toBe(7)
+        expect(parts[2].tokenValues().count).toBe(3)
+    }
+
     async test `enforces type count and token capacities`() {
         let source = "class First { constructor() {} } class Second { constructor() {} }"
         let stream = Lexer().lex(source)

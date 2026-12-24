@@ -73,6 +73,31 @@ class StructuredReturns(unittest.TestCase):
                                                           endColumn=end, startTokenIndex=token,
                                                           endTokenIndex=stop[0] if stop else token + 1))
 
+    def test_pending_header_reset(self):
+        source = '''package probe
+class Main {
+    public static read(Int id) -> Int {
+        var Header? header = Header(id)
+        let paired = header
+        if (!paired) return -1
+        if (paired.id != 7) return -2
+        header = null
+        if (header) return -3
+        return paired.id
+    }
+    public static main() {
+        let hit = read(7)
+        external js { console.log(#{hit}); }
+    }
+}
+'''
+        deps = dict(Header='package probe\ndata class Header { visible Int id }')
+        self.check(source, deps, '7\n')
+        self.check(source.replace('        if (!paired) return -1\n', ''), deps,
+                   error=('binding.unresolved-member', 6, 13, 22, 30, 33))
+        self.check(source.replace('return paired.id', 'return paired.missing'), deps,
+                   error=('binding.unresolved-member', 10, 16, 30, 58, 61))
+
     def test_qualified_child_constructor(self):
         source = '''package probe
 class Main {
