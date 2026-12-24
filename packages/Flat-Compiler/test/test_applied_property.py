@@ -11,7 +11,11 @@ PROPERTY = PACKAGE.parent / 'Flat-Name-Binding/src/flat/semantic/binding/primiti
 MODEL = '''package probe
 class Type { public construct(visible Int id) {} public value() -> Int { return id } }
 class Owner { public construct(visible Type declarationType) {} }
-class Kind { visible String value => "instance-method" }
+class Origin { visible Int ordinal => 0 visible Int startTokenIndex => 0 visible Kind snapshot => Kind() }
+class Declaration { visible Origin syntaxIdentity => Origin() }
+class Method { visible Origin range => Origin() visible Bool publicMethod => true visible Bool propertyGetter => true }
+class Syntax { public methodValues() -> Method[] => [Method()] }
+class Kind { visible Declaration declaration => Declaration() visible String value => "instance-method" }
 class Access { visible String memberName => "ready" }
 class Inputs { visible Bool isEmpty => true }
 class GenericDeclaration {}
@@ -32,6 +36,10 @@ MAIN = '''package probe
 class Main {
     public static matches(CallableSignature[] constructors, Owner owner, Access access) -> Bool {
         let field = false
+        let externalRead = true
+        var Bool inaccessible = false
+        var Bool ordinary = false
+        let syntax = Syntax()
         PREDICATE
         return getter != null
     }
@@ -77,6 +85,6 @@ class AppliedProperty(unittest.TestCase):
                         self.assertEqual(record['code'], 'semantic.primitive-expression')
                         self.assertEqual(record['message'], "No overload of 'value' accepts the supplied receiver and arguments")
                         self.assertEqual(Path(record['source']).resolve(), main.resolve())
-                        self.assertEqual(record['range'], dict(startLine=9, startColumn=25,
-                                                               endLine=9, endColumn=46,
-                                                               startTokenIndex=54, endTokenIndex=59))
+                        self.assertEqual(record['range'], dict(startLine=13, startColumn=25,
+                                                               endLine=13, endColumn=46,
+                                                               startTokenIndex=74, endTokenIndex=79))

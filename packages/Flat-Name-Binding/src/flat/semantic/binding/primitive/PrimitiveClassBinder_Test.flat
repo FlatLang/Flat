@@ -64,6 +64,7 @@ testable class {
         expect(getters.count).toBe(2)
         expect(getters.first.returnType.value()).toBe("primitive:Int")
         expect(getters.first.range.startTokenIndex < getters.last.range.startTokenIndex).toBe(true)
+        for (getter in getters) expect(getter.identity.syntaxIdentity.ordinal).toBe(getter.range.startTokenIndex)
         expect(methods.last.name).toBe("read")
     }
 

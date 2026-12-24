@@ -83,6 +83,24 @@ class SafeAppliedField(unittest.TestCase):
         self.check(MAIN, getter.replace('=> stored', '=> stored\n public Value value => stored'),
                    'binding.ambiguous-member')
 
+    def test_indexer_getter_visibility(self):
+        getter = PAIR.replace('public Value value) {}', 'public Value stored) {}\n public Value value => stored\n')
+        self.check(INDEX, getter)
+        self.check(INDEX, getter.replace('public Value value', 'private Value value'),
+                   'binding.inaccessible-member', (38, 57, 37, 43))
+
+    def test_safe_getter_candidates(self):
+        model = PAIR.replace('public Value value) {}', 'public Value stored, public Value other) {}\n BODY\n')
+        main = MAIN.replace('true, 42', 'true, 42, 13')
+        getter = 'public Value value => stored'
+        for other in ('private Value value => other', 'public static Int value => 9',
+                      'public value() -> Value => other'):
+            for members in ((getter, other), (other, getter)):
+                self.check(main, model.replace('BODY', '\n '.join(members)))
+        self.check(main, model.replace('BODY', 'public value() -> Value => other'), 'binding.unresolved-member')
+        self.check(main, model.replace('BODY', 'private value() -> Value => stored'), 'binding.inaccessible-member')
+        self.check(main, model.replace('BODY', 'public static Int value => 9'), 'type.call-no-match')
+
     def test_applied_trait_default(self):
         model = """package probe
 class Pair<A,B> { public construct(public A key, public B value) {} }

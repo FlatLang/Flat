@@ -190,44 +190,11 @@ class {
         }
         arrayGetter = null
         arraySetter = null
-        if (syntax.arrayOverrideValues().isNotEmpty) {
-            let override = syntax.arrayOverrideValues().first
-            let indexType = typeOf(override.indexParameter.typeName)
-            let elementType = override.elementTypeName == "inferred"
-                ? SemanticTypes.unknownType() : typeOf(override.elementTypeName)
-            let ownerGenerics = classParameters.isNotEmpty ? GenericDeclaration(
-                typeIdentity, classParameters, type
-            ) : null
-            if (override.getterValues().isNotEmpty) {
-                let identity = DeclarationIdentity(
-                    SyntaxIslandIdentity(
-                        override.range.snapshot, "array-getter", override.range.startTokenIndex
-                    ),
-                    "array-getter", "getAt"
-                )
-                let getter = CallableSignature(
-                    SymbolIdentity(identity, "array-getter"), "getAt",
-                    CallableKind("instance-method"), [indexType], elementType, type,
-                    ownerGenericDeclaration: ownerGenerics
-                )
-                arrayGetter = getter
-                constructors.add(getter)
-            }
-            if (override.setterValues().isNotEmpty) {
-                let identity = DeclarationIdentity(
-                    SyntaxIslandIdentity(
-                        override.range.snapshot, "array-setter", override.range.startTokenIndex
-                    ),
-                    "array-setter", "setAt"
-                )
-                let setter = CallableSignature(
-                    SymbolIdentity(identity, "array-setter"), "setAt",
-                    CallableKind("instance-method"), [indexType, elementType],
-                    SemanticTypes.unitType(), type, ownerGenericDeclaration: ownerGenerics
-                )
-                arraySetter = setter
-                constructors.add(setter)
-            }
+        let overrides = syntax.arrayOverrideValues()
+        if (overrides.isNotEmpty) {
+            prepareAccessors(overrides.first, typeIdentity, type)
+            if (arrayGetter && !constructors.any({ _.identity.value == arrayGetter.identity.value })) constructors.add(arrayGetter)
+            if (arraySetter && !constructors.any({ _.identity.value == arraySetter.identity.value })) constructors.add(arraySetter)
         }
         for (method in syntax.methodValues()) {
             if (method.abstractMethod && !syntax.abstractClass)
@@ -448,7 +415,6 @@ class {
         }
         // Keep inferred accessors first. A typed accessor can use its published
         // signature while a same-owner call in its body awaits return inference.
-        let overrides = syntax.arrayOverrideValues()
         let pendingAccessors = PrimitiveArrayOverrideSyntax[]
         let accessorGroups = BoundFunctionUnit[][]
         for (override in overrides) {
@@ -985,9 +951,53 @@ class {
         return owner && owner.value() == expectedOwner
     }
 
+    prepareAccessors(PrimitiveArrayOverrideSyntax override, DeclarationIdentity typeIdentity, UserClassSemanticType type) {
+        arrayGetter = null
+        arraySetter = null
+        let indexType = typeOf(override.indexParameter.typeName)
+        let elementType = override.elementTypeName == "inferred"
+            ? SemanticTypes.unknownType() : typeOf(override.elementTypeName)
+        let ownerGenerics = classParameters.isNotEmpty ? GenericDeclaration(
+            typeIdentity, classParameters, type
+        ) : null
+        if (override.getterValues().isNotEmpty) {
+            let identity = DeclarationIdentity(
+                SyntaxIslandIdentity(
+                    override.range.snapshot, "array-getter", override.range.startTokenIndex
+                ),
+                "array-getter", "getAt"
+            )
+            let getter = CallableSignature(
+                SymbolIdentity(identity, "array-getter"), "getAt",
+                CallableKind("instance-method"), [indexType], elementType, type,
+                ownerGenericDeclaration: ownerGenerics
+            )
+            arrayGetter = getter
+        }
+        if (override.setterValues().isNotEmpty) {
+            let identity = DeclarationIdentity(
+                SyntaxIslandIdentity(
+                    override.range.snapshot, "array-setter", override.range.startTokenIndex
+                ),
+                "array-setter", "setAt"
+            )
+            let setter = CallableSignature(
+                SymbolIdentity(identity, "array-setter"), "setAt",
+                CallableKind("instance-method"), [indexType, elementType],
+                SemanticTypes.unitType(), type, ownerGenericDeclaration: ownerGenerics
+            )
+            arraySetter = setter
+        }
+    }
+
     bindAccessors(PrimitiveArrayOverrideSyntax override, BoundFunctionUnit[] functions,
         DeclarationIdentity typeIdentity, UserClassSemanticType type,
         BoundFieldUnit[] fields, BoundFieldUnit[] parentFields) {
+        // Only the primary indexer supplies the lexical this[index] signature.
+        let primaryGetter = arrayGetter
+        let primarySetter = arraySetter
+        let secondary = override.range.startTokenIndex != boundSyntax.arrayOverrideValues().first.range.startTokenIndex
+        if (secondary) prepareAccessors(override, typeIdentity, type)
         let getter = arrayGetter
         if (getter) functions.add(bindArrayOverrideAccessor(
             override, getter, typeIdentity, type, fields, parentFields,
@@ -998,6 +1008,10 @@ class {
             override, setter, typeIdentity, type, fields, parentFields,
             override.setterValues(), true
         ))
+        if (secondary) {
+            arrayGetter = primaryGetter
+            arraySetter = primarySetter
+        }
     }
 
     bindArrayOverrideAccessor(
@@ -1039,11 +1053,14 @@ class {
         let allFields = BoundFieldUnit[]
         allFields.addAll(fields)
         allFields.addAll(inheritedFields)
+        let resolver = PrimitiveStructuralTypeResolver(callables: constructors, classGenericParameters: classParameters,
+            receiverType: type, interfaces: interfaces, declarationContext: declarationContext,
+            lookupRange: syntax.range, hierarchy: typeHierarchy)
         if (syntax.elementTypeName == "inferred" && !setter) {
             let inferredResult = PrimitiveControlStatementBinder(instanceLookup).bind(
                 PrimitiveStatementSyntaxResult(syntaxStatements),
                 syntax.range.snapshot, locals, constructors, receiver, allFields,
-                arrayGetter, arraySetter, publishedFields
+                arrayGetter, arraySetter, publishedFields, resolver, typeHierarchy
             ).statements()
             let inferredType = firstReturnType(inferredResult)
             if (!inferredType) throw Exception("Inferred array override requires return value")
@@ -1059,7 +1076,7 @@ class {
         let bound = PrimitiveControlStatementBinder(instanceLookup).bind(
             PrimitiveStatementSyntaxResult(syntaxStatements),
             syntax.range.snapshot, locals, constructors, receiver, allFields,
-            arrayGetter, arraySetter, publishedFields
+            arrayGetter, arraySetter, publishedFields, resolver, typeHierarchy
         ).statements()
         validateReturns(
             bound, effectiveSignature.name, effectiveSignature.returnType, false

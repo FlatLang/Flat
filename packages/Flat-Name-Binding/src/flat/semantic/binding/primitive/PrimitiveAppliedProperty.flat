@@ -25,6 +25,12 @@ class {
                 let field = publishedFields.firstOrNull((candidate) => !candidate.staticField &&
                     candidate.name == access.memberName &&
                     candidate.canonicalOwner().value == owner.declarationType.declarationIdentity.value)
+                let identity = owner.declarationType.declarationIdentity
+                var PrimitiveClassSyntax? syntax = null
+                if (access.safeAccess && context && !field) syntax = context.classFor(identity)
+                let externalRead = !lexicalOwner || lexicalOwner.declarationIdentity.value != identity.value
+                var Bool inaccessible
+                var Bool ordinary
                 // Fields need the generic declaration; otherwise require a unique getter.
                 var CallableSignature? property = null
                 var GenericDeclaration? genericOwner = null
@@ -36,12 +42,32 @@ class {
                         if (genericOwner) break
                     } else if (candidate.callableKind.value == "instance-method" &&
                         candidate.name == access.memberName && candidate.parameterTypes().isEmpty) {
+                        if (syntax) {
+                            let origin = candidate.identity.declaration.syntaxIdentity
+                            var Bool skip = false
+                            for (method in syntax.methodValues()) {
+                                if (method.range.snapshot.value != origin.snapshot.value || method.range.startTokenIndex != origin.ordinal) continue
+                                if (externalRead && !method.publicMethod) {
+                                    inaccessible = true
+                                    skip = true
+                                } else if (!method.propertyGetter) {
+                                    ordinary = true
+                                    skip = true
+                                }
+                                break
+                            }
+                            if (skip) continue
+                        }
                         if (property && property.identity.value != candidate.identity.value)
                             throw PrimitiveClassBinder.memberFailure(access, "binding.ambiguous-member",
                                 "Ambiguous getter '#{access.memberName}'")
                         property = candidate
                     }
                 }
+                if (!property && inaccessible) throw PrimitiveClassBinder.memberFailure(access,
+                    "binding.inaccessible-member", "Getter '#{access.memberName}' is not visible")
+                if (!property && ordinary) throw PrimitiveClassBinder.memberFailure(access,
+                    "binding.unresolved-member", "Unknown getter '#{access.memberName}'")
                 let getter = property
                 if (selected && (field || getter)) throw PrimitiveClassBinder.memberFailure(access,
                     "binding.ambiguous-member", "Ambiguous inherited member '#{access.memberName}'")
@@ -59,19 +85,6 @@ class {
                         receiver, field.name, field.identity, safeAccess: access.safeAccess)
                     selected = read
                 } else if (getter) {
-                    let identity = owner.declarationType.declarationIdentity
-                    if (access.safeAccess && context && (!lexicalOwner || lexicalOwner.declarationIdentity.value != identity.value)) {
-                        let syntax = context.classFor(identity)
-                        let origin = getter.identity.declaration.syntaxIdentity
-                        if (syntax) {
-                            for (method in syntax.methodValues()) {
-                                if (method.range.snapshot.value != origin.snapshot.value || method.range.startTokenIndex != origin.ordinal) continue
-                                if (method.propertyGetter && !method.publicMethod)
-                                    throw PrimitiveClassBinder.memberFailure(access, "binding.inaccessible-member",
-                                        "Getter '#{access.memberName}' is not visible")
-                            }
-                        }
-                    }
                     let target = getter.instantiateReceiver(owner)
                     let checked = CallTypeChecker.check(target, appliedReceiver, SemanticType[], access.range, typeHierarchy)
                     let diagnostic = checked.diagnostic
