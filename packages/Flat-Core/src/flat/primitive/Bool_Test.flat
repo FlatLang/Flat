@@ -45,6 +45,8 @@ testable class {
     test `boolean text round trips both values`() {
         expect(Bool.toString(false)).toBe("false")
         expect(Bool.toString(true)).toBe("true")
+        expect("flag=" + false).toBe("flag=false")
+        expect("flag=" + true).toBe("flag=true")
         expect(Bool.fromString("false")).toBe(false)
         expect(Bool.fromString("true")).toBe(true)
         expect(Bool.fromString("TRUE")).toBe(false)
