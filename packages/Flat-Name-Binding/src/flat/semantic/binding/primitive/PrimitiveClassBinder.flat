@@ -286,7 +286,7 @@ class {
             let methodReturnType = PrimitiveStructuralTypeResolver(interfaces: interfaces).fallbackResultType(
                 method, declaredMethodReturnType)
             let existing = constructors.firstOrNull((candidate) =>
-                candidate.identity.declaration.value == methodIdentity.value && candidate.ownerType && candidate.ownerType.value() == type.value()
+                candidate.identity.declaration.value == methodIdentity.value && matchesOwner(candidate, type.value())
             )
             let methodGenerics = methodParametersFor(method, methodIdentity)
             if (!existing) constructors.add(CallableSignature(
@@ -736,7 +736,7 @@ class {
             let named = value.namedArgumentValues()
             let candidates = constructors.filter((candidate) =>
                 candidate.callableKind.value == "constructor" &&
-                candidate.ownerType.value() == type.value() &&
+                matchesOwner(candidate, type.value()) &&
                 candidate.identity.declaration.value != identity.value &&
                 (candidate.positionalLimit < 0 || supplied.count <= candidate.positionalLimit)
             )
@@ -900,9 +900,9 @@ class {
         return PrimitiveOpaqueCodeBinder().bind(syntax, locals)
     }
 
-    matchesArrayOwner(CallableSignature signature, String indexedOwner) -> Bool {
+    matchesOwner(CallableSignature signature, String expectedOwner) -> Bool {
         let owner = signature.ownerType
-        return owner && owner.value() == indexedOwner
+        return owner && owner.value() == expectedOwner
     }
 
     bindArrayOverrideAccessor(
@@ -1048,8 +1048,7 @@ class {
             return awaitSameOwnerExpression(((PrimitiveAssignmentConditionSyntax)value).assignment.value, type, shadowed)
         if (value.class.isOfType(PrimitiveCallSyntax.class)) {
             let call = (PrimitiveCallSyntax)value
-            let candidates = constructors.filter((candidate) => candidate.ownerType &&
-                candidate.ownerType.value() == type.value() &&
+            let candidates = constructors.filter((candidate) => matchesOwner(candidate, type.value()) &&
                 (candidate.callableKind.value == "instance-method" ||
                     candidate.callableKind.value == "static-method") && candidate.name == call.name &&
                 call.argumentValues().count + call.namedArgumentValues().count >=
@@ -1160,7 +1159,7 @@ class {
             if (!locals.any({ _.name == field.name })) locals.add(field)
         }
         let publishedSignature = constructors.firstOrNull((candidate) =>
-            candidate.identity.declaration.value == identity.value && candidate.ownerType && candidate.ownerType.value() == type.value()
+            candidate.identity.declaration.value == identity.value && matchesOwner(candidate, type.value())
         )
         let publishedInferredReturn = syntax.inferredReturnType && publishedSignature &&
             publishedSignature.returnType.kind() != "unknown"
@@ -3040,10 +3039,10 @@ class {
                     ? ((GenericInstanceSemanticType)indexedType).declarationType.value()
                     : indexedType.value()
                 let localGetter = arrayGetter
-                let getter = localGetter && matchesArrayOwner(localGetter, indexedOwner)
+                let getter = localGetter && matchesOwner(localGetter, indexedOwner)
                     ? localGetter : constructors.firstOrNull((candidate) =>
                         candidate.identity.symbolKind == "array-getter" &&
-                        matchesArrayOwner(candidate, indexedOwner)
+                        matchesOwner(candidate, indexedOwner)
                     )
                 if (getter) {
                     return PrimitiveStringAdapter.indexedRead(value, indexedReceiver, index, getter,
