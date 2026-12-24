@@ -2707,14 +2707,21 @@ testable class {
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let type = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
         let method = type.functionUnits().firstOrNull({ _.name == "run" })
-        let branch = (BoundIfStatement)method.statements().first
-        let result = (BoundLocalDeclarationStatement)branch.thenValues().first
+        let branchObject = (Object)method.statements().first
+        let branch = (BoundIfStatement)branchObject
+        let resultObject = (Object)branch.thenValues().first
+        let result = (BoundLocalDeclarationStatement)resultObject
         expect(result.initializer.expressionKind()).toBe("function-invocation")
-        let invocation = (BoundFunctionInvocationExpression)result.initializer
-        let lambda = (BoundLambdaExpression)invocation.functionValue
-        let first = (BoundLocalDeclarationStatement)lambda.statementValues().first
-        let middle = (BoundLocalDeclarationStatement)lambda.statementValues()[1]
-        let reference = (BoundReferenceExpression)middle.initializer
+        let invocationObject = (Object)result.initializer
+        let invocation = (BoundFunctionInvocationExpression)invocationObject
+        let lambdaObject = (Object)invocation.functionValue
+        let lambda = (BoundLambdaExpression)lambdaObject
+        let firstObject = (Object)lambda.statementValues().first
+        let first = (BoundLocalDeclarationStatement)firstObject
+        let middleObject = (Object)lambda.statementValues()[1]
+        let middle = (BoundLocalDeclarationStatement)middleObject
+        let referenceObject = (Object)middle.initializer
+        let reference = (BoundReferenceExpression)referenceObject
         expect(reference.symbolIdentity.value).toBe(first.local.symbolIdentity.value)
     }
 
