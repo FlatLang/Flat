@@ -516,6 +516,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Explicit await on async calls
 - Java: annotations/AwaitAnnotation.validate
 - parse: PrimitiveExpressionParser: await spans the receiver chain before binary operators
+- parse: PrimitiveControlStatementParser: await starts a statement after a complete initializer and owns its call
 - bind: primitive/PrimitiveClassBinder: explicit await retains the selected async call and rejects sync contexts
 - README: Explicit async callback blocks
 - parse: PrimitiveStatementParser: async callback locals preserve name signature and source extent

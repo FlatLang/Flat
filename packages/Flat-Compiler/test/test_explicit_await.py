@@ -47,6 +47,50 @@ class ExplicitAwaitTests(unittest.TestCase):
                                  timeout=10, check=True, capture_output=True, text=True)
             self.assertEqual(run.stdout.splitlines(), ['lookup 7', 'get', 'tick', 'result 42', 'next', 'caught'])
 
+    def test_statement_after_initializer_awaits_once_and_propagates(self):
+        main = '''package probe
+class Main {
+    public static async main() {
+        let worker = Worker()
+        await worker.run()
+        external js { console.log('done'); }
+    }
+}
+'''
+        worker = '''package probe
+class Worker {
+    public async run() {
+        let code = 42
+        await execute(code)
+        external js { console.log('checked'); }
+    }
+    async execute(Int code) {
+        external js { await Promise.resolve(); console.log('execute', #{code}); if (#{code} !== 42) throw Error('assertion failed'); }
+    }
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp, 'Main.flat'), Path(tmp, 'Worker.flat')
+            a.write_text(main)
+            for value in (42, 41):
+                b.write_text(worker.replace('code = 42', f'code = {value}'))
+                for first, last in ((a, b), (b, a)):
+                    with self.subTest(value=value, first=first.name):
+                        out = Path(tmp, f'{first.stem}-{value}.js')
+                        result = subprocess.run(['node', CLI, first, last, '-target', 'es6', '-main',
+                                                 'probe/Main', '-o', out], cwd=tmp, capture_output=True,
+                                                text=True, timeout=60)
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        run = subprocess.run(['node', '--unhandled-rejections=strict', out], cwd=tmp,
+                                             timeout=10, capture_output=True, text=True)
+                        if value == 42:
+                            self.assertEqual(run.returncode, 0, run.stderr)
+                            self.assertEqual(run.stdout.splitlines(), ['execute 42', 'checked', 'done'])
+                        else:
+                            self.assertNotEqual(run.returncode, 0)
+                            self.assertEqual(run.stdout.splitlines(), ['execute 41'])
+                            self.assertIn('assertion failed', run.stderr)
+
     def test_invalid_await_does_not_emit(self):
         for before, after, diagnostic in [
             ('async main()', 'main()', 'async function'),

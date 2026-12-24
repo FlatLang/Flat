@@ -99,6 +99,11 @@ class {
                 tokens[start + 1].value == "var")) {
             return parseLocal(start, end)
         }
+        if (first == "await") {
+            let awaited = expression(start, end)
+            if (!awaited.class.isOfType(PrimitiveUnarySyntax.class)) syntax("Expected awaited call", start, end)
+            return PrimitiveExpressionStatementSyntax(range(start, end), awaited)
+        }
         if (first == "return") return parseReturn(start, end)
         if (first == "break") {
             if (end - start != 1) syntax("Unexpected token after break", start + 1, end)

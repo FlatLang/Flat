@@ -545,7 +545,7 @@ class {
     statementStart(Int tokenIndex) -> Bool {
         if (tokenIndex >= tokens.count) return false
         let value = tokens[tokenIndex].value
-        if (value == "++" || value == "--") return true
+        if (value == "++" || value == "--" || value == "await") return true
         if (value == "let" || value == "var" || value == "return" ||
             value == "fallthrough" || value == "break" || value == "continue" || value == "throw" || value == "native") return true
         if (tokens[tokenIndex].type != Token.Type.IDENTIFIER ||
@@ -640,7 +640,7 @@ class {
             value == "/=" || value == "%="
 
     expressionContinuation(String value) -> Bool =>
-        value == "=" || value == "." || value == "," || value == "return" || value == "else" ||
+        value == "await" || value == "=" || value == "." || value == "," || value == "return" || value == "else" ||
         value == "+" || value == "-" || value == "*" || value == "/" ||
         value == "%" || value == "&" || value == "&&" || value == "||" || value == "?" ||
         value == ":" || value == "?:" || value == "==" || value == "!=" || value == "<" ||

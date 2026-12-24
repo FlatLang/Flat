@@ -4,6 +4,24 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `await starts a statement after a complete initializer and owns its call`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:await-statement"), "one")
+        let stream = Lexer().lex("let code = build()\nawait execute(code)\nawait worker.run()\nlet result =\nawait read()")
+        stream.emit("start")
+        let body = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).statements()
+        expect(body.map({ _.statementKind() })).toBe(["local-declaration", "expression", "expression", "local-declaration"])
+        Object first = body[1]
+        Object expression = ((PrimitiveExpressionStatementSyntax)first).expression
+        let prefix = (PrimitiveUnarySyntax)expression
+        expect(prefix.operator).toBe("await")
+        expect(prefix.range.startTokenIndex).toBe(26)
+        expect(prefix.range.endTokenIndex).toBe(31)
+        expect(prefix.operand.range.startTokenIndex).toBe(27)
+        Object second = body[2]
+        Object member = ((PrimitiveExpressionStatementSyntax)second).expression
+        expect(((PrimitiveUnarySyntax)member).operand.expressionKind()).toBe("member-call")
+    }
+
     async test `local match owns only its arms and preserves expression calls`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:local-match"), "one")
         let stream = Lexer().lex("let text = match (level) { A => label(1) B => label(2) }\nlet next = match(level);")
