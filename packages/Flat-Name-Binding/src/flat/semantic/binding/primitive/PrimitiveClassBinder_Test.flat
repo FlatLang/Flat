@@ -28,6 +28,21 @@ testable class {
         return contexts
     }
 
+    async test `unit callback preserves effects of an implicit value returning method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-effect"), "one")
+        let stream = Lexer().lex("class Pair<Key, Value> { public construct(public Key key, public Value value) {} } class Bag<T> { public construct(visible T item) {} public forEach(func(T x, Int i, Bag<T> array)) => this { func(item, 0, this) } } class Table<K, V> { visible var Int count = 0 public construct(Bag<Pair<K, V>> entries) { entries.forEach({ add(_x.key, _x.value) }) } public add(K key, V value) -> V { count++; return value; } public add(Pair<K, V> pair) { count++ } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("lib", snapshot, classes)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let table = units.firstOrNull({ _.identity.name == "Table" })
+        if (!table) throw Exception("Missing callback Table unit")
+        expect(table.functionUnits().filter({ _.name == "add" }).count).toBe(2)
+    }
+
     async test `implicit getter receives positional call around named call`() {
         let sources = [
             "class Text { public construct(visible Int count) {} public slice(Int start = 0, Int end = 0) -> Int { return count + start + end; } }",
@@ -686,6 +701,7 @@ testable class {
         let constructors = unit.functionUnits().filter({ _.constructorFunction })
         let plan = constructors.last.constructorPlan
         expect(plan != null).toBe(true)
+        if (!plan) throw Exception("Missing generic delegation plan")
         expect(plan.delegationPath().count).toBe(2)
     }
 
