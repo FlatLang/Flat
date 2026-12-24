@@ -144,5 +144,5 @@ class Main {
     }
 }
 '''
-        model = model.replace('PLAN', plan).replace('INIT', init.replace('statements.expressions.', ''))
+        model = model.replace('PLAN', plan.replace('BoundConstructorPlan', 'Plan')).replace('INIT', init.replace('statements.expressions.', ''))
         self.check(model, '42 0\n', main_source=main)
