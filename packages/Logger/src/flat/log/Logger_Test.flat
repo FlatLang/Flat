@@ -31,6 +31,12 @@ testable class {
         expect(Object.referenceEquals(specific.errorStreams, Logger.defaultErrorStreams)).toBe(true)
     }
 
+    async test `explicit line length wraps a logger message`() {
+        let log = Logger(showFormatting: false, lineLength: 5)
+        let output = Console.out.captureOutput({ log.info("hello world") })
+        expect(output).toBe(["hello\nworld"])
+    }
+
     async test `line suffix applies independently to every line`() {
         let log = Logger(showFormatting: false)
         log.lineSuffix = "!"
