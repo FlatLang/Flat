@@ -165,7 +165,13 @@ class {
         debug = cliArgs.debugArg.enabled
         target = cliArgs.targetLanguageArg.value
 
-        flatJsonFile = File(flatJsonLocation).getCanonicalFileSync()
+        let manifest = File(flatJsonLocation)
+        // Only init can start without a manifest in the working directory.
+        if (cliArgs.initCommand.enabled && !cliArgs.fileArg.enabled && !manifest.exists) {
+            flatJsonFile = manifest
+        } else {
+            flatJsonFile = manifest.getCanonicalFileSync()
+        }
         let directory = flatJsonFile.getParent()
         if (!directory) {
             throw InvalidFlatJsonException("Missing package directory for '#{flatJsonLocation}'")

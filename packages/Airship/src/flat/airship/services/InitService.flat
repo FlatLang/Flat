@@ -45,7 +45,8 @@ class {
         let name = question("#{cyan("Package name")} (default: #{underscore(defaultName)}): ")
             .trim().orElse(defaultName)
 
-        let currentDirectory = underscore(directory.getCanonicalPath())
+        // The proposed directory is not created until the user confirms it.
+        let currentDirectory = underscore(directory.exists ? directory.getCanonicalPath() : directory.normalizedLocation)
         var useDefaultFolder = false
 
         if (directory.location == System.workingDirectory) {
