@@ -8,7 +8,9 @@ import flat/semantic/binding/BindingDiagnostic
 
 /** Recursively binds structured control syntax with branch-local lexical scopes. */
 class {
-    public construct(private PrimitiveInstanceLookup? instanceLookup = null) {}
+    public construct(private PrimitiveInstanceLookup? instanceLookup = null,
+        private PrimitiveClassBinder? decisionBinder = null, private DeclarationIdentity? decisionEntry = null,
+        private UserClassSemanticType? decisionOwner = null) {}
 
     var PrimitiveExpressionBinder currentExpressions
     var TypeHierarchyComponent? currentHierarchy
@@ -125,7 +127,13 @@ class {
                     PrimitiveNullableLocalFlow.afterCall(scopeLocals) : PrimitiveNullableLocalFlow.clear(scopeLocals)
             if (statement.class.isOfType(PrimitiveAssignmentSyntax.class))
                 scopeLocals = PrimitiveNullableLocalFlow.forget(scopeLocals, ((PrimitiveAssignmentSyntax)statement).name)
-            if (statement.class.isOfType(PrimitiveExternalStatementSyntax.class)) {
+            if (decisionBinder && statement.class.isOfType(PrimitiveConstructorDelegationSyntax.class)) {
+                if (loopBody || switchBody || !receiver || !decisionEntry || !decisionOwner)
+                    throw Exception("Invalid constructor transfer scope")
+                let edge = decisionBinder.selectDelegation((PrimitiveConstructorDelegationSyntax)statement,
+                    decisionEntry, decisionOwner, receiver, fields, scopeLocals)
+                result.add(BoundConstructorTransfer(edge))
+            } else if (statement.class.isOfType(PrimitiveExternalStatementSyntax.class)) {
                 let value = (PrimitiveExternalStatementSyntax)statement
                 let binder = PrimitiveOpaqueCodeBinder()
                 let opaque = binder.bind(

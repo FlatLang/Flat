@@ -515,6 +515,33 @@ testable class {
         expect(Object.referenceEquals(arguments.last, value)).toBe(true)
     }
 
+    async test `constructor choices retain distinct checked edges and reject a cycle in either arm`() {
+        let targets = ["this(n)", "this(false)"]
+        for (target in targets) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:choice"), "one")
+            let stream = Lexer().lex("class Choice { public construct(visible Int value) {} " +
+                "public construct(Bool flag) { if (flag) { this(7) } else { this(8, false) } } " +
+                "public construct(Int n, Bool other) { if (other) { this(9) } else { #target } } }")
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var Bool cycle
+            try {
+                let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+                let plans = unit.functionUnits().filter({ _.constructorFunction })
+                let edges = plans[1].constructorPlan.branchEdges()
+                expect(edges.count).toBe(2)
+                expect(edges.first.target.identity.declaration.value).toBe(plans.first.identity.value)
+                expect(edges.last.target.identity.declaration.value).toBe(plans.last.identity.value)
+                edges.clear()
+                expect(plans[1].constructorPlan.branchEdges().count).toBe(2)
+            } catch (Exception error) {
+                if (!error.message.contains("Cyclic constructor delegation")) throw error
+                cycle = true
+            }
+            expect(cycle).toBe(target == "this(false)")
+        }
+    }
+
     async test `implicit data inputs default to their own storage without changing declared types`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:boundary"), "one")
         let stream = Lexer().lex("data class Boundary { visible Int length; visible Bool incomplete; visible String kind; }")

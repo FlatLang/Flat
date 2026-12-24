@@ -703,6 +703,10 @@ class {
                 "; statementKinds=" + sourceStatements.map({ _.statementKind() }).join(","))
         }
         let delegationSyntax = delegationValues.firstOrNull({ true })
+        let decision = delegationValues.isEmpty && hasBranchEdge(sourceStatements)
+        if (decision && (syntax.beforeParentStatements().isNotEmpty || syntax.parentAfterBody ||
+            syntax.parentArgumentValues().isNotEmpty || syntax.parentNamedArgumentValues().isNotEmpty))
+            throw Exception("Conditional delegation cannot combine with parent setup")
         var PrimitiveStatementBindingResult bodyBinding
         try {
             let resolver = PrimitiveStructuralTypeResolver(
@@ -722,7 +726,8 @@ class {
                 constructorSetupUnits.add(BoundFunctionUnit(identity, owner.name, SemanticTypes.unitType(),
                     setup.statements(), syntax.range))
             }
-            bodyBinding = PrimitiveControlStatementBinder(instanceLookup).bind(
+            bodyBinding = PrimitiveControlStatementBinder(instanceLookup, decision ? this : null,
+                identity, type).bind(
                 PrimitiveStatementSyntaxResult(sourceStatements.filter({
                     !_.class.isOfType(PrimitiveConstructorDelegationSyntax.class)
                 })), syntax.range.snapshot,
@@ -734,7 +739,13 @@ class {
             throw Exception("Constructor #{owner.name} token #{syntax.range.startTokenIndex}: #{error.message}")
         }
         locals = bodyBinding.locals()
-        if (prefixCount > 0) {
+        if (decision) {
+            let edges = BoundConstructorDelegation[]
+            if (!BoundConstructorTransfer.collect(bodyBinding.statements(), edges) || edges.isEmpty)
+                throw Exception("Constructor decision must delegate or throw")
+            constructorSetupUnits.add(BoundFunctionUnit(identity, owner.name, SemanticTypes.unitType(),
+                bodyBinding.statements(), syntax.range))
+        } else if (prefixCount > 0) {
             let setupStatements = bodyBinding.statements()
             var Int setupOrdinal
             for (statement in setupStatements) {
@@ -754,61 +765,12 @@ class {
         } else statements.addAll(bodyBinding.statements())
         if (delegationSyntax) {
             let value = (PrimitiveConstructorDelegationSyntax)delegationSyntax
-            let supplied = value.argumentValues()
-            let named = value.namedArgumentValues()
-            // this(...) constructs the same applied owner even when no argument mentions its parameters.
-            let delegatedOwner = selfType(type)
-            let candidates = constructors.filter((candidate) =>
-                candidate.callableKind.value == "constructor" &&
-                matchesOwner(candidate, type.value()) &&
-                candidate.identity.declaration.value != identity.value &&
-                (candidate.positionalLimit < 0 || supplied.count <= candidate.positionalLimit)
-            ).map((candidate) => contextualConstructor(candidate, delegatedOwner))
-            let arguments = BoundExpression[]
-            for (argumentSyntax in supplied) {
-                var SemanticType? expected = null
-                // Never let declaration order choose an array element type.
-                if (argumentSyntax.class.isOfType(PrimitiveArraySyntax.class)) {
-                    for (candidate in candidates) {
-                        let types = candidate.parameterTypes()
-                        let count = supplied.count + named.count
-                        if (count > types.count || count < types.count - candidate.optionalParameterCount) continue
-                        let slot = types[arguments.count]
-                        if (slot.kind() != "array" && (slot.kind() != "generic-instance" ||
-                            ((GenericInstanceSemanticType)slot).declarationType.declarationIdentity.name != "Array")) continue
-                        if (expected && expected.value() != slot.value()) {
-                            expected = null
-                            break
-                        }
-                        expected = slot
-                    }
-                }
-                arguments.add(expression(argumentSyntax, receiver, fields, locals, expected))
-            }
-            if (named.isNotEmpty || arguments.any({ _.semanticType.kind() == "string" })) {
-                for (label in named) arguments.add(expression(label.value, receiver, fields, locals))
-                delegation = constructorEdge(owner.name, candidates, arguments, named, value.range, value.argumentValues())
-            } else {
-                let resolution = OverloadResolver.resolve(
-                    owner.name, candidates, null,
-                    arguments.map({ _.semanticType }), value.range
-                )
-                if (!resolution.resolved) throw PrimitiveContextBindingException(BindingDiagnostic(
-                    resolution.diagnostic.code, resolution.diagnostic.message,
-                    SyntaxIslandIdentity(value.range.snapshot, "constructor-delegation", value.range.startTokenIndex), value.range))
-                let checked = CallTypeChecker.check(
-                    resolution.selected, null, arguments.map({ _.semanticType }), value.range
-                )
-                if (!checked.valid) throw Exception(checked.diagnostic.message)
-                delegation = BoundConstructorDelegation(
-                    resolution.selected, arguments, checked.argumentConversions(), value.range
-                )
-            }
+            delegation = selectDelegation(value, identity, type, receiver, fields, locals)
         }
         if (syntax.parentAfterBody && (!parentConstructor || delegation))
             throw Exception("Trailing super call requires a parent and cannot combine with this delegation")
         var BoundParentConstructorCall? parentCall
-        if (parentConstructor && !delegation) {
+        if (parentConstructor && !delegation && !decision) {
             let arguments = BoundExpression[]
             for (argumentSyntax in syntax.parentArgumentValues()) {
                 arguments.add(expression(argumentSyntax, receiver, fields, locals))
@@ -854,6 +816,72 @@ class {
             parentConstructorCall: parentCall,
             constructorDelegation: delegation
         )
+    }
+
+    public selectDelegation(PrimitiveConstructorDelegationSyntax value, DeclarationIdentity identity,
+        UserClassSemanticType type, BoundReferenceExpression receiver, BoundFieldUnit[] fields,
+        LocalBinding[] locals) -> BoundConstructorDelegation {
+        let supplied = value.argumentValues()
+        let named = value.namedArgumentValues()
+        // this(...) constructs the same applied owner even when no argument mentions its parameters.
+        let delegatedOwner = selfType(type)
+        let candidates = constructors.filter((candidate) =>
+            candidate.callableKind.value == "constructor" &&
+            matchesOwner(candidate, type.value()) &&
+            candidate.identity.declaration.value != identity.value &&
+            (candidate.positionalLimit < 0 || supplied.count <= candidate.positionalLimit)
+        ).map((candidate) => contextualConstructor(candidate, delegatedOwner))
+        let arguments = BoundExpression[]
+        for (argumentSyntax in supplied) {
+            var SemanticType? expected = null
+            // Never let declaration order choose an array element type.
+            if (argumentSyntax.class.isOfType(PrimitiveArraySyntax.class)) {
+                for (candidate in candidates) {
+                    let types = candidate.parameterTypes()
+                    let count = supplied.count + named.count
+                    if (count > types.count || count < types.count - candidate.optionalParameterCount) continue
+                    let slot = types[arguments.count]
+                    if (slot.kind() != "array" && (slot.kind() != "generic-instance" ||
+                        ((GenericInstanceSemanticType)slot).declarationType.declarationIdentity.name != "Array")) continue
+                    if (expected && expected.value() != slot.value()) {
+                        expected = null
+                        break
+                    }
+                    expected = slot
+                }
+            }
+            arguments.add(expression(argumentSyntax, receiver, fields, locals, expected))
+        }
+        if (named.isNotEmpty || arguments.any({ _.semanticType.kind() == "string" })) {
+            for (label in named) arguments.add(expression(label.value, receiver, fields, locals))
+            return constructorEdge(type.declarationIdentity.name, candidates, arguments, named, value.range, value.argumentValues())
+        } else {
+            let resolution = OverloadResolver.resolve(
+                type.declarationIdentity.name, candidates, null,
+                arguments.map({ _.semanticType }), value.range
+            )
+            if (!resolution.resolved) throw PrimitiveContextBindingException(BindingDiagnostic(
+                resolution.diagnostic.code, resolution.diagnostic.message,
+                SyntaxIslandIdentity(value.range.snapshot, "constructor-delegation", value.range.startTokenIndex), value.range))
+            let checked = CallTypeChecker.check(
+                resolution.selected, null, arguments.map({ _.semanticType }), value.range
+            )
+            if (!checked.valid) throw Exception(checked.diagnostic.message)
+            return BoundConstructorDelegation(
+                resolution.selected, arguments, checked.argumentConversions(), value.range
+            )
+        }
+    }
+
+    hasBranchEdge(PrimitiveStatementSyntax[] values) -> Bool {
+        for (statement in values) {
+            if (statement.class.isOfType(PrimitiveConstructorDelegationSyntax.class)) return true
+            if (statement.class.isOfType(PrimitiveIfSyntax.class)) {
+                let branch = (PrimitiveIfSyntax)statement
+                if (hasBranchEdge(branch.thenValues()) || hasBranchEdge(branch.elseValues())) return true
+            }
+        }
+        return false
     }
 
     constructorEdge(String name, CallableSignature[] candidates, BoundExpression[] arguments,
