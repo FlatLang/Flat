@@ -657,13 +657,14 @@ class {
             ))
         }
         for (field in fields) {
-            if (field.initializer && !field.staticField) {
+            let initializer = field.initializer
+            if (initializer && !field.staticField) {
                 let target = BoundMemberAccessExpression(
                     field.range, field.semanticType, receiver, field.name, field.identity
                 )
                 if (ordinal == 0) constructorFieldStatements.add(BoundMemberAssignmentStatement(
-                    field.range, target, field.initializer,
-                    TypeConversions.classify(field.initializer.semanticType, field.semanticType)
+                    field.range, target, initializer,
+                    TypeConversions.classify(initializer.semanticType, field.semanticType)
                 ))
             }
         }

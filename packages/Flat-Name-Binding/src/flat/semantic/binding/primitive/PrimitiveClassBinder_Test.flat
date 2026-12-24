@@ -968,6 +968,28 @@ testable class {
         return owner.functionUnits().firstOrNull((function) => function.identity.value == identity.value).statements()
     }
 
+    async test `constructor overloads share one ordered instance field stage`() {
+        let stream = Lexer().lex("class Pair { var Int first = 41; static Int shared = 7; var Int second = 42; public construct() {} public construct(Bool flag) {} }")
+        stream.emit("start")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:ordered-fields"), "one")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let functions = unit.functionUnits()
+        expect(functions.filter({ _.constructorFunction }).count).toBe(2)
+        let stages = functions.filter({ _.identity.value == BoundConstructorPlan.fieldInitializerIdentity(unit.identity).value })
+        expect(stages.count).toBe(1)
+        let statements = stages.first.statements()
+        expect(statements.count).toBe(2)
+        let fields = unit.fieldUnits()
+        for (index in 0..2) {
+            Object statement = statements[index]
+            let assignment = (BoundMemberAssignmentStatement)statement
+            let field = fields[index * 2]
+            expect(assignment.target.memberIdentity).toBe(field.identity)
+            expect(assignment.value).toBe(field.initializer)
+        }
+    }
+
     async test `constructor initializes primitive field storage before its first read`() {
         let stream = Lexer().lex("class Counter { visible var Int calls; public construct() {} public bump() { calls = calls + 1; } }")
         stream.emit("start")
