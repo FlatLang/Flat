@@ -395,7 +395,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: nullable field assignment failures identify the source operand
 - bind: primitive/PrimitiveClassPartitionBinder: constructor operands in instance initializers see this and earlier fields
 - bind: primitive/PrimitiveClassPartitionBinder: same owner static labels inside constructor operands preserve argument errors
-- bind: primitive/PrimitiveClassPartitionBinder: qualified static named calls retain optional slots in both source orders
+- bind: primitive/PrimitiveClassPartitionBinder: qualified static named calls in fields and methods retain optional slots in both source orders
 - bind: primitive/PrimitiveClassPartitionBinder: sparse static inference uses supplied slots
 - bind: primitive/PrimitiveClassBinder: complete named member calls materialize declared array slots
 - ir: BoundParentEvidence: static method slots survive lowering and cannot skip required inputs

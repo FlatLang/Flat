@@ -121,6 +121,33 @@ class Main {
         self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
                    ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
 
+    def test_named_static_initializer(self):
+        item = '''package probe
+class Item {
+    public construct(visible Int wildcard) {}
+    public static wildcard(Int name, Int count = 2, Int description = 0) -> Item { return Item(name + count + description) }
+}
+'''
+        source = '''package probe
+class Main {
+    visible Item arg = Item.wildcard(name: 7, description: 3)
+    public static main() {
+        let value = Main().arg.wildcard
+        external { console.log(#{value}); }
+    }
+}
+'''
+        self.check(source, support=item, expected='12\n')
+
+        self.check(source.replace('visible Item arg', 'static Item arg').replace('Main().arg', 'arg'),
+                   support=item, expected='12\n')
+        for invalid, span, tokens in (
+            (source.replace('description:', 'wrong:'), (3, 47, 3, 55), (17, 20)),
+            (source.replace('name: 7', 'name: false'), (3, 44, 3, 49), (15, 16)),
+            (source.replace('name: 7, ', ''), (3, 24, 3, 53), (9, 17)),
+        ):
+            self.check(invalid, ('type.call-no-match', "No overload of 'wildcard'", span, tokens), support=item)
+
     def test_constructor_command_receiver(self):
         item = 'package probe\nclass Item { public construct(visible Int setupCommand) {} }\n'
         source = '''package probe

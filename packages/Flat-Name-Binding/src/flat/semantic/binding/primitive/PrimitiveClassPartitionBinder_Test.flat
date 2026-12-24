@@ -3108,11 +3108,11 @@ testable class {
         }
     }
 
-    async test `qualified static named calls retain optional slots in both source orders`() {
+    async test `qualified static named calls in fields and methods retain optional slots in both source orders`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [
             "class TypeConversions { public static classify(Int a, Int b, Bool explicit = false, Consumer? hierarchy = null) -> Int { return a + b; } }",
-            "class Consumer { static check(Consumer? hierarchy) -> Int { return TypeConversions.classify(40, 2, hierarchy: hierarchy); } }"
+            "class Consumer { visible Int result = TypeConversions.classify(a: 40, b: 2); static check(Consumer? hierarchy) -> Int { return TypeConversions.classify(40, 2, hierarchy: hierarchy); } }"
         ]
         for (source in sources) {
             let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:qualified-static:#{contexts.count}"), "one")

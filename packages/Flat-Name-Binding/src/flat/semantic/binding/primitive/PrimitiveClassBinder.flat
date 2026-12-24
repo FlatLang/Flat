@@ -352,7 +352,8 @@ class {
                 (fieldSource.class.isOfType(PrimitiveCallSyntax.class) && constructors.any((candidate) =>
                     candidate.callableKind.value == "constructor" && candidate.name == ((PrimitiveCallSyntax)fieldSource).name)) ||
                 (fieldSource.class.isOfType(PrimitiveMemberCallSyntax.class) &&
-                 ((PrimitiveMemberCallSyntax)fieldSource).typeArgumentNames().isNotEmpty))) {
+                 (((PrimitiveMemberCallSyntax)fieldSource).typeArgumentNames().isNotEmpty ||
+                  ((PrimitiveMemberCallSyntax)fieldSource).namedArgumentValues().isNotEmpty)))) {
                 let instance = field.staticField ? null : receiver(fieldRange, typeIdentity, type)
                 let value = expression(fieldSource, instance, fields, LocalBinding[], fieldType)
                 initializer = checkedExpression(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
