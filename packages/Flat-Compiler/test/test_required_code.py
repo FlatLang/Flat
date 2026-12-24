@@ -94,6 +94,10 @@ BODY
         for label, prefix in [('latch', '"if (!(" + condition.'), ('label', '" === " + label.'),
                               ('selected', '" = " + selected.')]:
             accesses[label] = 'result.' + control.split(prefix, 1)[1].split()[0]
+        unit = WRITER.with_name('Es6UnitOrchestrator.flat').read_text()
+        for name in ('defaults', 'body', 'delegation', 'arguments', 'initializer'):
+            access = unit.split(' + ' + name + '.', 1)[1].split()[0]
+            accesses['unit-' + name] = 'result.' + access.removesuffix(')') if name == 'body' else 'result.' + access
         accesses['unchecked'] = 'result.code'
         with tempfile.TemporaryDirectory() as tmp:
             files = []
