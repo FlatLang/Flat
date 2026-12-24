@@ -15,7 +15,6 @@ public abstract class CatchWriter extends ExceptionHandlerWriter
 		ClassDeclarationWriter classWriter = getWriter(node().getProgram().getClassDeclaration("flat/exception/Exception"));
 
 		builder.append("if (!(").append(node().getExceptionDeclaration().getName()).append(" instanceof ").append(classWriter.writeName()).append(")) {\n");
-		builder.append("console.log(").append(Math.random()).append(");\n");
 		builder.append("console.error(").append(node().getExceptionDeclaration().getName()).append(");\n");
 		builder.append("process.exit(1);\n");
 		builder.append("} else {\n");

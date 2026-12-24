@@ -1,0 +1,16 @@
+{
+  "name": "CatchProbe",
+  "version": "0.1.0",
+  "defaultTarget": "es6",
+  "sources": {
+    "main": {
+      "source": "src",
+      "dependencies": {"https://github.com/FlatLang/Flat-Core.git": "master"}
+    },
+    "probe": {
+      "mainClass": "check/Probe",
+      "outFile": "probe.js",
+      "dependencies": {}
+    }
+  }
+}

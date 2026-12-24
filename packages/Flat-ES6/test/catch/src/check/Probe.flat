@@ -1,0 +1,16 @@
+package check
+
+class Probe {
+    public static main(String[] args) {
+        try {
+            external js {
+                if (process.env.CATCH_NATIVE === '1') throw 'native-failure';
+            }
+            throw Exception("flat-failure")
+        } catch (Exception e) {
+            external js {
+                console.log('flat-caught');
+            }
+        }
+    }
+}
