@@ -121,3 +121,34 @@ class Main { public static main() {
         for expr in ('1', 'null'):
             self.check(main.replace('true', expr), model, 'type.callback-return',
                        (37, 37 + len(expr), 27, 28), line=3)
+
+    def test_scoped_trait_callback(self):
+        model = """package probe
+class Pair<K,V> { public construct(public K key, public V value) {} }
+trait Items<T> { public forEach(func(T x, Int i, Items<T> list)) => this { } }
+"""
+        main = """package probe
+class Table<K,V> implements Items<Pair<K,V>> {
+    visible var Int count = 0
+    public construct() {}
+    public construct(visible var Pair<K,V> item) {}
+    override public forEach(func(Pair<K,V> x, Int i, Table<K,V> map)) => this { func(item, 1, this) }
+    public add(K key, V value) -> V { count++; item = Pair<K,V>(key, value); return value; }
+    public add(Pair<K,V> pair) { count++ }
+    public mapValues<Out>(func(Pair<K,V> x, Int i, Table<K,V> map) -> Out) -> Table<K,Out> {
+        let map = Table<K,Out>()
+        forEach({ map.add(_x.key, func(_x, _i, this)) })
+        return map
+    }
+}
+class Main { public static apply(Table<Bool,Int> src, f(Pair<Bool,Int> x, Int i, Table<Bool,Int> map) -> Int) -> Int { return src.mapValues(f).item.value; } public static main() {
+    let source = Table<Bool,Int>(Pair<Bool,Int>(true, 41))
+    let n = apply(source, { _x.value + _i })
+    external { console.log(#{n}); }
+} }
+"""
+        self.check(main, model, output='42\n')
+        self.check(main.replace('_x.value + _i', '_x.key'), model, 'type.callback-return',
+                   (29, 35, 299, 302), line=17)
+        self.check(main.replace('_x.value + _i', 'null'), model, 'type.callback-return',
+                   (29, 33, 299, 300), line=17)

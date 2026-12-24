@@ -5332,11 +5332,24 @@ class {
         // overloads. Preserve the original selected callable and default metadata.
         // Check inherited slots after applying the actual implements edge,
         // not by pairing the owner type parameters positionally.
-        if (candidates.count > 1 && appliedTraits.isNotEmpty && boundType && receiver.semanticType.value() == boundType.value()) {
+        if (candidates.count > 1 && boundType && receiver.semanticType.value() == boundType.value()) {
             let own = candidates.filter({ matchesOwner(_, boundType.value()) })
             if (own.isNotEmpty) {
+                // Scoped statement binders have the resolved owner and hierarchy,
+                // but do not run class-level trait publication. Recover only the
+                // direct applied interface edges of this exact lexical receiver.
+                var GenericInstanceSemanticType[] edges = appliedTraits
+                if (edges.isEmpty && typeHierarchy && classParameters.isNotEmpty) {
+                    edges = GenericInstanceSemanticType[]
+                    let instance = GenericInstanceSemanticType(boundType, classParameters)
+                    for (parent in typeHierarchy.appliedParents(instance)) {
+                        if (parent.kind() != "generic-instance") continue
+                        let applied = (GenericInstanceSemanticType)parent
+                        if (applied.declarationType.declarationIdentity.declarationKind == "interface") edges.add(applied)
+                    }
+                }
                 let hidden = String[]
-                for (edge in appliedTraits) {
+                for (edge in edges) {
                     for (slot in appliedInstanceCandidates(edge, name, constructors, typeHierarchy, instanceLookup)) {
                         if (own.any({ overrideSubstitution(slot, _) != null })) hidden.add(slot.identity.value)
                     }

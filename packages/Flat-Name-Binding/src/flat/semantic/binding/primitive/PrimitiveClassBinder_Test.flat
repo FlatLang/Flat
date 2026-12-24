@@ -53,6 +53,32 @@ testable class {
         }
     }
 
+    async test `scoped callback binds applied pair and captured generic destination`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Pair<A,B> { public construct(public A key, public B value) {} }",
+            "trait Items<T> { public forEach(func(T x, Int i, Items<T> list)) => this { } }",
+            "class Table<K,V> implements Items<Pair<K,V>> {\n    visible var Int count = 0\n    public construct() {}\n    public construct(visible var Pair<K,V> item) {}\n    override public forEach(func(Pair<K,V> x, Int i, Table<K,V> map)) => this { func(item, 1, this) }\n    public add(K key, V value) -> V { count++; item = Pair<K,V>(key, value); return value; }\n    public add(Pair<K,V> pair) { count++ }\n    public mapValues<Out>(func(Pair<K,V> x, Int i, Table<K,V> map) -> Out) -> Table<K,Out> {\n        let map = Table<K,Out>()\n        forEach({ map.add(_x.key, func(_x, _i, this)) })\n        return map\n    }\n}"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:scoped-map:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let classes = PrimitiveClassSyntax[]
+            let traits = PrimitiveInterfaceSyntax[]
+            if (source.startsWith("trait")) traits.add(PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot))
+            else classes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+            contexts.add(PrimitiveSourceBindingContext("probe", snapshot, classes, traits))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let table = units.firstOrNull({ _.identity.name == "Table" })
+            if (!table) throw Exception("Missing callback override owner")
+            expect(table.functionUnits().filter({ _.name == "forEach" }).count).toBe(1)
+            expect(table.functionUnits().filter({ _.name == "mapValues" }).count).toBe(1)
+        }
+    }
+
     async test `mixed indexer bodies publish in declaration order after inference`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mixed-index"), "one")
         let source = "class Buffer { this[Int index] => index\n this[Int key] -> Int { get { return read(key); } } read(Int key) => this[key]\n}"
