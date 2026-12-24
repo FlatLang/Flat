@@ -24,7 +24,7 @@ KEY = 'package probe\nclass Key extends Object { override public Long hashCodeLo
 
 
 class GenericRootGetter(unittest.TestCase):
-    def check(self, root, key, expected=None, reader=READER):
+    def check(self, root, key, expected=None, reader=READER, error='binding.unresolved-member'):
         with tempfile.TemporaryDirectory() as tmp:
             files = []
             for name, text in [('Reader', reader), ('Object', root), ('Key', key), ('Main', MAIN)]:
@@ -51,10 +51,13 @@ class GenericRootGetter(unittest.TestCase):
                                   if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
                     self.assertTrue(report['complete'], report)
                     record, = report['records']
-                    self.assertEqual(record['code'], 'binding.unresolved-member', record)
+                    self.assertEqual(record['code'], error, record)
                     offset = int('K? key' in reader)
                     prefix = 'nullable:' if offset else ''
-                    self.assertIn(f"Unknown member 'hashCodeLong' on '{prefix}generic-parameter:", record['message'])
+                    if error == 'binding.ambiguous-member':
+                        self.assertEqual(record['message'], "Ambiguous getter 'hashCodeLong'")
+                    else:
+                        self.assertIn(f"Unknown member 'hashCodeLong' on '{prefix}generic-parameter:", record['message'])
                     self.assertEqual(Path(record['source']).resolve(), files[0].resolve())
                     self.assertEqual(record['range'], dict(startLine=3, endLine=3, startColumn=35 + offset,
                                                            endColumn=51 + offset, startTokenIndex=17 + offset,
@@ -73,3 +76,7 @@ class GenericRootGetter(unittest.TestCase):
 
     def test_nullable_parameter_is_not_upcast(self):
         self.check(ROOT, KEY, reader=READER.replace('K key', 'K? key'))
+
+    def test_duplicate_root_getters(self):
+        root = ROOT.replace('0 }', '0\n    public Long hashCodeLong => 7 }')
+        self.check(root, 'package probe\nclass Key {}', error='binding.ambiguous-member')

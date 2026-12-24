@@ -4949,8 +4949,7 @@ class {
                 candidate.callableKind.value == "instance-method" && candidate.parameterTypes().isEmpty)
     }
 
-    publicGetter(CallableSignature candidate, PrimitiveResolvedDeclarationContext context) -> Bool {
-        let owner = candidate.ownerType
+    publicGetter(CallableSignature candidate, UserClassSemanticType? owner, PrimitiveResolvedDeclarationContext context) -> Bool {
         if (!owner) return false
         let syntax = context.classFor(owner.declarationIdentity)
         let origin = candidate.identity.declaration.syntaxIdentity
@@ -4966,10 +4965,13 @@ class {
         if (!hierarchy || !context || access.safeAccess) return null
         let parameter = (GenericParameterSemanticType)receiver.semanticType
         if (parameter.constraint) return null
-        let getters = propertyCandidates(access.memberName).filter((candidate) =>
-            candidate.ownerType && hierarchy.isRootClass(candidate.ownerType) &&
-            context.qualifiedName(candidate.ownerType.declarationIdentity) == "flat/Object" &&
-            publicGetter(candidate, context))
+        let getters = propertyCandidates(access.memberName).filter((candidate) => {
+            let declaring = candidate.ownerType
+            if (!declaring) return false
+            if (!hierarchy.isRootClass(declaring)) return false
+            return context.qualifiedName(declaring.declarationIdentity) == "flat/Object" &&
+                publicGetter(candidate, declaring, context)
+        })
         if (getters.isEmpty) return null
         if (getters.count != 1) throw memberFailure(access, "binding.ambiguous-member",
             "Ambiguous getter '#{access.memberName}'")
@@ -4978,7 +4980,8 @@ class {
         if (!conversion.applicable || !conversion.implicit) return null
         let owner = BoundConversionExpression(access.receiver.range, getter.receiverType(), receiver, conversion)
         let checked = CallTypeChecker.check(getter, owner.semanticType, SemanticType[], access.range, hierarchy)
-        if (!checked.valid) throw Exception(checked.diagnostic.message)
+        let diagnostic = checked.diagnostic
+        if (diagnostic) throw Exception(diagnostic.message)
         return BoundCallExpression(access.range, checked.semanticType, checked.target, owner,
             BoundExpression[], checked.argumentConversions())
     }
@@ -4994,7 +4997,7 @@ class {
         let hierarchy = typeHierarchy
         let context = declarationContext
         if (local.isNotEmpty || !hierarchy || !context) return local
-        let inherited = matching.filter({ publicGetter(_, context) })
+        let inherited = matching.filter((candidate) => publicGetter(candidate, candidate.ownerType, context))
         if (inherited.isEmpty) return local
         if (type.kind() == "generic-instance") return appliedInstanceCandidates(
             (GenericInstanceSemanticType)type, name, inherited, hierarchy)
