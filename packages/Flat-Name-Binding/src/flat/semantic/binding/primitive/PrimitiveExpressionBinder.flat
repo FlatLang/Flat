@@ -546,6 +546,30 @@ class {
         ))
     }
 
+    // A statement delegates class-aware operands to a fresh binder. Share only
+    // the lambda inputs and commit its position after successful binding.
+    public bindScopedExpression(
+        PrimitiveExpressionSyntax syntax,
+        BoundReferenceExpression? receiver,
+        BoundFieldUnit[] fields,
+        LocalBinding[] locals,
+        CallableSignature[] callables,
+        CallableSignature? scopedArrayGetter = null,
+        CallableSignature? scopedArraySetter = null,
+        PrimitiveStructuralTypeResolver? typeResolver = null,
+        BoundFieldUnit[] availableFields = BoundFieldUnit[],
+        TypeHierarchyComponent? hierarchy = null,
+        SemanticType? storageTarget = null,
+        Bool inferredLocalArray = false
+    ) -> BoundExpression {
+        let binder = PrimitiveClassBinder().withCallbackInputs(implicitParameters, implicitParameterIndex)
+        let result = binder.bindScopedExpression(syntax, receiver, fields, locals, callables,
+            scopedArrayGetter, scopedArraySetter, typeResolver, availableFields, hierarchy,
+            storageTarget, inferredLocalArray)
+        implicitParameterIndex = binder.callbackParameterIndex
+        return result
+    }
+
     nextImplicitParameter() -> LocalBinding {
         if (implicitParameterIndex >= implicitParameters.count) {
             throw Exception("Too many implicit lambda parameter references")

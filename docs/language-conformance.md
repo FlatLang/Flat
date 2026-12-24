@@ -470,6 +470,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: single name arrow rejects missing bodies and nonparameter heads
 - parse: PrimitiveExpressionParser: implicit callback can start with throw
 - bind: primitive/PrimitiveClassPartitionBinder: implicit invocation consumes callee before argument
+- bind: primitive/PrimitiveClassPartitionBinder: block filter consumes implicit inputs across local initializers
 - bind: primitive/PrimitiveClassPartitionBinder: implicit callback method receiver keeps its parameter identity
 - bind: primitive/PrimitiveClassPartitionBinder: short circuit getter preserves immutable callback receiver on continuation
 - bind: primitive/PrimitiveClassPartitionBinder: guarded generic receiver supplies callback context before argument evaluation

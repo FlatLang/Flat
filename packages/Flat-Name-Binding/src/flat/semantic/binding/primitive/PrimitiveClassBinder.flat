@@ -29,7 +29,13 @@ class {
     var SourceRange declarationLookupRange
     var LocalBinding[] callbackParameters = LocalBinding[]
     var FunctionSemanticType callbackScope
-    var Int callbackParameterIndex
+    visible var Int callbackParameterIndex
+
+    public withCallbackInputs(LocalBinding[] inputs, Int position) -> PrimitiveClassBinder {
+        callbackParameters = inputs
+        callbackParameterIndex = position
+        return this
+    }
 
     /** Self result retains the declaration-owned class argument, never a method generic. */
     selfType(UserClassSemanticType type) -> SemanticType {

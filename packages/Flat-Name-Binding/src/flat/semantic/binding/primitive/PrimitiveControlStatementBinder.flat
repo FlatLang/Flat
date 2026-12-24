@@ -849,7 +849,7 @@ class {
                 if (initialValue != null) {
                     initialized = initialValue.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class)
                         ? classExpression(initialValue, receiver, fields, scopeLocals, callables)
-                        : PrimitiveClassBinder().bindScopedExpression(
+                        : currentExpressions.bindScopedExpression(
                         initialValue, receiver, fields, scopeLocals, callables,
                         currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy,
                         storageTarget: declaredName && (initialValue.class.isOfType(PrimitiveArraySyntax.class) ||
@@ -1166,7 +1166,7 @@ class {
     ) -> BoundExpression {
         let locals = PrimitiveNullableLocalFlow.expressionLocals(syntax, incomingLocals)
         if (destination && PrimitiveClassBinder.contextualConstruction(syntax, destination)) {
-            return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+            return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                 currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy,
                 storageTarget: destination)
         }
@@ -1177,14 +1177,14 @@ class {
             (syntax.class.isOfType(PrimitiveConstructionSyntax.class) &&
                 (((PrimitiveConstructionSyntax)syntax).namedArgumentValues().isNotEmpty ||
                  ((PrimitiveConstructionSyntax)syntax).typeName.contains("/")))) {
-            return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+            return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                 currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
         }
         if (receiver && syntax.class.isOfType(PrimitiveConstructionSyntax.class)) {
             let application = (PrimitiveConstructionSyntax)syntax
             if (application.bareApplication && callables.any((candidate) => candidate.name == application.typeName &&
                 candidate.callableKind.value == "instance-method" && TypeConversions.classifyReceiver(receiver.semanticType, candidate.receiverType(), currentHierarchy).applicable)) {
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
         }
@@ -1194,7 +1194,7 @@ class {
             syntax.class.isOfType(PrimitiveMemberCallSyntax.class) &&
             (((PrimitiveMemberCallSyntax)syntax).memberName == "isOfType" ||
              ((PrimitiveMemberCallSyntax)syntax).safeAccess)) {
-            return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
+            return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals,
                 callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
                 currentAvailableFields, currentHierarchy)
         }
@@ -1233,7 +1233,7 @@ class {
             if (value.name == "this" || value.name == "super" ||
                 (currentTypeResolver && currentTypeResolver.declarationContext &&
                     currentTypeResolver.declarationContext.hasStaticImports())) {
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals,
                     callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
                     currentAvailableFields, currentHierarchy)
             }
@@ -1262,7 +1262,7 @@ class {
             }
             if (!receiver && currentTypeResolver?.declarationContext?.lexicalType?.extensionModifierRange &&
                 locals.any((input) => input.name == "this" && input.identity.symbolKind == "parameter")) {
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals,
                     callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
                     currentAvailableFields, currentHierarchy)
             }
@@ -1355,7 +1355,7 @@ class {
             if (projectedReceiver.semanticType.kind() == "generic-instance" ||
                 projectedReceiver.semanticType.kind() == "user-class" ||
                 projectedReceiver.semanticType.value() == SemanticTypes.stringType().value()) {
-                return PrimitiveClassBinder().bindScopedExpression(
+                return currentExpressions.bindScopedExpression(
                     syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
@@ -1409,7 +1409,7 @@ class {
                 )
             }
             if (value.receiver.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
-                return PrimitiveClassBinder().bindScopedExpression(
+                return currentExpressions.bindScopedExpression(
                     syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
@@ -1741,7 +1741,7 @@ class {
             let type = currentTypeResolver.declarationContext || currentHierarchy ? currentTypeResolver.resolve(array.elementTypeName + "[]") :
                 ArraySemanticType(currentTypeResolver.resolve(array.elementTypeName))
             if (type.kind() == "generic-instance") {
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
             return BoundArrayExpression(array.range, (ArraySemanticType)type, BoundExpression[])
@@ -1779,7 +1779,7 @@ class {
                         candidate.name == value.memberName)
                     if (candidates.isNotEmpty) {
                         if (value.namedArgumentValues().isNotEmpty) {
-                            return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                            return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                                 currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
                         }
                         if (value.typeArgumentNames().isNotEmpty) {
@@ -1793,7 +1793,7 @@ class {
                             })
                         }
                         if (PrimitiveClassBinder.hasContextualArgument(value.argumentValues(), candidates, receiver, fields, locals)) {
-                            return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                            return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                                 currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
                         }
                         let arguments = value.argumentValues().map({ classExpression(_, receiver, fields, locals, callables) })
@@ -1806,13 +1806,13 @@ class {
             }
             if (value.chainNavigation || value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) }) ||
                 value.receiver.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, incomingLocals, callables,
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, incomingLocals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
             if (value.typeArgumentNames().isNotEmpty) throw Exception("Explicit instance type arguments require call instantiation")
             if (value.namedArgumentValues().isNotEmpty) {
                 if (currentTypeResolver && currentTypeResolver.declarationContext)
-                    return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, incomingLocals,
+                    return currentExpressions.bindScopedExpression(syntax, receiver, fields, incomingLocals,
                         callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
                         currentAvailableFields, currentHierarchy)
                 let owner = classExpression(value.receiver, receiver, fields, incomingLocals, callables)
@@ -1825,12 +1825,12 @@ class {
             if (receiver && value.argumentValues().any({ _.class.isOfType(PrimitiveReferenceSyntax.class) }) &&
                 PrimitiveClassBinder.hasContextualArgument(value.argumentValues(),
                     instanceCandidates(owner.semanticType, value.memberName, callables), receiver, fields, locals))
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, incomingLocals,
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, incomingLocals,
                     callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
                     currentAvailableFields, currentHierarchy)
             if (owner.semanticType.kind() == "generic-parameter" ||
                 (owner.semanticType.kind() == "generic-instance" && value.memberName == "set")) {
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, incomingLocals,
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, incomingLocals,
                     callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
                     currentAvailableFields, currentHierarchy)
             }
@@ -1887,7 +1887,7 @@ class {
                 if (extension) return extension
             }
             if (candidates.isEmpty && owner.class.isOfType(BoundMemberAccessExpression.class)) {
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals,
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals,
                     callables, currentArrayGetter, currentArraySetter, currentTypeResolver,
                     currentAvailableFields, currentHierarchy)
             }
@@ -1954,7 +1954,7 @@ class {
                 (currentTypeResolver.declarationContext.hasStaticImports() ||
                     (value.argumentValues().any({ needsMemberScope(_) }) &&
                         currentTypeResolver.declarationContext.staticDefaultOwners(value.name, value.range).isNotEmpty))) {
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
             if (!receiver && currentTypeResolver && !locals.any({ _.name == value.name }) &&
@@ -1962,12 +1962,12 @@ class {
                     currentTypeResolver.receiverType && candidate.ownerType.value() == currentTypeResolver.receiverType.value()) ||
                 PrimitiveExtensionCall.hasImplicitReceiver(value.name, locals, callables,
                     currentTypeResolver.declarationContext, currentTypeResolver.receiverType, currentHierarchy))) {
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
             if (value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) }) &&
                 !locals.any({ _.name == value.name }) && receiver) {
-                return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
             if (value.namedArgumentValues().isNotEmpty) {
@@ -1977,7 +1977,7 @@ class {
                 let construction = PrimitiveNamedConstruction.fromCall(value, receiver, callables)
                 if (construction) return classExpression(construction, receiver, fields, locals, callables)
                 if (callables.any((candidate) => candidate.name == value.name && candidate.lazyParameters().isNotEmpty)) {
-                    return PrimitiveClassBinder().bindScopedExpression(syntax, receiver, fields, locals, callables,
+                    return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                         currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
                 }
                 return bindStructuredNamedCall(value.range, value.name, receiver,
