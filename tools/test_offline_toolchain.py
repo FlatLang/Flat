@@ -59,6 +59,61 @@ if (process.argv.includes('install')) {
     def install(self, success=True):
         return Path(self.cli('install', self.pin(), self.airship, self.compiler, success=success))
 
+    def test_probe_timeout_allows_airship_to_settle_its_compiler(self):
+        self.check_probe_cleanup('timeout', b'timed out')
+
+    def test_probe_cancellation_allows_airship_to_settle_its_compiler(self):
+        self.check_probe_cleanup('cancel', b'interrupted by signal')
+
+    def check_probe_cleanup(self, mode, message):
+        # Airship owns the compiler's separate group. Only Airship may signal it.
+        ready = self.home / 'ready'
+        os.mkfifo(ready)
+        settled = self.home / 'settled'
+        self.compiler.write_text(f'''
+const fs = require('fs');
+process.on('SIGTERM', () => process.exit(0));
+setTimeout(() => process.exit(2), 10000);
+fs.writeFileSync({json.dumps(str(ready))}, 'R');
+''')
+        self.airship.write_text(f'''
+const child = require('child_process').spawn(process.execPath,
+    [process.argv[process.argv.indexOf('--flatc-script') + 1]],
+    {{ detached: true, stdio: 'ignore' }});
+process.on('SIGTERM', () => {{
+    child.once('close', code => {{
+        if (code === 0) require('fs').writeFileSync({json.dumps(str(settled))}, 'done');
+        process.exit(1);
+    }});
+    child.kill('SIGTERM');
+}});
+''')
+        # Expire the real CLI's wait only once the compiler has installed its handler.
+        gate = r'''
+import os, runpy, select, signal, subprocess, sys
+mode = sys.argv.pop(1)
+fd = os.open(sys.argv.pop(1), os.O_RDWR | os.O_NONBLOCK)
+wait = subprocess.Popen.wait
+def expire(process, timeout=None):
+    if timeout is not None and timeout > 15:
+        subprocess.Popen.wait = wait
+        assert select.select([fd], [], [], 10)[0] and os.read(fd, 1) == b'R'
+        if mode == 'cancel':
+            os.kill(os.getpid(), signal.SIGTERM)
+        raise subprocess.TimeoutExpired(process.args, timeout)
+    return wait(process, timeout)
+subprocess.Popen.wait = expire
+sys.argv.pop(0)
+runpy.run_path(sys.argv[0], run_name='__main__')
+'''
+        result = subprocess.run([sys.executable, '-I', '-c', gate, mode, ready, SCRIPT, self.root,
+                                 'install', self.pin(), self.airship, self.compiler],
+                                cwd=self.home, env=self.env, capture_output=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(message, result.stderr)
+        self.assertFalse((self.root / 'releases.json').exists())
+        self.assertTrue(settled.exists(), 'Airship killed before compiler cleanup')
+
     def test_pin_required_before_execution(self):
         marker = self.home / 'executed'
         self.compiler.write_text(f"require('fs').writeFileSync({str(marker)!r}, 'x')")

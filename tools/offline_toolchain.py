@@ -38,6 +38,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import tempfile
 
@@ -74,6 +75,46 @@ def verified(root, key):
     return directory
 
 
+def run_probe_airship(command, workspace, env):
+    # Airship owns the compiler's separate POSIX group. subprocess.run(timeout=...)
+    # kills Airship immediately, bypassing its TERM handler and 7s cleanup window.
+    cancelled = None
+
+    def cancel(signum, frame):
+        nonlocal cancelled
+        cancelled = signum
+        if process is not None:
+            raise InterruptedError(f'Airship probe interrupted by signal {signum}')
+
+    process = None
+    handlers = {}
+    try:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            handlers[sig] = signal.signal(sig, cancel)
+        process = subprocess.Popen(command, cwd=workspace, env=env, stdout=subprocess.DEVNULL,
+                                   start_new_session=True)
+        if cancelled is not None:
+            cancel(cancelled, None)
+        status = process.wait(timeout=20)
+        if status:
+            raise subprocess.CalledProcessError(status, command)
+    finally:
+        try:
+            for sig in handlers:
+                signal.signal(sig, signal.SIG_IGN)
+            if process is not None and process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=1)
+                    raise ValueError('Airship probe did not stop; compiler cleanup unconfirmed')
+        finally:
+            for sig, handler in handlers.items():
+                signal.signal(sig, handler)
+
+
 def probe(stage, release):
     # As in Airship's char_integration.py, the Flat-Core directory suppresses
     # the implicit Core dependency. This is a one-file smoke test, not Core.
@@ -93,10 +134,9 @@ def probe(stage, release):
         raise ValueError('Node is required')
     (workspace / 'node').symlink_to(Path(node).resolve())
     env = dict(HOME=workspace, FLAT_HOME=workspace / 'flat', TMPDIR=workspace, PATH=str(workspace))
-    subprocess.run(['node', release / 'airship.js', '--use-links', '-f', 'packages/Flat-Core',
-                    '--flatc-runtime', 'flat', '--flatc-script', release / 'index.js',
-                    'install', '-t', 'es6', '-r', 'node'], cwd=workspace, env=env,
-                   check=True, timeout=20, stdout=subprocess.DEVNULL)
+    run_probe_airship(['node', release / 'airship.js', '--use-links', '-f', 'packages/Flat-Core',
+                       '--flatc-runtime', 'flat', '--flatc-script', release / 'index.js',
+                       'install', '-t', 'es6', '-r', 'node'], workspace, env)
     output = package / 'dist/es6/probe.js'
     if not output.is_file() or output.resolve() != workspace.resolve() / output.relative_to(workspace):
         raise ValueError('missing or redirected Flat probe output')
