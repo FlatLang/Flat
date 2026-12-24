@@ -44,7 +44,10 @@ class IntrinsicDiagnostic(unittest.TestCase):
             main, model = Path(tmp, 'Main.flat'), Path(tmp, 'Model.flat')
             main.write_text(source)
             for invalid in (False, True):
-                model.write_text(MODEL.replace('METHOD', method.replace('Diagnostic? => null', 'Diagnostic') if invalid else method))
+                strict = method.replace('Diagnostic? => null', 'Diagnostic', 1)
+                if name == 'diagnoseStatement':
+                    strict = strict.replace('if (!supportsStatement(kind))', 'if (supportsStatement(kind)) return null\n        ')
+                model.write_text(MODEL.replace('METHOD', strict if invalid else method))
                 for first, second in ((main, model), (model, main)):
                     with self.subTest(first=first.name, invalid=invalid):
                         out = Path(tmp, first.stem + str(invalid) + '.js')
