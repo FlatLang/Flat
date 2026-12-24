@@ -350,10 +350,12 @@ public class Assignment extends Value {
                 if (getAssignedNode().getDeclaration() instanceof ArrayAccessorMethod) {
                     return true;
                 }
-            }
 
-            if (getAssignedNodeValue() instanceof Variable) {
-                getAssignedNode().getDeclaration().onAfterDecoded();
+                // A field is decoded by its declaring file. Replaying its callbacks here
+                // removes and re-adds annotations while other files can be reading them.
+                if (!(getAssignedNode().getDeclaration() instanceof FieldDeclaration)) {
+                    getAssignedNode().getDeclaration().onAfterDecoded();
+                }
             }
 
             if (getAssignedNodeValue().getType() != null && getAssignedNodeValue().isImmutable()
