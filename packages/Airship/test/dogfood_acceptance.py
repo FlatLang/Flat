@@ -1602,8 +1602,27 @@ def rss_bytes(path, kind):
         # a positive RSS value even when the timed workload did not succeed.
         matches = re.findall(r'\Aflat-maxrss-kib=([0-9]+)\n?\Z', text)
     else:
-        require('flat-maxrss-kib=' not in text, 'Mixed RSS timer observations')
-        matches = re.findall(r'^[ \t]*([0-9]+)[ \t]+maximum resident set size[ \t]*$', text, re.M)
+        # BSD -l includes timing and resource counters. Reject other lines so
+        # a failure diagnostic or malformed second reading cannot hide beside RSS.
+        matches = []
+        seconds = r'[0-9]+(?:\.[0-9]+)?[ \t]+'
+        timing = rf'{seconds}real[ \t]+{seconds}user[ \t]+{seconds}sys'
+        for line in text.split('\n'):
+            line = line.strip(' \t')
+            if not line or re.fullmatch(timing, line):
+                continue
+            counter = re.fullmatch(r'([0-9]+)[ \t]+(.+)', line)
+            require(counter is not None, 'Invalid BSD timer observation')
+            value, label = counter.groups()
+            if label == 'maximum resident set size':
+                matches.append(value)
+            else:
+                require(label in ('average shared memory size', 'average unshared data size',
+                                  'average unshared stack size', 'page reclaims', 'page faults', 'swaps',
+                                  'block input operations', 'block output operations', 'messages sent',
+                                  'messages received', 'signals received', 'voluntary context switches',
+                                  'involuntary context switches', 'instructions retired', 'cycles elapsed',
+                                  'peak memory footprint'), 'Unknown BSD timer counter')
     require(len(matches) == 1 and int(matches[0]) > 0, 'Missing/ambiguous measured maximum RSS')
     return int(matches[0]) * (1024 if kind == 'gnu-time' else 1)
 

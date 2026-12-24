@@ -109,6 +109,35 @@ class ScalingMeasurementTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 gate.rss_bytes(path, kind)
 
+    def test_bsd_time_success_and_conflicting_observations(self):
+        # Captured with /usr/bin/time -l -o <path> /usr/bin/true on macOS.
+        output = '''        0.00 real         0.00 user         0.00 sys
+             1064960  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                 217  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                   9  involuntary context switches
+            10024500  instructions retired
+             5873490  cycles elapsed
+             1097968  peak memory footprint
+'''
+        path = self.root / 'rss'
+        path.write_text(output)
+        self.assertEqual(gate.rss_bytes(path, 'bsd-time'), 1064960)
+        for conflict in ('Command terminated by signal 9\n', '        99999999\n maximum resident set size\n'):
+            path.write_text(conflict + '        4096  maximum resident set size\n')
+            with self.subTest(conflict=conflict), self.assertRaises(ValueError):
+                gate.rss_bytes(path, 'bsd-time')
+
     def retention_fixture(self):
         workspace = self.root / 'workspace'
         source = workspace / 'packages/Flat-Core/src/Input.flat'
