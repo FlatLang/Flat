@@ -3,6 +3,13 @@ package flat/ast
 import flat/ast/Ast
 
 testable class {
+    test `lambda and local scope are both nodes and expressions`() {
+        expect(LambdaNode.class.isOfType(Node.class)).toBe(true)
+        expect(LocalScopeNode.class.isOfType(Node.class)).toBe(true)
+        expect(LambdaNode.class.isOfType(Expression.class)).toBe(true)
+        expect(LocalScopeNode.class.isOfType(Expression.class)).toBe(true)
+    }
+
     test `can create`() {
         let value = Ast()
 

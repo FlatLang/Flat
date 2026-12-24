@@ -298,6 +298,34 @@ class Main {
         self.check(source.replace('(Group)value', '(Group)missing'), deps,
                    error=('binding.unresolved-reference', 4, 34, 41, 23))
 
+    def test_parser_node_array(self):
+        ast = PACKAGE.parent / 'Flat-AST/src/flat/ast'
+        deps = {name: (ast / (name + '.flat')).read_text()
+                for name in ('Node', 'Expression', 'FunctionCallNode', 'LambdaNode', 'LocalScopeNode')}
+        deps['Array'] = (PACKAGE / 'test-fixtures/field-array-literal/Array.flat').read_text()
+        deps['Other'] = 'package probe\nimport flat/ast/Expression\nclass Other implements Expression {}'
+        source = '''package probe
+import flat/ast
+import flat/datastruct/list/Array
+class Main {
+    public static take(Node[] nodes) -> Int => nodes.count
+    public static main() {
+        let item = LambdaNode()
+        let result = take([FunctionCallNode(), item, LocalScopeNode()])
+        external js { console.log(#{result}); }
+    }
+}
+'''
+        self.check(source, deps, '3\n')
+        self.check(source.replace('item, LocalScopeNode()', 'Other()'), deps,
+                   error=('type.array-element-conversion', 8, 48, 55, 54, 57))
+        self.check(source.replace('let item =', 'var LambdaNode? item ='), deps,
+                   error=('type.array-element-conversion', 8, 48, 52, 56, 57))
+        existing = source.replace('let item = LambdaNode()', 'LambdaNode[] item = [LambdaNode()]')
+        self.check(existing.replace('let result = take([FunctionCallNode(), item, LocalScopeNode()])',
+                                    'Node[] result = item'), deps,
+                   error=('binding.local-initializer-type', 8, 9, 29, 48, 54))
+
     def test_declared_array(self):
         deps = dict(Array=(PACKAGE / 'test-fixtures/field-array-literal/Array.flat').read_text(),
                     Island='package probe\nclass Island {}', Header='package probe\nclass Header extends Island {}')
