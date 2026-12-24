@@ -12,8 +12,8 @@ import flat/compiler/models
  * The containing type's outer braces are not part of this scanner's input.
  */
 class {
-    var FlatNonBracedMemberMilestoneScanner nonBraced
-    var FlatBracedMemberMilestoneScanner braced
+    var FlatNonBracedMemberMilestoneScanner? nonBraced
+    var FlatBracedMemberMilestoneScanner? braced
     var Token[] pendingHeaderTokens = Token[]
     var Int[] pendingHeaderIndexes = Int[]
     var Int lastTokenIndex = -1
@@ -53,7 +53,8 @@ class {
         lastTokenIndex = tokenIndex
 
         try {
-            if (braced) return acceptBraced(token, tokenIndex)
+            let body = braced
+            if (body) return acceptBraced(body, token, tokenIndex)
             return acceptUndecided(token, tokenIndex)
         } catch (Exception error) {
             rejectState()
@@ -62,11 +63,13 @@ class {
     }
 
     acceptUndecided(Token token, Int tokenIndex) -> SyntaxIsland[] {
+        let pending = nonBraced
+        if (!pending) throw Exception("Missing active type-body header scanner")
         if (isSymbol(token, "}")) {
-            if (nonBraced.expressionBodyOpen) {
+            if (pending.expressionBodyOpen) {
                 retainPending(token, tokenIndex)
-                let islands = nonBraced.accept(token, tokenIndex)
-                nextOrdinal = nonBraced.nextOrdinal
+                let islands = pending.accept(token, tokenIndex)
+                nextOrdinal = pending.nextOrdinal
                 releasePublishedPrefix(islands)
                 updatePeak()
                 return islands
@@ -81,40 +84,41 @@ class {
         }
 
         if (isSymbol(token, "{")) {
-            if (nonBraced.canOpenExpressionBrace) {
+            if (pending.canOpenExpressionBrace) {
                 retainPending(token, tokenIndex)
-                let islands = nonBraced.accept(token, tokenIndex)
-                nextOrdinal = nonBraced.nextOrdinal
+                let islands = pending.accept(token, tokenIndex)
+                nextOrdinal = pending.nextOrdinal
                 releasePublishedPrefix(islands)
                 updatePeak()
                 return islands
             }
 
-            let pendingClassification = nonBraced.classifyPendingBraced(pendingHeaderTokens)
+            let pendingClassification = pending.classifyPendingBraced(pendingHeaderTokens)
             let islands = pendingClassification
                 ? SyntaxIsland[]
-                : nonBraced.finishBeforeBracedMember()
-            nextOrdinal = nonBraced.nextOrdinal
+                : pending.finishBeforeBracedMember()
+            nextOrdinal = pending.nextOrdinal
             releasePublishedPrefix(islands)
 
-            braced = FlatBracedMemberMilestoneScanner(
+            let body = FlatBracedMemberMilestoneScanner(
                 snapshot,
                 containingTypeIdentity,
                 maxRetainedHeaderTokens,
                 nextOrdinal,
                 pendingClassification
             )
-            nonBraced.cancel()
+            braced = body
+            pending.cancel()
             nonBraced = null
 
             var Int index
             while (index < pendingHeaderTokens.count) {
-                islands.addAll(braced.accept(pendingHeaderTokens[index], pendingHeaderIndexes[index]))
+                islands.addAll(body.accept(pendingHeaderTokens[index], pendingHeaderIndexes[index]))
                 index++
             }
             clearPending()
-            islands.addAll(braced.accept(token, tokenIndex))
-            nextOrdinal = braced.nextOrdinal
+            islands.addAll(body.accept(token, tokenIndex))
+            nextOrdinal = body.nextOrdinal
             updatePeak()
             return islands
         }
@@ -129,21 +133,21 @@ class {
             return SyntaxIsland[]
         }
 
-        let islands = nonBraced.accept(token, tokenIndex)
-        nextOrdinal = nonBraced.nextOrdinal
+        let islands = pending.accept(token, tokenIndex)
+        nextOrdinal = pending.nextOrdinal
         releasePublishedPrefix(islands)
         updatePeak()
         return islands
     }
 
-    acceptBraced(Token token, Int tokenIndex) -> SyntaxIsland[] {
-        let islands = braced.accept(token, tokenIndex)
-        nextOrdinal = braced.nextOrdinal
+    acceptBraced(FlatBracedMemberMilestoneScanner body, Token token, Int tokenIndex) -> SyntaxIsland[] {
+        let islands = body.accept(token, tokenIndex)
+        nextOrdinal = body.nextOrdinal
         updatePeak()
 
         if (islands.any({ _.class.isOfType(BracedMemberBodySyntaxIsland.class) })) {
-            islands.addAll(braced.end())
-            nextOrdinal = braced.nextOrdinal
+            islands.addAll(body.end())
+            nextOrdinal = body.nextOrdinal
             braced = null
             startNonBraced()
         }
@@ -155,8 +159,17 @@ class {
         if (finished) return SyntaxIsland[]
 
         try {
-            let islands = braced ? braced.end() : nonBraced.end()
-            nextOrdinal = braced ? braced.nextOrdinal : nonBraced.nextOrdinal
+            let body = braced
+            var SyntaxIsland[] islands
+            if (body) {
+                islands = body.end()
+                nextOrdinal = body.nextOrdinal
+            } else {
+                let pending = nonBraced
+                if (!pending) throw Exception("Missing active type-body header scanner")
+                islands = pending.end()
+                nextOrdinal = pending.nextOrdinal
+            }
             finished = true
             clearState()
             return islands
