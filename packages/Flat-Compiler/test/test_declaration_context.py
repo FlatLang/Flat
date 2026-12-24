@@ -101,6 +101,41 @@ class DeclarationContext(unittest.TestCase):
         test_guard_write.GuardWrite.check(self, source, support='package probe\nclass TypeHierarchyComponent {}\n',
                                          expected='true true\n')
 
+    def test_applied_candidates_accept_optional_hierarchy(self):
+        binder = BINDER.read_text()
+        start = binder.index('TypeHierarchyComponent', binder.index('public static appliedInstanceCandidates('))
+        params = binder[start:binder.index(') -> CallableSignature[]', start)]
+        guard = binder[binder.index('        let component = hierarchy', start):binder.index('        let result = CallableSignature[]', start)]
+        support = '''package probe
+class TypeHierarchyComponent { public value() -> Int { return 42 } }
+class PrimitiveInstanceLookup {}
+class SourceRange { public construct(visible Int startTokenIndex) {} }
+'''
+        main = '''package probe
+class Main {
+    var TypeHierarchyComponent? typeHierarchy
+    public static appliedInstanceCandidates(PARAMS) -> Int {
+GUARD        let scratch = SourceRange(0)
+        return component.value()
+    }
+    public bind(TypeHierarchyComponent? input) -> Int {
+        typeHierarchy = input
+        return Main.appliedInstanceCandidates(typeHierarchy, null, SourceRange(1))
+    }
+    public static main() {
+        let binder = Main()
+        let hit = binder.bind(TypeHierarchyComponent())
+        let miss = binder.bind(null)
+        external js { console.log(#{hit}, #{miss}); }
+    }
+}
+'''.replace('PARAMS', params).replace('GUARD', guard.replace('return own', 'return 0'))
+        test_guard_write.GuardWrite.check(self, main, support=support, expected='42 0\n')
+        required = main.replace('TypeHierarchyComponent? hierarchy', 'TypeHierarchyComponent hierarchy')
+        test_guard_write.GuardWrite.check(self, required,
+            ('type.call-no-match', "No overload of 'appliedInstanceCandidates'", (13, 16, 13, 83), (70, 83)),
+            support=support)
+
     def test_selected_constructor_after_owner_call(self):
         support = '''package probe
 class Owner { public value() -> Int { return 2 } }

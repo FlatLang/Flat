@@ -4394,23 +4394,25 @@ class {
     }
 
     static interfaceFailure(String code, String message, SourceRange? range) -> Exception {
-        if (!range) return Exception(message)
+        let site = range
+        if (!site) return Exception(message)
         return PrimitiveContextBindingException(BindingDiagnostic(code, message,
-            SyntaxIslandIdentity(range.snapshot, "interface-method", range.startTokenIndex), range))
+            SyntaxIslandIdentity(site.snapshot, "interface-method", site.startTokenIndex), site))
     }
 
     /** Preserve published ancestor callable ownership; nearest declarations hide
      * only the same parameter contract, not unrelated inherited overloads. */
     public static appliedInstanceCandidates(GenericInstanceSemanticType receiver, String name,
-        CallableSignature[] callables, TypeHierarchyComponent hierarchy,
+        CallableSignature[] callables, TypeHierarchyComponent? hierarchy,
         PrimitiveInstanceLookup? lookup = null, SourceRange? implementationRange = null) -> CallableSignature[] {
         let declared = lookup ? lookup.candidates(receiver.declarationType, name, callables) :
             callables.filter((candidate) => candidate.callableKind.value == "instance-method" &&
                 candidate.ownerType.value() == receiver.declarationType.value() && candidate.name == name)
         let own = declared.map((candidate) => candidate.ownerGenericDeclaration ? candidate.instantiateReceiver(receiver) : candidate)
-        if (!hierarchy) return own
+        let component = hierarchy
+        if (!component) return own
         let result = CallableSignature[]:addAll(own)
-        for (parent in hierarchy.appliedParents(receiver)) {
+        for (parent in component.appliedParents(receiver)) {
             for (candidate in appliedInstanceCandidates((GenericInstanceSemanticType)parent, name, callables, hierarchy, lookup, implementationRange)) {
                 let hidden = own.firstOrNull((method) => method.parameterTypes().map({ _.value() }) == candidate.parameterTypes().map({ _.value() }))
                 if (hidden) {
