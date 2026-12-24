@@ -10,6 +10,30 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `forwarded calls keep their owner and overload across signature scans`() {
+        let sources = ["class Other { static pick(Int n) => false\n }",
+            "class Local { static read() => pick(1)\n static skip(Int n) => false\n static pick(Bool flag) => flag\n static pick(Int n) => n\n }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:scan:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let methods = units.firstOrNull({ _.identity.name == "Local" }).functionUnits()
+            let read = methods.firstOrNull({ _.name == "read" })
+            let picks = methods.filter({ _.name == "pick" })
+            expect(picks.count).toBe(2)
+            Object statement = read.statements().first
+            Object result = ((BoundReturnStatement)statement).value
+            expect(((BoundCallExpression)result).target.identity.declaration.value).toBe(picks.last.identity.value)
+            expect(read.returnType.value()).toBe(picks.last.parameterValues().first.semanticType.value())
+        }
+    }
+
     async test `generic parameter getter uses the canonical root without erasing the parameter`() {
         let sources = ["class Object { public Int score => 11 }",
             "class Reader<K> { public read(K key) -> Int => key.score }"]
@@ -7827,7 +7851,7 @@ testable class {
 
     async test `cyclic forwarding does not publish a concrete result to typed consumers`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:forward-cycle"), "one")
-        let stream = Lexer().lex("class Loop { static left() => right()\n static right() => left()\n static take(Int n) -> Int => n\n static use() -> Int => take(left())\n }")
+        let stream = Lexer().lex("class Loop { static unrelated() => 1\n static left() => right()\n static right() => left()\n static take(Int n) -> Int => n\n static use() -> Int => take(left())\n }")
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         var Exception failure
