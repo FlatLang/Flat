@@ -226,8 +226,10 @@ class {
         var String result = owner + "." + Es6RuntimeAbi().typeMetadataProperty +
             " = { name: " + metadataLiteral(typeName) + qualified + " };\n"
         let implemented = typeUnit.metadata().filter({ _.metadataKind == "implements" })
-        let identities = implemented.filter({ _.declarationIdentity != null })
-        let identityValues = identities.map({ metadataLiteral(_.declarationIdentity.value) })
+        let identityValues = String[]
+        for (entry in implemented) {
+            if (let identity = entry.declarationIdentity) identityValues.add(metadataLiteral(identity.value))
+        }
         result += owner + ".__flatType.interfaceIdentities = [" + identityValues.join(", ") + "];\n"
         if (implemented.isNotEmpty) {
             let names = implemented.map({ metadataLiteral(_.value) })
