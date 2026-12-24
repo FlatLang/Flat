@@ -32,13 +32,15 @@ class {
             if (slots[mid].name.compareTo(name) < 0) low = mid + 1
             else high = mid
         }
-        let result = CallableSignature[]
+        // The owner index groups equal names by owner, not publication position.
+        let matches = PrimitiveInstanceSlot[]
         while (low < slots.count && slots[low].name == name) {
             let slot = slots[low]
-            let candidate = current[slot.position]
-            if (candidate.parameterTypes().isEmpty) result.add(candidate)
+            if (current[slot.position].parameterTypes().isEmpty) matches.add(slot)
             low++
         }
+        let result = CallableSignature[]
+        for (slot in matches.sort({ _a.position - _b.position })) result.add(current[slot.position])
         var Int index = prefixCount
         while (index < current.count) {
             let candidate = current[index++]

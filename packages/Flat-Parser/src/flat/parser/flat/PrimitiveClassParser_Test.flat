@@ -302,6 +302,22 @@ testable class {
         expect(parsed.methodValues().first.name).toBe("size")
     }
 
+    async test `arrow getter visibility follows the full modifier list`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:getter-modifiers"), "one")
+        let modifiers = ["public override", "override public", "visible override", "override visible",
+            "private override", "override private", "static public", "public static", "static private"]
+        for (modifier in modifiers) {
+            let stream = Lexer().lex("class Box { " + modifier + " Int size => 1 }")
+            stream.emit("start")
+            let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+            let getter = parsed.methodValues().first
+            expect(getter.range.startTokenIndex).toBe(13)
+            expect(getter.propertyGetter).toBe(true)
+            expect(getter.staticMethod).toBe(modifier.contains("static"))
+            expect(getter.publicMethod).toBe(!modifier.contains("private"))
+        }
+    }
+
     async test `let getter separates adjacent members without publishing storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:let-getter"), "one")
         let stream = Lexer().lex("class Box { visible Int first => 1\n let Node[] items => [Node()]\n let Int size => 1 }")

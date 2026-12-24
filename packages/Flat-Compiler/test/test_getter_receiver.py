@@ -103,6 +103,16 @@ class GetterReceiver(unittest.TestCase):
             'Main().result', 'Main().read(Text(11))')
         self.check('name.slice(3)', 14, main=shadow, base=BASE)
 
+    def test_inherited_modifier_order(self):
+        collision = CHILD + 'class name { public static slice(Int start) -> Int { return 99 } }\n'
+        for modifier, expected in [('override public', 10), ('public override', 10),
+                                   ('override private', 99), ('static public', 99)]:
+            with self.subTest(modifier=modifier):
+                self.check('name.slice(3)', expected, main=collision, base=BASE.replace('visible', modifier))
+        duplicate = BASE.replace('Text(7)', 'Text(7)\n    override public Text name => Text(8)')
+        self.check('name.slice(3)', error=('binding.ambiguous-member', "'name'", 31, 12),
+                   main=collision, base=duplicate)
+
     def test_inherited_override_and_ambiguity(self):
         override = CHILD.replace('extends Base {', 'extends Base {\n    override visible Text name => Text(12)')
         self.check('name.slice(3)', 15, main=override, base=BASE)

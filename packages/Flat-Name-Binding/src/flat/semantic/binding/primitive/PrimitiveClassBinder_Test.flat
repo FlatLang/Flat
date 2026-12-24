@@ -465,7 +465,7 @@ testable class {
         local.add(second)
         local.add(ownerless)
         let getters = lookup.propertyCandidates("get", local)
-        expect(getters.count).toBe(3)
+        expect(getters.map({ _.identity.value })).toBe([unrelated.identity.value, second.identity.value, second.identity.value])
         expect(getters.any({ _.identity.value == ownerless.identity.value })).toBe(false)
         expect(lookup.propertyCandidates("absent", local).isEmpty).toBe(true)
         let next = PrimitiveClassBinder.appliedInstanceCandidates(

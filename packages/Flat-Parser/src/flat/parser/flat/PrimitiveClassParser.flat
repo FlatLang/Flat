@@ -279,6 +279,7 @@ class {
                 let propertyStart = index
                 var Int propertyCursor = index
                 var Bool visibleProperty
+                var Bool publicProperty
                 var Bool staticProperty
                 var Bool lazyProperty
                 var Bool nativePropertyModifier
@@ -292,6 +293,7 @@ class {
                         if (lazyProperty) syntax("Duplicate lazy modifier", propertyCursor)
                         lazyProperty = true
                     }
+                    if (tokens[propertyCursor].value == "public") publicProperty = true
                     if (tokens[propertyCursor].value == "visible") visibleProperty = true
                     if (tokens[propertyCursor].value == "static") staticProperty = true
                     if (tokens[propertyCursor].value == "native") {
@@ -354,7 +356,7 @@ class {
                         range(propertyStart, end), propertyName,
                         PrimitiveFunctionParameterSyntax[], returnType, body,
                         staticMethod: staticProperty, lazyProperty: lazyProperty,
-                        propertyGetter: true, publicMethod: visibleProperty || tokens[propertyStart].value == "public",
+                        propertyGetter: true, publicMethod: visibleProperty || publicProperty,
                         nativeReturnModifierRange: nativePropertyRange,
                         nativeArrayReturnModifierRange: nativeArrayPropertyRange
                     ))
