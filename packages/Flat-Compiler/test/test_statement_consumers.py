@@ -60,7 +60,7 @@ class StatementConsumers(unittest.TestCase):
                                                              timeout=10), expected)
 
     def test_statement_decisions(self):
-        generic = ORCHESTRATOR.split('value.requiredType, value.value, value.conversion))', 1)[1]
+        generic = ORCHESTRATOR.split('value.requiredType, operand, conversion))', 1)[1]
         generic = generic.split('                result = expressions.expressions.emitGenericResult', 1)[0]
         cases = ORCHESTRATOR.split('let body = emitAll(caseValue.statementValues())', 1)[1]
         scoped = cases.split('return body', 1)[1].split('            cases +=', 1)[0]
