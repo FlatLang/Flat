@@ -2526,6 +2526,28 @@ testable class {
         assertCoreStringProbe("DelegationProbe", "No such element\ncustom\ntrue\ntrue\ntrue\ntrue\n")
     }
 
+    // The implementation lives on the class, but callers use the declaring trait's slot.
+    async fixtureTrait(CompilerSource? source, String name) -> PrimitiveInterfaceSyntax {
+        if (source == null) throw Exception("Missing Core trait fixture: #name")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity(source.identity), "compiler-input")
+        let stream = Lexer().lexInterpolated(source.text)
+        stream.emit("start")
+        // Partition the complete single-trait fixture to preserve member token offsets.
+        let partition = FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot).first
+        return PrimitiveInterfaceParser().parseImplicit(partition.tokenValues(), snapshot, partition.startTokenIndex, name)
+    }
+
+    traitSlot(PrimitiveInterfaceSyntax contract, String name) -> String {
+        let methods = contract.methodValues().filter({ _.name == name })
+        expect(methods.count).toBe(1)
+        let range = methods.first.range
+        if (range == null) throw Exception("Missing trait method range: #name")
+        return Es6NameMangler.mangle(DeclarationIdentity(
+            SyntaxIslandIdentity(range.snapshot, "instance-method", range.startTokenIndex),
+            "instance-method", name
+        ).value)
+    }
+
     async test `package linker compiles and executes real Bool inheritance slice`() {
         // Object.equals requires the real nullable referenceEquals overlay; Bool also uses boxed Strings.
         let sources = realCoreExecutionSources()
@@ -2543,10 +2565,7 @@ testable class {
         let storage = "." + chars + "." + data
         let compareToMethod = boolSyntax.methodValues().firstOrNull((method) => method.name == "compareTo" && !method.staticMethod)
         expect(compareToMethod != null).toBe(true)
-        let compareToIdentity = DeclarationIdentity(
-            SyntaxIslandIdentity(snapshot, "instance-method", compareToMethod.range.startTokenIndex),
-            "instance-method", "compareTo"
-        )
+        let comparable = fixtureTrait(sources.firstOrNull({ _.identity == "flat/datastruct/Comparable.flat" }), "Comparable")
         let objectSyntax = fixtureClass(sources.firstOrNull({ _.identity == "flat/Object.flat" }), "Object")
         let objectSnapshot = objectSyntax.range.snapshot
         let toStringMethod = objectSyntax.methodValues().firstOrNull((method) => method.name == "toString" && !method.staticMethod)
@@ -2561,7 +2580,7 @@ testable class {
             SyntaxIslandIdentity(snapshot, "static-method", fromStringMethod.range.startTokenIndex),
             "static-method", "fromString"
         )
-        let compareToName = Es6NameMangler.mangle(compareToIdentity.value)
+        let compareToName = traitSlot(comparable, "compareTo")
         let toStringName = Es6NameMangler.mangle(toStringIdentity.value)
         let fromStringName = Es6NameMangler.mangle(fromStringIdentity.value)
         let root = File(".flat-compiler-bool-test-#{Time.currentTimeMillis}")
@@ -2871,7 +2890,7 @@ testable class {
     }
 
     async test `package linker executes unchanged range iterator`() {
-        let code = coreLink.link(realCoreExecutionSources([
+        let sources = realCoreExecutionSources([
                 CompilerSource("flat/meta/Function.flat", Es6ArtifactFiles.read(File(
                     "../Flat-Core/src/flat/meta/Function.flat"))),
                 CompilerSource("flat/meta/Field.flat", Es6ArtifactFiles.read(File(
@@ -2942,7 +2961,8 @@ testable class {
                         "../Flat-Core/src/flat/datastruct/list/List.flat"
                     ))
                 )
-            ]))
+            ])
+        let code = coreLink.link(sources)
         let rangeIdentity = "flat/datastruct/list/IntRange.flat"
         let iteratorIdentity = "flat/datastruct/list/IntRangeIterator.flat"
         let rangeSnapshot = SourceSnapshotIdentity(
@@ -2985,14 +3005,11 @@ testable class {
         )
         let hasNext = iteratorSyntax.methodValues().firstOrNull({ _.name == "hasNext" })
         let stepNext = iteratorSyntax.methodValues().firstOrNull({ _.name == "stepNext" })
-        let hasNextIdentity = DeclarationIdentity(
-            SyntaxIslandIdentity(iteratorSnapshot, "instance-method", hasNext.range.startTokenIndex),
-            "instance-method", "hasNext"
-        )
-        let stepNextIdentity = DeclarationIdentity(
-            SyntaxIslandIdentity(iteratorSnapshot, "instance-method", stepNext.range.startTokenIndex),
-            "instance-method", "stepNext"
-        )
+        expect(hasNext != null).toBe(true)
+        expect(stepNext != null).toBe(true)
+        let contract = fixtureTrait(sources.firstOrNull({ _.identity == "flat/datastruct/list/Iterator.flat" }), "Iterator")
+        let hasNextName = traitSlot(contract, "hasNext")
+        let stepNextName = traitSlot(contract, "stepNext")
         let rangeName = Es6NameMangler.mangle(rangeType.value)
         let iteratorName = Es6NameMangler.mangle(iteratorType.value)
         let startName = constructorStorageName(rangeType, rangeSyntax, "start")
@@ -3005,9 +3022,9 @@ testable class {
             code + "let range = new " + rangeName + "();\n" +
                 "range." + startName + " = 2; range." + endName + " = 4;\n" +
                 "let iterator = new " + iteratorName + "(range);\n" +
-                "console.log(iterator." + Es6NameMangler.mangle(hasNextIdentity.value) +
-                "(), iterator." + Es6NameMangler.mangle(stepNextIdentity.value) +
-                "(), iterator." + Es6NameMangler.mangle(stepNextIdentity.value) + "());\n"
+                "console.log(iterator." + hasNextName +
+                "(), iterator." + stepNextName +
+                "(), iterator." + stepNextName + "());\n"
         )
         let response = System.execute(
             ["node", destination.normalizedLocation], silent: true, shell: false
