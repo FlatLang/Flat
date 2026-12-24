@@ -159,17 +159,18 @@ class {
         )
         var String parentArguments = ""
         var String parentSetup = ""
-        if (functionUnit.parentConstructorCall) {
+        if (let parentCall = functionUnit.parentConstructorCall) {
             let emitted = statements.expressions.emitArguments(
-                functionUnit.parentConstructorCall.argumentValues(), functionUnit.parentConstructorCall.parameterSlots()
+                parentCall.argumentValues(), parentCall.parameterSlots()
             )
             if (!emitted.emitted) return emitted
             parentArguments = emitted.requireCode()
             parentSetup = emitted.setup
         }
+        let parent = typeUnit.parentType
         let factory = units.emitConstructorFactory(
             name, typeUnit.identity.value,
-            typeUnit.parentType ? typeUnit.parentType.declarationIdentity.value : null,
+            parent ? parent.declarationIdentity.value : null,
             parameters, parentArguments, prelude + defaults.requireCode() + parentSetup,
             statements.expressions.generatedName("value")
         )
@@ -199,6 +200,8 @@ class {
         let delegation = emitConstructorDelegation(functionUnit)
         if (!delegation.emitted) return delegation
         let parentCall = functionUnit.parentConstructorCall
+        if (!parentCall) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
+            "es6.missing-parent-call", "Derived constructor requires a parent call"))
         let parentArgumentValues = parentCall.argumentValues()
         let parentArguments = statements.expressions.emitArguments(parentArgumentValues, parentCall.parameterSlots())
         if (!parentArguments.emitted) return parentArguments

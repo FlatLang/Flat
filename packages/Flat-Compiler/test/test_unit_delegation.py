@@ -50,6 +50,7 @@ class UnitDelegation(unittest.TestCase):
     def test_parent_arguments(self):
         source = harness.WRITER.with_name('Es6UnitOrchestrator.flat').read_text()
         branch = source.split('var String parentSetup = ""', 1)[1].split('let factory =', 1)[0]
+        branch = branch.split('let parent = typeUnit.parentType', 1)[0]
         branch = branch.replace('statements.expressions.', '').replace('emitted.requireCode()', 'emitted.code')
         branch = branch.replace('parentSetup = emitted.setup', 'return Result(parentArguments)')
         model = MODEL.replace('constructorDelegation', 'parentConstructorCall').replace(

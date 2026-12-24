@@ -45,7 +45,7 @@ class {
     public emitConstructorFactory(
         String stableIdentity,
         String ownerIdentity,
-        String parentIdentity,
+        String? parentIdentity,
         String[] parameterNames,
         String parentArguments,
         String setup = "",
