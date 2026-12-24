@@ -544,11 +544,12 @@ testable class {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
             let reader = units.firstOrNull({ _.identity.name == "Reader" })
             let result = reader.functionUnits().firstOrNull({ _.name == "result" })
-            let returned = (BoundReturnStatement)result.statements().first
+            let statement = result.statements().first
+            let returned = (BoundReturnStatement)statement
             let call = (BoundCallExpression)returned.value
-            let getter = (BoundCallExpression)call.receiver
+            let selected = (BoundCallExpression)call.receiver
             expect(call.target.name).toBe("slice")
-            expect(getter.target.name).toBe("name")
+            expect(selected.target.name).toBe("name")
         }
     }
 
