@@ -4352,6 +4352,10 @@ class {
                         constructors, typeHierarchy, callRange: access.range)
                 }
             }
+            if (projectedReceiver.semanticType.kind() == "generic-parameter") {
+                let member = genericGetter(access, projectedReceiver)
+                if (member) return member
+            }
             if (projectedReceiver.semanticType.kind() == "generic-instance") {
                 let instanceObject = (Object)projectedReceiver.semanticType
                 let instance = (GenericInstanceSemanticType)instanceObject
@@ -4938,28 +4942,59 @@ class {
         return declarationContext.nestedOwner(parent, access.memberName, access.range)
     }
 
+    propertyCandidates(String name) -> CallableSignature[] {
+        let lookup = instanceLookup
+        return lookup ? lookup.propertyCandidates(name, constructors) :
+            constructors.filter((candidate) => candidate.name == name &&
+                candidate.callableKind.value == "instance-method" && candidate.parameterTypes().isEmpty)
+    }
+
+    publicGetter(CallableSignature candidate, PrimitiveResolvedDeclarationContext context) -> Bool {
+        let owner = candidate.ownerType
+        if (!owner) return false
+        let syntax = context.classFor(owner.declarationIdentity)
+        let origin = candidate.identity.declaration.syntaxIdentity
+        return syntax && syntax.methodValues().any((method) => method.propertyGetter && method.publicMethod &&
+            method.range.snapshot.value == origin.snapshot.value && method.range.startTokenIndex == origin.ordinal)
+    }
+
+    // Generic method calls already use the registered root. A bare read also
+    // needs declaration evidence that the selected slot is an exported getter.
+    genericGetter(PrimitiveMemberAccessSyntax access, BoundExpression receiver) -> BoundExpression? => null {
+        let hierarchy = typeHierarchy
+        let context = declarationContext
+        if (!hierarchy || !context || access.safeAccess) return null
+        let parameter = (GenericParameterSemanticType)receiver.semanticType
+        if (parameter.constraint) return null
+        let getters = propertyCandidates(access.memberName).filter((candidate) =>
+            candidate.ownerType && hierarchy.isRootClass(candidate.ownerType) &&
+            context.qualifiedName(candidate.ownerType.declarationIdentity) == "flat/Object" &&
+            publicGetter(candidate, context))
+        if (getters.isEmpty) return null
+        if (getters.count != 1) throw memberFailure(access, "binding.ambiguous-member",
+            "Ambiguous getter '#{access.memberName}'")
+        let getter = getters.first
+        let conversion = TypeConversions.classifyReceiver(parameter, getter.receiverType(), hierarchy)
+        if (!conversion.applicable || !conversion.implicit) return null
+        let owner = BoundConversionExpression(access.receiver.range, getter.receiverType(), receiver, conversion)
+        let checked = CallTypeChecker.check(getter, owner.semanticType, SemanticType[], access.range, hierarchy)
+        if (!checked.valid) throw Exception(checked.diagnostic.message)
+        return BoundCallExpression(access.range, checked.semanticType, checked.target, owner,
+            BoundExpression[], checked.argumentConversions())
+    }
+
     // Use the same candidates for qualifier disambiguation and the eventual read.
     // Keep lexical zero-argument methods; only exported getters cross an owner boundary.
     implicitProperties(String name, BoundReferenceExpression? receiver) -> CallableSignature[] {
         if (!receiver) return CallableSignature[]
         let type = receiver.semanticType
-        let lookup = instanceLookup
-        let matching = lookup ? lookup.propertyCandidates(name, constructors) :
-            constructors.filter((candidate) => candidate.name == name &&
-                candidate.callableKind.value == "instance-method" && candidate.parameterTypes().isEmpty)
+        let matching = propertyCandidates(name)
         if (matching.isEmpty) return matching
         let local = matching.filter({ matchesOwner(_, type.value()) })
         let hierarchy = typeHierarchy
         let context = declarationContext
         if (local.isNotEmpty || !hierarchy || !context) return local
-        let inherited = matching.filter((candidate) => {
-            let owner = candidate.ownerType
-            if (!owner) return false
-            let syntax = context.classFor(owner.declarationIdentity)
-            let origin = candidate.identity.declaration.syntaxIdentity
-            return syntax && syntax.methodValues().any((method) => method.propertyGetter && method.publicMethod &&
-                method.range.snapshot.value == origin.snapshot.value && method.range.startTokenIndex == origin.ordinal)
-        })
+        let inherited = matching.filter({ publicGetter(_, context) })
         if (inherited.isEmpty) return local
         if (type.kind() == "generic-instance") return appliedInstanceCandidates(
             (GenericInstanceSemanticType)type, name, inherited, hierarchy)
