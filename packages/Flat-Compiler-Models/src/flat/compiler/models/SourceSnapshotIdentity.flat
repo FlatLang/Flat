@@ -3,7 +3,7 @@ package flat/compiler/models
 data class {
     visible SourceIdentity source
     visible String revision
-    visible String value => "#{source.value}@#revision"
+    visible String value => source.value.concat("@").concat(revision)
 
     public construct(SourceIdentity source, String revision) {
         if (!source) throw Exception("Source snapshot identity requires a source")

@@ -5,7 +5,7 @@ data class {
     visible SyntaxIslandIdentity syntaxIdentity
     visible String declarationKind
     visible String name
-    visible String value => "#{syntaxIdentity.value}:declaration:#declarationKind:#name"
+    visible String value => syntaxIdentity.value.concat(":declaration:").concat(declarationKind).concat(":").concat(name)
 
     public construct(
         SyntaxIslandIdentity syntaxIdentity,

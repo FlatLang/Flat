@@ -4,7 +4,7 @@ data class {
     visible SourceSnapshotIdentity snapshot
     visible String kind
     visible Int ordinal
-    visible String value => "#{snapshot.value}:#kind:#ordinal"
+    visible String value => snapshot.value.concat(":").concat(kind).concat(":").concat(ordinal.toString())
 
     public construct(SourceSnapshotIdentity snapshot, String kind, Int ordinal) {
         if (!snapshot) throw Exception("Syntax island identity requires a source snapshot")
