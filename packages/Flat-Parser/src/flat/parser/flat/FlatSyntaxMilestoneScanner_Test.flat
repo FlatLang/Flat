@@ -138,6 +138,58 @@ testable class {
         expect(scanner.retainedTokenCount).toBe(0)
     }
 
+    async test `only a parsed alias suffix sets the import alias`() {
+        let stream = Lexer().lex("import flat/Value as First\nimport static flat/as\nimport flat/as as Second\nimport flat/Other")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        let subject = FlatSyntaxMilestoneScanner(snapshot(), 6)
+        let islands = SyntaxIsland[]
+        var Int index
+        for (value in tokens) {
+            islands.addAll(subject.accept(value, index))
+            index++
+        }
+        islands.addAll(subject.end())
+        expect(islands.count).toBe(4)
+        expect(((ImportSyntaxIsland)islands[0]).alias).toBe("First")
+        ImportSyntaxIsland plainStatic = (ImportSyntaxIsland)islands[1]
+        expect(plainStatic.staticImport).toBe(true)
+        expect(plainStatic.importedName).toBe("flat/as")
+        expect(plainStatic.alias).toBe(null)
+        ImportSyntaxIsland renamed = (ImportSyntaxIsland)islands[2]
+        expect(renamed.importedName).toBe("flat/as")
+        expect(renamed.alias).toBe("Second")
+        expect(renamed.staticImport).toBe(false)
+        expect(((ImportSyntaxIsland)islands[3]).alias).toBe(null)
+        expect(subject.retainedTokenCount).toBe(0)
+    }
+
+    test `missing or invalid import alias fails without publishing a plain import`() {
+        Bool[] cases = [false, true]
+        for (invalid in cases) {
+            let subject = FlatSyntaxMilestoneScanner(snapshot(), 4)
+            subject.accept(token("import", Token.Type.IDENTIFIER, 1), 0)
+            subject.accept(token("Value", Token.Type.IDENTIFIER, 8), 1)
+            subject.accept(token("as", Token.Type.IDENTIFIER, 14), 2)
+            var Bool rejected = false
+            try {
+                if (invalid) subject.accept(token("42", Token.Type.INTEGER, 17), 3)
+                subject.end()
+            } catch (ParseFailure error) {
+                let range = error.diagnostic.range
+                if (!range) throw Exception("Missing invalid import range")
+                expect(error.diagnostic.code).toBe("invalid-front-matter")
+                expect(range.startTokenIndex).toBe(0)
+                expect(range.endTokenIndex).toBe(invalid ? 4 : 3)
+                rejected = true
+            }
+            expect(rejected).toBe(true)
+            expect(subject.finished).toBe(true)
+            expect(subject.retainedTokenCount).toBe(0)
+            expect(subject.end().isEmpty).toBe(true)
+        }
+    }
+
     test `publishes final import at EOF`() {
         let scanner = FlatSyntaxMilestoneScanner(snapshot(), 4)
         scanner.accept(token("import", Token.Type.IDENTIFIER, 1), 0)

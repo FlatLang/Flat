@@ -73,6 +73,24 @@ class StructuredReturns(unittest.TestCase):
                                                           endColumn=end, startTokenIndex=token,
                                                           endTokenIndex=stop[0] if stop else token + 1))
 
+    def test_import_alias_boundary(self):
+        value = 'package other\nclass Value { public static answer() -> Int => 42 }\n'
+        main = ('package probe\nimport other/Value\nclass Main { public static main() { '
+                'let n = Value.answer(); external js { console.log(#{n}); } } }\n')
+        deps = dict(Value=value)
+        self.check(main, deps, '42\n')
+        self.check(main.replace('import other', 'import static other').replace('Value.answer()', 'answer()'),
+                   deps, '42\n')
+        for path, code, column, stop in (
+            ('other/Value as Alias', 'binding.import-alias-unsupported', 28, 13),
+            ('static other/Value as Alias', 'binding.import-alias-unsupported', 35, 15),
+            ('missing/Value', 'binding.import-unresolved', 21, 9),
+            ('other/Value as 42', 'invalid-front-matter', 25, 13),
+        ):
+            self.check(main.replace('other/Value', path), deps, error=(code, 2, 1, column, 4, stop))
+        self.check('package probe\nimport other/Value as\n', deps,
+                   error=('invalid-front-matter', 2, 1, 22, 4, 11))
+
     def test_pending_header_reset(self):
         source = '''package probe
 class Main {
