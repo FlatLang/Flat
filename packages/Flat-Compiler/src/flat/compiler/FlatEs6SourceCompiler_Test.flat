@@ -8,6 +8,24 @@ import flat/time/Time
 import flat/writer/es6/bound
 
 testable class {
+    async test `source character capacity identifies the rejected input`() {
+        let compiler = FlatEs6SourceCompiler(maxSourceCharacters: 10)
+        var String failure
+        try { compiler.compile(CompilerSource("memory:Power.flat", "class Power {}")) }
+        catch (Exception error) { failure = error.message }
+        expect(failure).toBe("Flat source exceeds configured character capacity: 'memory:Power.flat' (limit 10)")
+        expect(compiler.compile(CompilerSource("A.flat", "class A {}")).count > 0).toBe(true)
+    }
+
+    async test `source token capacity identifies the rejected input`() {
+        let compiler = FlatEs6SourceCompiler(maxTokens: 8)
+        var String failure
+        try { compiler.compile(CompilerSource("memory:Power.flat", "class Power { public value() -> Int { return 42; } }")) }
+        catch (Exception error) { failure = error.message }
+        expect(failure).toBe("Flat source exceeds configured token capacity: 'memory:Power.flat' (limit 8)")
+        expect(compiler.compile(CompilerSource("A.flat", "class A {}")).count > 0).toBe(true)
+    }
+
     async test `source eager constructor waits for later declaration and metadata`() {
         assertSourceDeclarationRuntime()
     }

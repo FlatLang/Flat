@@ -29,14 +29,14 @@ class {
     public async compile(CompilerSource source) -> String {
         if (!source) throw Exception("Flat ES6 source compilation requires source")
         if (source.text.count > maxSourceCharacters) {
-            throw Exception("Flat source exceeds configured character capacity")
+            throw Exception("Flat source exceeds configured character capacity: '#{source.identity}' (limit #maxSourceCharacters)")
         }
 
         let tokenStream = Lexer().lexInterpolated(source.text)
         tokenStream.emit("start")
         let tokens = tokenStream.consumeAll<Token>("data")
         if (tokens.count > maxTokens) {
-            throw Exception("Flat source exceeds configured token capacity")
+            throw Exception("Flat source exceeds configured token capacity: '#{source.identity}' (limit #maxTokens)")
         }
         let significant = tokens.filter((token) => {
             let type = token.type

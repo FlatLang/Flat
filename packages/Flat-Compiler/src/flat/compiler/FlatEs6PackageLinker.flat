@@ -127,7 +127,7 @@ class {
                 throw Exception("Loaded source identity does not match '#identity'")
             }
             if (source.text.count > maxSourceCharacters) {
-                throw Exception("Flat package source exceeds configured character capacity")
+                throw Exception("Flat package source exceeds configured character capacity: '#identity' (limit #maxSourceCharacters)")
             }
             let stream = Lexer().lexInterpolated(source.text)
             stream.emit("start")

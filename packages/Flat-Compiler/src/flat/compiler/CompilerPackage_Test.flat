@@ -1435,11 +1435,19 @@ testable class {
         return sources
     }
 
+    async test `package character capacity identifies the failing source in either input order`() {
+        assertPackageCapacity(FlatEs6PackageLinker(maxSourceCharacters: 14),
+            "Flat package source exceeds configured character capacity: 'Power.flat' (limit 14)")
+    }
+
     async test `package token capacity identifies the failing source in either input order`() {
+        assertPackageCapacity(FlatEs6PackageLinker(maxTokensPerSource: 8),
+            "Flat package source exceeds configured token capacity: 'Power.flat' (limit 8)")
+    }
+
+    async assertPackageCapacity(FlatEs6PackageLinker linker, String expected) {
         let small = CompilerSource("Alpha.flat", "class Alpha {}")
         let large = CompilerSource("Power.flat", "class Power { public value() -> Int { return 42; } }")
-        let linker = FlatEs6PackageLinker(maxTokensPerSource: 8)
-        let expected = "Flat package source exceeds configured token capacity: 'Power.flat' (limit 8)"
         for (index in 0..2) {
             var CompilerSource[] sources = [small, large]
             if (index == 1) sources = [large, small]
@@ -1452,6 +1460,17 @@ testable class {
             try { linker.linkSources(provider, provider.identities()) }
             catch (Exception error) { providerFailure = error.message }
             expect(providerFailure).toBe(expected)
+
+            let sink = MemoryCompilerArtifactSink()
+            let engine = CompilerEngine(maxActiveSources: index + 1, packageLinker: linker)
+            let session = engine.compilePackage(provider, sink, "result.js")
+            let summary = session.completion.get()
+            expect(summary.packageDiagnostic).toBe("Failed to compile package 'result.js': " + expected)
+            expect(summary.diagnosticCount).toBe(1)
+            expect(summary.cleanupSettled).toBe(true)
+            expect(summary.cancelled).toBe(false)
+            expect(summary.artifactCount).toBe(0)
+            expect(sink.artifacts().count).toBe(0)
         }
     }
 

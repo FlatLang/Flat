@@ -98,7 +98,7 @@ class extends CompilerSourceProvider {
                         throw Exception("Loaded source identity does not match '#{work.identity}'")
                     }
                     if (value && value.text.count > maxCharacters) {
-                        throw Exception("Flat package source exceeds configured character capacity")
+                        throw Exception("Flat package source exceeds configured character capacity: '#{work.identity}' (limit #maxCharacters)")
                     }
                     if (!value) return null
                     return CompilerSource(value.identity.concat(""), value.text.concat(""))
