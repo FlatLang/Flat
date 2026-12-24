@@ -6802,7 +6802,10 @@ testable class {
         let units = PrimitiveClassPartitionBinder().bindContexts([
             PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, syntaxes)
         ]).typeUnits()
-        let initializer = units.firstOrNull({ _.identity.name == "Value" }).fieldUnits().first.initializer
+        let selected = units.firstOrNull({ _.identity.name == "Value" })
+        if (!selected) throw Exception("Missing Value unit")
+        let initializer = selected.fieldUnits().first.initializer
+        if (!initializer) throw Exception("Missing items initializer")
         expect(initializer.expressionKind()).toBe("call")
         expect(initializer.semanticType.kind()).toBe("generic-instance")
     }
