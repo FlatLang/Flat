@@ -10,6 +10,54 @@ WRITER = PACKAGE.parent / 'Flat-ES6-Bound-Writer/src/flat/writer/es6/bound'
 
 
 class WriterResults(unittest.TestCase):
+    def test_constructor_call_requires_code(self):
+        fixture = (WRITER / 'Es6ConstructorPlanExecution_Test.flat').read_text()
+        call = next(line.strip() for line in fixture.splitlines() if 'calls.add(expressions.emit(' in line)
+        result = WRITER / 'Es6CodeResult.flat'
+        source = '''package flat/writer/es6/bound
+class Exception { public construct(String message) {} }
+class Es6BackendDiagnostic {}
+class Calls { public add(String value) { external js { console.log(#{value}); } } }
+class Main { public static main() {
+    let calls = Calls()
+    let emission = Es6CodeResult("child()")
+    CALL
+    let failure = Es6CodeResult(null, Es6BackendDiagnostic())
+    try { calls.add(failure.requireCode()) }
+    catch (Object error) { external js { console.log('rejected'); } }
+} }
+'''
+        expression = call[call.index('expressions.emit('):call.index('TypeConversion[]))') + len('TypeConversion[]))')]
+        with tempfile.TemporaryDirectory() as tmp:
+            main = Path(tmp, 'Main.flat')
+            for kind, statement in [('fixture', call.replace(expression, 'emission')),
+                                    ('unchecked', 'calls.add(emission.code)')]:
+                main.write_text(source.replace('CALL', statement))
+                for i, files in enumerate(((main, result), (result, main))):
+                    with self.subTest(kind=kind, first=files[0].name):
+                        out = Path(tmp, f'{kind}{i}.js')
+                        proc = subprocess.run(['node', PACKAGE / 'dist/es6/index.js', *files, '-target', 'es6',
+                                               '-main', 'flat/writer/es6/bound/Main', '-o', out],
+                                              cwd=tmp, text=True, capture_output=True, timeout=60)
+                        log = proc.stdout + proc.stderr
+                        if kind == 'fixture':
+                            self.assertEqual(proc.returncode, 0, log[-600:])
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
+                                             'child()\nrejected\n')
+                            continue
+                        self.assertNotEqual(proc.returncode, 0)
+                        self.assertFalse(out.exists())
+                        report, = (json.loads(line) for line in log.splitlines()
+                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        self.assertTrue(report['complete'], report)
+                        record, = report['records']
+                        self.assertEqual(record['code'], 'type.call-no-match')
+                        self.assertIn("'add'", record['message'])
+                        self.assertEqual(Path(record['source']).resolve(), main.resolve())
+                        span = record['range']
+                        self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
+                                         (8, 5, 8, 10))
+
     def test_checked_fragment(self):
         result = WRITER / 'Es6EmissionResult.flat'
         with tempfile.TemporaryDirectory() as tmp:

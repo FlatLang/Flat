@@ -52,15 +52,16 @@ testable class {
             let instance = GenericInstanceSemanticType(child, [factory ? other : leaf])
             let selected = CallableSignature(target.identity, "Child", CallableKind("constructor"),
                 SemanticType[], instance, child, ownerGenericDeclaration: declaration)
-            calls.add(expressions.emit(BoundCallExpression(f.range(), instance, selected, BoundExpression[], TypeConversion[])).code)
+            calls.add(expressions.emit(BoundCallExpression(f.range(), instance, selected, BoundExpression[], TypeConversion[])).requireCode())
         }
         let forwarded = writer.emitType(BoundTypeUnit(child.declarationIdentity, child, functions, f.range(),
             parentType: parent, parentInstance: GenericInstanceSemanticType(parent, [leaf, u]),
             parentGenericDeclaration: baseDeclaration), 2)
-        expect(forwarded.fragment.code.contains(Es6NameMangler.mangle(field.value))).toBe(false)
+        let forwardedCode = forwarded.requireFragment().code
+        expect(forwardedCode.contains(Es6NameMangler.mangle(field.value))).toBe(false)
         let first = Es6NameMangler.mangle(leaf.declarationIdentity.value)
         let second = Es6NameMangler.mangle(other.declarationIdentity.value)
-        execute("let receivers=[],events=[],fields=0;\n" + root.fragment.code + fixed.fragment.code + forwarded.fragment.code +
+        execute("let receivers=[],events=[],fields=0;\n" + root.requireFragment().code + fixed.requireFragment().code + forwardedCode +
             "class " + first + " {} class " + second + " {} const c=new " + Es6NameMangler.mangle(concrete.declarationIdentity.value) +
             "(), a=" + calls[0] + ", b=" + calls[1] + "; if(c.captured!==" + first + " || a.captured!==" + first +
             " || b.captured!==" + second + " || a.factory || !b.factory) throw Error('inherited tokens');" +
@@ -83,16 +84,18 @@ testable class {
         let emitter = Es6ConstructorPlanEmitter()
         let missing = emitter.emit(functions.last, unit)
         expect(missing.emitted).toBe(false)
-        expect(missing.diagnostic.code).toBe("es6.missing-constructor-plan")
+        let diagnostic = missing.diagnostic
+        if (!diagnostic) throw Exception("Missing constructor plan must produce a diagnostic")
+        expect(diagnostic.code).toBe("es6.missing-constructor-plan")
         let retained = emitter.emit(functions.first, unit)
         expect(retained.emitted).toBe(true)
-        expect(retained.code.contains(Es6NameMangler.mangle(field.value))).toBe(true)
+        expect(retained.requireCode().contains(Es6NameMangler.mangle(field.value))).toBe(true)
         let omitted = emitter.emit(functions.first, unit, field)
         expect(omitted.emitted).toBe(true)
-        expect(omitted.code.contains(Es6NameMangler.mangle(field.value))).toBe(false)
+        expect(omitted.requireCode().contains(Es6NameMangler.mangle(field.value))).toBe(false)
         let emitted = Es6UnitOrchestrator().emitType(unit, 0)
         expect(emitted.emitted).toBe(true)
-        let code = emitted.fragment.code
+        let code = emitted.requireFragment().code
         expect(code.contains(Es6NameMangler.mangle(field.value))).toBe(false)
         execute(code + "const item = new " + Es6NameMangler.mangle(owner.declarationIdentity.value) +
             "(); if (!item.ready) throw Error('missing body'); console.log('ok');\n")
@@ -114,7 +117,7 @@ testable class {
         let writer = Es6UnitOrchestrator()
         let a = writer.emitType(BoundTypeUnit(parent.declarationIdentity, parent, parents, f.range()), 0)
         let b = writer.emitType(BoundTypeUnit(child.declarationIdentity, child, children, f.range(), parentType: parent), 1)
-        execute("let events=[], receivers=[], fields=0;\n" + a.fragment.code + b.fragment.code +
+        execute("let events=[], receivers=[], fields=0;\n" + a.requireFragment().code + b.requireFragment().code +
             "const value=new " + Es6NameMangler.mangle(child.declarationIdentity.value) + "();" +
             "if(events.join(',')!=='fields,child,fields,parent'||receivers.some(r=>r!==value))throw Error(events);console.log('ok');")
     }
@@ -128,7 +131,7 @@ testable class {
         let result = expressions.emitArguments([first, second], [2, 0])
         expect(result.emitted).toBe(true)
         expect(result.setup.indexOf("firstEffect") < result.setup.indexOf("secondEffect")).toBe(true)
-        expect(result.code.contains("void 0")).toBe(true)
+        expect(result.requireCode().contains("void 0")).toBe(true)
     }
 
     async test `normalized allocation keeps parent overload defaults fields and continuation scopes once`() {
@@ -193,7 +196,7 @@ testable class {
         for (unit in units) {
             let emitted = Es6UnitOrchestrator().emitType(unit, 0)
             expect(emitted.emitted).toBe(true)
-            code += emitted.fragment.code
+            code += emitted.requireFragment().code
         }
         let childName = Es6NameMangler.mangle(childIdentity.value)
         let parentName = Es6NameMangler.mangle(parentIdentity.value)
@@ -236,7 +239,7 @@ testable class {
         let parentName = Es6NameMangler.mangle(parentIdentity.value)
         let childName = Es6NameMangler.mangle(childIdentity.value)
         execute("let events=[],receivers=[],fields=0;class " + parentName + " {constructor(){throw new Error('raw parent fallback');}}\n" +
-            emitted.fragment.code + "try{new " + childName + "();throw new Error('missing protocol admitted');}" +
+            emitted.requireFragment().code + "try{new " + childName + "();throw new Error('missing protocol admitted');}" +
             "catch(error){if(error.message!=='Missing normalized parent constructor protocol')throw error;}" +
             "if(events.length || fields)throw new Error('partial initializer');console.log('ok');\n")
     }
@@ -276,7 +279,7 @@ testable class {
         expect(emitted.emitted).toBe(true)
         let name = Es6NameMangler.mangle(identity.value)
         execute("let fields=0,defaults=0,argumentsRead=0;globalThis.optionalDefault=()=>{defaults++;return 5;};" +
-            "globalThis.stageArgument=value=>{argumentsRead++;return value;};\n" + emitted.fragment.code +
+            "globalThis.stageArgument=value=>{argumentsRead++;return value;};\n" + emitted.requireFragment().code +
             "const missing=new " + name + "();const supplied=new " + name + "(null);" +
             "if(missing.payload!==5 || supplied.payload!==null || defaults!==1 || argumentsRead!==2 || fields!==2)" +
             "throw new Error('omission or stage argument replay');console.log('ok');\n")
@@ -319,7 +322,7 @@ testable class {
         expect(emitted.emitted).toBe(true)
         let ownerName = Es6NameMangler.mangle(ownerIdentity.value)
         let entryName = Es6NameMangler.mangle(identity.value)
-        execute("const events=[];\n" + emitted.fragment.code + "for(const c of ['a',String.fromCharCode(0),'ä']){" +
+        execute("const events=[];\n" + emitted.requireFragment().code + "for(const c of ['a',String.fromCharCode(0),'ä']){" +
             "const value=" + ownerName + "." + entryName + "(c);if(value.payload!==c) throw new Error('native constructor storage');}" +
             "if(events.join(',')!=='2,2,2') throw new Error('native helper order');console.log('ok');\n")
     }
