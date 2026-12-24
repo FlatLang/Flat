@@ -323,7 +323,7 @@ class {
         let blocks = loweredType.functionUnits().filter({ _.identity.declarationKind == "static-initializer" })
         var Bool asyncInitialization
         if (blocks.isNotEmpty) {
-            let available = partition ?: [loweredType]
+            let available = partition ? partition : [loweredType]
             // A synchronous root may depend transitively on an async owner.
             // Use the existing finite partition, never wait for other artifacts.
             asyncInitialization = available.any((unit) => unit.functionUnits().any((method) =>
