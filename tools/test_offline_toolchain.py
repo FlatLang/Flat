@@ -29,6 +29,11 @@ class RecoveryTests(unittest.TestCase):
         self.compiler = pair / 'index.js'
         # State-machine double only. The local_dist test uses unmodified real tools.
         self.airship.write_text(r"""
+if (process.argv.includes('--hold')) {
+    const fs = require('fs');
+    fs.writeSync(1, 'R');
+    if (fs.readSync(0, Buffer.alloc(1), 0, 1) !== 1) throw Error('gate closed');
+}
 console.log("A");
 require(process.argv[process.argv.indexOf("--flatc-script") + 1]);
 if (process.argv.includes('install')) {
@@ -260,6 +265,28 @@ runpy.run_path(sys.argv[0], run_name='__main__')
             self.cli('flatc', success=phase == 'after')
             self.assertEqual(Path(self.cli(*args)), first)
             self.assertEqual(self.cli('flatc'), '1')
+
+    def test_inflight_airship_keeps_its_compiler_across_upgrade(self):
+        self.install()
+        cmd = [sys.executable, '-I', SCRIPT, self.root, 'airship', '--hold']
+        with subprocess.Popen(cmd, cwd=self.home, env=self.env,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as old:
+            try:
+                # Old Airship is running but hasn't loaded its compiler yet.
+                self.assertTrue(select.select([old.stdout], [], [], 30)[0])
+                self.assertEqual(old.stdout.read(1), b'R')
+                self.airship.write_text(self.airship.read_text().replace('"A"', '"B"'))
+                self.compiler.write_text('console.log("2")')
+                self.install()
+                self.assertEqual(self.cli('airship'), 'B\n2')
+                self.assertIsNone(old.poll())
+                output, _ = old.communicate(b'G', timeout=30)
+                self.assertEqual(old.returncode, 0)
+                self.assertEqual(output, b'A\n1\n')
+            finally:
+                if old.poll() is None:
+                    old.kill()
+                    old.wait(timeout=5)
 
     def test_interrupted_upgrade_retry_and_rollback(self):
         first = self.install()
