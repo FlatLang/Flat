@@ -111,6 +111,9 @@ class Main {
         expected = '1\n2\n3\n4\n7 0 9 7\n'
         self.check(source, support=item, expected=expected)
         self.check(source.replace('Int FINISHED', 'Long FINISHED'), support=item, expected=expected)
+        local = source.replace('public accept(Int state, Int COMPONENT) -> Int {',
+                               'public static accept(Int state, Int input) -> Int {\n        let COMPONENT = input')
+        self.check(local.replace('scanner.accept', 'Main.accept'), support=item, expected=expected)
         self.check(source.replace('PACKAGE_EXPECT_NAME =>', 'Item.SECRET =>'),
                    ('binding.inaccessible-field', 'not visible', (9, 13, 9, 24), (55, 58)), support=item)
         self.check(source.replace('COMPONENT =>', 'SECRET =>'),

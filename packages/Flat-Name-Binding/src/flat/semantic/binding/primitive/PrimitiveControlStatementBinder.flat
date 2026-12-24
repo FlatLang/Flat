@@ -204,7 +204,9 @@ class {
                             label = PrimitiveClassBinder.bindTextEquality("==", textSelector, adapted,
                                 sourceLabel.range, context, callables, currentHierarchy)
                         } else {
-                            let boundLabel = sourceLabel.class.isOfType(PrimitiveMemberAccessSyntax.class) ?
+                            let lexicalLabel = sourceLabel.class.isOfType(PrimitiveReferenceSyntax.class) ||
+                                sourceLabel.class.isOfType(PrimitiveMemberAccessSyntax.class)
+                            let boundLabel = lexicalLabel ?
                                 PrimitiveExpressionBinder.convertBound(
                                     classExpression(sourceLabel, receiver, fields, scopeLocals, callables),
                                     switchedExpression.semanticType, true, currentHierarchy
@@ -213,6 +215,10 @@ class {
                                 locals: scopeLocals, callables: callables,
                                 explicitConversion: true
                             )
+                            let failure = boundLabel.diagnostic
+                            if (failure) throw PrimitiveContextBindingException(BindingDiagnostic(
+                                failure.code, failure.message,
+                                SyntaxIslandIdentity(snapshot, "match", value.range.startTokenIndex), failure.range))
                             label = boundLabel.requireExpression()
                         }
                     }
