@@ -156,6 +156,32 @@ BLOCK    }
                    support=model)
         self.check(main.replace('BLOCK', visit), support=model, expected='visit\n')
 
+    def test_data_storage_overload(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let a = Item(true).value
+        let b = Item(value: 8).value
+        let c = Item().value
+        external { console.log(#{a}, #{b}, #{c}); }
+    }
+}
+'''
+        item = '''package probe
+data class Item {
+    visible Int value
+    visible Int cached = mark()
+    private Int hidden
+    data_ignore Int ignored
+    public static mark() -> Int { external { console.log('field'); } return 1 }
+    public construct(Bool flag) { this(value: 7); external { console.log('explicit'); } }
+}
+'''
+        self.check(source, support=item, expected='field\nexplicit\nfield\nfield\n7 8 0\n')
+        for name, end in [('hidden', 32), ('ignored', 33), ('cached', 32)]:
+            self.check(source.replace('value: 8', f'{name}: 8'),
+                       ('type.call-no-match', "No overload of 'Item'", (5, 17, 5, end), (23, 29)), support=item)
+
     def test_branch_setup_before_named_delegation(self):
         source = '''package probe
 class Main {

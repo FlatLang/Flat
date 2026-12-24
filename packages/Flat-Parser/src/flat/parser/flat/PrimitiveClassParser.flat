@@ -613,7 +613,7 @@ class {
         }
         if (visibleField || staticField) syntax("Expected field declaration", index)
         require("}")
-        if (!constructorValue) {
+        if (!constructorValue || (dataClass && !parentName && !abstractClass)) {
             let inputs = PrimitiveFunctionParameterSyntax[]
             if (dataClass) {
                 // Use the same field assignment contract as an explicit `this Type name` input.
@@ -625,10 +625,14 @@ class {
                     }
                 }
             }
-            constructorValue = PrimitiveConstructorSyntax(
-                range(start, index), inputs, PrimitiveStatementSyntax[], implicitDefault: true, implicitData: dataClass
-            )
-            constructorValues.add(constructorValue)
+            if (!constructorValue || needsStorageOverload(inputs, constructorValues)) {
+                let storage = PrimitiveConstructorSyntax(
+                    range(start, index), inputs, PrimitiveStatementSyntax[], implicitDefault: true, implicitData: dataClass
+                )
+                // Keep every explicit identity and the primary constructor stable.
+                constructorValues.add(storage)
+                if (!constructorValue) constructorValue = storage
+            }
         }
         return PrimitiveClassSyntax(
             range(start, index), name, genericParameterName, parentName,
@@ -636,6 +640,23 @@ class {
             arrayOverrides, constructorValues, parentType, extensionModifierRange, parameters, enclosingPath, children, nestedPublicRange, nestedStaticRange,
             testableRange, cases, members, foreignDeclarations, nestedPrivateRange, dataClass
         )
+    }
+
+    // A constructor whose inputs already name storage is the data entry, even
+    // for a subset. Do not invent a second route around promoted storage or
+    // collide with an explicit signature at an omitted-default boundary.
+    needsStorageOverload(PrimitiveFunctionParameterSyntax[] inputs, PrimitiveConstructorSyntax[] entries) -> Bool {
+        if (inputs.isEmpty) return false
+        let names = inputs.map({ _.name })
+        let types = inputs.map({ _.typeName })
+        for (entry in entries) {
+            let parameters = entry.parameterValues()
+            if (parameters.all({ names.contains(_.name) }) ||
+                parameters.any((value) => value.visibleParameter || value.privateParameter)) return false
+            let required = parameters.filter({ !_.defaultValue })
+            if (required.count <= inputs.count && required.map({ _.typeName }) == types.take(required.count)) return false
+        }
+        return true
     }
 
     externalDeclarationAt(Int cursor) -> Bool {

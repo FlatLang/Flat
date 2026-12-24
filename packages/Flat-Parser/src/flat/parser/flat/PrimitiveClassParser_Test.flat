@@ -2377,6 +2377,34 @@ testable class {
         }
     }
 
+    async test `data storage overload follows unrelated explicit constructors without replacing them`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Record.flat"), "one")
+        let stream = Lexer().lex("data class Record { visible Int id; visible Int cache = 3; visible static Int count; private Int hidden; data_ignore Int ignored; visible Int size; public construct(Bool flag) { this(size: 1, id: 2); } }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let entries = parsed.constructorValues()
+        expect(entries.count).toBe(2)
+        expect(Object.referenceEquals(entries.first, parsed.constructorValue)).toBe(true)
+        expect(entries.first.implicitData).toBe(false)
+        expect(entries.last.implicitData).toBe(true)
+        expect(entries.last.parameterValues().map({ _.name })).toBe(["id", "size"])
+        expect(entries.last.parameterValues().all({ _.initializesExistingField })).toBe(true)
+        entries.clear()
+        expect(parsed.constructorValues().count).toBe(2)
+    }
+
+    async test `explicit storage signatures and promotions do not acquire extra data overloads`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Record.flat"), "one")
+        let forms = ["Int other", "Bool id", "", "visible Bool flag", "private Bool flag", "Bool flag = true"]
+        for (form in forms) {
+            let stream = Lexer().lex("data class Record { visible Int id; public construct(#form) {} }")
+            stream.emit("start")
+            let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            expect(parsed.constructorValues().count).toBe(1)
+            expect(parsed.constructorValue.implicitData).toBe(false)
+        }
+    }
+
     async test `data constructor uses only uninitialized visible instance storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Record.flat"), "one")
         let stream = Lexer().lex("data class Record { visible static Int count; Int hidden; visible Int size = 3; visible String name; }")
