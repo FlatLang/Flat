@@ -1218,6 +1218,33 @@ testable class {
         }
     }
 
+    test async `source propagation reads the normalized main entry once`() {
+        let root = File(".airship-propagation-#{Time.currentTimeMillis}")
+        root.mkdirs()
+        try {
+            FileWriter(File(root, "flat.json")):write(
+                "{\"name\":\"Propagation\",\"defaultTarget\":\"es6\",\"sources\":{\"main\":{},\"test\":{}}}"):close()
+            native var Int reads
+            external js {
+                const getter = Package.prototype.accessor_mainSource;
+                Package.prototype.accessor_mainSource = function () {
+                    #{reads}++;
+                    return getter.call(this);
+                };
+            }
+            try {
+                let airship = Airship(["--use-links", "-f", root.normalizedLocation, "-t", "es6"])
+                expect(reads).toBe(1)
+                expect(airship.package.testSource.dependencies.first.name).toBe("Flat-Core")
+            } finally {
+                external js { Package.prototype.accessor_mainSource = getter; }
+            }
+        } finally {
+            Airship.clearCache(File(root, "flat.json").normalizedLocation)
+            root.delete(recursive: true)
+        }
+    }
+
     test async `omitted source dependencies remain an empty source-owned list`() {
         let root = File(".airship-optional-dependencies-#{Time.currentTimeMillis}")
         root.mkdirs()

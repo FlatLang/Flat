@@ -405,17 +405,6 @@ class {
         })
     }
 
-    merge(
-        Object[] source,
-        Object[] dest
-    ) {
-        if (!source || !dest) return
-
-        source.stream()
-            .filter({ !dest.contains(_) })
-            .forEach({ dest.add(_) })
-    }
-
     getDefaultOutDirectory(String packageTarget) -> String {
         match target {
             default => return "dist/#{target}"
@@ -463,14 +452,21 @@ class {
                 package.sources[_x.key] = _x.value
             })
 
-        if (package.mainSource) {
+        let main = package.mainSource
+        if (main) {
             package.sources
                 .filter({ _.key != "main" })
                 .forEach({
                     log.trace("Propagating main source dependencies to #{_x.key} source dependencies")
-                    merge(package.mainSource.dependencies, _x.value.dependencies)
+                    let dependencies = _x.value.dependencies
+                    main.dependencies.stream()
+                        .filter({ !dependencies.contains(_) })
+                        .forEach({ dependencies.add(_) })
                     log.trace("Propagating main source defaultExports to #{_x.key} source defaultExports")
-                    merge(package.mainSource.defaultExports, _x.value.defaultExports)
+                    let defaultExports = _x.value.defaultExports
+                    main.defaultExports.stream()
+                        .filter({ !defaultExports.contains(_) })
+                        .forEach({ defaultExports.add(_) })
                 })
         }
 
