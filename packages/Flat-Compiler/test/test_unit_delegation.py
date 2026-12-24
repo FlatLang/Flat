@@ -119,13 +119,13 @@ class Renderer''').replace('BODY', '''let emitted = Emission(functionUnit.constr
         model = '''package probe
 class Plan { visible Int fieldInitializer = 40 }
 class Method { public construct(visible Plan? constructorPlan = null) {} }
-class Field { public construct(visible Int? initializer = null) {} }
+class Field { public construct(visible Plan? initializer = null) {} }
 class Renderer {
-    public emit(Int input) -> Int { return input }
+    public emit(Plan input) -> Int { return 2 }
     public render(Method? constructor, Field[] values) -> Int {
         var Int code
 PLAN
-                code += field
+            code += field
         }
         for (field in values) {
 INIT
@@ -138,7 +138,7 @@ INIT
         main = '''package probe
 class Main {
     public static main() {
-        let result = Renderer().render(Method(Plan()), [Field(), Field(2)])
+        let result = Renderer().render(Method(Plan()), [Field(), Field(Plan())])
         let missing = Renderer().render(Method(), [Field()])
         external { console.log(#{result}, #{missing}); }
     }

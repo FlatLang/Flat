@@ -246,8 +246,9 @@ class {
     /** Compatibility adapter: emit once, retain legacy combined output. */
     public emitType(BoundTypeUnit typeUnit, Int ordinal) -> Es6EmissionResult {
         let emitted = emitTypeSections(typeUnit, ordinal)
-        let sections = emitted.sections
-        if (!sections) return Es6EmissionResult(diagnostic: emitted.diagnostic)
+        let payload = emitted.sections
+        if (!payload) return Es6EmissionResult(diagnostic: emitted.diagnostic)
+        let sections = payload
         let effects = sections.asyncInitialization ?
             Es6FragmentAssembler.ASYNC_OPEN + sections.eagerInitializers + Es6FragmentAssembler.ASYNC_CLOSE :
             sections.eagerInitializers
@@ -275,8 +276,9 @@ class {
         // Omit its declaration and every call together only when it has no work.
         let constructor = loweredFunctions.firstOrNull({ _.constructorPlan != null })
         var DeclarationIdentity? emptyFields = null
-        if (constructor) {
-            let field = constructor.constructorPlan.fieldInitializer
+        let selectedPlan = constructor ? constructor.constructorPlan : null
+        if (let plan = selectedPlan) {
+            let field = plan.fieldInitializer
             if (loweredFunctions.any((unit) => unit.identity.value == field.value && unit.statements().isEmpty)) {
                 emptyFields = field
             }
@@ -296,9 +298,10 @@ class {
             if (!method.emitted) return Es6TypeSectionsResult(diagnostic: method.diagnostic)
             methods.add(method.requireCode())
         }
+        let parent = loweredType.parentType
         let classCode = units.emitClass(
             loweredType.identity.value,
-            loweredType.parentType ? loweredType.parentType.declarationIdentity.value : null,
+            parent ? parent.declarationIdentity.value : null,
             String[],
             methods
         )
@@ -306,8 +309,9 @@ class {
         var String staticFields = ""
         statements.expressions.setTemporaryPrefix(owner + "_evaluation")
         for (field in loweredType.fieldUnits().filter({ _.staticField })) {
-            if (!field.initializer) continue
-            let initializer = statements.expressions.emit(field.initializer)
+            let initial = field.initializer
+            if (!initial) continue
+            let initializer = statements.expressions.emit(initial)
             if (!initializer.emitted) {
                 return Es6TypeSectionsResult(diagnostic: initializer.diagnostic)
             }
@@ -319,8 +323,7 @@ class {
         let blocks = loweredType.functionUnits().filter({ _.identity.declarationKind == "static-initializer" })
         var Bool asyncInitialization
         if (blocks.isNotEmpty) {
-            var BoundTypeUnit[] available = partition
-            if (!available) available = [loweredType]
+            let available = partition ?: [loweredType]
             // A synchronous root may depend transitively on an async owner.
             // Use the existing finite partition, never wait for other artifacts.
             asyncInitialization = available.any((unit) => unit.functionUnits().any((method) =>
@@ -348,7 +351,7 @@ class {
         }
         return Es6TypeSectionsResult(sections: Es6TypeSections(
             loweredType.identity.value, ordinal,
-            loweredType.parentType ? loweredType.parentType.declarationIdentity : null,
+            parent ? parent.declarationIdentity : null,
             classCode, metadata, staticFields, asyncInitialization
         ))
     }
