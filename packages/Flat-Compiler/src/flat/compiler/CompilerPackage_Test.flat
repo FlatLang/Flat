@@ -1435,6 +1435,26 @@ testable class {
         return sources
     }
 
+    async test `package token capacity identifies the failing source in either input order`() {
+        let small = CompilerSource("Alpha.flat", "class Alpha {}")
+        let large = CompilerSource("Power.flat", "class Power { public value() -> Int { return 42; } }")
+        let linker = FlatEs6PackageLinker(maxTokensPerSource: 8)
+        let expected = "Flat package source exceeds configured token capacity: 'Power.flat' (limit 8)"
+        for (index in 0..2) {
+            var CompilerSource[] sources = [small, large]
+            if (index == 1) sources = [large, small]
+            let provider = MemoryCompilerSourceProvider(sources)
+            var String snapshotFailure
+            try { linker.link(sources) }
+            catch (Exception error) { snapshotFailure = error.message }
+            expect(snapshotFailure).toBe(expected)
+            var String providerFailure
+            try { linker.linkSources(provider, provider.identities()) }
+            catch (Exception error) { providerFailure = error.message }
+            expect(providerFailure).toBe(expected)
+        }
+    }
+
     async test `linker bounds explicit and configured imports together for both entrypoints`() {
         CompilerSource[] sources = [
             CompilerSource("defs/Owner.flat", "package defs\nclass Owner {}"),

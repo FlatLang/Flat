@@ -133,7 +133,7 @@ class {
             stream.emit("start")
             let tokens = stream.consumeAll<Token>("data")
             if (tokens.count > maxTokensPerSource) {
-                throw Exception("Flat package source exceeds configured token capacity")
+                throw Exception("Flat package source exceeds configured token capacity: '#identity' (limit #maxTokensPerSource)")
             }
             let snapshot = SourceSnapshotIdentity(SourceIdentity(source.identity), "compiler-input")
             let overlay = Es6SourceSelection.overlay(source.identity)
