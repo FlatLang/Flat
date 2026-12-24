@@ -374,7 +374,7 @@ public class Array extends VariableDeclaration implements ArrayCompatible {
         TypeList<Value> initValues = getInitializerValues();
 
         if (initValues != null) {
-            FlatMethodDeclaration func = getParentClass().generateAnonymousFunction();
+            FlatMethodDeclaration func = getParentClass().generateAnonymousFunction(getLocationIn());
             func.setType(this);
             func.setStatic(getParentMethod() == null || getParentMethod().isStatic());
             func.setProperty("array", this);

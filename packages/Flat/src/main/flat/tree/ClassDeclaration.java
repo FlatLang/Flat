@@ -2474,10 +2474,32 @@ public class ClassDeclaration extends InstanceDeclaration {
     }
 
     public AnonymousCompilerMethod generateAnonymousFunction() {
+        return generateAnonymousFunction(getLocationIn());
+    }
+
+    public AnonymousCompilerMethod generateAnonymousFunction(Location source) {
+        // Escape separators (including underscores) so nested, external and packaged
+        // owners cannot alias one another. Never include the checkout path.
+        StringBuilder key = new StringBuilder("generated_");
+        String owner = getClassLocation();
+        for (int i = 0; i < owner.length(); i++) {
+            char c = owner.charAt(i);
+            if (Character.isLetterOrDigit(c)) key.append(c);
+            else key.append('_').append(Integer.toHexString(c)).append('_');
+        }
+        key.append("__").append(Integer.toHexString(source.getStart()))
+            .append('_').append(Integer.toHexString(source.getEnd()));
+
+        // A file worker lowers its own class in source order. Synthetic arrays
+        // can share a span; probe only this owner's already declared methods.
+        String prefix = key.toString();
+        String name = prefix;
+        int occurrence = 0;
+        while (getMethodList().containsMethod(name)) {
+            name = prefix + "_" + ++occurrence;
+        }
         AnonymousCompilerMethod func = new AnonymousCompilerMethod(this, getLocationIn());
-
-        func.setName("generated" + getProgram().getUniqueId(), true);
-
+        func.setName(name, true);
         addChild(func);
 
         return func;
