@@ -1444,15 +1444,15 @@ class AcceptanceTests(unittest.TestCase):
             cleanup = kwargs['cleanup_observation']
             cleanup.update(pid=42, exit_code=0, wait_completed=True, child_reaped=True, process_group_absent=True)
             if package == 'Airship' and 'run' in argv:
-                events = [{'kind': 'hello', 'scope': 'a' * 32, 'pid': 42}]
+                events = [{'kind': 'hello', 'scope': 'a' * 32, 'pid': pid} for pid in (42, 43)]
                 for index, entry in enumerate(selected['fixtures'], 1):
-                    identity = {'scope': 'a' * 32, 'pid': 42, 'invocation': index, 'fixture': entry['id']}
+                    identity = {'scope': 'a' * 32, 'pid': 43, 'invocation': index * 2, 'fixture': entry['id']}
                     events.extend([dict(identity, kind='fixture-start'),
                                    dict(identity, kind='fixture-end', outcome=entry['outcome'])])
                 self.write(log.with_suffix('.log.scope.json'), {
                     'schema': 'flat.stage.process-scope.v1', 'scope': 'a' * 32,
                     'ownership': 'external-command-group', 'scope_cancelled': False,
-                    'hello_count': 1, 'frame_count': len(events), 'events': events,
+                    'hello_count': 2, 'frame_count': len(events), 'events': events,
                     'fixtures_started': 3, 'fixtures_finished': 3, 'cleanup': cleanup,
                     'claim': 'command-scope only; not per-operation descendant cleanup'})
         with mock.patch.object(gate.bootstrap, 'run_command', side_effect=execute):
@@ -1497,34 +1497,44 @@ class AcceptanceTests(unittest.TestCase):
         command['fixture_policy_reference']['sha256'] = gate.bootstrap.digest(policy_path)
         scope_path = self.root / command['fixture_scope_reference']['path']
         scope = gate.read_json(scope_path)
+
         def flatten(value):
-            end = value['events'][2]
+            end = value['events'][3]
             end.update(end.pop('outcome'))
 
         def repeat_identity(value):
-            for event in value['events'][3:5]:
-                event['invocation'] = 1
+            for event in value['events'][4:6]:
+                event['invocation'] = 2
 
         def reorder(value):
             events = value['events']
-            events[1:5] = events[3:5] + events[1:3]
+            events[2:6] = events[4:6] + events[2:4]
 
-        for mutate in (flatten, repeat_identity, reorder,
-                       lambda v: v['events'][2].update(outcome=None),
-                       lambda v: v['events'][2].update(exit=7),
-                       lambda v: v['events'][2].update(signal=None),
-                       lambda v: v['events'][2]['outcome'].pop('signal'),
-                       lambda v: v['events'][2]['outcome'].pop('exit'),
-                       lambda v: v['events'][2]['outcome'].update(exit=False),
-                       lambda v: v['events'][2]['outcome'].update(exit=0.0),
-                       lambda v: v['events'][2]['outcome'].update(error='ENOENT'),
-                       lambda v: v['events'][2]['outcome'].update(signal='SIGTERM'),
-                       lambda v: v['events'][4]['outcome'].update(exit=0),
-                       lambda v: v['events'][2].update(invocation=True),
-                       lambda v: v['events'][2].update(pid=43),
-                       lambda v: v['events'][2].update(fixture='airship-lifecycle-1'),
-                       lambda v: v['events'][0].update(pid=43),
-                       lambda v: v['events'][0].update(outcome={}),
+        def late_runner(value):
+            events = value['events']
+            events.insert(2, events.pop(1))
+
+        def same_process(value):
+            for event in value['events'][1:]:
+                event['pid'] = 42
+
+        for mutate in (flatten, repeat_identity, reorder, late_runner, same_process,
+                       lambda v: v['events'][0].update(pid=44),
+                       lambda v: v['events'][3].update(outcome=None),
+                       lambda v: v['events'][3].update(exit=7),
+                       lambda v: v['events'][3].update(signal=None),
+                       lambda v: v['events'][3]['outcome'].pop('signal'),
+                       lambda v: v['events'][3]['outcome'].pop('exit'),
+                       lambda v: v['events'][3]['outcome'].update(exit=False),
+                       lambda v: v['events'][3]['outcome'].update(exit=0.0),
+                       lambda v: v['events'][3]['outcome'].update(error='ENOENT'),
+                       lambda v: v['events'][3]['outcome'].update(signal='SIGTERM'),
+                       lambda v: v['events'][5]['outcome'].update(exit=0),
+                       lambda v: v['events'][3].update(invocation=True),
+                       lambda v: v['events'][3].update(pid=44),
+                       lambda v: v['events'][3].update(fixture='airship-lifecycle-1'),
+                       lambda v: v['events'][1].update(pid=44),
+                       lambda v: v['events'][1].update(outcome={}),
                        lambda v: v['events'].pop(),
                        lambda v: v.update(hello_count=True),
                        lambda v: v.update(fixtures_started=3.0),

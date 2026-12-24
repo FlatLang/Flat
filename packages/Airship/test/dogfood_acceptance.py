@@ -975,9 +975,15 @@ def validate_airship_fixtures(root, command, workspace, generated, sources, admi
             'Missing Airship fixture scope handshake')
     outcomes = [event for event in events if event.get('kind') != 'hello']
     require(len(outcomes) == 2 * len(entries), 'Unexpected Airship fixture event count')
-    # The guard numbers calls in the single fresh runner, including non-fixture calls.
+    # The guarded Airship leader starts a separate guarded test runner. Both
+    # acknowledge startup before the runner can emit its first fixture-start.
+    leader_pid = command['process_cleanup'].get('pid')
     runner_pid = outcomes[0]['pid']
-    require(any(event['pid'] == runner_pid for event in hellos), 'Missing Airship runner handshake')
+    require(type(leader_pid) is int and events[0].get('kind') == 'hello' and events[0]['pid'] == leader_pid
+            and runner_pid != leader_pid
+            and any(events[i]['pid'] == runner_pid for i in range(1, events.index(outcomes[0]))),
+            'Missing preceding Airship leader or runner handshake')
+    # Non-fixture calls also advance the runner's invocation counter.
     previous = 0
     fields = {'kind', 'scope', 'pid', 'fixture', 'invocation'}
     for index, entry in enumerate(entries):
