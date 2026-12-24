@@ -7,6 +7,15 @@ python3 tools/offline_toolchain.py ROOT flatc ...
 python3 tools/offline_toolchain.py ROOT rollback
 python3 tools/offline_toolchain.py ROOT repair PIN PAIR/airship.js PAIR/index.js
 
+Gate execution on a successful build: an older executable may still exist.
+For a project with a test script, from the workspace root:
+
+    python3 tools/offline_toolchain.py ROOT airship --use-links -f packages/Interval install test -t es6 &&
+    python3 tools/offline_toolchain.py ROOT airship --use-links -f packages/Interval run test
+
+The probe and edit-cycle test use a synthetic Flat-Core directory to suppress
+implicit Core dependencies. They do not validate production Core or self-hosting.
+
 Use a new PAIR path in a trusted private directory, separate from ROOT.
 Package copies and executes existing generated JS from WORKSPACE, without
 building or selecting a release. Keep the printed PIN separately for repair.

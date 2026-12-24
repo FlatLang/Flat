@@ -1,5 +1,6 @@
 """Offline CLI tests. Set FLAT_LOCAL_WORKSPACE to exercise existing dist files too."""
 import hashlib
+import json
 import os
 import select
 import signal
@@ -276,8 +277,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')
                 self.cli('rollback', success=False)  # already consumed
             self.assertEqual(self.cli('flatc'), '1')
 
-    @unittest.skipUnless(os.getenv('FLAT_LOCAL_WORKSPACE'), 'requires prebuilt local assets')
-    def test_local_dist(self):
+    def install_local_dist(self):
         workspace = Path(os.environ['FLAT_LOCAL_WORKSPACE']).resolve()
         install_root = self.root
         self.root = self.home / 'release pair'
@@ -287,6 +287,73 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         self.root = install_root
         first = Path(self.cli('install', pin, self.airship, self.compiler))
         self.assertEqual(first.name, pin)
+        return first
+
+    @unittest.skipUnless(os.getenv('FLAT_LOCAL_WORKSPACE'), 'requires prebuilt local assets')
+    def test_local_dist_edit_break_fix(self):
+        self.install_local_dist()
+        package = self.home / 'packages/Flat-Core'
+        source = package / 'src/app/Main.flat'
+        output = package / 'dist/es6/cycle.js'
+        airship = ('airship', '--use-links', '-f', 'packages/Flat-Core')
+        build = (*airship, 'install', '-t', 'es6', '-r', 'node')
+
+        def create_project():
+            source.parent.mkdir(parents=True)
+            (package / 'flat.json').write_text(json.dumps({
+                'name': 'Cycle', 'version': '0.0.0', 'defaultTarget': 'es6',
+                'scripts': {'main': 'node dist/es6/cycle.js'},
+                'sources': {'main': {'source': 'src', 'mainClass': 'app/Main',
+                                     'outFile': 'cycle.js', 'dependencies': {}}}}))
+
+        def edit(expression):
+            source.write_text('''package app
+class Main {
+    public static score(Int x) -> Int {
+        return %s;
+    }
+    public static main() {
+        Int result = score(7);
+        external js { console.log(#{result}); }
+    }
+}
+''' % expression)
+
+        def build_and_run(expression, expected):
+            edit(expression)
+            self.cli(*build)  # Asserts success before running any generated code.
+            self.assertEqual(self.cli(*airship, 'run', 'main'), expected)
+            return output.read_bytes()
+
+        create_project()
+        build_and_run('x + 2', '9')
+        build_and_run('x * 3', '21')
+        edit('true')
+        failure = self.cli(*build, success=False)
+        events = (json.loads(line) for line in failure.splitlines() if line.startswith('{'))
+        reports = [event for event in events if event.get('schema') == 'flat.compiler.diagnostics.v1']
+        self.assertEqual(len(reports), 1, failure)
+        self.assertTrue(reports[0]['complete'])
+        self.assertEqual(len(reports[0]['records']), 1, failure)
+        diagnostic = reports[0]['records'][0]
+        self.assertEqual(diagnostic['code'], 'type.return')
+        self.assertEqual(diagnostic['message'],
+                         "Method 'score' cannot return 'primitive:Bool' as 'primitive:Int'")
+        self.assertEqual(Path(diagnostic['source']), source.resolve())
+        span = diagnostic['range']
+        self.assertEqual((span['startLine'], span['startColumn'],
+                          span['endLine'], span['endColumn']), (4, 16, 4, 20))
+
+        # Never run or assume anything about the output of the failed build.
+        fixed = build_and_run('x * 4', '28')
+        # Generated names include the absolute source path. Reuse it, not dist.
+        package.rename(self.home / 'edited')
+        create_project()
+        self.assertEqual(build_and_run('x * 4', '28'), fixed)
+
+    @unittest.skipUnless(os.getenv('FLAT_LOCAL_WORKSPACE'), 'requires prebuilt local assets')
+    def test_local_dist(self):
+        first = self.install_local_dist()
         original = self.compiler.read_bytes()
         for invalid in ('process.exit(0)', 'throw Error("incompatible")'):
             self.compiler.write_text(invalid)
