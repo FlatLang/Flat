@@ -103,12 +103,14 @@ class {
         if (type.elementType.kind() == "string" && element.kind() == "user-class") {
             // Only fresh source text can acquire canonical String storage. Keep
             // the original bound operands and reject a native reference anywhere.
+            let scope = context
+            if (!scope) return value
             let sources = ((PrimitiveArraySyntax)syntax).elementValues()
             let values = storage.elementValues()
             if (sources.count != values.count) return value
             let elements = BoundExpression[]
             for (item in values) {
-                let adapted = storageText(sources[elements.count], item, element, context, callables, hierarchy)
+                let adapted = storageText(sources[elements.count], item, element, scope, callables, hierarchy)
                 if (adapted.semanticType.value() != element.value()) return value
                 elements.add(adapted)
             }

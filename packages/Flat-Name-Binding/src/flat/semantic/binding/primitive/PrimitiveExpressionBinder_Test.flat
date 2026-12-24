@@ -424,6 +424,20 @@ testable class {
         SymbolIdentity(type.declarationIdentity, "constructor", 0), "String", CallableKind("constructor"),
         [SemanticTypes.stringType()], type, type)
 
+    test `fresh text storage needs a declaration context`() {
+        let range = arrayRange("missing-string-context")
+        let text = UserClassSemanticType(arrayTextContext(range).candidates("flat/String").first)
+        let constructor = arrayStorageConstructor(range)
+        let required = GenericInstanceSemanticType(constructor.ownerType, [text])
+        let source = PrimitiveArraySyntax(range, [PrimitiveLiteralSyntax(range, Token.Type.STRING, "\"B\"")])
+        let nativeType = SemanticTypes.stringType()
+        let storage = BoundArrayExpression(range, ArraySemanticType(nativeType),
+            [BoundLiteralExpression(range, nativeType, "\"B\"")])
+        let result = PrimitiveStringAdapter.materializeArrayLiteral(source, storage, required,
+            [constructor, arrayTextConstructor(text)], null, null)
+        expect(result).toBe(storage)
+    }
+
     test `declared text array storage selection`() {
         let range = arrayRange("declared-string-array")
         let context = arrayTextContext(range)
