@@ -102,6 +102,12 @@ jobs:
           test -s packages/Airship/dist/airship.js
           test -s packages/Flat-Compiler/dist/es6/index.js
 
+      - name: Test oversized diagnostics and incremental recovery
+        env:
+          # DEBUG parser traces echo full source tokens independently of CLI diagnostics.
+          LOGGING_DEFAULT_LOGGING_LEVEL: INFO
+        run: python3 -IB -m unittest discover -s packages/Flat-Compiler/test -p test_diagnostic_overflow.py -v
+
       - name: Test offline toolchain with production artifacts
         run: FLAT_LOCAL_WORKSPACE="${GITHUB_WORKSPACE:?}" python3 -IB -m unittest discover -s tools -p test_offline_toolchain.py -v
 
