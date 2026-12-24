@@ -1,0 +1,61 @@
+// node packages/Airship/test/init_cli.cjs [path to built airship.js]
+const assert = require('node:assert/strict');
+const { spawn, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const cli = path.resolve(process.argv[2] || path.join(__dirname, '../dist/airship.js'));
+
+function sandbox(t) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'airship.init-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const cwd = path.join(root, 'empty');
+    fs.mkdirSync(cwd);
+    return { cwd, env: { ...process.env, HOME: root, FLAT_HOME: root } };
+}
+
+async function init(options) {
+    const child = spawn(process.execPath, [cli, 'init', 'HelloWorld'], { ...options, timeout: 30000 });
+    // Each readline question owns a new interface. Send one answer per prompt.
+    const answers = ['', 'y', '', 'Flat Hello World program', 'Your Name', '', '', 'HelloWorld', 'y', 'y', ''];
+    let log = '', pending = '';
+    child.stderr.on('data', chunk => { log += chunk; });
+    child.stdout.on('data', chunk => {
+        log += chunk;
+        pending += chunk;
+        if (pending.endsWith(': ') && answers.length) {
+            child.stdin.write(answers.shift() + '\n');
+            pending = '';
+        }
+    });
+    const [code] = await require('node:events').once(child, 'close');
+    assert.equal(code, 0, log);
+    assert.equal(answers.length, 0, log);
+    const root = path.join(options.cwd, 'HelloWorld');
+    const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+    const { main, test } = JSON.parse(read('flat.json')).sources;
+    assert.equal(main.mainClass, 'HelloWorld');
+    assert.equal(test.mainClass, 'HelloWorld_TestSuite');
+    assert.match(read('src/HelloWorld.flat'), /public static main\(String\[\] args\)/);
+    assert.match(read('src/HelloWorld_Test.flat'), /let value = HelloWorld\(\)/);
+    assert.match(read('src/HelloWorld_TestSuite.flat'), /\[TestSuite \[\s*HelloWorld_Test\s*\]\]/);
+    assert.match(read('.github/workflows/test.yml'), /name: Test HelloWorld/);
+}
+
+test('init creates the documented project from an empty directory', t => init(sandbox(t)));
+
+test('suite generation under a dotted parent with an existing project', async t => {
+    const options = sandbox(t);
+    fs.writeFileSync(path.join(options.cwd, 'flat.json'), JSON.stringify({ name: 'Parent', sources: { main: { source: 'src' } } }));
+    fs.mkdirSync(path.join(options.cwd, 'HelloWorld'));
+    await init(options);
+});
+
+test('install still rejects a missing manifest', t => {
+    const options = sandbox(t);
+    const result = spawnSync(process.execPath, [cli, 'install'], { ...options, encoding: 'utf8', timeout: 30000 });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout + result.stderr, /ENOENT.*flat\.json/);
+    assert.deepEqual(fs.readdirSync(options.cwd), []);
+});
