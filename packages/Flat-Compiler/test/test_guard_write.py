@@ -248,6 +248,44 @@ class Item {
         self.check(source, ('binding.constructor-before-base', 'uninitialized receiver', (5, 12, 10, 6), (39, 94)),
                    support=item.replace('n = mark(2)', 'n = this.value'), error_file='Item.flat')
 
+    def test_throw_setup_through_native_prefix_into_conditional_delegation(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let a = Item(true, true).value
+        let b = Item(true, false).value
+        external { console.log(#{a}, #{b}); }
+    }
+}
+'''
+        item = '''package probe
+class Item extends Base {
+    visible Int marker = mark(4)
+    public static mark(Int n) -> Int { external { console.log(#{n}); } return n }
+    public construct(visible Int value) { external { console.log('body'); } }
+    public construct(Bool flag, Int input) {
+        if (flag) { this(mark(input)) } else { this(mark(input + 1)) }
+    }
+    public construct(Int input, Bool flag) {
+        native Bool chosen
+        external { chosen = #{flag}; console.log('native'); }
+        this(chosen, input)
+    }
+    public construct(Bool ok, Bool flag) {
+        var Int n
+        if (ok) { n = mark(1) } else { throw "stop" }
+        this(mark(n + 1), flag)
+    }
+}
+'''
+        base = '''package probe
+class Base { public construct() { external { console.log('parent'); } } }
+'''
+        extra = [('Base.flat', base)]
+        self.check(source, support=item, extra=extra,
+                   expected='1\n2\nnative\n2\nparent\n4\nbody\n1\n2\nnative\n3\nparent\n4\nbody\n2 3\n')
+        self.check(source.replace('Item(true, true)', 'Item(false, true)'), support=item, extra=extra, thrown='stop')
+
     def test_native_prefix_into_conditional_delegation(self):
         source = '''package probe
 class Main {

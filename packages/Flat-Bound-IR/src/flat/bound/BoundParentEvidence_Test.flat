@@ -33,6 +33,20 @@ testable class {
         let selected = BoundConstructorDelegation[]
         expect(BoundConstructorTransfer.collect(guarded, selected, linearPrefix: true)).toBe(true)
         expect(selected.count).toBe(2)
+        // A later exhaustive choice cannot repair an earlier partial transfer.
+        let incomplete = [BoundIfStatement(f.range(), condition, [tail]),
+            BoundIfStatement(f.range(), condition, BoundStatement[], [tail])]
+        for (choice in incomplete) {
+            let invalid = BoundStatement[]
+            invalid.add(nativeSetup)
+            invalid.add(guard)
+            invalid.add(choice)
+            invalid.addAll(lowered)
+            var Bool failed = false
+            try { BoundConstructorTransfer.collect(invalid, BoundConstructorDelegation[], linearPrefix: true) }
+            catch (Exception error) { failed = error.message == "Constructor decision requires exhaustive branches" }
+            expect(failed).toBe(true)
+        }
         var Bool rejected
         try { BoundConstructorTransfer.collect([BoundIfStatement(f.range(), condition, [tail])], edges) }
         catch (Exception error) { rejected = true }
