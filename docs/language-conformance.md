@@ -435,6 +435,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassBinder: implicit getter receives positional call around named call
 - bind: primitive/PrimitiveClassBinder: omits matching default for applied callback implementation
 - bind: primitive/PrimitiveClassBinder: scoped callback binds applied pair and captured generic destination
+- bind: primitive/PrimitiveClassBinder: secondary typed and inferred indexers read the primary lexical slot
+- bind: primitive/PrimitiveClassBinder: safe applied indexer rejects a private getter in either source order
 - bind: primitive/PrimitiveClassBinder: mixed indexer bodies publish in declaration order after inference
 - bind: primitive/PrimitiveClassBinder: typed indexer reads an applied field through a later inferred method
 - bind: primitive/PrimitiveClassBinder: unit callback preserves effects of an implicit value returning method

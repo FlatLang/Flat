@@ -192,9 +192,17 @@ class {
         arraySetter = null
         let overrides = syntax.arrayOverrideValues()
         if (overrides.isNotEmpty) {
-            prepareAccessors(overrides.first, typeIdentity, type)
-            if (arrayGetter && !constructors.any({ _.identity.value == arrayGetter.identity.value })) constructors.add(arrayGetter)
-            if (arraySetter && !constructors.any({ _.identity.value == arraySetter.identity.value })) constructors.add(arraySetter)
+            let primary = overrides.first
+            if (primary.getterValues().isNotEmpty) {
+                let getter = accessorSignature(primary, typeIdentity, type, false)
+                arrayGetter = getter
+                if (!constructors.any({ _.identity.value == getter.identity.value })) constructors.add(getter)
+            }
+            if (primary.setterValues().isNotEmpty) {
+                let setter = accessorSignature(primary, typeIdentity, type, true)
+                arraySetter = setter
+                if (!constructors.any({ _.identity.value == setter.identity.value })) constructors.add(setter)
+            }
         }
         for (method in syntax.methodValues()) {
             if (method.abstractMethod && !syntax.abstractClass)
@@ -968,66 +976,65 @@ class {
         return owner && owner.value() == expectedOwner
     }
 
-    prepareAccessors(PrimitiveArrayOverrideSyntax override, DeclarationIdentity typeIdentity, UserClassSemanticType type) {
-        arrayGetter = null
-        arraySetter = null
+    accessorSignature(PrimitiveArrayOverrideSyntax override, DeclarationIdentity typeIdentity,
+        UserClassSemanticType type, Bool setter, SemanticType? inferred = null) -> CallableSignature {
         let indexType = typeOf(override.indexParameter.typeName)
-        let elementType = override.elementTypeName == "inferred"
-            ? SemanticTypes.unknownType() : typeOf(override.elementTypeName)
-        let ownerGenerics = classParameters.isNotEmpty ? GenericDeclaration(
-            typeIdentity, classParameters, type
-        ) : null
-        if (override.getterValues().isNotEmpty) {
-            let identity = DeclarationIdentity(
-                SyntaxIslandIdentity(
-                    override.range.snapshot, "array-getter", override.range.startTokenIndex
-                ),
-                "array-getter", "getAt"
-            )
-            let getter = CallableSignature(
-                SymbolIdentity(identity, "array-getter"), "getAt",
-                CallableKind("instance-method"), [indexType], elementType, type,
-                ownerGenericDeclaration: ownerGenerics
-            )
-            arrayGetter = getter
-        }
-        if (override.setterValues().isNotEmpty) {
-            let identity = DeclarationIdentity(
-                SyntaxIslandIdentity(
-                    override.range.snapshot, "array-setter", override.range.startTokenIndex
-                ),
-                "array-setter", "setAt"
-            )
-            let setter = CallableSignature(
-                SymbolIdentity(identity, "array-setter"), "setAt",
-                CallableKind("instance-method"), [indexType, elementType],
-                SemanticTypes.unitType(), type, ownerGenericDeclaration: ownerGenerics
-            )
-            arraySetter = setter
-        }
+        let elementType = inferred ?: (override.elementTypeName == "inferred"
+            ? SemanticTypes.unknownType() : typeOf(override.elementTypeName))
+        let ownerGenerics = classParameters.isNotEmpty ? GenericDeclaration(typeIdentity, classParameters, type) : null
+        let kind = setter ? "array-setter" : "array-getter"
+        let name = setter ? "setAt" : "getAt"
+        let identity = DeclarationIdentity(SyntaxIslandIdentity(override.range.snapshot, kind,
+            override.range.startTokenIndex), kind, name)
+        let parameters = SemanticType[]
+        parameters.add(indexType)
+        if (setter) parameters.add(elementType)
+        return CallableSignature(SymbolIdentity(identity, kind), name, CallableKind("instance-method"),
+            parameters, setter ? SemanticTypes.unitType() : elementType, type, ownerGenericDeclaration: ownerGenerics)
     }
 
     bindAccessors(PrimitiveArrayOverrideSyntax override, BoundFunctionUnit[] functions,
         DeclarationIdentity typeIdentity, UserClassSemanticType type,
         BoundFieldUnit[] fields, BoundFieldUnit[] parentFields) {
-        // Only the primary indexer supplies the lexical this[index] signature.
-        let primaryGetter = arrayGetter
-        let primarySetter = arraySetter
-        let secondary = override.range.startTokenIndex != boundSyntax.arrayOverrideValues().first.range.startTokenIndex
-        if (secondary) prepareAccessors(override, typeIdentity, type)
-        let getter = arrayGetter
-        if (getter) functions.add(bindArrayOverrideAccessor(
-            override, getter, typeIdentity, type, fields, parentFields,
-            override.getterValues(), false
-        ))
-        let setter = arraySetter
-        if (setter) functions.add(bindArrayOverrideAccessor(
-            override, setter, typeIdentity, type, fields, parentFields,
-            override.setterValues(), true
-        ))
-        if (secondary) {
-            arrayGetter = primaryGetter
-            arraySetter = primarySetter
+        // A secondary declaration owns its parameters, not the lexical this[index] slot.
+        var SemanticType? inferred = null
+        let primary = arrayGetter
+        if (override.getterValues().isNotEmpty) {
+            let getter = accessorSignature(override, typeIdentity, type, false)
+            let unit = bindArrayOverrideAccessor(override, getter, typeIdentity, type, fields, parentFields,
+                override.getterValues(), false)
+            functions.add(unit)
+            if (override.elementTypeName == "inferred") inferred = unit.returnType
+        }
+        if (override.setterValues().isNotEmpty) {
+            if (override.elementTypeName == "inferred" && (!inferred || inferred.kind() == "unknown"))
+                throw Exception("Inferred array setter requires resolved getter")
+            let setter = accessorSignature(override, typeIdentity, type, true, inferred)
+            functions.add(bindArrayOverrideAccessor(override, setter, typeIdentity, type, fields, parentFields,
+                override.setterValues(), true))
+        }
+        if (inferred && primary && primary.identity.declaration.syntaxIdentity.ordinal == override.range.startTokenIndex) {
+            let getter = accessorSignature(override, typeIdentity, type, false, inferred)
+            settleAccessor(getter)
+            arrayGetter = getter
+            if (arraySetter) {
+                let setter = accessorSignature(override, typeIdentity, type, true, inferred)
+                settleAccessor(setter)
+                arraySetter = setter
+            }
+        }
+    }
+
+    // Structured reads use the callable list, not the lexical shortcut. Replace
+    // the provisional entry without changing the component lookup positions.
+    settleAccessor(CallableSignature signature) {
+        var Int index
+        while (index < constructors.count) {
+            if (constructors[index].identity.value == signature.identity.value) {
+                constructors[index] = signature
+                return
+            }
+            index++
         }
     }
 
@@ -1041,19 +1048,6 @@ class {
         PrimitiveStatementSyntax[] syntaxStatements,
         Bool setter
     ) -> BoundFunctionUnit {
-        var CallableSignature effectiveSignature = signature
-        if (setter && syntax.elementTypeName == "inferred") {
-            let getter = arrayGetter
-            if (!getter || getter.returnType.kind() == "unknown") {
-                throw Exception("Inferred array setter requires resolved getter")
-            }
-            effectiveSignature = CallableSignature(signature.identity, signature.name, signature.callableKind,
-                [signature.parameterTypes().first, getter.returnType], SemanticTypes.unitType(),
-                signature.ownerType, ownerGenericDeclaration: signature.ownerGenericDeclaration,
-                asyncFunction: signature.asyncFunction, externalName: signature.externalName,
-                dispatchIdentity: signature.dispatchIdentity, lazySlots: signature.lazyParameters())
-            arraySetter = effectiveSignature
-        }
         let identity = signature.identity.declaration
         let parameters = BoundFunctionParameter[]
         parameters.add(BoundFunctionParameter(
@@ -1063,7 +1057,7 @@ class {
         ))
         if (setter) parameters.add(BoundFunctionParameter(
             "value", SymbolIdentity(identity, "parameter", 1),
-            effectiveSignature.parameterTypes().last
+            signature.parameterTypes().last
         ))
         let locals = localBindings(parameters)
         let receiver = receiver(syntax.range, typeIdentity, type)
@@ -1073,35 +1067,20 @@ class {
         let resolver = PrimitiveStructuralTypeResolver(callables: constructors, classGenericParameters: classParameters,
             receiverType: type, interfaces: interfaces, declarationContext: declarationContext,
             lookupRange: syntax.range, hierarchy: typeHierarchy)
-        if (syntax.elementTypeName == "inferred" && !setter) {
-            let inferredResult = PrimitiveControlStatementBinder(instanceLookup).bind(
-                PrimitiveStatementSyntaxResult(syntaxStatements),
-                syntax.range.snapshot, locals, constructors, receiver, allFields,
-                arrayGetter, arraySetter, publishedFields, resolver, typeHierarchy
-            ).statements()
-            let inferredType = firstReturnType(inferredResult)
-            if (!inferredType) throw Exception("Inferred array override requires return value")
-            effectiveSignature = CallableSignature(
-                signature.identity, signature.name, signature.callableKind,
-                signature.parameterTypes(), inferredType, signature.ownerType,
-                signature.optionalParameterCount, signature.parameterNames(),
-                signature.genericParameters(), signature.ownerGenericDeclaration, signature.ownerInstance,
-                signature.asyncFunction, signature.externalName, signature.dispatchIdentity, lazySlots: signature.lazyParameters()
-            )
-            arrayGetter = effectiveSignature
-        }
         let bound = PrimitiveControlStatementBinder(instanceLookup).bind(
             PrimitiveStatementSyntaxResult(syntaxStatements),
             syntax.range.snapshot, locals, constructors, receiver, allFields,
             arrayGetter, arraySetter, publishedFields, resolver, typeHierarchy
         ).statements()
-        validateReturns(
-            bound, effectiveSignature.name, effectiveSignature.returnType, false
-        )
-        return BoundFunctionUnit(
-            identity, effectiveSignature.name, effectiveSignature.returnType,
-            retypeReturns(bound, effectiveSignature.returnType), syntax.range, parameters
-        )
+        var SemanticType resultType = signature.returnType
+        if (syntax.elementTypeName == "inferred" && !setter) {
+            let inferred = firstReturnType(bound)
+            if (!inferred) throw Exception("Inferred array override requires return value")
+            resultType = inferred
+        }
+        validateReturns(bound, signature.name, resultType, false)
+        return BoundFunctionUnit(identity, signature.name, resultType,
+            retypeReturns(bound, resultType), syntax.range, parameters)
     }
 
     /** Scoped readiness for calls in for/while/if bodies, returns, and local initializers.

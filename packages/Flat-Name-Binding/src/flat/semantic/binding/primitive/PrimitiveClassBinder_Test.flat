@@ -79,6 +79,49 @@ testable class {
         }
     }
 
+    async test `secondary typed and inferred indexers read the primary lexical slot`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:secondary-index"), "one")
+        let sources = [
+            "class Buffer { this[Int index] => index\n this[Bool flag] -> Int { get { return this[7]; } } }",
+            "class Buffer { this[Int index] -> Int { get { return index; } } this[Bool flag] => this[7]\n}"
+        ]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let methods = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit.functionUnits()
+            let getters = methods.filter({ _.name == "getAt" })
+            expect(getters.count).toBe(2)
+            expect(getters.last.returnType.value()).toBe("primitive:Int")
+            let statement = getters.last.statements().first
+            let returned = (BoundReturnStatement)statement
+            let call = (BoundCallExpression)returned.value
+            expect(call.target.identity.declaration.value).toBe(getters.first.identity.value)
+            expect(getters.last.identity.syntaxIdentity.ordinal).toBe(getters.last.range.startTokenIndex)
+        }
+    }
+
+    async test `safe applied indexer rejects a private getter in either source order`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Box<T> { public construct(visible T stored) {} private T value => stored }",
+            "class Lookup<T> { public construct(visible Box<T>? entry) {} this[Int key] -> T? { get { return entry?.value; } } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:index-visibility:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("lib", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            var String code = ""
+            try { PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()) }
+            catch (PrimitiveContextBindingException error) { code = error.diagnostic.code }
+            expect(code).toBe("binding.inaccessible-member")
+        }
+    }
+
     async test `mixed indexer bodies publish in declaration order after inference`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mixed-index"), "one")
         let source = "class Buffer { this[Int index] => index\n this[Int key] -> Int { get { return read(key); } } read(Int key) => this[key]\n}"
