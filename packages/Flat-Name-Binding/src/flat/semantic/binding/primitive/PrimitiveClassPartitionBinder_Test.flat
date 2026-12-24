@@ -302,6 +302,20 @@ testable class {
         }
     }
 
+    async test `constructor callback resolves implicit overload on applied self`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-self"), "one")
+        let stream = Lexer().lex("class Pair<Key, Value> { public construct(public Key key, public Value value) {} } class Bag<T> { public construct(visible T item) {} public forEach(func(T x, Int i, Bag<T> array)) => this { func(item, 0, this) } } class Table<K, V> { visible var Int count = 0 public construct(Bag<Pair<K, V>> entries) { entries.forEach({ add(_x.key, _x.value) }) } public add(K key, V value) { count++ } public add(Pair<K, V> pair) { count++ } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("lib", snapshot, classes)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let table = units.firstOrNull({ _.identity.name == "Table" })
+        expect(table.functionUnits().filter({ _.name == "add" }).count).toBe(2)
+    }
+
     async test `contextual instance callback preserves omitted trailing default`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-default"), "one")
         let stream = Lexer().lex("class Items { public all(check(Int x) -> Bool, Bool stop = true) -> Bool { return stop && check(42); } } class Client { public read(Items items) -> Bool { return items.all({ _ == 42 }); } }")

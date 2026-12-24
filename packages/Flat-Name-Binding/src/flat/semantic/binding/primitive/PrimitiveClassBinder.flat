@@ -4949,6 +4949,11 @@ class {
 
     implicitInstanceCandidates(String name, BoundReferenceExpression? receiver) -> CallableSignature[] {
         if (!receiver) return CallableSignature[]
+        // A callback captures applied self. Resolve its methods as for an explicit receiver.
+        if (receiver.semanticType.kind() == "generic-instance") {
+            return appliedInstanceCandidates((GenericInstanceSemanticType)receiver.semanticType,
+                name, constructors, typeHierarchy, instanceLookup)
+        }
         let candidates = constructors.filter((candidate) => candidate.name == name &&
             candidate.callableKind.value == "instance-method" &&
             TypeConversions.classifyReceiver(receiver.semanticType, candidate.receiverType(), typeHierarchy).applicable)
