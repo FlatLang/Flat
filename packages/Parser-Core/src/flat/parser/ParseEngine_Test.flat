@@ -4,6 +4,25 @@ import flat/parser/flat/PackageParser
 import flat/compiler/models/Token
 
 testable class {
+    test `traversal publishes only the current completed match`() {
+        let parser = PackageParser()
+        parser.context = ParseContext()
+        expect(parser.generateNodes().isEmpty).toBe(true)
+        parser.match(Token(value: "package", type: Token.Type.IDENTIFIER))
+        expect(parser.generateNodes().isEmpty).toBe(true)
+        parser.match(Token(value: "flat", type: Token.Type.IDENTIFIER))
+        expect(parser.generateNodes().count).toBe(1)
+        parser.reset()
+        expect(parser.lastMatch).toBe(null)
+        expect(parser.generateNodes().isEmpty).toBe(true)
+        parser.match(Token(value: "package", type: Token.Type.IDENTIFIER))
+        parser.match(Token(value: "other", type: Token.Type.IDENTIFIER))
+        expect(parser.generateNodes().count).toBe(1)
+        parser.release()
+        expect(parser.lastMatch).toBe(null)
+        expect(parser.generateNodes().isEmpty).toBe(true)
+    }
+
     test `parse engine releases obsolete token matcher and context state after EOF`() {
         let parser = PackageParser()
         let engine = ParseEngine(parser, ParseContext())

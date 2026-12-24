@@ -913,6 +913,26 @@ class Main {
                     self.assertEqual(record['range'], dict(startLine=line, startColumn=column, endLine=line,
                                                           endColumn=end, startTokenIndex=first, endTokenIndex=last))
 
+    def test_parser_last_match(self):
+        parser = Path(__file__).resolve().parents[2] / 'Parser-Core/src/flat/parser/ParserBase.flat'
+        field = next(line for line in parser.read_text().splitlines() if ' var TokenMatch' in line and ' lastMatch' in line)
+        fixture = {'Test': TEST, 'TokenMatch': 'package app\nclass TokenMatch { visible Int id = 7 }',
+                   'ParserBase': 'package app\nclass ParserBase {\n' + field + '\n}',
+                   'ImportParser': 'package app\nclass ImportParser extends ParserBase {}'}
+        source = '''package app
+class Main {
+    public static main() {
+        let parser = ImportParser()
+        expect(parser.lastMatch).toBe(null)
+    }
+}
+'''
+        self.check(source, fixture=fixture, expected='null\n')
+        self.check(source.replace('parser.lastMatch', 'TokenMatch()'), (5, 9, 29, 17, 23), fixture=fixture)
+        self.check(source.replace('expect(parser.lastMatch).toBe(null)', 'let id = parser.lastMatch.id'),
+                   (5, 18, 37, 20, 25),
+                   fixture=fixture, code='binding.unresolved-member')
+
     def test_throw_guard_continuation(self):
         source = '''package app
 class Main {
