@@ -70,6 +70,39 @@ testable class {
         expect(literal.class.isOfType(BoundCallExpression.class)).toBe(true)
     }
 
+    async test `nested ordinary member calls bind array literals against inherited storage`() {
+        let sources = ["class Test<X> { public construct(visible X data) {} public static expect<T>(T obj) => Test<T>(obj) }",
+            "class Item {}", "class Part extends Item {}",
+            "class Base { public take(Int tag, Item[] items) -> Int => tag }",
+            "class Child extends Base {}",
+            "class Consumer { public run(Child child) { expect(child.take(1, [Part(), Part()])); } }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:ordinary-array:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let defaults = PrimitiveDefaultImport[]
+            if (contexts.count == 5) defaults.add(PrimitiveDefaultImport("library/Test", true))
+            contexts.add(PrimitiveSourceBindingContext(contexts.isEmpty ? "library" : "app", snapshot, [syntax],
+                defaultImports: defaults))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let consumer = units.firstOrNull({ _.identity.name == "Consumer" })
+            Object statement = consumer.functionUnits().firstOrNull({ _.name == "run" }).statements().first
+            BoundExpressionStatement invocation = (BoundExpressionStatement)statement
+            let assertion = (BoundCallExpression)invocation.expression
+            Object argument = assertion.argumentValues().first
+            BoundCallExpression call = (BoundCallExpression)argument
+            expect(call.target.ownerType.declarationIdentity.name).toBe("Base")
+            Object literal = call.argumentValues().last
+            BoundArrayExpression storage = (BoundArrayExpression)literal
+            expect(storage.semanticType.value()).toBe(call.target.parameterTypes().last.value())
+            expect(storage.elementValues().count).toBe(2)
+        }
+    }
+
     async test `field stores materialize declared array literals and preserve native storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-array-literal"), "one")
         let arrayStream = Lexer().lex("class Array<E> { construct(native_array E[] data, Int size) {} }")

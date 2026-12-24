@@ -1007,3 +1007,56 @@ class Test<X> {
             with self.subTest(element=invalid):
                 self.check(source.replace('Right()', invalid), (6, 48, end, 46, last), fixture=fixture,
                            code='type.array-element-conversion')
+
+    def test_nested_member_array_argument(self):
+        source = '''package app
+class Main {
+    public static main() { run(Entry()) }
+    public static run(Entry? input) {
+        let constructor = input
+        if (!constructor) { throw Missing() }
+        expect(constructor.callStatic(TestClass.class, ["test", "bob"])).toBe(TestClass("test", "bob"))
+    }
+}
+'''
+        fixture = {
+            'Object': 'package flat\nclass Object {}',
+            'String': 'package flat\nclass String extends Object { public construct(visible native String text) {} }',
+            'Class': 'package app\nclass Class {}',
+            'Missing': 'package app\nclass Missing {}',
+            'TestClass': '''package app
+import flat/Object
+import flat/String
+class TestClass extends Object {
+    public construct(String first, String last) {
+        let a = first.text
+        let b = last.text
+        external js { console.log(#{a}, #{b}); }
+    }
+}
+''',
+            'Entry': '''package app
+import flat/Object
+import flat/String
+class Entry {
+    public callStatic(Class c, Object[] args) -> Object {
+        return TestClass((String)args[0], (String)args[1])
+    }
+}
+''',
+            'Test': TEST.replace("if (#{actual} !== #{other}) throw Error('failed'); console.log(#{actual});",
+                                 "console.log(#{actual}.constructor === #{other}.constructor);")}
+        self.check(source, fixture=fixture, expected='test bob\ntest bob\ntrue\n')
+        invalid = source.replace('"bob"]', 'null]')
+        self.check(invalid, (7, 9, 72, 42, 59), fixture=fixture)
+        self.check(source.replace('        if (!constructor) { throw Missing() }\n', ''),
+                   (6, 9, 73, 31, 48), fixture=fixture)
+        self.check(source.replace('TestClass.class, ', ''), (7, 9, 56, 42, 55), fixture=fixture)
+        # Rival signatures must not lend their element type to the literal.
+        rival = fixture['Entry'].replace('class Entry {', '''class Entry {
+    public callStatic(Class c, Int[] args) -> Object => TestClass("a", "b")''')
+        self.check(source, (7, 9, 73, 42, 59), fixture={**fixture, 'Entry': rival})
+        # Outside the overloaded assertion the element diagnostic is directly visible.
+        direct = invalid.replace('expect(constructor', 'let actual = constructor').replace(
+            ')).toBe(', ')\n        expect(actual).toBe(')
+        self.check(direct, (7, 71, 75, 56, 57), fixture=fixture, code='type.array-element-conversion')
