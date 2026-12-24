@@ -1073,7 +1073,9 @@ class {
             if (resolved.kind() != "generic-instance" || !arrayImplements(array, substituteTraitTypeNames(parent,
                 contract.genericParameterNames(), arguments), inherited,
                 scope.scopeFor(identity), visited, owner, (GenericInstanceSemanticType)resolved, signatures, ancestors)) return false
-            ancestors.add(((GenericInstanceSemanticType)resolved).declarationType)
+            // Check each applied path, but publish a diamond ancestor only once.
+            let ancestor = ((GenericInstanceSemanticType)resolved).declarationType
+            if (ancestors.none({ _.value() == ancestor.value() })) ancestors.add(ancestor)
         }
         return true
     }

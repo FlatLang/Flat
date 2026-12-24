@@ -704,6 +704,24 @@ class Main {
                                 'public construct(native_array E[] data, visible Int n) {} '
                                 'public size() -> Int { return n; } }'),
         }
+        remapped = dict(fixture, Array=fixture['Array'].replace('Pair<E,E>', 'Pair<Bool,E>'))
+        self.check(main, fixture=remapped, expected='2\n')
+        diamond = dict(remapped, Left=package + 'trait Left<T> implements Sequence<T> {}',
+                       Right=package + 'trait Right<T> implements Sequence<T> {}',
+                       Pair=package + 'trait Pair<X,Y> implements Left<Y>, Right<Y> { public size() -> Int }')
+        self.check(main, fixture=diamond, expected='2\n')
+        wrong = dict(fixture, Array=fixture['Array'].replace('Pair<E,E>', 'Pair<E,Bool>'))
+        self.check(main, (4, 52, 58, 25, 30), fixture=wrong, code='type.primitive-conversion')
+        incompatible = dict(fixture, Sequence=fixture['Sequence'].replace('Int', 'Bool'))
+        self.check(main, (2, 97, 131, 34, 45), fixture=incompatible,
+                   code='type.interface-result', error_source='Array')
+        ambiguous = dict(fixture, Other=fixture['Sequence'].replace('Sequence', 'Other'),
+                         Pair=fixture['Pair'].replace('Sequence<Right>', 'Sequence<Right>, Other<Right>'))
+        self.check(main, (2, 97, 131, 34, 45), fixture=ambiguous,
+                   code='type.interface-ambiguous', error_source='Array')
+        no_constructor = dict(fixture, Array=package + 'class Array<E> implements Pair<E,E> { size() -> Int { return 0; } }',
+                              Pair=fixture['Pair'].replace('public ', ''), Sequence=fixture['Sequence'].replace('public ', ''))
+        self.check(main, (4, 52, 58, 25, 30), fixture=no_constructor)
         self.check(main, fixture=fixture, expected='2\n')
         self.check(main.replace('2, 3', '2, false'), (4, 56, 61, 28, 29), fixture=fixture,
                    code='type.array-element-conversion')

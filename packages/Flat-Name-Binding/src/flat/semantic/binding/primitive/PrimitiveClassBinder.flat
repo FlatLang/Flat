@@ -340,7 +340,7 @@ class {
             if (fieldSource != null && fieldSource.class.isOfType(PrimitiveReferenceSyntax.class) &&
                 fields.any((candidate) => candidate.staticField && candidate.name == ((PrimitiveReferenceSyntax)fieldSource).name)) {
                 let value = expression(fieldSource, null, fields, LocalBinding[], fieldType)
-                initializer = fieldInitializer(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
+                initializer = checkedExpression(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
             } else if (fieldSource != null && (fieldSource.class.isOfType(PrimitiveRegexSyntax.class) ||
                 contextualConstruction(fieldSource, fieldType) ||
                 (fieldSource.class.isOfType(PrimitiveCallSyntax.class) && constructors.any((candidate) =>
@@ -349,7 +349,7 @@ class {
                  ((PrimitiveMemberCallSyntax)fieldSource).typeArgumentNames().isNotEmpty))) {
                 let instance = field.staticField ? null : receiver(fieldRange, typeIdentity, type)
                 let value = expression(fieldSource, instance, fields, LocalBinding[], fieldType)
-                initializer = fieldInitializer(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
+                initializer = checkedExpression(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
             } else if (fieldSource != null && fieldSource.class.isOfType(PrimitiveEmptyArrayConstructionSyntax.class)) {
                 // Resolve the written element independently of the destination. Native fields
                 // need raw storage even when the source scope admits the Array class.
@@ -359,7 +359,7 @@ class {
                     let element = typeOf(empty.elementTypeName, memberRange: empty.range)
                     value = BoundArrayExpression(empty.range, ArraySemanticType(element), BoundExpression[])
                 } else value = expression(empty, null, fields, LocalBinding[])
-                initializer = fieldInitializer(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
+                initializer = checkedExpression(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))
             } else if (fieldSource != null && fieldSource.class.isOfType(PrimitiveUnarySyntax.class)) {
                 // Initializers have no constructor locals or receiver. Resolve earlier
                 // static fields through their canonical owner, as in static methods.
@@ -372,7 +372,7 @@ class {
                 let untyped = PrimitiveExpressionBinder().bind(
                     fieldSource, callables: constructors, declarationContext: declarationContext
                 )
-                let untypedValue = fieldInitializer(untyped)
+                let untypedValue = checkedExpression(untyped)
                 if (untypedValue.semanticType.kind() == "null") {
                     if (fieldType.kind() != "nullable" && !referenceType(fieldType)) {
                         throw Exception("Primitive field '#{field.name}' cannot be null")
@@ -387,7 +387,7 @@ class {
                         fieldSource, requiredType: fieldType,
                         callables: constructors, declarationContext: declarationContext
                     )
-                    initializer = fieldInitializer(bound)
+                    initializer = checkedExpression(bound)
                 }
             } else if (fieldType.kind() == "primitive") {
                 // Field storage has a Flat default even when the declaration has no initializer.
@@ -1277,7 +1277,7 @@ class {
         var String? traitSlot = null
         if (!syntax.staticMethod && publishedSignature) {
             for (applied in appliedTraits) {
-                for (signature in appliedInstanceCandidates(applied, syntax.name, constructors, typeHierarchy, instanceLookup)) {
+                for (signature in appliedInstanceCandidates(applied, syntax.name, constructors, typeHierarchy, instanceLookup, syntax.range)) {
                     if (signature.identity.declaration.value == identity.value) continue
                     let alpha = overrideSubstitution(signature, publishedSignature)
                     if (!alpha) continue
@@ -1297,7 +1297,8 @@ class {
                                 SyntaxIslandIdentity(syntax.range.snapshot, "interface-result", syntax.range.startTokenIndex), syntax.range))
                     }
                     let slot = signature.dispatchIdentity ?: signature.identity.declaration.value
-                    if (traitSlot && traitSlot != slot) throw Exception("Ambiguous interface slot for '#{syntax.name}'")
+                    if (traitSlot && traitSlot != slot) throw interfaceFailure("type.interface-ambiguous",
+                        "Ambiguous interface slot for '#{syntax.name}'", syntax.range)
                     traitSlot = slot
                 }
             }
@@ -4318,7 +4319,7 @@ class {
                 constructors, typeHierarchy, declarationContext,
                 (element, expected) => expression(element, receiver, fields, locals, expected),
                 receiver ? boundType : null)
-            return PrimitiveExpressionBinder.convertBound(array, requiredType, false, typeHierarchy).requireExpression()
+            return checkedExpression(PrimitiveExpressionBinder.convertBound(array, requiredType, false, typeHierarchy), "array-literal")
         }
         let result = PrimitiveExpressionBinder().bind(
             syntax, locals: locals, callables: constructors,
@@ -4327,12 +4328,12 @@ class {
         return result.requireExpression()
     }
 
-    fieldInitializer(PrimitiveExpressionBindingResult result) -> BoundExpression {
+    checkedExpression(PrimitiveExpressionBindingResult result, String kind = "field-initializer") -> BoundExpression {
         let diagnostic = result.diagnostic
         if (diagnostic) {
             let range = diagnostic.range
             throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
-                SyntaxIslandIdentity(range.snapshot, "field-initializer", range.startTokenIndex), range))
+                SyntaxIslandIdentity(range.snapshot, kind, range.startTokenIndex), range))
         }
         return result.requireExpression()
     }
@@ -4392,11 +4393,17 @@ class {
         return expression(defaultSource, receiver, fields, defaultLocals)
     }
 
+    static interfaceFailure(String code, String message, SourceRange? range) -> Exception {
+        if (!range) return Exception(message)
+        return PrimitiveContextBindingException(BindingDiagnostic(code, message,
+            SyntaxIslandIdentity(range.snapshot, "interface-method", range.startTokenIndex), range))
+    }
+
     /** Preserve published ancestor callable ownership; nearest declarations hide
      * only the same parameter contract, not unrelated inherited overloads. */
     public static appliedInstanceCandidates(GenericInstanceSemanticType receiver, String name,
         CallableSignature[] callables, TypeHierarchyComponent hierarchy,
-        PrimitiveInstanceLookup? lookup = null) -> CallableSignature[] {
+        PrimitiveInstanceLookup? lookup = null, SourceRange? implementationRange = null) -> CallableSignature[] {
         let declared = lookup ? lookup.candidates(receiver.declarationType, name, callables) :
             callables.filter((candidate) => candidate.callableKind.value == "instance-method" &&
                 candidate.ownerType.value() == receiver.declarationType.value() && candidate.name == name)
@@ -4404,20 +4411,26 @@ class {
         if (!hierarchy) return own
         let result = CallableSignature[]:addAll(own)
         for (parent in hierarchy.appliedParents(receiver)) {
-            for (candidate in appliedInstanceCandidates((GenericInstanceSemanticType)parent, name, callables, hierarchy, lookup)) {
+            for (candidate in appliedInstanceCandidates((GenericInstanceSemanticType)parent, name, callables, hierarchy, lookup, implementationRange)) {
                 let hidden = own.firstOrNull((method) => method.parameterTypes().map({ _.value() }) == candidate.parameterTypes().map({ _.value() }))
                 if (hidden) {
                     // A redeclared trait method keeps its nearest signature but shares
                     // the inherited dispatch slot with calls through the parent.
-                    if (receiver.declarationType.declarationIdentity.declarationKind == "interface" &&
-                        candidate.asyncFunction == hidden.asyncFunction && candidate.lazyParameters() == hidden.lazyParameters() &&
-                        candidate.genericParameters().count == hidden.genericParameters().count &&
-                        candidate.returnType.value() == hidden.returnType.value()) {
+                    if (receiver.declarationType.declarationIdentity.declarationKind == "interface") {
+                        let alpha = overrideSubstitution(candidate, hidden)
+                        if (!alpha) throw interfaceFailure("type.interface-signature",
+                            "Incompatible inherited signature for '#name'", implementationRange)
+                        let expected = alpha.apply(candidate.returnType)
+                        if (expected.kind() != "unknown" && hidden.returnType.value() != expected.value()) {
+                            let conversion = TypeConversions.classify(hidden.returnType, expected, hierarchy: hierarchy)
+                            if (!conversion.applicable || !conversion.implicit || conversion.conversionKind != "reference-upcast")
+                                throw interfaceFailure("type.interface-result", "Invalid interface result for '#name'", implementationRange)
+                        }
                         let slot = candidate.dispatchIdentity ?: candidate.identity.declaration.value
                         let index = own.indexOf(hidden)
                         let method = result[index]
                         if (method.dispatchIdentity && method.dispatchIdentity != slot)
-                            throw Exception("Ambiguous interface slot for '#name'")
+                            throw interfaceFailure("type.interface-ambiguous", "Ambiguous interface slot for '#name'", implementationRange)
                         result[index] = CallableSignature(method.identity, method.name, method.callableKind,
                             method.parameterTypes(), method.returnType, method.ownerType, method.optionalParameterCount,
                             method.parameterNames(), method.genericParameters(), method.ownerGenericDeclaration,

@@ -2317,8 +2317,8 @@ testable class {
         let sources = [
             CompilerSource(identity, source),
             CompilerSource(arrayIdentity, "class Buffer<E> implements Pair<E,E> { " +
-                "public construct(native_array E[] data, visible Int n) { external js { console.log(" + '#' + "{data}.join(',')); } } " +
-                "public size() -> Int { return n; } }"),
+                "public construct(visible native_array E[] data, visible Int n) {} " +
+                "public size() -> Int { let raw = data; external js { console.log(" + '#' + "{raw}.join(',')); } return n; } }"),
             CompilerSource("memory:pair-interface", "trait Pair<Left,Right> implements Sequence<Right> { public size() -> Int }"),
             CompilerSource("memory:sequence-interface", "trait Sequence<E> { public size() -> Int }")
         ]
