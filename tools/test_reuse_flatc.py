@@ -123,3 +123,95 @@ class ReuseTests(unittest.TestCase):
         (self.src / 'alias').symlink_to(self.script)
         with self.assertRaises(ValueError):
             self.copy()
+
+    def backend_fixture(self):
+        self.seed = reuse.build_java(self.root)
+        self.backend = self.root / reuse.BACKEND
+        self.backend.unlink()
+        self.backend.parent.rmdir()
+        self.engine = self.backend.parent.parent / 'src/Engine.java'
+        self.engine.parent.mkdir()
+        self.engine.write_bytes(b'engine')
+        (self.engine.parent.parent / 'pom.xml').write_bytes(b'backend')
+        self.repo = self.root / 'm2'
+        self.repo.mkdir()
+        self.registered = self.repo / 'flat/flat/1.0-SNAPSHOT/flat-1.0-SNAPSHOT.jar'
+
+        def build(cmd, **kwargs):
+            self.assertIn('-o', cmd)
+            self.assertIn(f'-Dmaven.repo.local={self.repo.resolve()}', cmd)
+            self.assertTrue(kwargs['check'])
+            if 'install:install-file' in cmd:
+                self.registered.parent.mkdir(parents=True)
+                self.registered.write_bytes(self.jar.read_bytes())
+            else:
+                self.assertEqual(cmd[-1], 'package')
+                self.backend.parent.mkdir()
+                self.backend.write_bytes(b'es6')
+        self.maven.side_effect = build
+
+    def test_backend_reuse_across_flat_edit_only(self):
+        self.backend_fixture()
+        receipt = reuse.build_backend(self.root, self.seed, self.repo)
+        saved = self.backend.rename(self.root / 'saved.jar')
+        before = self.maven.call_count
+        (self.src / 'Compiler.flat').write_text('changed')
+        reuse.copy_backend(self.root, self.seed, receipt, saved)
+        self.assertEqual(self.backend.read_bytes(), b'es6')
+        with self.assertRaises(FileExistsError):
+            reuse.copy_backend(self.root, self.seed, receipt, saved)
+        self.backend.unlink()
+        for path in (self.engine, self.engine.parent.parent / 'pom.xml', self.java, self.jar, saved):
+            with self.subTest(path=path):
+                original = path.read_bytes()
+                stamp = path.stat().st_mtime_ns
+                path.write_bytes(b'x' * len(original))
+                os.utime(path, ns=(stamp, stamp))
+                with self.assertRaises(ValueError):
+                    reuse.copy_backend(self.root, self.seed, receipt, saved)
+                self.assertFalse(self.backend.exists())
+                path.write_bytes(original)
+        self.assertEqual(self.maven.call_count, before)
+
+    def test_backend_refuses_stale_registration_and_failed_build(self):
+        self.backend_fixture()
+        build = self.maven.side_effect
+        def fail(cmd, **kwargs):
+            build(cmd, **kwargs)
+            if cmd[-1] == 'package':
+                raise subprocess.CalledProcessError(1, cmd)
+        self.maven.side_effect = fail
+        with self.assertRaises(subprocess.CalledProcessError):
+            reuse.build_backend(self.root, self.seed, self.repo)
+        with self.assertRaisesRegex(ValueError, 'target'):
+            reuse.build_backend(self.root, self.seed, self.repo)
+        self.backend.unlink()
+        self.backend.parent.rmdir()
+        with self.assertRaisesRegex(ValueError, 'registration'):
+            reuse.build_backend(self.root, self.seed, self.repo)
+
+    def test_backend_build_input_drift(self):
+        self.backend_fixture()
+        build = self.maven.side_effect
+
+        def drift(cmd, **kwargs):
+            build(cmd, **kwargs)
+            if cmd[-1] == 'package':
+                self.engine.write_bytes(b'edited')
+
+        self.maven.side_effect = drift
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            reuse.build_backend(self.root, self.seed, self.repo)
+
+    def test_wrong_registered_jar_stops_before_package(self):
+        self.backend_fixture()
+        build = self.maven.side_effect
+
+        def wrong(cmd, **kwargs):
+            build(cmd, **kwargs)
+            self.registered.write_bytes(b'wrong')
+
+        self.maven.side_effect = wrong
+        with self.assertRaisesRegex(ValueError, 'registration mismatch'):
+            reuse.build_backend(self.root, self.seed, self.repo)
+        self.assertFalse(self.backend.exists())

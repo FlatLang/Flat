@@ -11,6 +11,18 @@ existing jar. Inputs cover packages/Flat/pom.xml, its src tree and local .mvn
 configuration, not external tools or caches. On failure start fresh. Receipts
 are not signatures; use trusted storage and checkouts only.
 
+For repeated private checkouts after Flat edits, build the Java ES6 backend
+once with a disposable offline Maven repository copy (omit flat/flat), absent
+Flat-ES6/target and the same trusted tools and environment throughout:
+
+python3 tools/reuse_flatc.py build-backend --java-seed "$JAVA_SEED" /private/m2
+
+Keep stdout separately as BACKEND_SEED and save packages/Flat-ES6/target/flat-es6.jar.
+With the same verified flatc.jar in another fresh checkout, before bootstrapping:
+
+python3 tools/reuse_flatc.py copy-backend --java-seed "$JAVA_SEED" "$BACKEND_SEED" /private/saved.jar
+
+This skips only offline registration and backend packaging, never Flat compilation.
 With the three seeds in place, fresh private
 HOME=FLAT_HOME (Flat-ES6/master linked as in cold-eight), AIRSHIP_LOCK_FILE_ENABLED=false,
 real JDK bin on PATH (not a launcher shim), LC_ALL=C and
@@ -43,8 +55,9 @@ import sys
 import tempfile
 
 JAR = 'packages/Flat/target/flatc.jar'
+BACKEND = 'packages/Flat-ES6/target/flat-es6.jar'
 CONFIG = ('.envrc', 'flake.nix', 'flake.lock', 'packages/Airship/dist/airship.js',
-          'packages/Flat-ES6/target/flat-es6.jar')
+          BACKEND)
 
 
 def digest(path):
@@ -58,8 +71,8 @@ def regular_digest(path):
     return digest(path)
 
 
-def java_inputs(root):
-    package = root / 'packages/Flat'
+def java_inputs(root, name='Flat'):
+    package = root / 'packages' / name
     inputs = {'pom.xml': regular_digest(package / 'pom.xml')}
     pending = [package / 'src']
     for parent in (root, package.parent, package):
@@ -95,11 +108,63 @@ def build_java(root):
     return f'{before}:{checksum}'
 
 
-def key(root, java_seed):
-    root = root.resolve(strict=True)
+def verify_java(root, java_seed):
     checksum = regular_digest(root / JAR)
     if java_seed != f'{java_inputs(root)}:{checksum}':
         raise ValueError('Java seed mismatch: run build-java in a fresh private checkout')
+    return checksum
+
+
+def backend_key(root, java_seed):
+    verify_java(root, java_seed)
+    inputs = [digest(Path(__file__)), java_seed, java_inputs(root, 'Flat-ES6')]
+    return hashlib.sha256(json.dumps(inputs).encode()).hexdigest()
+
+
+def build_backend(root, java_seed, repo):
+    root = root.resolve(strict=True)
+    repo = repo.resolve(strict=True)
+    jar = root / BACKEND
+    if jar.parent.exists() or jar.parent.is_symlink():
+        raise ValueError('expected absent Flat-ES6/target')
+    coordinate = repo / 'flat/flat'
+    if (not repo.is_dir() or coordinate.exists() or coordinate.is_symlink() or
+            coordinate.parent.is_symlink()):
+        raise ValueError('expected private Maven repository without flat/flat registration')
+    before = backend_key(root, java_seed)
+    mvn = ['mvn', '-o', '-B', f'-Dmaven.repo.local={repo}', '-f']
+    subprocess.run(mvn + ['packages/Flat/pom.xml', 'install:install-file', f'-Dfile={root / JAR}',
+                          '-DgroupId=flat', '-DartifactId=flat', '-Dversion=1.0-SNAPSHOT',
+                          '-Dpackaging=jar', '-DgeneratePom=true'],
+                   cwd=root, check=True, stdout=sys.stderr)
+    registered = coordinate / '1.0-SNAPSHOT/flat-1.0-SNAPSHOT.jar'
+    if regular_digest(registered) != verify_java(root, java_seed):
+        raise ValueError('Java registration mismatch')
+    subprocess.run(mvn + ['packages/Flat-ES6/pom.xml', '-DskipTests', 'package'],
+                   cwd=root, check=True, stdout=sys.stderr)
+    if before != backend_key(root, java_seed):
+        raise ValueError('backend inputs changed during build')
+    checksum = regular_digest(jar)
+    if not jar.stat().st_size:
+        raise ValueError('empty backend')
+    return f'{before}:{checksum}'
+
+
+def copy_backend(root, java_seed, receipt, saved):
+    root = root.resolve(strict=True)
+    output = root / BACKEND
+    if output.parent.is_symlink():
+        raise ValueError('linked backend target')
+    expected, _, checksum = receipt.partition(':')
+    if expected != backend_key(root, java_seed):
+        raise ValueError('backend input mismatch')
+    output.parent.mkdir(exist_ok=True)
+    publish(saved, output, checksum)
+
+
+def key(root, java_seed):
+    root = root.resolve(strict=True)
+    checksum = verify_java(root, java_seed)
     inputs = {'recipe': digest(Path(__file__)), 'platform': platform.platform()}
     for tool in ('node', 'java'):
         executable = shutil.which(tool)
@@ -163,6 +228,10 @@ def restore(root, receipt, script, output, java_seed):
     expected, separator, checksum = receipt.partition(':')
     if not separator or expected != key(root, java_seed):
         raise ValueError('compiler input mismatch')
+    publish(script, output, checksum)
+
+
+def publish(script, output, checksum):
     if not script.is_file() or script.is_symlink() or not script.stat().st_size:
         raise ValueError('invalid compiler')
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
@@ -177,6 +246,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(required=True, dest='command')
     commands.add_parser('build-java')
+    backend = commands.add_parser('build-backend')
+    backend.add_argument('--java-seed', required=True)
+    backend.add_argument('repo', type=Path)
+    saved = commands.add_parser('copy-backend')
+    saved.add_argument('--java-seed', required=True)
+    saved.add_argument('receipt')
+    saved.add_argument('jar', type=Path)
     commands.add_parser('key').add_argument('--java-seed', required=True)
     copy = commands.add_parser('copy')
     copy.add_argument('--java-seed', required=True)
@@ -187,6 +263,10 @@ if __name__ == '__main__':
     try:
         if args.command == 'build-java':
             print(build_java(Path.cwd()))
+        elif args.command == 'build-backend':
+            print(build_backend(Path.cwd(), args.java_seed, args.repo))
+        elif args.command == 'copy-backend':
+            copy_backend(Path.cwd(), args.java_seed, args.receipt, args.jar)
         elif args.command == 'key':
             print(key(Path.cwd(), args.java_seed))
         else:
