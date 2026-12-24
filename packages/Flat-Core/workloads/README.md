@@ -16,6 +16,7 @@ The existing four-file Char inspection test remains separate.
 | Native + native               | Explicit production String construction, exact `native-left\|native-right`, count, trace `LR`                          |
 | Empty / special mixed strings | Empty, embedded NUL, accented character and newline retained; trace `LR`                                               |
 | String presence / nonempty    | Empty reference present, null absent; explicit nonempty predicate rejects null/empty and accepts whitespace/NUL        |
+| String.trim                   | Unpadded, both edges and whitespace-only inputs through production Char array membership                               |
 | Char                          | Static/instance/NUL conversion, repeat including zero, case conversion, digit boundaries, whitespace, wrapper mutation |
 | StringCharArray               | Exact contents, copy append position, independent storage, typed null equality                                         |
 | Collections                   | Remove/insert/append, reverse isolation, clear storage ownership, IntRange join and half-open contains                 |

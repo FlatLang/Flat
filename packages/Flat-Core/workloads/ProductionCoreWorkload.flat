@@ -70,6 +70,9 @@ class ProductionCoreWorkload {
     }
 
     static stringsAndCharacters() {
+        text("file".trim(), "file", "trim preserves identity text")
+        text(" \tfile\r\n".trim(), "file", "trim both edges")
+        text(" \t\r\n".trim(), "", "trim whitespace only")
         let String? absent = null
         require(!nonemptyString(absent), "null is not nonempty")
         require(!nonemptyString(""), "empty is not nonempty")
