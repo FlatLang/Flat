@@ -82,6 +82,24 @@ testable class {
         }
     }
 
+    async test `competing exact constructor cannot impose its array slot on a defaulted candidate`() {
+        let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
+            defaultSource("probe", "Expr", "class Expr {}"),
+            defaultSource("probe", "Native", "class Native extends Expr {}"),
+            defaultSource("probe", "Conv", "class Conv {}"),
+            defaultSource("probe", "Call", "class Call { public construct(Expr receiver, Expr[] args, Conv[] conversions, Bool flag = false) {} public construct(Expr[] args, Conv[] conversions, Bool flag = false) {} }"),
+            defaultSource("probe", "Writer", "class Writer { run() { let argument = Native(); let call = Call(Expr(), [argument], [Conv()]); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let writer = units.firstOrNull({ _.identity.name == "Writer" })
+            let method = writer.functionUnits().firstOrNull({ _.name == "run" })
+            let call = textCall(textLocal(method.statements().last).initializer)
+            expect(call.target.parameterTypes().count).toBe(4)
+            expect(call.argumentValues().count).toBe(3)
+            expect(call.argumentValues()[1].semanticType.value()).toBe(call.target.parameterTypes()[1].value())
+        }
+    }
+
     async test `fresh text array arguments construct canonical elements in source order`() {
         let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
             defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),

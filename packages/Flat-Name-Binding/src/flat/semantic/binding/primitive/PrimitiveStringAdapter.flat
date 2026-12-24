@@ -256,6 +256,27 @@ class {
             [value], checked.argumentConversions())
     }
 
+    // Only positional constructor literals reach this path. Project their already
+    // bound elements, never an array reference or the syntax producing an effect.
+    static constructorStorage(BoundExpression argument, GenericInstanceSemanticType destination,
+        TypeHierarchyComponent? hierarchy) -> BoundExpression {
+        if (!argument.class.isOfType(BoundArrayExpression.class) || !hierarchy ||
+            destination.declarationType.declarationIdentity.name != "Array" || destination.typeArguments().count != 1)
+            return argument
+        let element = destination.typeArguments().first
+        let storage = (BoundArrayExpression)argument
+        let source = ((ArraySemanticType)storage.semanticType).elementType
+        if (source.kind() != "user-class" || element.kind() != "user-class" ||
+            source.value() == element.value()) return argument
+        let values = BoundExpression[]
+        for (item in storage.elementValues()) {
+            let conversion = TypeConversions.classify(item.semanticType, element, hierarchy: hierarchy)
+            if (!conversion.applicable || !conversion.implicit || conversion.conversionKind != "reference-upcast") return argument
+            values.add(BoundConversionExpression(item.range, element, item, conversion))
+        }
+        return BoundArrayExpression(argument.range, ArraySemanticType(element), values)
+    }
+
     /** Ordinary overloads win before any representation-changing candidate. */
     public static call(String name, CallableSignature[] candidates, BoundExpression? receiver,
         BoundExpression[] arguments, PrimitiveResolvedDeclarationContext context,
@@ -292,7 +313,8 @@ class {
         var PrimitiveContextBindingException arrayFailure
         for (candidate in candidates) {
             if (arguments.count > candidate.parameterTypes().count ||
-                arguments.count < candidate.parameterTypes().count - candidate.optionalParameterCount) continue
+                arguments.count < candidate.parameterTypes().count - candidate.optionalParameterCount ||
+                (candidate.positionalLimit >= 0 && arguments.count > candidate.positionalLimit)) continue
             let adapted = BoundExpression[]
             var Int index
             var Bool rejected
@@ -302,8 +324,11 @@ class {
                     sourceArguments[index].class.isOfType(PrimitiveArraySyntax.class) && arrayStorageType(required).kind() == "generic-instance"
                 if (sourceArguments && contextualArray) {
                     try {
-                        adapted.add(materializeArrayLiteral(sourceArguments[index], argument,
-                            arrayStorageType(required), callables, hierarchy, context, enclosingReceiver))
+                        let destination = arrayStorageType(required)
+                        let input = candidate.callableKind.value == "constructor" ?
+                            constructorStorage(argument, (GenericInstanceSemanticType)destination, hierarchy) : argument
+                        adapted.add(materializeArrayLiteral(sourceArguments[index], input,
+                            destination, callables, hierarchy, context, enclosingReceiver))
                     } catch (Exception error) {
                         // A different overload may still accept the literal without this construction.
                         if (!arrayFailure && error.class.isOfType(PrimitiveContextBindingException.class)) {
@@ -361,7 +386,10 @@ class {
                         let storage = (ArraySemanticType)original.semanticType
                         let collection = (GenericInstanceSemanticType)adapted[slot].semanticType
                         let element = collection.typeArguments().first
-                        if (hierarchy && storage.elementType.kind() == "generic-instance" && element.kind() == "user-class" &&
+                        if (candidate.callableKind.value == "constructor" && storage.elementType.kind() == "user-class" &&
+                            element.kind() == "user-class" && storage.elementType.value() != element.value()) {
+                            ranking[slot] = TypeConversions.classify(storage.elementType, element, hierarchy: hierarchy)
+                        } else if (hierarchy && storage.elementType.kind() == "generic-instance" && element.kind() == "user-class" &&
                             hierarchy.isMetadataView((GenericInstanceSemanticType)storage.elementType, (UserClassSemanticType)element)) {
                             ranking[slot] = TypeConversions.classify(storage.elementType, element, hierarchy: hierarchy)
                         }

@@ -77,6 +77,40 @@ class Main {
             self.check(main.replace('let Statement[]', declaration), model,
                        error=('type.call-no-match', "'planned'", (8, 14, 8, 28)))
 
+    def test_competing_constructor_array_destinations(self):
+        main = '''package probe
+class Main {
+    public static main() {
+        let call = Call(Expr(), [Native()], [Conv()])
+    }
+}
+'''
+        model = '''package probe
+class Expr { public construct() { external js { console.log("receiver"); } } }
+class Native extends Expr { public construct() { external js { console.log("argument"); } } }
+class Conv { public construct() { external js { console.log("conversion"); } } }
+class Call { CTORS }
+'''
+        longer = '''public construct(Expr receiver, Expr[] args, Conv[] conversions, Bool flag = false) {
+        external js { console.log("long", #{flag}); }
+    }'''
+        shorter = '''public construct(Expr[] args, Conv[] conversions, Bool flag = false) {
+        external js { console.log("short"); }
+    }'''
+        exact = '''public construct(Expr receiver, Native[] args, Conv[] conversions) {
+        external js { console.log("exact"); }
+    }'''
+        events = 'receiver\nreceiver\nargument\nconversion\n'
+        for first, second in ((longer, shorter), (shorter, longer)):
+            source = model.replace('CTORS', first + '\n' + second)
+            self.check(main, source, expected=events + 'long false\n')
+            self.check(main.replace('[Native()]', '[Conv()]'), source,
+                       error=('type.call-no-match', "'Call'", (4, 20, 4, 52)))
+        self.check(main, model.replace('CTORS', longer + '\n' + exact), expected=events + 'exact\n')
+        ambiguous = longer.replace('Bool flag = false', 'Int flag = 1')
+        self.check(main, model.replace('CTORS', longer + '\n' + ambiguous),
+                   error=('type.call-ambiguous', "'Call'", (4, 20, 4, 54)))
+
     def test_fresh_text_array_call(self):
         main = '''package probe
 class Main {

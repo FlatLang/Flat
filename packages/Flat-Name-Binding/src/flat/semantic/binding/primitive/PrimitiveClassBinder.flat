@@ -4034,9 +4034,6 @@ class {
                 candidate.callableKind.value == "constructor" && candidate.name == value.name
             )
             let supplied = value.argumentValues()
-            let literalConstructors = constructors.filter((candidate) =>
-                candidate.callableKind.value == "constructor" && candidate.name == value.name &&
-                candidate.parameterTypes().count == supplied.count)
             // A bare nested constructor has no argument evidence of its own.
             // Omitted trailing defaults still leave a unique formal destination.
             let enclosing = constructors.filter((candidate) =>
@@ -4056,12 +4053,12 @@ class {
                     let slot = enclosing.first.parameterTypes()[suppliedIndex]
                     if (call.argumentValues().isEmpty && call.namedArgumentValues().isEmpty &&
                         contextualConstruction(call, slot)) nested = slot
-                } else if (argument.class.isOfType(PrimitiveArraySyntax.class) && literalConstructors.isEmpty &&
-                    possibleInstanceCandidates.isEmpty && contextualStaticCandidates.isEmpty) {
+                } else if (argument.class.isOfType(PrimitiveArraySyntax.class) && orderedConstructor) {
+                    // Exact arity alone cannot select a literal destination. Competing
+                    // defaulted constructors check the same bound operands below.
                     nested = PrimitiveNamedConstruction.positionalArrayContext(enclosing, supplied.count, suppliedIndex)
                 }
-                let requiredArgumentType = nested ? nested : argument.class.isOfType(PrimitiveArraySyntax.class) &&
-                    literalConstructors.count == 1 ? literalConstructors.first.parameterTypes()[suppliedIndex] :
+                let requiredArgumentType = nested ? nested :
                     contextualInstanceCandidates.count == 1 &&
                     suppliedIndex < contextualInstanceCandidates.first.parameterTypes().count
                     ? contextualInstanceCandidates.first.parameterTypes()[suppliedIndex] :
