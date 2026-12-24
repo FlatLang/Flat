@@ -157,6 +157,30 @@ class Base { public construct() { external { console.log('parent'); } } }
         self.check(source, support=item, extra=[('Base.flat', base)],
                    expected='setup\nparent\n2\nbody\n7\n')
 
+    def test_checked_bool_payload(self):
+        source = '''package probe
+class Main {
+    public static once(Object x) -> Object { external { console.log('read'); } return x }
+    public static read(Object input) -> Bool { return (Bool)once(input) }
+    public static main() {
+        let f = read(Bool(false))
+        let t = read(Bool(true))
+        external { console.log(#{f}, #{t}); }
+    }
+}
+'''
+        extra = [('Object.flat', 'package flat\nclass Object {}\n'),
+                 ('Bool.flat', 'package flat/primitive\nclass Bool extends Object { public construct(public Bool value) {} }\n')]
+        self.check(source, extra=extra, expected='read\nread\nfalse true\n')
+        self.check(source.replace('(Bool)once', 'once'),
+                   ('type.return', "Method 'read' cannot return", (4, 55, 4, 66), (33, 37)), extra=extra)
+        wrong = source.replace('Bool(false)', 'Item()').replace("console.log('read');", '')
+        self.check(wrong, support='package probe\nclass Item extends Object { visible Bool value = true }\n',
+                   extra=extra, thrown='Invalid checked reference cast')
+        # Simulate a foreign null at a non-null Object boundary.
+        foreign_null = source.replace("console.log('read');", 'return null;')
+        self.check(foreign_null, extra=extra, thrown='Cannot read properties of null')
+
     def test_conditional_delegation(self):
         source = '''package probe
 class Main {

@@ -3248,6 +3248,26 @@ class {
                 (!canonicalTarget || canonicalTarget.value() != boundType.value())) {
                 target = boundType
             } else target = namedTarget
+            // Bool is not a Number. An explicit root cast checks the canonical
+            // wrapper, then reads its payload once; no Object-to-Bool conversion
+            // is available to overload selection or implicit assignments.
+            let hierarchy = typeHierarchy
+            let context = declarationContext
+            if (target.value() == "primitive:Bool" && operand.semanticType.kind() == "user-class" &&
+                hierarchy && context && hierarchy.isRootClass((UserClassSemanticType)operand.semanticType)) {
+                let wrappers = context.candidates("flat/primitive/Bool")
+                if (wrappers.count == 1) {
+                    let wrapper = UserClassSemanticType(wrappers.first)
+                    let cast = TypeConversions.classify(operand.semanticType, wrapper, explicit: true, hierarchy: hierarchy)
+                    let payloads = publishedFields.filter((field) => field.name == "value" && field.visibleField &&
+                        !field.staticField && field.canonicalOwner().value == wrappers.first.value &&
+                        field.semanticType.value() == target.value())
+                    if (cast.conversionKind == "checked-reference-cast" && payloads.count == 1) {
+                        let checked = BoundConversionExpression(value.range, wrapper, operand, cast)
+                        return BoundMemberAccessExpression(value.range, target, checked, "value", payloads.first.identity)
+                    }
+                }
+            }
             // Preserve both steps of an explicit nullable Object -> scalar cast:
             // removing nullability alone does not extract the Number payload.
             if (operand.semanticType.kind() == "nullable" && target.kind() == "primitive") {

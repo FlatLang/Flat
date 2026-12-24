@@ -8,6 +8,23 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `explicit root Bool cast reads the checked canonical payload`() {
+        let sources = [defaultSource("flat", "Object", "class Object {}"),
+            defaultSource("flat/primitive", "Bool", "class Bool extends Object { public construct(public Bool value) {} }"),
+            defaultSource("probe", "Reader", "class Reader { public read(Object input) -> Bool { return (Bool)input; } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            Object statement = reader.functionUnits().firstOrNull({ _.name == "read" }).statements().first
+            let returned = (BoundReturnStatement)statement
+            let payload = (BoundMemberAccessExpression)returned.value
+            expect(payload.memberName).toBe("value")
+            let checked = (BoundConversionExpression)payload.receiver
+            expect(checked.conversion.conversionKind).toBe("checked-reference-cast")
+            expect(checked.semanticType.value()).toBe(units.firstOrNull({ _.identity.name == "Bool" }).semanticType.value())
+        }
+    }
+
     async test `named data copy retains receiver fields through the storage constructor`() {
         let sources = [defaultSource("probe", "Entry", "data class Entry { public construct(visible Int key, visible Int value) {} }"),
             defaultSource("probe", "Reader", "class Reader { public read(Entry input) -> Entry => input.copy(value: 7) }")]
