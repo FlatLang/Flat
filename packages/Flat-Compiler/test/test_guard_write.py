@@ -121,6 +121,27 @@ class Main {
         self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
                    ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
 
+    def test_constructor_command_receiver(self):
+        item = 'package probe\nclass Item { public construct(visible Int setupCommand) {} }\n'
+        source = '''package probe
+class Main {
+    visible Item cliArgs = Item(7)
+    visible Int cli
+    public construct() { this.cli = this.cliArgs.setupCommand }
+    public construct(Int cli) { this.cli = cli }
+    public static main() {
+        let value = Main().cli
+        external { console.log(#{value}); }
+    }
+}
+'''
+        self.check(source, support=item, expected='7\n')
+        unsafe = source.replace('    visible Int cli\n', '').replace(
+            'this.cli = this.cliArgs.setupCommand', 'this(cliArgs.setupCommand)').replace(
+            'construct(Int cli) { this.cli = cli }', 'construct(visible Int cli) {}')
+        self.check(unsafe, ('binding.constructor-before-base', 'uninitialized receiver',
+                            (4, 31, 4, 38), (20, 21)), support=item)
+
     def test_copy_receiver_and_source_order(self):
         source = '''package probe
 class Main {

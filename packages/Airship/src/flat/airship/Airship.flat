@@ -29,6 +29,7 @@ class {
     visible String? targetRuntime
 
     visible AirshipCli cliArgs = AirshipCli()
+    visible FuCli cli
 
     visible DependencyService dependencyService = DependencyService(this, cliArgs)
     visible LockService lockService = LockService(this, dependencyService)
@@ -100,53 +101,60 @@ class {
         String[] args,
         Airship? parent = null
     ) {
-        this(
-            FuCli(
-                "airship",
-                [
-                    cliArgs.setupCommand,
-                    cliArgs.installCommand,
-                    cliArgs.getCommand,
-                    cliArgs.uninstallCommand,
-                    cliArgs.reinstallCommand,
-                    cliArgs.updateCommand,
-                    cliArgs.cleanCommand,
-                    cliArgs.runCommand,
-                    cliArgs.initCommand,
-                    cliArgs.createCommand,
-                    cliArgs.binCommand,
-                    cliArgs.addDependencyCommand,
-                    cliArgs.removeDependencyCommand,
-                    cliArgs.helpCommand,
-                    cliArgs.readmeCommand,
-                    cliArgs.versionArg,
-                    cliArgs.targetArg,
-                    cliArgs.targetRuntimeArg,
-                    cliArgs.fileArg,
-                    cliArgs.sourceArg,
-                    cliArgs.debugArg,
-                    cliArgs.syncArg,
-                    cliArgs.noReplaceLogLineArg,
-                    cliArgs.quietArg,
-                    cliArgs.flatcRuntimeArg,
-                    cliArgs.flatcJarArg,
-                    cliArgs.flatcScriptArg,
-                    cliArgs.gitProtocolArg,
-                    cliArgs.publishCommand,
-                    cliArgs.useLinksArg,
-                    cliArgs.purgeArg,
-                    cliArgs.propagateArg,
-                ],
-                description: "Flat's package manager"
-            ):parse(args),
-            parent
-        )
+        this(args, null, parent)
     }
 
     public construct(
-        visible FuCli cli,
-        visible Airship? parent = null
+        FuCli cli,
+        Airship? parent = null
     ) {
+        this(String[], cli, parent)
+    }
+
+    parseCli(String[] args) -> FuCli {
+        return FuCli(
+            "airship",
+            [
+                cliArgs.setupCommand,
+                cliArgs.installCommand,
+                cliArgs.getCommand,
+                cliArgs.uninstallCommand,
+                cliArgs.reinstallCommand,
+                cliArgs.updateCommand,
+                cliArgs.cleanCommand,
+                cliArgs.runCommand,
+                cliArgs.initCommand,
+                cliArgs.createCommand,
+                cliArgs.binCommand,
+                cliArgs.addDependencyCommand,
+                cliArgs.removeDependencyCommand,
+                cliArgs.helpCommand,
+                cliArgs.readmeCommand,
+                cliArgs.versionArg,
+                cliArgs.targetArg,
+                cliArgs.targetRuntimeArg,
+                cliArgs.fileArg,
+                cliArgs.sourceArg,
+                cliArgs.debugArg,
+                cliArgs.syncArg,
+                cliArgs.noReplaceLogLineArg,
+                cliArgs.quietArg,
+                cliArgs.flatcRuntimeArg,
+                cliArgs.flatcJarArg,
+                cliArgs.flatcScriptArg,
+                cliArgs.gitProtocolArg,
+                cliArgs.publishCommand,
+                cliArgs.useLinksArg,
+                cliArgs.purgeArg,
+                cliArgs.propagateArg,
+            ],
+            description: "Flat's package manager"
+        ):parse(args)
+    }
+
+    construct(String[] args, FuCli? supplied, visible Airship? parent) {
+        // Parse only after the services and their shared command instances exist.
+        this.cli = supplied ?: this.parseCli(args)
         checkHelpCommand()
 
         useLinks = useLinks || cliArgs.useLinksArg.enabled

@@ -1234,7 +1234,13 @@ testable class {
             }
             try {
                 let airship = Airship(["--use-links", "-f", root.normalizedLocation, "-t", "es6"])
+                expect(airship.cliArgs.useLinksArg.enabled).toBe(true)
+                expect(airship.cli.usedArgs.contains(airship.cliArgs.useLinksArg)).toBe(true)
                 expect(reads).toBe(1)
+                expect(airship.package.mainSource.defaultExports.count).toBe(0)
+                expect(airship.package.testSource.defaultExports.count).toBe(0)
+                expect(airship.package.mainSource.dependencies.count).toBe(1)
+                expect(airship.package.testSource.dependencies.count).toBe(1)
                 expect(airship.package.testSource.dependencies.first.name).toBe("Flat-Core")
             } finally {
                 external js { Package.prototype.accessor_mainSource = getter; }
