@@ -9,6 +9,28 @@ import flat/time/Time
 
 /** Generated normalized allocation protocol tests, independent of producer scheduling. */
 testable class {
+    async test `conditional allocation transfers initialize one receiver then unwind`() {
+        let f = Es6BoundWriter_TestFixture()
+        let owner = UserClassSemanticType(f.declaration("class", "Choice", 1040))
+        let first = entry(f, owner, "constructor", 1041)
+        let next = entry(f, owner, "constructor-overload", 1042)
+        let units = BoundFunctionUnit[]
+        addStages(f, units, owner, [first, next], ["events.push('outer');", "events.push('inner');"])
+        let tail = BoundConstructorTransfer(BoundConstructorDelegation(next, BoundExpression[], TypeConversion[], f.range()))
+        let choice = BoundIfStatement(f.range(), BoundLiteralExpression(f.range(), SemanticTypes.boolType(), "true"), [tail], [tail])
+        let receiver = BoundReferenceExpression(f.range(), owner, "this", SymbolIdentity(owner.declarationIdentity, "receiver"))
+        let body = stage(f, owner, BoundConstructorPlan.bodyInitializerIdentity(first.identity.declaration), receiver)
+        let plan = BoundConstructorPlan(first, BoundConstructorPlan.fieldInitializerIdentity(owner.declarationIdentity),
+            [choice], null, [body], [first.identity.declaration], f.range(), conditional: true)
+        units.add(BoundFunctionUnit(first.identity.declaration, "Choice", SemanticTypes.unitType(), BoundStatement[],
+            f.range(), constructorFunction: true, constructorPlan: plan))
+        units.add(planned(f, next, null, [next.identity.declaration], BoundStatement[], BoundFunctionParameter[], BoundExpression[]))
+        let emitted = Es6UnitOrchestrator().emitType(BoundTypeUnit(owner.declarationIdentity, owner, units, f.range()), 0)
+        await execute("let events=[],receivers=[],fields=0;\n" + emitted.requireFragment().code +
+            "const obj=new " + Es6NameMangler.mangle(owner.declarationIdentity.value) + "();\n" +
+            "if(fields!==1 || receivers.some(x=>x!==obj) || events.join()!=='fields,inner,outer') throw Error(events);console.log('ok');")
+    }
+
     async test `inherited tokens reach direct and normalized constructors without field stages`() {
         let f = Es6BoundWriter_TestFixture()
         let parent = UserClassSemanticType(f.declaration("class", "Pattern", 330))

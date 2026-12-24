@@ -35,7 +35,7 @@ class Main {
 
 
 class GuardWrite(unittest.TestCase):
-    def check(self, main=MAIN, error=None, support=ITEM, expected='true false true\n', extra=()):
+    def check(self, main=MAIN, error=None, support=ITEM, expected='true false true\n', extra=(), thrown=None):
         with tempfile.TemporaryDirectory() as tmp:
             src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'Item.flat'
             src.write_text(main)
@@ -54,6 +54,12 @@ class GuardWrite(unittest.TestCase):
                     log = result.stdout + result.stderr
                     if not error:
                         self.assertEqual(result.returncode, 0, log[-900:])
+                        if thrown is not None:
+                            run = subprocess.run(['node', out], text=True, capture_output=True, timeout=10)
+                            self.assertNotEqual(run.returncode, 0)
+                            self.assertIn(thrown, run.stderr)
+                            self.assertEqual(run.stdout, '')
+                            continue
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
                                          expected)
                         continue
@@ -120,6 +126,82 @@ class Main {
                    ('binding.unresolved-reference', 'SECRET', (9, 36, 9, 42), (57, 58)), support=item)
         self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
                    ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
+
+    def test_conditional_delegation(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let a = Item(true).value
+        let b = Item(false).value
+        external { console.log(#{a}, #{b}); }
+    }
+}
+'''
+        item = '''package probe
+class Item {
+    public construct(visible Int value) { external { console.log('body'); } }
+    public static mark(Int n) -> Int { external { console.log(#{n}); } return n }
+    public construct(Bool text) {
+        if (text) { this(mark(7)) } else { this(true, mark(8)) }
+    }
+    public construct(Bool present, Int input) {
+        if (present) {
+            var Int n = 0
+            if (present) { n = input }
+            this(n)
+        } else { throw "missing" }
+    }
+}
+'''
+        self.check(source, support=item, expected='7\nbody\n8\nbody\n7 8\n')
+
+        failing = source.replace('let a = Item(true).value', 'let a = Item(false, 9).value')
+        self.check(failing, support=item, thrown='missing')
+
+    def test_conditional_map_delegation(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let map = Table<Int>(true, 8)
+        let result = Entry(map, false).value
+        external { console.log(#{result}); }
+    }
+}
+'''
+        entry = '''package probe
+class Entry {
+    public construct(visible Int value) {}
+    public construct(Object input, Bool text) {
+        if (text) { this(7) } else { this((Table<Int>)input) }
+    }
+    public construct(Table<Int> map) {
+        if (map.present) { let n = map.item; this(n) } else { throw "missing" }
+    }
+}
+'''
+        table = '''package probe
+class Table<T> { public construct(visible Bool present, visible T item) {} }
+'''
+        extra = [('Entry.flat', entry), ('Table.flat', table)]
+        self.check(source, extra=extra, expected='8\n')
+        self.check(source.replace('true, 8', 'false, 8'), extra=extra, thrown='missing')
+        self.check(source.replace('map, false', 'map, true'), extra=extra, expected='7\n')
+
+    def test_conditional_delegation_rejections(self):
+        source = '''package probe
+class Main {
+    public construct(visible Int value) {}
+    public construct(Bool text) {
+        if (text) { this(7) } else { this(false, 8) }
+    }
+    public construct(Bool flag, Int n) { this(n) }
+    public static main() { let n = Main(true).value }
+}
+'''
+        self.check(source.replace('this(7)', 'this(this.value)'),
+                   ('binding.constructor-before-base', 'uninitialized receiver', (4, 12, 6, 6), (15, 43)))
+        self.check(source.replace('this(7)', 'this(false, false)'),
+                   ('type.call-no-match', "No overload of 'Main'", (5, 21, 5, 39), (26, 32)))
 
     def test_named_static_initializer(self):
         item = '''package probe

@@ -11,6 +11,14 @@ class {
         if (!expressions || !statements) throw Exception("ES6 statement orchestration requires emitters")
     }
 
+    var String transferObject
+    var String transferInputs
+
+    public constructorTransfer(String object, String mostDerived, String existing) {
+        transferObject = object
+        transferInputs = mostDerived + ", " + existing
+    }
+
     public emit(BoundStatement statement) -> Es6CodeResult {
         let outer = expressions.lexicalScope
         let naming = expressions.namePlan
@@ -27,6 +35,25 @@ class {
 
     emitStatement(BoundStatement statement) -> Es6CodeResult {
         if (!statement) throw Exception("ES6 statement orchestration requires statement")
+        if (statement.class.isOfType(BoundConstructorTransfer.class)) {
+            if (!transferObject) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
+                "es6.missing-constructor-plan", "Constructor transfer outside allocation helper"))
+            let edge = ((BoundConstructorTransfer)statement).edge
+            let arguments = edge.argumentValues()
+            let conversions = edge.argumentConversions()
+            let converted = BoundExpression[]
+            var Int index
+            for (argument in arguments) {
+                let conversion = conversions[index++]
+                converted.add(BoundConversionExpression(argument.range, conversion.toType, argument, conversion))
+            }
+            let emitted = expressions.emitArguments(converted, edge.parameterSlots())
+            if (!emitted.emitted) return emitted
+            let owner = Es6NameMangler.mangle(edge.target.ownerType.declarationIdentity.value)
+            let helper = Es6ConstructorPlanEmitter.allocationName(edge.target.identity.declaration)
+            return Es6CodeResult(code: emitted.setup + transferObject + " = " + owner + "." + helper +
+                "(" + transferInputs + (converted.isEmpty ? "" : ", " + emitted.requireCode()) + ");\n")
+        }
         let capability = Es6TargetCapabilities.diagnoseStatement(statement.unitKind())
         if (capability) return Es6CodeResult(diagnostic: capability)
         if (statement.class.isOfType(BoundBreakStatement.class)) {

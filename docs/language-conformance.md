@@ -150,6 +150,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveInheritanceBinder: split parent call keeps validation in pre-base setup
 - bind: primitive/PrimitiveInheritanceBinder: trailing parent delegation follows the terminal child initializer
 - ir: BoundConstructorPlan: constructor plan snapshots stages and survives all recursive lowering
+- bind: primitive/PrimitiveClassBinder: constructor choices retain distinct checked edges and reject a cycle in either arm
+- ir: BoundParentEvidence: constructor decisions require exhaustive tails and preserve selected slots
+- emit: Es6ConstructorPlanExecution: conditional allocation transfers initialize one receiver then unwind
 - emit: Es6ConstructorPlanExecution: empty field stages emit neither a helper nor a call
 - driver: CompilerPackage: configured package capacity accepts more than sixty four sources deterministically
 - emit: Es6ConstructorPlanExecution: trailing parent initialization shares the child receiver

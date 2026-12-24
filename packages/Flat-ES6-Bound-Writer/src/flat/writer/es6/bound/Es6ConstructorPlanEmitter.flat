@@ -34,13 +34,14 @@ class {
                 defaults += "if (" + name + " === void 0) {\n" + value.setup + name + " = " + value.requireCode() + ";\n}\n"
             }
         }
-        let setup = statements.emitAll(plan.preBaseStatements(), includePrelude: false)
-        if (!setup.emitted) return setup
         let mostDerived = expressions.generatedName("__flatMostDerived")
         let object = expressions.generatedName("__flatConstructed")
         // A trailing parent call initializes the already allocated receiver.
         // Ordinary chains forward it unchanged to the allocation root.
         let existing = expressions.generatedName("__flatExisting")
+        if (plan.conditional) statements.constructorTransfer(object, mostDerived, existing)
+        let setup = statements.emitAll(plan.preBaseStatements(), includePrelude: false)
+        if (!setup.emitted) return setup
         let allocate = existing + " || Object.create(" + mostDerived + ".prototype)"
         var String allocation = allocate
         var String parentSetup = ""
@@ -97,8 +98,9 @@ class {
         }
         let helperName = allocationName(functionUnit.identity)
         let helperParameters = mostDerived + ", " + existing + (parameters.isEmpty ? "" : ", " + parameters.join(", "))
-        let helper = "static " + helperName + "(" + helperParameters + ") {\n" + expressions.scopePrelude(plan.preBaseStatements()) + defaults + setup.requireCode() +
-            parentSetup + "const " + object + " = " + allocation + ";\n" + initialization + "return " + object + ";\n}\n"
+        let preparation = plan.conditional ? "let " + object + ";\n" + setup.requireCode() :
+            setup.requireCode() + parentSetup + "const " + object + " = " + allocation + ";\n"
+        let helper = "static " + helperName + "(" + helperParameters + ") {\n" + expressions.scopePrelude(plan.preBaseStatements()) + defaults + preparation + initialization + "return " + object + ";\n}\n"
         // Forward omission exactly; parameter defaults execute only in the allocation helper.
         let ownerName = Es6NameMangler.mangle(owner.identity.value)
         let wrapper = functionUnit.identity.syntaxIdentity.kind == "constructor-overload" ?
