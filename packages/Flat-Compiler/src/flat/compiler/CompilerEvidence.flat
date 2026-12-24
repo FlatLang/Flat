@@ -27,8 +27,17 @@ class CompilerEvidence {
     /** Emit one native JSON frame without flushing unrelated presentation bytes. */
     public static emitDiagnostics(CompilationSummary summary, String revision,
         String? terminalFailure = null) {
-        let batch = renderDiagnostics(summary, revision, terminalFailure)
-        emitDiagnosticFrame(batch)
+        // Only the reporting path may degrade. Canonical rendering and pins stay strict.
+        if (!summary || !revision) throw Exception("Diagnostic batch requires terminal summary and input revision")
+        let failure = terminalFailure ?: summary.packageDiagnostic
+        let omitted = omittedRecords(summary)
+        if (omitted.count == 0 && (!failure || !oversized(failure))) {
+            emitDiagnosticFrame(renderDiagnostics(summary, revision, terminalFailure))
+            return
+        }
+        var String reason = "Incomplete diagnostic evidence: receipt capacity exceeded" + omitted
+        if (failure) reason += "; failure: " + preview(failure)
+        emitDiagnosticFrame(diagnosticBatch(summary, revision, false, diagnosticRecords(summary), quote(reason)))
     }
 
     /** Emit a previously rendered frame, including validated persistent cache evidence. */
@@ -51,14 +60,56 @@ class CompilerEvidence {
         if (!summary || !revision) throw Exception("Diagnostic batch requires terminal summary and input revision")
         let failure = terminalFailure ?: summary.packageDiagnostic
         let encodedFailure = failure != null ? quote(failure) : "null"
+        let omitted = omittedRecords(summary)
+        if (omitted.count > 0) throw Exception("Compiler evidence string exceeds receipt capacity")
+        return diagnosticBatch(summary, revision, terminalFailure == null && diagnosticsComplete(summary),
+            diagnosticRecords(summary), encodedFailure)
+    }
+
+    static diagnosticBatch(CompilationSummary summary, String revision, Bool complete, String records,
+        String encodedFailure) -> String {
         return "{\"schema\":\"flat.compiler.diagnostics.v1\",\"revision\":#{quote(revision)}," +
-            "\"complete\":#{terminalFailure == null && diagnosticsComplete(summary)},\"records\":#{diagnosticRecords(summary)}," +
+            "\"complete\":#{complete},\"records\":#{records}," +
             "\"diagnosticCount\":#{summary.diagnosticCount},\"cancelled\":#{summary.cancelled}," +
             "\"cleanupSettled\":#{summary.cleanupSettled},\"terminalFailure\":#{encodedFailure}}\n"
     }
 
+    static oversized(String value) -> Bool => value.count > 4096
+
+    // At most two typed channels, three fields each, plus one terminal reason.
+    // Keep prefixes out of canonical records; never shorten a source identity in place.
+    static preview(String value) -> String {
+        if (value.count <= 256) return value
+        return "[truncated, original length #{value.count}] " + value.substring(0, 256)
+    }
+
+    public static failureText(String value) -> String => oversized(value) ? preview(value) : value
+
+    static fitsRecord(String code, String message, SourceRange range) -> Bool =>
+        !oversized(code) && !oversized(message) && !oversized(range.snapshot.source.value)
+
+    static omittedRecord(String code, String message, SourceRange range) -> String {
+        if (fitsRecord(code, message, range)) return ""
+        return "; omitted record: " + preview(code) + " at " + preview(range.snapshot.source.value) +
+            " tokens #{range.startTokenIndex}..#{range.endTokenIndex}: " + preview(message)
+    }
+
+    static omittedRecords(CompilationSummary summary) -> String {
+        var String omitted = ""
+        let parser = summary.parserDiagnostic
+        if (parser) {
+            let range = parser.range
+            if (range) omitted += omittedRecord(parser.code, parser.message, range)
+        }
+        let binding = summary.bindingDiagnostic
+        if (binding) omitted += omittedRecord(binding.code, binding.name, binding.range)
+        return omitted
+    }
+
     static diagnosticsComplete(CompilationSummary summary) -> Bool {
-        if (!summary.cleanupSettled || summary.cancelled) return false
+        let packageFailure = summary.packageDiagnostic
+        if (!summary.cleanupSettled || summary.cancelled ||
+            (packageFailure && oversized(packageFailure)) || omittedRecords(summary).count > 0) return false
         if (summary.diagnosticCount == 0) return !summary.packageDiagnostic && !summary.bindingDiagnostic && !summary.parserDiagnostic
         if (summary.diagnosticCount != 1) return false
         if (summary.bindingDiagnostic && !summary.parserDiagnostic) return summary.bindingDiagnostic.range != null
@@ -71,12 +122,15 @@ class CompilerEvidence {
         var String records = ""
         if (summary.parserDiagnostic && summary.parserDiagnostic.range) {
             let diagnostic = summary.parserDiagnostic
-            records = diagnosticRecord(diagnostic.code, diagnostic.message, diagnostic.range)
+            if (fitsRecord(diagnostic.code, diagnostic.message, diagnostic.range))
+                records = diagnosticRecord(diagnostic.code, diagnostic.message, diagnostic.range)
         }
         if (summary.bindingDiagnostic && summary.bindingDiagnostic.range) {
             let diagnostic = summary.bindingDiagnostic
-            if (records.count > 0) records += ","
-            records += diagnosticRecord(diagnostic.code, diagnostic.name, diagnostic.range)
+            if (fitsRecord(diagnostic.code, diagnostic.name, diagnostic.range)) {
+                if (records.count > 0) records += ","
+                records += diagnosticRecord(diagnostic.code, diagnostic.name, diagnostic.range)
+            }
         }
         return "[#{records}]"
     }
@@ -111,7 +165,7 @@ class CompilerEvidence {
     }
 
     public static quote(String value) -> String {
-        if (value.count > 4096) throw Exception("Compiler evidence string exceeds receipt capacity")
+        if (oversized(value)) throw Exception("Compiler evidence string exceeds receipt capacity")
         var String encoded = "\""
         let hex = "0123456789abcdef"
         for (index in 0..value.count) {

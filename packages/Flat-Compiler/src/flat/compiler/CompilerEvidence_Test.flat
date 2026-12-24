@@ -36,6 +36,50 @@ testable class {
         }
         expect(rejected).toBe(true)
     }
+    test `oversized failure emits bounded incomplete evidence without replacing canonical records`() {
+        var String message = "Power.flat: \"bad\"\n"
+        while (message.count < 4096) message += "x"
+        expect(CompilerEvidence.quote(message).count > 4096).toBe(true)
+        message += "!"
+        var Bool rejected
+        try { CompilerEvidence.quote(message) }
+        catch (Exception error) { rejected = error.message == "Compiler evidence string exceeds receipt capacity" }
+        expect(rejected).toBe(true)
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("Power.flat"), "input")
+        let range = SourceRange(snapshot, 3, 7, Location(2, 4), Location(3, 9))
+        let parser = ParserDiagnostic("syntax-error", "invalid syntax", snapshot, range)
+        let binding = BindingDiagnostic("binding.unknown", message, SyntaxIslandIdentity(snapshot, "method", 2), range)
+        native var Object frames
+        native var Object originalLog
+        external js {
+            #{frames} = [];
+            #{originalLog} = console.log;
+            console.log = text => { #{frames}.push(JSON.parse(text)); };
+        }
+        try {
+            let failed = CompilationSummary(199, 0, 1, false, message)
+            CompilerEvidence.emitDiagnostics(failed, "input")
+            CompilerEvidence.emitDiagnostics(failed, "input")
+            CompilerEvidence.emitDiagnostics(CompilationSummary(1, 0, 1, false, parserDiagnostic: parser), "input", message)
+            CompilerEvidence.emitProductFailure(CompilationSummary(1, 0, 2, false, message,
+                parserDiagnostic: parser, bindingDiagnostic: binding), "mixed")
+            Bool valid
+            external js {
+                const [first, repeat, terminal, session, mixed] = #{frames};
+                #{valid} = #{frames}.length === 5 && JSON.stringify(first) === JSON.stringify(repeat) &&
+                    first.revision === 'input' && first.complete === false && first.records.length === 0 &&
+                    first.cleanupSettled && !first.cancelled && first.diagnosticCount === 1 &&
+                    first.terminalFailure.includes('4097') && first.terminalFailure.includes('truncated') &&
+                    first.terminalFailure.includes('Power.flat') && first.terminalFailure.length < 4096 &&
+                    terminal.complete === false && terminal.records.length === 1 && terminal.records[0].range.startTokenIndex === 3 &&
+                    session.diagnostics.complete === false && session.diagnostics.records.length === 1 &&
+                    mixed.complete === false && mixed.diagnosticCount === 2 && mixed.records.length === 1 &&
+                    mixed.records[0].code === 'syntax-error' && mixed.terminalFailure.includes('binding.unknown');
+            }
+            expect(valid).toBe(true)
+        } finally { external js { console.log = #{originalLog}; } }
+    }
+
     test `infrastructure selection is explicit and default remains full`() {
         expect(Compiler_TestSuite.infrastructureRequested(String[])).toBe(false)
         expect(Compiler_TestSuite.infrastructureRequested(["test.js"])).toBe(false)

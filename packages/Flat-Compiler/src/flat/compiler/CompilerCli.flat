@@ -172,7 +172,8 @@ class CompilerCli {
                     terminalSummary ?: CompilationSummary(0, 0, 1, false), diagnosticRevision,
                     terminalSummary && terminalSummary.packageDiagnostic == error.message ? null : error.message)
             }
-            Console.log("flatc: #{error.message}")
+            let message = error.message ?: "Compilation failed"
+            Console.log("flatc: #{CompilerEvidence.failureText(message)}")
             return 1
         }
     }
