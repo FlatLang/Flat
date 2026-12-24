@@ -131,14 +131,23 @@ class PublicAcceptanceContracts(unittest.TestCase):
                         selected = workspace / 'packages/Airship/dist/es6/selected-airship.js'
                         self.assertEqual(context['env']['AIRSHIP_TEST_AIRSHIP_SCRIPT'], str(selected))
                         self.assertEqual(selected.read_bytes(), runner.read_bytes())
+                        # Overlap calls; a nested CLI process has its own invocation counter.
+                        entries = gate.read_json(Path(context['env']['FLAT_BOOTSTRAP_POLICY']))['fixtures']
+                        token = 'a' * 32
+                        events = [dict(kind='hello', scope=token, pid=42)]
+                        ends = []
+                        for index, entry in enumerate(sorted(entries, key=lambda e: e['runner'] != str(destination))):
+                            pid = 42 if entry['runner'] == str(destination) else 43 + index
+                            if pid != 42:
+                                events.append(dict(kind='hello', scope=token, pid=pid))
+                            identity = dict(scope=token, pid=pid, fixture=entry['id'],
+                                            invocation=index * 2 + 1 if pid == 42 else 1)
+                            events.append(dict(identity, kind='fixture-start'))
+                            ends.append(dict(identity, kind='fixture-end', outcome=entry['outcome']))
+                        events.extend(reversed(ends))
                         scope = {'schema': 'flat.stage.process-scope.v1', 'ownership': 'external-command-group',
-                                 'scope_cancelled': False, 'hello_count': 1, 'frame_count': 9,
-                                 'fixtures_started': 9, 'fixtures_finished': 9, 'cleanup': cleanup,
-                                 'events': [{'kind': 'fixture-end', 'fixture': fixture,
-                                             'outcome': {'exit': code, 'signal': None}}
-                                            for fixture, code in [('airship-toolchain-fail', 7), ('airship-toolchain-cli-fail', 7)]
-                                            + [('airship-cli-' + label, 1) for label in ('fail', 'invalid', 'unknown', 'missing', 'output-alias')]
-                                            + [('airship-compile-cli-invalid', 1), ('airship-compile-direct-invalid', 1)]]}
+                                 'scope': token, 'scope_cancelled': False, 'hello_count': 3, 'frame_count': len(events),
+                                 'fixtures_started': 9, 'fixtures_finished': 9, 'cleanup': cleanup, 'events': events}
                         log.with_suffix('.log.scope.json').write_text(json.dumps(scope))
                     return {'argv': argv, 'node_sha256': seed['sha256'], 'exit_status': 0,
                             'log': reference(log), 'journal': reference(journal), 'tool': reference(Path(argv[1])),
@@ -170,12 +179,33 @@ class PublicAcceptanceContracts(unittest.TestCase):
         changed = copy.deepcopy(values)
         scope_path = root / changed['airship-toolchain']['fixture_scope']['path']
         original_scope = scope_path.read_text()
-        scope = json.loads(original_scope)
-        scope['events'].pop()
-        scope_path.write_text(json.dumps(scope))
-        changed['airship-toolchain']['fixture_scope']['sha256'] = gate.bootstrap.digest(scope_path)
-        with self.assertRaisesRegex(ValueError, 'Missing actual toolchain fixture outcome'):
-            gate.validate_public_workloads(root, changed, baseline, tools, seed)
+        def ends_only(events):
+            events[:] = [e for e in events if e['kind'] == 'fixture-end']
+
+        def early_end(events):
+            events.insert(1, events.pop())
+
+        def wrong_runner(events):
+            for event in events:
+                if event.get('fixture') == 'airship-compile-cli-invalid':
+                    event.update(pid=42, invocation=99)
+
+        for mutate in (ends_only, early_end, wrong_runner, lambda e: e.pop(), lambda e: e.pop(1),
+                       lambda e: e[-1].update(invocation=True), lambda e: e[-1].update(pid=43),
+                       lambda e: e[-1].update(invocation=e[-2]['invocation']),
+                       lambda e: e[2].update(invocation=e[1]['invocation']),
+                       lambda e: e[1].update(fixture=e[2]['fixture']),
+                       lambda e: e[0].update(pid=44), lambda e: e[-1].update(scope='b' * 32),
+                       lambda e: e[-1].update(exit=7), lambda e: e[-1]['outcome'].pop('signal'),
+                       lambda e: e[-2]['outcome'].update(exit=True),
+                       lambda e: e[-1]['outcome'].update(error='ENOENT')):
+            scope = json.loads(original_scope)
+            mutate(scope['events'])
+            scope['frame_count'] = len(scope['events'])
+            scope_path.write_text(json.dumps(scope))
+            changed['airship-toolchain']['fixture_scope']['sha256'] = gate.bootstrap.digest(scope_path)
+            with self.subTest(mutate=mutate), self.assertRaisesRegex(ValueError, 'toolchain fixture'):
+                gate.validate_public_workloads(root, changed, baseline, tools, seed)
         scope_path.write_text(original_scope)
         changed = copy.deepcopy(values)
         changed['airship-toolchain']['selected_tools']['airship']['sha256'] = '0' * 64

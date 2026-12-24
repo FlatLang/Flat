@@ -2892,6 +2892,49 @@ def toolchain_inventory(workspace, runner):
                                            ('airship-toolchain-cli-fail', selected))]
 
 
+def validate_toolchain_scope(scope, entries, cleanup, runner):
+    """Match guard starts and completions by process-local identity, not finish order."""
+    error = 'Missing actual toolchain fixture outcome'
+    require(isinstance(scope, dict) and scope.get('schema') == 'flat.stage.process-scope.v1'
+            and isinstance(scope.get('scope'), str) and re.fullmatch('[0-9a-f]{32}', scope['scope'])
+            and scope.get('ownership') == 'external-command-group' and scope.get('scope_cancelled') is False
+            and scope.get('cleanup') == cleanup and type(cleanup.get('pid')) is int
+            and all(type(scope.get(k)) is int for k in
+                    ('hello_count', 'frame_count', 'fixtures_started', 'fixtures_finished'))
+            and scope.get('fixtures_started') == scope.get('fixtures_finished') == len(entries) == 9, error)
+    events = scope.get('events')
+    require(isinstance(events, list) and 0 < len(events) <= 4096 and scope['frame_count'] == len(events), error)
+    remaining = {entry['id']: entry for entry in entries}
+    last, pending = {}, {}
+    hellos = 0
+    for event in events:
+        require(isinstance(event, dict) and event.get('scope') == scope['scope']
+                and type(event.get('pid')) is int and event['pid'] > 0, error)
+        pid, kind = event['pid'], event.get('kind')
+        if kind == 'hello':
+            require(set(event) == {'kind', 'scope', 'pid'} and (hellos or pid == cleanup['pid']), error)
+            hellos += 1
+            last.setdefault(pid, 0)
+            continue
+        invocation, fixture = event.get('invocation'), event.get('fixture')
+        require(pid in last and type(invocation) is int and isinstance(fixture, str), error)
+        key = (pid, invocation)
+        fields = {'kind', 'scope', 'pid', 'fixture', 'invocation'}
+        if kind == 'fixture-start':
+            # Non-fixture calls also advance this PID's counter, so gaps are valid.
+            require(set(event) == fields and invocation > last[pid] and fixture in remaining, error)
+            last[pid] = invocation
+            entry = remaining.pop(fixture)
+            require((pid == cleanup['pid']) == (entry['runner'] == str(runner)), error)
+            pending[key] = (fixture, entry['outcome'])
+        else:
+            outcome = event.get('outcome')
+            require(kind == 'fixture-end' and set(event) == fields | {'outcome'}
+                    and isinstance(outcome, dict) and type(outcome.get('exit')) is int
+                    and pending.pop(key, None) == (fixture, outcome), error)
+    require(hellos == scope['hello_count'] and not remaining and not pending, error)
+
+
 def validate_public_workloads(root, values, baseline, tools, node_seed):
     require(isinstance(values, dict) and set(values) == {'airship-toolchain', 'core-lr'},
             'Missing public production workloads')
@@ -2929,28 +2972,17 @@ def validate_public_workloads(root, values, baseline, tools, node_seed):
                     'Explicit public toolchain selection mismatch')
             for tool in value['selected_tools'].values():
                 file_reference(root, tool)
-            require(sources == baseline and value['fixtures'] == toolchain_inventory(workspace, destination)
-                    + toolchain_cli_inventory(workspace, destination, selected, compiler)
-                    + toolchain_compile_inventory(workspace, destination, selected, compiler),
+            expected = (toolchain_inventory(workspace, destination)
+                        + toolchain_cli_inventory(workspace, destination, selected, compiler)
+                        + toolchain_compile_inventory(workspace, destination, selected, compiler))
+            require(sources == baseline and value['fixtures'] == expected,
                     'Public toolchain fixture/source inventory changed')
             require(bootstrap.digest(workspace / 'packages/Airship/src/flat/airship/AirshipToolchain_Test.flat')
                     == baseline['packages/Airship/src/flat/airship/AirshipToolchain_Test.flat'],
                     'Toolchain fixture source differs from bootstrap')
             file_reference(root, value['fixture_scope'])
             scope = read_json(root / value['fixture_scope']['path'])
-            events = scope.get('events', [])
-            require(scope.get('schema') == 'flat.stage.process-scope.v1'
-                    and scope.get('ownership') == 'external-command-group' and scope.get('scope_cancelled') is False
-                    and scope.get('hello_count', 0) > 0 and scope.get('frame_count') == len(events)
-                    and scope.get('fixtures_started') == scope.get('fixtures_finished') == 9
-                    and scope.get('cleanup') == execute['process_cleanup']
-                    and sorted((event.get('fixture'), event.get('outcome', {}).get('exit'))
-                               for event in events if event.get('kind') == 'fixture-end'
-                               and event.get('outcome', {}).get('signal') is None)
-                        == sorted([('airship-toolchain-cli-fail', 7), ('airship-toolchain-fail', 7)]
-                                  + [('airship-cli-' + name, 1) for name in ('fail', 'invalid', 'unknown', 'missing', 'output-alias')]
-                                  + [('airship-compile-cli-invalid', 1), ('airship-compile-direct-invalid', 1)]),
-                    'Missing actual toolchain fixture outcome')
+            validate_toolchain_scope(scope, expected, execute['process_cleanup'], destination)
         else:
             changed = {'packages/Flat-Core/flat.json',
                        'packages/Flat-Core/src/core/workloads/ProductionCoreWorkload.flat'}
