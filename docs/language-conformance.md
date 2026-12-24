@@ -68,7 +68,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: declared metadata names respect lexical shadowing
 - README: Class literals in field initializers
 - bind: primitive/PrimitiveExpressionBinder: initializer type literals retain owner and metadata identities
-- bind: primitive/PrimitiveClassPartitionBinder: instance callback reference captures lexical receiver and forwards a checked prefix
+- bind: primitive/PrimitivePartitionCallbackBinder: instance callback reference captures lexical receiver and forwards a checked prefix
 - bind: primitive/PrimitiveClassPartitionBinder: guarded snapshot supports member writes and subsequent reads
 - bind: primitive/PrimitiveClassPartitionBinder: simple interpolation argument retains guard proof until call
 - bind: primitive/PrimitiveClassPartitionBinder: missing metadata retains constructor context and argument range
@@ -107,7 +107,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: external receiver reads applied parent storage
 - bind: primitive/PrimitiveClassPartitionBinder: applied cursor result preserves the element type
 - bind: primitive/PrimitiveClassPartitionBinder: implicit inherited storage uses applied parent slots
-- bind: primitive/PrimitiveClassPartitionBinder: applied child callback retains the selected ancestor and substituted input
+- bind: primitive/PrimitivePartitionCallbackBinder: applied child callback retains the selected ancestor and substituted input
 - bind: primitive/PrimitiveClassPartitionBinder: applied child reads inherited field and getter through substituted parent
 - Web: docs/class-types: traits and interfaces cannot have formal constructors
 - Java: Trait.decodeStatement
@@ -202,7 +202,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: declared local supplies omitted constructor arguments without element evidence
 - bind: primitive/PrimitiveClassPartitionBinder: declared applied return supplies nested constructor context
 - bind: primitive/PrimitiveClassPartitionBinder: nullable applied left supplies fallback constructor context
-- bind: primitive/PrimitiveClassPartitionBinder: map callback sees guarded fallback result from a promoted field
+- bind: primitive/PrimitivePartitionCallbackBinder: map callback sees guarded fallback result from a promoted field
 - bind: primitive/PrimitiveClassPartitionBinder: explicit generic construction keeps a hole before the last label
 - node: Es6GenericExecution: named generic construction evaluates supplied arguments in source order
 - type: GenericSemantics: owner evidence retention
@@ -371,16 +371,16 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: configured static calls retain indexed getter scope
 - bind: primitive/PrimitiveClassPartitionBinder: configured static calls retain wrapped getter scope
 - README: Callback extension fallback
-- bind: primitive/PrimitiveClassPartitionBinder: callback static lookup respects lexical field and private overload
+- bind: primitive/PrimitivePartitionCallbackBinder: callback static lookup respects lexical field and private overload
 - README: Nullable callback receivers
-- bind: primitive/PrimitiveClassPartitionBinder: unsafe nullable callback calls diagnose the receiver before lambda binding
-- bind: primitive/PrimitiveClassPartitionBinder: infers method output from declared array returned by block callback
-- bind: primitive/PrimitiveClassPartitionBinder: callback static factory with nested arguments
+- bind: primitive/PrimitivePartitionCallbackBinder: unsafe nullable callback calls diagnose the receiver before lambda binding
+- bind: primitive/PrimitivePartitionCallbackBinder: infers method output from declared array returned by block callback
+- bind: primitive/PrimitivePartitionCallbackBinder: callback static factory with nested arguments
 - bind: primitive/PrimitiveExpressionBinder: callback interpolation consumes implicit inputs in order
-- bind: primitive/PrimitiveClassPartitionBinder: callback reads captured interval property
-- bind: primitive/PrimitiveClassPartitionBinder: callback nested named constructor
+- bind: primitive/PrimitivePartitionCallbackBinder: callback reads captured interval property
+- bind: primitive/PrimitivePartitionCallbackBinder: callback nested named constructor
 - bind: primitive/PrimitiveClassBinder: mixed constructor prefix binds literal to the viable declared array slot
-- bind: primitive/PrimitiveClassPartitionBinder: callback collection literal projection
+- bind: primitive/PrimitivePartitionCallbackBinder: callback collection literal projection
 - bind: primitive/PrimitiveClassPartitionBinder: collection literal projection
 - bind: primitive/PrimitiveClassPartitionBinder: nested constructor uses optional arity
 - bind: primitive/PrimitiveClassBinder: constructor label supplies array storage
@@ -411,8 +411,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: declaration receiver rejects missing member at the postfix
 - parse: PrimitiveExpressionParser: optional declaration types preserve inference and reject missing local storage
 - bind: primitive/PrimitiveClassPartitionBinder: if let retains immutable presence across a call in the true branch
-- bind: primitive/PrimitiveClassPartitionBinder: nested listener specializes the applied instance callback before binding its body
-- bind: primitive/PrimitiveClassPartitionBinder: nested callback waits for an inferred method on a captured constructed local
+- bind: primitive/PrimitivePartitionCallbackBinder: nested listener specializes the applied instance callback before binding its body
+- bind: primitive/PrimitivePartitionCallbackBinder: nested callback waits for an inferred method on a captured constructed local
 - bind: primitive/PrimitiveClassPartitionBinder: listener infers after adapting its fixed event name to declared String
 - bind: primitive/PrimitiveClassPartitionBinder: fixed text adaptation preserves generic payload inference for emit
 - bind: primitive/PrimitiveClassPartitionBinder: nested lookup receives declared array storage
@@ -424,8 +424,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: extension property calls imported method on lexical receiver
 - bind: primitive/PrimitiveClassBinder: implicit getter receives positional call around named call
 - bind: primitive/PrimitiveClassBinder: unit callback preserves effects of an implicit value returning method
-- bind: primitive/PrimitiveClassPartitionBinder: constructor callback resolves implicit overload on applied self
-- bind: primitive/PrimitiveClassPartitionBinder: contextual instance callback preserves omitted trailing default
+- bind: primitive/PrimitivePartitionCallbackBinder: constructor callback resolves implicit overload on applied self
+- bind: primitive/PrimitivePartitionCallbackBinder: contextual instance callback preserves omitted trailing default
 - bind: primitive/PrimitiveClassPartitionBinder: extension field can receive a method call
 - bind: primitive/PrimitiveClassPartitionBinder: extension condition resolves a method on its lexical parameter
 - bind: primitive/PrimitiveClassPartitionBinder: extension default reads storage on its earlier receiver parameter
@@ -433,10 +433,10 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: implicit extension calls preserve inherited target and applied signature
 - bind: primitive/PrimitiveClassPartitionBinder: implicit extension lookup accepts an unscoped resolver
 - bind: primitive/PrimitiveClassPartitionBinder: implicit extension conditions prefer siblings before imported methods
-- bind: primitive/PrimitiveClassPartitionBinder: sibling callback uses the formal after the lexical receiver
+- bind: primitive/PrimitivePartitionCallbackBinder: sibling callback uses the formal after the lexical receiver
 - bind: primitive/PrimitiveClassPartitionBinder: explicit local receiver finds same extension method without self import
-- bind: primitive/PrimitiveClassPartitionBinder: callback captures extension parameter without inventing instance receiver
-- bind: primitive/PrimitiveClassPartitionBinder: static callback default selects a matching owner method
+- bind: primitive/PrimitivePartitionCallbackBinder: callback captures extension parameter without inventing instance receiver
+- bind: primitive/PrimitivePartitionCallbackBinder: static callback default selects a matching owner method
 - bind: primitive/PrimitiveClassPartitionBinder: extension getter supplies this before omitted sibling defaults
 - bind: primitive/PrimitiveClassPartitionBinder: qualified extension property publishes one lexical receiver
 - bind: primitive/PrimitiveClassPartitionBinder: ordinary owner import exposes public extensions with receiver and trailing defaults
@@ -481,19 +481,19 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: implicit callback can start with throw
 - bind: primitive/PrimitiveClassPartitionBinder: implicit invocation consumes callee before argument
 - bind: primitive/PrimitiveClassPartitionBinder: block filter consumes implicit inputs across local initializers
-- bind: primitive/PrimitiveClassPartitionBinder: implicit callback method receiver keeps its parameter identity
-- bind: primitive/PrimitiveClassPartitionBinder: short circuit getter preserves immutable callback receiver on continuation
-- bind: primitive/PrimitiveClassPartitionBinder: guarded generic receiver supplies callback context before argument evaluation
+- bind: primitive/PrimitivePartitionCallbackBinder: implicit callback method receiver keeps its parameter identity
+- bind: primitive/PrimitivePartitionCallbackBinder: short circuit getter preserves immutable callback receiver on continuation
+- bind: primitive/PrimitivePartitionCallbackBinder: guarded generic receiver supplies callback context before argument evaluation
 - bind: primitive/PrimitiveExpressionBinder: single name arrow requires a matching callback contract
 - bind: primitive/PrimitiveFunctionBinder: standalone contextual callback repeated default sites retain distinct captured identities
 - ir: BoundIR: fallback lowers to an expression local conditional inside its original lambda
 - bind: primitive/PrimitiveClassPartitionBinder: ordered mapper captures the constructor receiver
 - bind: primitive/PrimitiveClassPartitionBinder: bare mapper rejects incompatible or shadowed methods
 - node: Es6ReceiverOverloadExecution: bare mapper invokes the captured receiver under Node
-- bind: primitive/PrimitiveClassPartitionBinder: statement callback keeps captured fields separate from this
-- bind: primitive/PrimitiveClassPartitionBinder: statement callback waits for the inferred stream owner
+- bind: primitive/PrimitivePartitionCallbackBinder: statement callback keeps captured fields separate from this
+- bind: primitive/PrimitivePartitionCallbackBinder: statement callback waits for the inferred stream owner
 - node: Es6ReceiverOverloadExecution: inferred stream in a statement callback executes under Node
-- bind: primitive/PrimitiveClassPartitionBinder: invalid callback fields retain the precise access range
+- bind: primitive/PrimitivePartitionCallbackBinder: invalid callback fields retain the precise access range
 - node: Es6ReceiverOverloadExecution: async callback distinguishes captured and receiver fields under Node
 - node: Es6ReceiverOverloadExecution: single name arrow receives contextual input under Node
 - node: Es6LambdaExecution: capturing lambda and function reference execute under Node
@@ -639,7 +639,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - node: Es6RepresentationExecution via execute: computed String backing renders native text once for both storage forms
 - Java: Literal.decodeStatement
 - lex: Lexer: preserves interpolated strings as one source ranged token
-- bind: primitive/PrimitiveClassPartitionBinder: explicit generic construction publishes the applied callback result before body binding
+- bind: primitive/PrimitivePartitionCallbackBinder: explicit generic construction publishes the applied callback result before body binding
 - bind: primitive/PrimitiveClassPartitionBinder: static imports construct declared String arguments from source text
 - bind: primitive/PrimitiveClassPartitionBinder: guarded field calls see the declared String result of inferred interpolation
 - emit: Es6ExpressionEmitter: quoted source lexemes encode physical controls without reescaping source escapes

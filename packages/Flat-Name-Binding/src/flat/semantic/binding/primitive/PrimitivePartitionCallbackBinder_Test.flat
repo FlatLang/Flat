@@ -1,0 +1,1321 @@
+package flat/semantic/binding/primitive
+
+import flat/compiler/models
+import flat/parser/flat
+import flat/bound
+import flat/lexer/Lexer
+import flat/semantic/types
+import flat/semantic/binding/BindingDiagnostic
+
+testable class {
+    async test `statement callback waits for the inferred stream owner`() {
+        let sources = ["class Consumer { static async read() -> Int { return Future.from(async {\n let stream = Lexer().lex(7)\n return stream.value\n }); } }",
+            "class Future { public static async from(async action() -> Int) -> Int { return action(); } }",
+            "class Lexer { public lex(Int n) => lexemesToTokens(n)\n public lexemesToTokens(Int n) => Stream(n).on(1) }",
+            "class Stream { public construct(visible Int value) {} public on<T>(T item) => this }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:stream:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let method = units.firstOrNull({ _.identity.name == "Consumer" }).functionUnits().firstOrNull({ _.name == "read" })
+            Object statement = method.statements().first
+            BoundReturnStatement returned = (BoundReturnStatement)statement
+            Object result = returned.value
+            BoundCallExpression call = (BoundCallExpression)result
+            Object argument = call.argumentValues().first
+            BoundLambdaExpression callback = (BoundLambdaExpression)argument
+            Object first = callback.statementValues().first
+            BoundLocalDeclarationStatement local = (BoundLocalDeclarationStatement)first
+            let producer = units.firstOrNull({ _.identity.name == "Lexer" }).functionUnits().firstOrNull({ _.name == "lex" })
+            expect(producer.returnType.value()).toBe(units.firstOrNull({ _.identity.name == "Stream" }).semanticType.value())
+            expect(local.local.semanticType.value()).toBe(producer.returnType.value())
+            expect(callback.captureValues().count).toBe(0)
+        }
+    }
+
+    async test `nested listener specializes the applied instance callback before binding its body`() {
+        let sources = ["class Tokenizer { public tokenize(EventStream input) => EventStream().on(\"start\", (_, stream) => { input.on<String>(\"data\", (data) => { stream.record(data); }); }) }",
+            "class EventStream { public on<T>(String name, action(T data, EventStream stream)) => this\n public record(String data) {} }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:listener:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let tokenizer = units.firstOrNull({ _.identity.name == "Tokenizer" })
+            let method = tokenizer.functionUnits().firstOrNull({ _.name == "tokenize" })
+            expect(method.returnType.value()).toBe(units.firstOrNull({ _.identity.name == "EventStream" }).semanticType.value())
+        }
+    }
+
+    async test `nested callback waits for an inferred method on a captured constructed local`() {
+        let sources = ["class Tokenizer { public tokenize(EventStream input) => EventStream().on(\"start\", (_, stream) => { let engine = ZEngine(); input.on<String>(\"data\", (data) => { let chunk = engine.tokenize(data); stream.record(chunk); }); }) }",
+            "class EventStream { public on<T>(String name, action(T data, EventStream stream)) => this\n public emit<T>(String name, T data) => data\n public record(String data) {} }",
+            "class ZEngine { public tokenize(String data) => EventStream().emit(\"data\", data) }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:listener:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let tokenizer = units.firstOrNull({ _.identity.name == "Tokenizer" })
+            let method = tokenizer.functionUnits().firstOrNull({ _.name == "tokenize" })
+            expect(method.returnType.value()).toBe(units.firstOrNull({ _.identity.name == "EventStream" }).semanticType.value())
+        }
+    }
+
+    async test `constructor callback resolves implicit overload on applied self`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-self"), "one")
+        let stream = Lexer().lex("class Pair<Key, Value> { public construct(public Key key, public Value value) {} } class Bag<T> { public construct(visible T item) {} public forEach(func(T x, Int i, Bag<T> array)) => this { func(item, 0, this) } } class Table<K, V> { visible var Int count = 0 public construct(Bag<Pair<K, V>> entries) { entries.forEach({ add(_x.key, _x.value) }) } public add(K key, V value) { count++ } public add(Pair<K, V> pair) { count++ } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("lib", snapshot, classes)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let table = units.firstOrNull({ _.identity.name == "Table" })
+        expect(table.functionUnits().filter({ _.name == "add" }).count).toBe(2)
+    }
+
+    async test `contextual instance callback preserves omitted trailing default`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-default"), "one")
+        let stream = Lexer().lex("class Items { public all(check(Int x) -> Bool, Bool stop = true) -> Bool { return stop && check(42); } } class Client { public read(Items items) -> Bool { return items.all({ _ == 42 }); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("lib", snapshot, classes)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let client = units.firstOrNull({ _.identity.name == "Client" })
+        let statement = client.functionUnits().firstOrNull({ _.name == "read" }).statements().first
+        let returned = (BoundReturnStatement)statement
+        let call = (BoundCallExpression)returned.value
+        expect(call.target.optionalParameterCount).toBe(1)
+        expect(call.argumentValues().count).toBe(1)
+    }
+
+    async test `sibling callback uses the formal after the lexical receiver`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:sibling-callback"), "one")
+        let stream = Lexer().lex("extension class Words { public Bool String.ready => check((x) => x == 42)\n public check(String this, predicate(Int x) -> Bool) -> Bool { return predicate(42); } }")
+        stream.emit("start")
+        let words = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let context = PrimitiveSourceBindingContext("lib", snapshot, [words])
+        let unit = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first
+        let statement = unit.functionUnits().firstOrNull({ _.name == "ready" }).statements().first
+        let returned = (BoundReturnStatement)statement
+        let evaluation = (BoundEvaluationExpression)returned.value
+        let call = (BoundCallExpression)evaluation.value
+        expect(call.argumentValues().count).toBe(2)
+        expect(call.argumentValues().first.semanticType.value()).toBe(SemanticTypes.stringType().value())
+        Object setup = evaluation.setup().last
+        BoundLocalDeclarationStatement storage = (BoundLocalDeclarationStatement)setup
+        Object argument = storage.initializer
+        BoundLambdaExpression callback = (BoundLambdaExpression)argument
+        expect(callback.parameterValues().first.semanticType.value()).toBe(SemanticTypes.intType().value())
+    }
+
+    async test `callback captures extension parameter without inventing instance receiver`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-this"), "one")
+        let stream = Lexer().lex("class Items { public any(check(Int x) -> Bool) -> Bool { return check(42); } } extension class Tools { public empty(Int this, Items items, Int offset) -> Bool { return items.any({ matches(_, offset) }); } public matches(Int this, Int item, Int offset) -> Bool { return this + offset == item; } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("lib", snapshot, classes)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let tools = units.firstOrNull({ _.identity.name == "Tools" })
+        let method = tools.functionUnits().firstOrNull({ _.name == "empty" })
+        expect(method.returnType.value()).toBe(SemanticTypes.boolType().value())
+    }
+
+    async test `static callback default selects a matching owner method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-default"), "one")
+        let stream = Lexer().lex("class Tools { public static next(Int n, Int step = 1) -> Int { return n + step; } public static empty(Int n, advance(Int, Int) -> Int = next) -> Int { return advance(n, 2); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let context = PrimitiveSourceBindingContext("lib", snapshot, classes)
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let tools = units.firstOrNull({ _.identity.name == "Tools" })
+        let method = tools.functionUnits().firstOrNull({ _.name == "empty" })
+        expect(method.returnType.value()).toBe(SemanticTypes.intType().value())
+    }
+
+    async test `callback extension receives the instance before the contextual lambda`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-extension"), "one")
+        let stream = Lexer().lex("class Text { public split(Int n) -> Bool { return false; } } " +
+            "extension class Tools { public split(Text this, check(Int x) -> Bool) -> Bool { return check(1); } } " +
+            "class Client { static run(Text text) -> Bool { return text.split({ _ == 1 }); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes,
+            defaultImports: [PrimitiveDefaultImport("probe/Tools", true)])]).typeUnits()
+        let client = units.firstOrNull({ _.identity.name == "Client" })
+        let statement = client.functionUnits().firstOrNull({ _.name == "run" }).statements().last
+        let returned = (BoundReturnStatement)statement
+        let call = (BoundCallExpression)returned.value
+        expect(call.target.callableKind.value).toBe("static-method")
+        expect(call.target.ownerType.declarationIdentity.name).toBe("Tools")
+        expect(call.receiver == null).toBe(true)
+        expect(call.argumentValues().count).toBe(2)
+        expect(call.argumentValues().first.class.isOfType(BoundReferenceExpression.class)).toBe(true)
+        expect(call.argumentValues().last.class.isOfType(BoundLambdaExpression.class)).toBe(true)
+    }
+
+    async test `statement callback keeps captured fields separate from this`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:chunk-fields"), "one")
+        let stream = Lexer().lex("class Chunk { public construct(visible Int contents) {} } class Future { public static async from<T>(async callback() -> T) -> T { return callback(); } } " +
+            "class Pipeline { public construct(visible Int contents) {} public async read(Chunk chunk) -> Chunk { return Future.from<Chunk>(async {\n let n = chunk.contents\n return Chunk(n + this.contents)\n }); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, classes)]).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Pipeline" }).functionUnits().firstOrNull({ _.name == "read" })
+        Object statement = method.statements().first
+        BoundReturnStatement returned = (BoundReturnStatement)statement
+        Object result = returned.value
+        BoundCallExpression call = (BoundCallExpression)result
+        Object argument = call.argumentValues().first
+        BoundLambdaExpression callback = (BoundLambdaExpression)argument
+        Object first = callback.statementValues().first
+        BoundLocalDeclarationStatement local = (BoundLocalDeclarationStatement)first
+        Object access = local.initializer
+        BoundMemberAccessExpression member = (BoundMemberAccessExpression)access
+        Object owner = member.receiver
+        BoundReferenceExpression chunk = (BoundReferenceExpression)owner
+        expect(member.memberIdentity.value).toBe(units.firstOrNull({ _.identity.name == "Chunk" }).fieldUnits().first.identity.value)
+        expect(chunk.symbolIdentity.value).toBe(method.parameterValues().first.identity.value)
+        expect(callback.captureValues().count).toBe(2)
+        expect(callback.captureValues().any({ _.symbolIdentity.value == chunk.symbolIdentity.value })).toBe(true)
+        expect(callback.captureValues().any({ _.name == "this" })).toBe(true)
+    }
+
+    async test `invalid callback fields retain the precise access range`() {
+        let names = ["missing", "hidden"]
+        for (name in names) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-field-#name"), "one")
+            let stream = Lexer().lex("class Chunk { Int hidden\n } class Future { public static async from<T>(async callback() -> T) -> T { return callback(); } } " +
+                "class Pipeline { visible Int missing; public static async read(Chunk chunk) -> Chunk { return Future.from<Chunk>(async {\n let n = chunk.#name\n return chunk\n }); } }")
+            stream.emit("start")
+            let classes = PrimitiveClassSyntax[]
+            for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+                classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+            }
+            Object statement = classes.last.methodValues().first.statements().first
+            PrimitiveReturnSyntax returned = (PrimitiveReturnSyntax)statement
+            Object result = returned.value
+            PrimitiveMemberCallSyntax call = (PrimitiveMemberCallSyntax)result
+            Object argument = call.argumentValues().first
+            PrimitiveLambdaSyntax callback = (PrimitiveLambdaSyntax)argument
+            Object first = callback.statementValues().first
+            PrimitiveLocalDeclarationSyntax local = (PrimitiveLocalDeclarationSyntax)first
+            let expected = local.initializer.range
+            var PrimitiveContextBindingException failure
+            try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, classes)]) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            if (!failure) throw Exception("Invalid callback field accepted")
+            let diagnostic = failure.diagnostic
+            expect(diagnostic.code).toBe(name == "missing" ? "binding.unresolved-member" : "binding.inaccessible-field")
+            expect(diagnostic.range.snapshot).toBe(snapshot)
+            expect(diagnostic.range.startTokenIndex).toBe(expected.startTokenIndex)
+            expect(diagnostic.range.endTokenIndex).toBe(expected.endTokenIndex)
+            expect(diagnostic.range.start.column).toBe(expected.start.column)
+            expect(diagnostic.range.end.column).toBe(expected.end.column)
+        }
+    }
+
+    async test `implicit callback method receiver keeps its parameter identity`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-receiver"), "one")
+        let stream = Lexer().lex("class Item { public construct(visible Int number) {} public kind() -> Int => number } class Bag<T> { public construct(visible T item) {} public any(test(T x, Int i, Bag<T> list) -> Bool) -> Bool { return test(item, 0, this); } } class Main { public static check(Bag<Item> items) -> Bool { return items.any({ _.kind() == _x.number }); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes)]).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Main" }).functionUnits().firstOrNull({ _.name == "check" })
+        Object statement = method.statements().first
+        BoundReturnStatement returned = (BoundReturnStatement)statement
+        Object result = returned.value
+        BoundCallExpression call = (BoundCallExpression)result
+        Object argument = call.argumentValues().first
+        BoundLambdaExpression callback = (BoundLambdaExpression)argument
+        Object body = callback.body
+        BoundBinaryExpression comparison = (BoundBinaryExpression)body
+        Object left = comparison.left
+        BoundCallExpression kind = (BoundCallExpression)left
+        Object reference = kind.receiver
+        BoundReferenceExpression owner = (BoundReferenceExpression)reference
+        expect(kind.target.name).toBe("kind")
+        expect(owner.symbolIdentity.value).toBe(callback.parameterValues().first.identity.value)
+    }
+
+    async test `reducer text accumulator infers declared storage before contextual callback`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:reducer-text-contract"), "one")
+        let traitStream = Lexer().lex("trait List<Type> { public reduce<Out>(func(Out acc, Type x, Int i, List<Type> list) -> Out, Out initialValue) -> Out { return initialValue; } }")
+        traitStream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
+        let operatorStream = Lexer().lex("trait PlusOperator<In, Out> { public plus(In another) -> Out }")
+        operatorStream.emit("start")
+        let operator = PrimitiveInterfaceParser().parse(operatorStream.consumeAll<Token>("data"), snapshot, 100)
+        let contexts = [PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, PrimitiveClassSyntax[], [contract]),
+            PrimitiveSourceBindingContext("flat/operators", snapshot, PrimitiveClassSyntax[], [operator])]
+        let sources = [
+            "class Object { public toString() -> String { return \"x\"; } }",
+            "class String implements PlusOperator<String, String> { public construct(native String text) {} public plus(String another) -> String { return this; } }",
+            "class Array<E> implements List<E> { public join(String delimiter) -> String { return reduce({ _acc + (_i > 0 ? delimiter : \"\") + _x }, \"\"); } }"
+        ]
+        var Int index
+        for (source in sources) {
+            let sourceSnapshot = SourceSnapshotIdentity(SourceIdentity("memory:reducer-owner:#{index}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), sourceSnapshot)
+            let namespaceName = index < 2 ? "flat" : "flat/datastruct/list"
+            index++
+            contexts.add(PrimitiveSourceBindingContext(namespaceName, sourceSnapshot, [syntax],
+                importValues: [PrimitiveBindingImport("flat/operators/PlusOperator", syntax.range)]))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+        let array = units.firstOrNull((unit) => unit.identity.name == "Array")
+        let text = units.firstOrNull((unit) => unit.identity.name == "String").semanticType
+        let method = array.functionUnits().firstOrNull((function) => function.name == "join")
+        let statements = method.statements()
+        Object returnedSource = statements.first
+        BoundReturnStatement returned = (BoundReturnStatement)returnedSource
+        Object callSource = returned.value
+        BoundCallExpression call = (BoundCallExpression)callSource
+        expect(call.target.name).toBe("reduce")
+        expect(call.semanticType.value()).toBe(text.value())
+        let arguments = call.argumentValues()
+        Object callbackSource = arguments.first
+        BoundLambdaExpression callback = (BoundLambdaExpression)callbackSource
+        expect(callback.semanticType.kind()).toBe("function")
+        let type = (FunctionSemanticType)callback.semanticType
+        expect(type.parameterTypes().first.value()).toBe(text.value())
+        expect(type.returnType.value()).toBe(text.value())
+        expect(type.parameterTypes()[1].kind()).toBe("generic-parameter")
+        Object initializerSource = arguments.last
+        BoundCallExpression initializer = (BoundCallExpression)initializerSource
+        expect(initializer.target.callableKind.value).toBe("constructor")
+        expect(initializer.semanticType.value()).toBe(text.value())
+        expect(initializer.argumentValues().first.semanticType.value()).toBe(SemanticTypes.stringType().value())
+        for (conversion in call.argumentConversions()) {
+            expect(conversion.applicable).toBe(true)
+        }
+    }
+
+    async test `unsafe nullable callback calls diagnose the receiver before lambda binding`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-map"), "one")
+        let stream = Lexer().lex("class Items { public map(f(Int x) -> Int) -> Int { return f(1); } public read(Items? items) -> Int { return items.map({ _ }); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let statement = syntax.methodValues().last.statements().first
+        let returned = (PrimitiveReturnSyntax)statement
+        let call = (PrimitiveMemberCallSyntax)returned.value
+        var BindingDiagnostic failure
+        try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [syntax])]) }
+        catch (PrimitiveContextBindingException error) { failure = error.diagnostic }
+        expect(failure != null).toBe(true)
+        expect(failure.code).toBe("type.call-receiver")
+        expect(failure.range).toBe(call.receiver.range)
+    }
+
+    async test `safe nullable callbacks retain receiver and reject invalid contextual bodies`() {
+        let bodies = ["value?.apply({ _.code == wanted })", "value.apply({ _.code == wanted })",
+            "value?.apply({ _.missing == wanted })", "value?.apply({ _.code + wanted })"]
+        for (index in 0..bodies.count) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:safe-callback:#{index}"), "one")
+            let stream = Lexer().lex("class Item { construct(visible Int code) {} apply(func(Item)->Bool predicate) -> Bool { return predicate(this); } } " +
+                "class Owner { construct(visible Item? value = null) {} run(Int wanted) { let result = " + bodies[index] + "; } }")
+            stream.emit("start")
+            let partitions = FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot)
+            let classes = PrimitiveClassSyntax[]
+            for (partition in partitions) classes.add(PrimitiveClassParser().parse(
+                partition.tokenValues(), snapshot, partition.startTokenIndex))
+            if (index == 0) {
+                let units = PrimitiveClassPartitionBinder().bind(classes, snapshot).typeUnits()
+                let run = units.last.functionUnits().firstOrNull({ _.name == "run" })
+                let statement = run.statements().first
+                let local = (BoundLocalDeclarationStatement)statement
+                let call = (BoundCallExpression)local.initializer
+                expect(call.safeAccess).toBe(true)
+                expect(call.receiver.semanticType.kind()).toBe("nullable")
+                expect(call.semanticType.kind()).toBe("nullable")
+                let argument = call.argumentValues().first
+                let callback = (BoundLambdaExpression)argument
+                expect(callback.captureValues().first.name).toBe("wanted")
+                expect(callback.parameterValues().first.semanticType.value()).toBe(units.first.semanticType.value())
+            } else {
+                var Bool rejected = false
+                try { PrimitiveClassPartitionBinder().bind(classes, snapshot) }
+                catch (Exception error) { rejected = true }
+                expect(rejected).toBe(true)
+            }
+        }
+    }
+
+    async test `short circuit getter preserves immutable callback receiver on continuation`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:getter-callback"), "one")
+        let classes = PrimitiveClassSyntax[]
+        let sources = [
+            "class Entry { visible Int code; }",
+            "class Bag<E> { visible Bool empty => false\n public any(test(E x, Int i, Bag<E> list) -> Bool) -> Bool { return false; } }",
+            "class Catalog { find(Bag<Entry>? input, Int key) -> Bool { let items = input; if (!items || items.empty) return false; return items.any((arg) => arg.code == key); } }"
+        ]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            classes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+        }
+        let units = PrimitiveClassPartitionBinder().bind(classes, snapshot).typeUnits()
+        let find = units.firstOrNull({ _.identity.name == "Catalog" }).functionUnits().firstOrNull({ _.name == "find" })
+        let statement = find.statements().last
+        let returned = (BoundReturnStatement)statement
+        let call = (BoundCallExpression)returned.value
+        let argument = call.argumentValues().first
+        let callback = (BoundLambdaExpression)argument
+        expect(call.receiver.semanticType.kind()).toBe("generic-instance")
+        expect(callback.parameterValues().first.name).toBe("arg")
+        expect(callback.parameterValues().count).toBe(3)
+        expect(callback.captureValues().first.name).toBe("key")
+    }
+
+    async test `guarded generic receiver supplies callback context before argument evaluation`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:guarded-callback"), "one")
+        let classes = PrimitiveClassSyntax[]
+        let sources = [
+            "class Entry { visible Int code; }",
+            "class Bag<E> { public any(test(E x, Int i, Bag<E> list) -> Bool) -> Bool { return false; } }",
+            "class Catalog { find(Bag<Entry>? input, Int key) -> Bool { let items = input; if (!items) return false; return items.any((arg) => arg.code == key); } }"
+        ]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            classes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+        }
+        let units = PrimitiveClassPartitionBinder().bind(classes, snapshot).typeUnits()
+        let find = units.firstOrNull({ _.identity.name == "Catalog" }).functionUnits().firstOrNull({ _.name == "find" })
+        let statement = find.statements().last
+        let returned = (BoundReturnStatement)statement
+        let call = (BoundCallExpression)returned.value
+        let argument = call.argumentValues().first
+        let callback = (BoundLambdaExpression)argument
+        expect(call.receiver.semanticType.kind()).toBe("generic-instance")
+        expect(callback.parameterValues().first.name).toBe("arg")
+        expect(callback.parameterValues().count).toBe(3)
+        expect(callback.captureValues().first.name).toBe("key")
+    }
+
+    async test `published generic array callbacks retain element members captures and overload checks`() {
+        for (index in 0..4) {
+            let contexts = PrimitiveSourceBindingContext[]
+            let bodies = ["_.code == requested", "_.missing == requested", "_.code + requested", "_.code == requested"]
+            let sources = [
+                "class Entry { construct(visible Int code) {} }",
+                "class Array<E> { public select(func(E)->Bool predicate) -> E { return null; } " +
+                    (index == 3 ? "public select(func(E)->Int predicate) -> E { return null; } " : "") + "}",
+                "class Catalog { find(Entry[] entries, Int requested) -> Entry { return entries.select({ " + bodies[index] + " }); } }"
+            ]
+            for (sourceIndex in 0..sources.count) {
+                let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:structural-callback:#{index}:#{sourceIndex}"), "one")
+                let stream = Lexer().lex(sources[sourceIndex])
+                stream.emit("start")
+                let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+                contexts.add(PrimitiveSourceBindingContext(sourceIndex == 1 ? "flat/datastruct/list" : "app",
+                    snapshot, [syntax]))
+            }
+            if (index == 1 || index == 2) {
+                var Bool rejected = false
+                try { PrimitiveClassPartitionBinder().bindContexts(contexts) }
+                catch (Exception error) { rejected = true }
+                expect(rejected).toBe(true)
+            } else {
+                let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+                let find = units.firstOrNull({ _.identity.name == "Catalog" }).functionUnits().firstOrNull({ _.name == "find" })
+                let statement = find.statements().first
+                let returned = (BoundReturnStatement)statement
+                let call = (BoundCallExpression)returned.value
+                expect(call.target.name).toBe("select")
+                expect(call.receiver.semanticType.value()).toBe(find.parameterValues().first.semanticType.value())
+                expect(call.target.returnType.value()).toBe(find.returnType.value())
+                let argument = call.argumentValues().first
+                let callback = (BoundLambdaExpression)argument
+                expect(callback.parameterValues().first.semanticType.value()).toBe(find.returnType.value())
+                expect(callback.captureValues().count).toBe(1)
+                expect(callback.captureValues().first.name).toBe("requested")
+                expect(callback.body.semanticType.value()).toBe(SemanticTypes.boolType().value())
+            }
+        }
+    }
+
+    async test `contextual collection callback binds arbitrary element member and outer capture`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-member-contract"), "one")
+        let sources = [
+            "class Entry { visible Int code; construct(visible Int code) {} }",
+            "class Array<E> { firstWhere(func(E)->Bool predicate) -> E { return null; } }",
+            "class Catalog { visible Entry[] entries; find(Int requested) -> Entry { return entries.firstWhere({ _.code == requested }); } }"
+        ]
+        let syntaxes = PrimitiveClassSyntax[]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+        }
+        let units = PrimitiveClassPartitionBinder().bind(syntaxes, snapshot,
+            arrayDeclaration: syntaxes[1]).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Catalog" })
+        expect(owner.functionUnits().firstOrNull({ _.name == "find" }).returnType.kind()).toBe("user-class")
+    }
+
+    async test `configured static owners filter contextual callbacks before overload typing`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = ["class Selected { public static apply(func(Int)->Int transform) -> Int { return transform(4); } }",
+            "class Unrelated { public static apply(func(Bool)->Bool transform) -> Bool { return transform(true); } }",
+            "class Consumer { static run() -> Int { return apply({ _ + 1 }); } }"]
+        var Int index
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:configured-static:#{index}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let defaults = PrimitiveDefaultImport[]
+            if (index == 2) defaults.add(PrimitiveDefaultImport("library/Selected", true))
+            contexts.add(PrimitiveSourceBindingContext(index == 2 ? "app" : "library", snapshot, [syntax],
+                defaultImports: defaults))
+            index++
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+        expect(units.firstOrNull({ _.identity.name == "Consumer" }).functionUnits().firstOrNull({ _.name == "run" }).returnType.value())
+            .toBe(SemanticTypes.intType().value())
+    }
+
+    async test `reuses first contextual callback parameter by indexed name`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:implicit-callback-name"), "one")
+        let stream = Lexer().lex("{ _x == _x }")
+        stream.emit("start")
+        let syntax = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let context = FunctionSemanticType([SemanticTypes.intType(), SemanticTypes.intType()], SemanticTypes.boolType())
+        let bound = PrimitiveExpressionBinder().bindCallback((PrimitiveLambdaSyntax)syntax,
+            context, LocalBinding[], CallableSignature[])
+        expect(bound.succeeded).toBe(true)
+        let lambda = (BoundLambdaExpression)bound.expression
+        expect(lambda.parameterValues().count).toBe(2)
+        let body = (BoundBinaryExpression)lambda.body
+        expect(((BoundReferenceExpression)body.left).symbolIdentity.value)
+            .toBe(lambda.parameterValues().first.identity.value)
+        expect(((BoundReferenceExpression)body.right).symbolIdentity.value)
+            .toBe(lambda.parameterValues().first.identity.value)
+        let outside = Lexer().lex("_x")
+        outside.emit("start")
+        expect(PrimitiveExpressionBinder().bind(
+            PrimitiveExpressionParser().parse(outside.consumeAll<Token>("data"), snapshot)
+        ).succeeded).toBe(false)
+        let indexed = Lexer().lex("{ _i == _i }")
+        indexed.emit("start")
+        let indexedSyntax = PrimitiveExpressionParser().parse(indexed.consumeAll<Token>("data"), snapshot)
+        let indexedBound = PrimitiveExpressionBinder().bindCallback(
+            (PrimitiveLambdaSyntax)indexedSyntax, context, LocalBinding[], CallableSignature[])
+        expect(indexedBound.succeeded).toBe(true)
+        let indexedLambda = (BoundLambdaExpression)indexedBound.expression
+        let indexedBody = (BoundBinaryExpression)indexedLambda.body
+        expect(((BoundReferenceExpression)indexedBody.left).symbolIdentity.value)
+            .toBe(indexedLambda.parameterValues()[1].identity.value)
+        let shadow = Lexer().lex("{ _x }")
+        shadow.emit("start")
+        let lexical = LocalBinding("_x", SymbolIdentity(DeclarationIdentity(
+            SyntaxIslandIdentity(snapshot, "local", 20), "local", "_x"
+        ), "local"), SemanticTypes.intType())
+        let shadowSyntax = PrimitiveExpressionParser().parse(shadow.consumeAll<Token>("data"), snapshot)
+        let shadowBound = PrimitiveExpressionBinder().bindCallback(
+            (PrimitiveLambdaSyntax)shadowSyntax, context, [lexical], CallableSignature[])
+        expect(shadowBound.succeeded).toBe(true)
+        let shadowLambda = (BoundLambdaExpression)shadowBound.expression
+        let shadowReference = (BoundReferenceExpression)shadowLambda.body
+        expect(shadowReference.symbolIdentity.value).toBe(lexical.identity.value)
+    }
+
+    async test `callback reads captured interval property`() {
+        let sources = [
+            "class Interval { visible Int hours => 3 }",
+            "class Test { public static expect(func()) { func(); } }",
+            "class Reader { public run() { let interval = Interval(); Test.expect({ interval.hours }); } }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:property-callback:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("probe", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            expect(reader.functionUnits().any({ _.name == "run" })).toBe(true)
+        }
+    }
+
+    async test `callback static lookup respects lexical field and private overload`() {
+        let sources = [
+            "class Maker { public create() -> Int => 1 }",
+            "class Factory { public static create() -> Int => 2 }",
+            "class Check { public static run(action() -> Bool) -> Bool => action() }",
+            "class Reader { Maker Factory = Maker()\n private static pick(Int value) -> Int => 1\n public static pick(Int? value) -> Int => 2\n public fieldCase() -> Bool => Check.run({ Factory.create() == 1 })\n public privateCase() -> Bool => Check.run({ Reader.pick(1) == 1 }) }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-priority:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (order in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(order == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            let cases = ["fieldCase", "privateCase"]
+            for (name in cases) {
+                let method = reader.functionUnits().firstOrNull({ _.name == name })
+                Object statement = method.statements().first
+                let returned = (BoundReturnStatement)statement
+                let call = (BoundCallExpression)returned.value
+                Object argument = call.argumentValues().first
+                let callback = (BoundLambdaExpression)argument
+                let comparison = (BoundBinaryExpression)callback.body
+                let selected = (BoundCallExpression)comparison.left
+                if (name == "fieldCase") expect(selected.target.ownerType.declarationIdentity.name).toBe("Maker")
+                else expect(selected.target.parameterTypes().first.value()).toBe(SemanticTypes.intType().value())
+            }
+        }
+    }
+
+    async test `callback static factory with nested arguments`() {
+        let sources = [
+            "class DateTime { public construct(Int: year = 0) {} }",
+            "class Interval { public static create(DateTime? start = null, DateTime? end = null) -> Interval => Interval() }",
+            "class Test { public static expect(func()) { func(); } }",
+            "class Reader { public run() { Test.expect({ Interval.create(DateTime(year: 5), DateTime(year: 4)) }); } }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:factory-callback:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("probe", snapshot, [syntax]))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+        let reader = units.firstOrNull({ _.identity.name == "Reader" })
+        expect(reader.functionUnits().any({ _.name == "run" })).toBe(true)
+    }
+
+    async test `callback nested named constructor`() {
+        let sources = [
+            "class DateTime { public construct(Int: year = 0, Int: month = 1) {} }",
+            "class Interval { public construct(DateTime? start, DateTime? end) {} }",
+            "class Test { public static expect(func()) { func(); } }",
+            "class Reader { public run() { Test.expect({ Interval(null, DateTime(year: 5)) }); } }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:named-callback:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("probe", snapshot, [syntax]))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+        let reader = units.firstOrNull({ _.identity.name == "Reader" })
+        expect(reader.functionUnits().any({ _.name == "run" })).toBe(true)
+    }
+
+    async test `callback collection literal projection`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Array<E> implements List<E> { public construct(native_array E[] data, Int count) {} }",
+            "class String { public construct(visible native String text) {} }",
+            "class Option { public parse(List<String> keys) {} }",
+            "class Test { public static expect(func()) { func(); } }",
+            "class Reader { public run() -> Option { let cli = Option(); expect({ cli.parse([\"-t\"]) }); return cli; } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-array:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let traits = PrimitiveInterfaceSyntax[]
+            if (contexts.isEmpty) {
+                let contract = Lexer().lex("trait List<T> {}")
+                contract.emit("start")
+                traits.add(PrimitiveInterfaceParser().parse(contract.consumeAll<Token>("data"), snapshot, 100))
+            }
+            let defaults = PrimitiveDefaultImport[]
+            if (contexts.count == 4) defaults.add(PrimitiveDefaultImport("flat/datastruct/list/Test", true))
+            contexts.add(PrimitiveSourceBindingContext(contexts.count == 1 ? "flat" : "flat/datastruct/list",
+                snapshot, [syntax], traits, defaultImports: defaults))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = reader.functionUnits().firstOrNull({ _.name == "run" })
+            expect(method.returnType.kind()).toBe("user-class")
+        }
+    }
+
+    async test `named reduce callback aliases preserve numbered positions`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:reduce-names"), "one")
+        let stream = Lexer().lex("class Value { public apply(func(Int acc, Int x, Int i) -> Int) -> Int { return func(10, 3, 2); } public run() -> Int { return apply({ _acc + _x + _i + _2 }); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        expect(unit.functionUnits().firstOrNull({ _.name == "run" }).returnType.value()).toBe(SemanticTypes.intType().value())
+    }
+
+    async test `inherited generic fallback accepts null with named Bool callback`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "trait List<E> { public firstOr(E fallback, predicate(E x) -> Bool = {true}) -> E => fallback {} }",
+            "class Array<E> implements List<E> { public firstOrNull(predicate(E x) -> Bool = {true}) -> E => firstOr(null, predicate) }"
+        ]
+        var Int index
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-null-#{index++}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            if (index == 1) {
+                let contract = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
+                contexts.add(PrimitiveSourceBindingContext("flat", snapshot, PrimitiveClassSyntax[], [contract]))
+            } else {
+                let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+                contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax]))
+            }
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+        let method = units.last.functionUnits().firstOrNull({ _.name == "firstOrNull" })
+        expect(method.returnType.kind()).toBe("generic-parameter")
+        expect(method.statements().count).toBe(1)
+    }
+
+    async test `generic callback default null uses selected return contract`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-default-callback"), "one")
+        let stream = Lexer().lex("class Array<E> { public select<OUT>(predicate(E x) -> OUT = {null}) -> OUT { return predicate(null); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("flat", snapshot, [syntax])]).typeUnits().first
+        let method = unit.functionUnits().firstOrNull({ _.name == "select" })
+        expect(method.returnType.kind()).toBe("generic-parameter")
+        expect(method.parameterValues().first.defaultValue.semanticType.value())
+            .toBe(method.parameterValues().first.semanticType.value())
+    }
+
+    async test `overloaded receiver call selects callback context by argument shape`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:overload-callback-context"), "one")
+        let stream = Lexer().lex("class Bag<E> { public split(E delimiter) -> Bool => split({ _ == delimiter }) public split(test(E x) -> Bool) -> Bool => true }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("flat", snapshot, [syntax])]).typeUnits().first
+        expect(unit.functionUnits().filter({ _.name == "split" }).count).toBe(2)
+    }
+
+    async test `trait receiver call preserves inferred callback contract`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-call"), "one")
+        let traitTokens = Lexer().lex("trait List<E> { public contains(E value) => any({ true }) public any(test(E x) -> Bool) => false }")
+        traitTokens.emit("start")
+        let listContract = PrimitiveInterfaceParser().parse(traitTokens.consumeAll<Token>("data"), snapshot)
+        let sources = ["class Array<E> implements List<E> { }", "class Reader { public check<E>(List<E> values, E item) -> Bool { return values.contains(item); } }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        var Int offset = 100
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, offset))
+            offset += 100
+        }
+        let context = PrimitiveSourceBindingContext("flat", snapshot, syntaxes, [listContract])
+        let result = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().last
+        expect(result.functionUnits().firstOrNull({ _.name == "check" }).returnType.value()).toBe(SemanticTypes.boolType().value())
+    }
+
+    async test `map callback sees guarded fallback result from a promoted field`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Main { public construct(visible Int number) {} static adjust(Int value, Bool more, Int delta = 1) -> Main { return Main(more ? value + delta : value); } public run(Bag<Main> items, Bool enabled) -> Main { return items.map({ adjust(_x.read(), _i > 0 && enabled) }); } public read() => number { if (number < 0) return 0; } }",
+            "class Bag<T> { public construct(visible T item) {} public map<R>(fn(T x, Int i, Bag<T> bag) -> R) -> R { return fn(item, 1, this); } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:field-result:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let client = units.firstOrNull({ _.identity.name == "Main" })
+            let statement = client.functionUnits().firstOrNull({ _.name == "run" }).statements().last
+            let returned = (BoundReturnStatement)statement
+            let call = (BoundCallExpression)returned.value
+            expect(call.semanticType.value()).toBe(client.semanticType.value())
+            expect(client.functionUnits().firstOrNull({ _.name == "read" }).returnType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
+    async test `explicit generic construction publishes the applied callback result before body binding`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Main { public static run(View<Int>? input) -> Int { let box = input; if (!box) return 0; return box.filter({ _ > 0 }).get(); } }",
+            "class View<T> { public construct(visible T item) {} public filter(keep(T x) -> Bool) => View<T>(item)\n public get() -> T { return item; } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-result:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let client = units.firstOrNull({ _.identity.name == "Main" })
+            let statement = client.functionUnits().firstOrNull({ _.name == "run" }).statements().last
+            let returned = (BoundReturnStatement)statement
+            let call = (BoundCallExpression)returned.value
+            expect(call.receiver.semanticType.kind()).toBe("generic-instance")
+            expect(call.semanticType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
+    async test `callback inference waits for reverse ordered primitive static result`() {
+        let sources = [
+            "class Range { public map<Out>(callback(Int value) -> Out) -> Out => callback(1) public render(Bool format, String tab) => map({ _.encode(format, tab) }) public shadow(String _) => map({ _.encode(false, \"x\") }) }",
+            "class Int { public static encode(Int value, Bool format = false, String tab = \"x\") => toString(value) public static toString(Int value) => Long.toString(value) }",
+            "class Long { public static toString(Long value) -> String => \"ok\" }"]
+        let paths = ["memory:a/Range", "memory:z/Int", "memory:zz/Long"]
+        let contexts = PrimitiveSourceBindingContext[]
+        var Int index
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity(paths[index++]), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax]))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+        let range = units.firstOrNull({ _.identity.name == "Range" })
+        expect(range.functionUnits().firstOrNull({ _.name == "render" }).returnType.value())
+            .toBe(SemanticTypes.stringType().value())
+        expect(range.functionUnits().firstOrNull({ _.name == "shadow" }).returnType.value())
+            .toBe(SemanticTypes.stringType().value())
+        let reversed = PrimitiveClassPartitionBinder().bindContexts(contexts.reverse()).typeUnits()
+        expect(reversed.firstOrNull({ _.identity.name == "Range" }).functionUnits()
+            .firstOrNull({ _.name == "shadow" }).returnType.value()).toBe(SemanticTypes.stringType().value())
+        expect(reversed.firstOrNull({ _.identity.name == "Range" }).functionUnits()
+            .firstOrNull({ _.name == "render" }).returnType.value()).toBe(SemanticTypes.stringType().value())
+    }
+
+    async test `primitive callback uses declared static method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:primitive-callback"), "one")
+        let sources = ["class Int { public static encode(Int value, Bool format = false, String tab = \"x\") -> String => \"ok\" }", "class Range { public map<Out>(callback(Int value) -> Out) -> Out => callback(1) public render(Bool format, String tab) -> String => map({ _.encode(format, tab) }) }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        var Int offset
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, offset))
+            offset += 100
+        }
+        let unit = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("flat", snapshot, syntaxes)]).typeUnits().last
+        expect(unit.functionUnits().firstOrNull({ _.name == "render" }).returnType.value()).toBe(SemanticTypes.stringType().value())
+    }
+
+    async test `resolves callback metadata`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-metadata"), "one")
+        let sources = ["class String {}", "class Value { public apply(callback(Object value) -> Bool) -> Bool => callback(\"x\") public test() -> Bool => apply({ _.class.isOfType(String.class) }) }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        var Int offset
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, offset))
+            offset += 100
+        }
+        let result = PrimitiveClassPartitionBinder().bind(syntaxes)
+        expect(result.typeUnits().last.functionUnits().firstOrNull({ _.name == "test" }).returnType.value()).toBe(SemanticTypes.boolType().value())
+    }
+
+    async test `contextual async statement callback`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:statement-callback"), "one")
+        let stream = Lexer().lex("class Value { static async invoke(async func(Int value), async callback(Int value)) -> Unit { return callback(1); } static async run(async func(Int value)) -> Int { Value.invoke(func, {\n func(_)\n return null\n }); return 0; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        expect(unit.functionUnits().firstOrNull({ _.name == "run" }).asyncFunction).toBe(true)
+    }
+
+    async test `namespace designated Array supplies ordinary typed callback hierarchy`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:designated-array"), "one")
+        let stream = Lexer().lex("class Array<E> { construct() {} public each(func(Array<E>) -> Bool callback) -> Bool { return callback(this); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let context = PrimitiveSourceBindingContext("collections", snapshot, [syntax])
+        let identity = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", syntax.range.startTokenIndex), "class", "Array")
+        let units = PrimitiveClassPartitionBinder().bindContexts([context], arrayDeclaration: identity).typeUnits()
+        expect(units.first.identity.value).toBe(identity.value)
+        expect(units.first.functionUnits().firstOrNull({ _.name == "each" }).returnType.value()).toBe(SemanticTypes.boolType().value())
+    }
+
+    async test `generic mapNotNull body binds callback arguments and owner this`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-map-not-null"), "one")
+        let source = "class Array<E> { visible Int count; visible native_array var E[] data; " +
+            "construct() {} this[Int index] <=> data[index] " +
+            "public iterator() -> Cursor<E> { return Cursor<E>(); } " +
+            "public add(E value) -> Bool { return true; } " +
+            "public mapNotNull<Out>(mapFunc(E x, Int i, Array<E> array) -> Out) -> Array<Out> { " +
+            "let array = Array<Out>(); var Int i = 0; for (element in this) { " +
+            "let value = mapFunc(element, i++, this); if (value != null) { array.add(value); } } return array; } }"
+        let syntaxes = PrimitiveClassSyntax[]
+        let sources = [source, "class Cursor<E> { construct() {} public hasNext() => false public stepNext() -> E { return value; } visible E value }"]
+        for (text in sources) {
+            let stream = Lexer().lex(text)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+        }
+        let types = PrimitiveClassPartitionBinder().bind(syntaxes, snapshot).typeUnits()
+        let method = types.first.functionUnits().firstOrNull({ _.name == "mapNotNull" })
+        expect(method.returnType.kind()).toBe("generic-instance")
+    }
+
+    async test `generic owner this satisfies its instantiated callback formal`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-callback-this"), "one")
+        let stream = Lexer().lex("class Bag<E> { public each(func(E value, Bag<E> owner) -> Bool callback) -> Bool { var E value; return callback(value, this); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let bound = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        expect(bound.functionUnits().firstOrNull({ _.name == "each" }).returnType.value())
+            .toBe(SemanticTypes.boolType().value())
+    }
+
+    async test `callback parameter shadows unpublished same-owner method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-readiness-shadow"), "one")
+        let stream = Lexer().lex(
+            "class Value { public use(func() -> Int read) -> Int { return read(); } " +
+            "public read() => use({ 42 }) }"
+        )
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let bound = PrimitiveClassPartitionBinder().bind([syntax]).typeUnits().first
+        expect(bound.functionUnits().firstOrNull({ _.name == "use" }).returnType.value())
+            .toBe(SemanticTypes.intType().value())
+    }
+
+    async test `local callback shadows unpublished same-owner method in nested scope`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:local-readiness-shadow"), "one")
+        let stream = Lexer().lex(
+            "class Value { public use(func() -> Int callback) -> Int { let read = callback; " +
+            "if (true) { return read(); } return 0; } public read() => use({ 42 }) }"
+        )
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let bound = PrimitiveClassPartitionBinder().bind([syntax]).typeUnits().first
+        expect(bound.functionUnits().firstOrNull({ _.name == "use" }).returnType.value())
+            .toBe(SemanticTypes.intType().value())
+    }
+
+    async test `infers method output from declared array returned by block callback`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:block-output"), "one")
+        let stream = Lexer().lex("class Array<E> { public construct() {} public flatMap<Out>(f(E x) -> Out[]) -> Out[] { return null; } }")
+        stream.emit("start")
+        let array = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let ownerStream = Lexer().lex("class Owner { run(Array<Int> values) -> Array<Owner> { return values.flatMap({ let result = Array<Owner>(); return result; }); } }")
+        ownerStream.emit("start")
+        let owner = PrimitiveClassParser().parse(ownerStream.consumeAll<Token>("data"), snapshot, 200)
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [array, owner])
+        ]).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Owner" }).functionUnits().firstOrNull({ _.name == "run" })
+        Object statement = method.statements().first
+        Object result = ((BoundReturnStatement)statement).value
+        let call = (BoundCallExpression)result
+        expect(call.semanticType.value()).toBe(method.returnType.value())
+        expect(call.target.name).toBe("flatMap")
+    }
+
+    async test `class override suppresses generic trait default with specialized callback receiver`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:specialized-override"), "one")
+        let traitStream = Lexer().lex("trait List<T> { map<Out>(f(T x, Int i, List<T> list) -> Out) -> Int { return 1; } }")
+        traitStream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
+        let classStream = Lexer().lex("class Array<E> implements List<E> { override map<Out>(f(E x, Int i, Array<E> array) -> Out) -> Int { return 2; } }")
+        classStream.emit("start")
+        let syntax = PrimitiveClassParser().parse(classStream.consumeAll<Token>("data"), snapshot)
+        expect(contract.methodValues().first.parameterTypeNames().first).toBe("f(T,Int,List<T>)->Out")
+        expect(syntax.methodValues().first.parameterValues().first.typeName).toBe("func(E,Int,Array<E>)->Out")
+        let types = PrimitiveClassPartitionBinder().bind([syntax], interfaceSyntaxValues: [contract]).typeUnits()
+        expect(types.first.functionUnits().filter({ _.name == "map" }).count).toBe(1)
+        let differentStream = Lexer().lex("class Different<E> implements List<E> { map<Out>(f(E x, Bool i, Different<E> array) -> Out) -> Int { return 2; } }")
+        differentStream.emit("start")
+        let different = PrimitiveClassParser().parse(differentStream.consumeAll<Token>("data"), snapshot)
+        expect(PrimitiveClassPartitionBinder().bind([different], interfaceSyntaxValues: [contract])
+            .typeUnits().first.functionUnits().filter({ _.name == "map" }).count).toBe(2)
+    }
+
+    async test `passes receiver callback`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-trait"), "one")
+        let contractStream = Lexer().lex("trait Sequence<E> {}")
+        contractStream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(contractStream.consumeAll<Token>("data"), snapshot)
+        let stream = Lexer().lex("class Values implements Sequence<Int> { run(func(Sequence<Int> value) -> Int) -> Int { let result = 0; return func(this); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"),
+            SourceSnapshotIdentity(SourceIdentity("memory:callback-values"), "one"))
+        expect(PrimitiveClassPartitionBinder().bind([syntax], interfaceSyntaxValues: [contract]).typeUnits().count).toBe(1)
+    }
+
+    async test `contextual overloads isolate invalid callback candidates and report ambiguity`() {
+        let sources = [
+            "class Value { static pick(Int x, async f(Int x) -> Int) -> Int { return 1; } static pick(Int x, async f(Bool x) -> Int) -> Int { return 2; } run() -> Int { return Value.pick(1, { _ + 1 }); } }",
+            "class Value { static pick(Int x, async f(Int x) -> Int) -> Int { return 1; } static pick(Int x, async f(Bool x) -> Int) -> Int { return 2; } run() -> Int { return Value.pick(1, { 1 }); } }"
+        ]
+        var Int index
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:contextual-overload#index"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var String failure
+            try { PrimitiveClassPartitionBinder().bind([syntax]) }
+            catch (Exception error) { failure = error.message }
+            if (index == 0) expect(failure == null).toBe(true)
+            else expect(failure.contains("ambiguous")).toBe(true)
+            index++
+        }
+    }
+
+    async test `binds generic async mapping implicit callback`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:map-parallel-body"), "one")
+        let stream = Lexer().lex(
+            "class List<Type> { toArray() -> Type[] { return null; } " +
+            "public async mapParallel<Out>(async mapFunc(Type x, Int i, List<Type> list) -> Out, Int maxParallel = -1, async onAfterChunk(Int count) = {}) -> Out[] { " +
+            "return Async.all(toArray(), { mapFunc(_, _, this) }, maxParallel, onAfterChunk); } }"
+        )
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let dependency = Lexer().lex(
+            "class Async { public static async all<Out, In>(In[] values, async toPromise(In value, Int index) -> Out, Int maxParallel = -1, async onAfterChunk(Int count) = {}) -> Out[] { return null; } }"
+        )
+        dependency.emit("start")
+        let asyncSyntax = PrimitiveClassParser().parse(dependency.consumeAll<Token>("data"),
+            SourceSnapshotIdentity(SourceIdentity("memory:async-signature"), "one"))
+        let types = PrimitiveClassPartitionBinder().bind([syntax, asyncSyntax]).typeUnits()
+        expect(types.count).toBe(2)
+        let canonicalStream = Lexer().lex(
+            "class List<Type> { toArray() -> Type[] { return null; } " +
+            "public async mapParallel<Out>(async mapFunc(Type x, Int i, List<Type> list) -> Out, Int maxParallel = -1, async onAfterChunk(Int count) = {}) -> List<Out> { " +
+            "return Async.all(toArray(), { mapFunc(_, _, this) }, maxParallel, onAfterChunk); } }"
+        )
+        canonicalStream.emit("start")
+        let canonical = PrimitiveClassParser().parse(canonicalStream.consumeAll<Token>("data"), snapshot)
+        var String failure
+        try { PrimitiveClassPartitionBinder().bind([canonical, asyncSyntax]) }
+        catch (Exception error) { failure = error.message }
+        expect(failure.contains("cannot return")).toBe(true)
+    }
+
+    async test `Future executor binds nested callback names generic input and async boundary`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:future-signature"), "one")
+        let stream = Lexer().lex("class Future<T> { public static fromResolve<TType>(async func(resolve(TType value), reject(Int error))) -> Future<TType> { return null; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let type = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
+        let method = type.functionUnits().firstOrNull({ _.name == "fromResolve" })
+        let parameters = method.parameterValues()
+        let callback = (FunctionSemanticType)parameters[0].semanticType
+        expect(callback.asyncFunction).toBe(true)
+        expect(callback.parameterNames()).toBe(["resolve", "reject"])
+        let nested = callback.parameterTypes()
+        Object resolveSource = nested[0]
+        Object rejectSource = nested[1]
+        FunctionSemanticType resolvedInput = (FunctionSemanticType)resolveSource
+        FunctionSemanticType rejectedInput = (FunctionSemanticType)rejectSource
+        expect(resolvedInput.asyncFunction).toBe(false)
+        expect(resolvedInput.parameterNames()).toBe(["value"])
+        let result = (GenericInstanceSemanticType)method.returnType
+        expect(resolvedInput.parameterTypes().first.value()).toBe(result.typeArguments().first.value())
+        expect(rejectedInput.parameterNames()).toBe(["error"])
+        expect(rejectedInput.parameterTypes().first.value()).toBe(SemanticTypes.intType().value())
+    }
+
+    test `resolves generic collection of callbacks`() {
+        let snapshot = SourceSnapshotIdentity(
+            SourceIdentity("memory:callback-collection"), "one"
+        )
+        let identity = DeclarationIdentity(
+            SyntaxIslandIdentity(snapshot, "class", 0), "class", "List"
+        )
+        let listType = UserClassSemanticType(identity)
+        let resolver = PrimitiveStructuralTypeResolver(callables: [CallableSignature(
+            SymbolIdentity(identity, "constructor"), "List", CallableKind("constructor"),
+            SemanticType[], listType, listType
+        )])
+        let resolved = resolver.resolve("List<func(Int)->Bool[]>")
+        expect(resolved.kind()).toBe("generic-instance")
+        let list = (GenericInstanceSemanticType)resolved
+        let argument = list.typeArguments().first
+        expect(argument.kind()).toBe("function")
+        let callback = (FunctionSemanticType)argument
+        expect(callback.parameterTypes().first.value()).toBe(SemanticTypes.intType().value())
+        expect(callback.returnType.kind()).toBe("array")
+        let array = (ArraySemanticType)callback.returnType
+        expect(array.elementType.value()).toBe(SemanticTypes.boolType().value())
+    }
+
+    test `resolves callback returning generic array`() {
+        let snapshot = SourceSnapshotIdentity(
+            SourceIdentity("memory:callback-array-return"), "one"
+        )
+        let identity = DeclarationIdentity(
+            SyntaxIslandIdentity(snapshot, "instance-method", 0), "instance-method", "map"
+        )
+        let parameter = GenericParameterSemanticType(identity, "Out", 0)
+        let resolved = PrimitiveStructuralTypeResolver(
+            methodGenericParameters: [parameter]
+        ).resolve("async func(Int)->Out[]")
+        expect(resolved.kind()).toBe("function")
+        let callback = (FunctionSemanticType)resolved
+        expect(callback.returnType.kind()).toBe("array")
+        let array = (ArraySemanticType)callback.returnType
+        expect(array.elementType.value()).toBe(parameter.value())
+        expect(callback.parameterTypes().first.value()).toBe(SemanticTypes.intType().value())
+    }
+
+    test `resolves nested generic async callback signature`() {
+        let snapshot = SourceSnapshotIdentity(
+            SourceIdentity("memory:map-parallel-signature-bind"), "one"
+        )
+        let identity = DeclarationIdentity(
+            SyntaxIslandIdentity(snapshot, "class", 0), "class", "List"
+        )
+        let listType = UserClassSemanticType(identity)
+        let resolved = PrimitiveStructuralTypeResolver(
+            callables: [CallableSignature(
+                SymbolIdentity(identity, "constructor"), "List",
+                CallableKind("constructor"), SemanticType[], listType, listType
+            )],
+            genericParameter: GenericParameterSemanticType(identity, "Type", 0)
+        ).resolve("async func(Type,Int,List<Type>)->Type")
+
+        expect(resolved.kind()).toBe("function")
+        let callback = (FunctionSemanticType)resolved
+        expect(callback.asyncFunction).toBe(true)
+        expect(callback.parameterTypes().count).toBe(3)
+        expect(callback.parameterTypes()[0].kind()).toBe("generic-parameter")
+        expect(callback.parameterTypes()[1].value()).toBe(SemanticTypes.intType().value())
+        let parameterTypes = callback.parameterTypes()
+        let listParameter = parameterTypes[2]
+        let listTypeArgument = ((GenericInstanceSemanticType)listParameter).typeArguments().first
+        expect(listTypeArgument.value()).toBe(parameterTypes[0].value())
+        expect(callback.returnType.value()).toBe(callback.parameterTypes()[0].value())
+    }
+
+    test `resolves nested callback before following parameter`() {
+        let type = PrimitiveStructuralTypeResolver().resolve(
+            "func(func(Int)->Bool,Int)->Bool"
+        )
+        let resolved = (FunctionSemanticType)type
+        expect(resolved.parameterTypes().count).toBe(2)
+        let firstParameter = resolved.parameterTypes().first
+        let callback = (FunctionSemanticType)firstParameter
+        expect(callback.parameterTypes().first.value()).toBe(SemanticTypes.intType().value())
+        expect(callback.returnType.value()).toBe(SemanticTypes.boolType().value())
+        expect(resolved.parameterTypes()[1].value()).toBe(SemanticTypes.intType().value())
+        expect(resolved.returnType.value()).toBe(SemanticTypes.boolType().value())
+    }
+
+    async test `applied child callback retains the selected ancestor and substituted input`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-callback"), "one")
+        let stream = Lexer().lex("class Base<A,B> { public run(B item, fn(B value) -> Int) -> Int { return fn(item); } }\nclass Child<T> extends Base<Bool,T> {}\nclass Use { read(Child<Int> child) -> Int { return child.run(6, { _ + 1 }); } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes)]).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Use" })
+        let read = owner.functionUnits().firstOrNull({ _.name == "read" }).statements().first
+        let returned = (BoundReturnStatement)read
+        let call = (BoundCallExpression)returned.value
+        expect(call.target.ownerType.declarationIdentity.name).toBe("Base")
+        expect(call.target.parameterTypes().first.value()).toBe(SemanticTypes.intType().value())
+        expect(call.receiverConversion.applicable).toBe(true)
+    }
+
+    async test `generic factory callback preserves pre substitution return contract`() {
+        let typeArgumentModes = [false, true]
+        for (explicitTypeArgument in typeArgumentModes) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-factory:#explicitTypeArgument"), "one")
+            let typeArguments = explicitTypeArgument ? "<Int>" : ""
+            let sources = [
+                "class Future { public static from<T>(async func() -> T) -> Int { return 1; } }",
+                "class Caller { public run() -> Int { return Future.from#{typeArguments}({ return 0; }); } }"
+            ]
+            let syntaxes = PrimitiveClassSyntax[]
+            for (source in sources) {
+                let stream = Lexer().lex(source)
+                stream.emit("start")
+                syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+            }
+            let contexts = PrimitiveSourceBindingContext[]
+            for (index in 0..syntaxes.count) contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntaxes[index]]))
+            let scalarSnapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-factory:Int"), "one")
+            let scalarStream = Lexer().lex("class Int { public construct(public Int value) {} }")
+            scalarStream.emit("start")
+            let scalar = PrimitiveClassParser().parse(scalarStream.consumeAll<Token>("data"), scalarSnapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat/primitive/number", scalarSnapshot, [scalar]))
+            let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+            let caller = units.firstOrNull({ _.identity.name == "Caller" })
+            let method = caller.functionUnits().firstOrNull({ _.name == "run" })
+            let methodStatements = method.statements()
+            Object returnedSource = methodStatements.first
+            BoundReturnStatement returned = (BoundReturnStatement)returnedSource
+            Object callObject = returned.value
+            BoundCallExpression call = (BoundCallExpression)callObject
+            let callArguments = call.argumentValues()
+            Object callbackObject = callArguments.first
+            BoundLambdaExpression callback = (BoundLambdaExpression)callbackObject
+            expect(callback.resultBoxingConstructor.ownerType.declarationIdentity.name).toBe("Int")
+            expect(callback.resultBoxingConstructor.parameterTypes().first.value()).toBe("primitive:Int")
+            expect(callback.declarationContract.returnType.kind()).toBe("generic-parameter")
+            expect(callback.declarationContract.asyncFunction).toBe(true)
+            Object callbackTypeSource = callback.semanticType
+            FunctionSemanticType callbackType = (FunctionSemanticType)callbackTypeSource
+            expect(callbackType.returnType.value()).toBe("primitive:Int")
+            let callbackStatements = callback.statementValues()
+            Object callbackReturnSource = callbackStatements.first
+            BoundReturnStatement callbackReturn = (BoundReturnStatement)callbackReturnSource
+            expect(callbackReturn.requiredType.value()).toBe("primitive:Int")
+            expect(callbackReturn.value.semanticType.value()).toBe("primitive:Int")
+            expect(callbackReturn.conversion.conversionKind).toBe("identity")
+        }
+    }
+
+    async test `static generic callback infers output and retains async function context`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-generic-callback"), "one")
+        let sources = [
+            "class Async { public static async all<Out, In>(In[] values, async toPromise(In, Int) -> Out) -> Out[] { return Out[]; } }",
+            "class Use { run(Int[] values, async map(Int, Int) -> Long) -> Long[] { return Async.all(values, { map(_, _) }); } }"
+        ]
+        let syntaxes = PrimitiveClassSyntax[]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+        }
+        let contexts = PrimitiveSourceBindingContext[]
+        for (syntax in syntaxes) contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        let boxingSnapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-callback:Long"), "one")
+        let boxingStream = Lexer().lex("class Long { public construct(public Long value) {} }")
+        boxingStream.emit("start")
+        let boxingSyntax = PrimitiveClassParser().parse(boxingStream.consumeAll<Token>("data"), boxingSnapshot)
+        contexts.add(PrimitiveSourceBindingContext("flat/primitive/number", boxingSnapshot, [boxingSyntax]))
+        let types = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+        let method = types.firstOrNull({ _.identity.name == "Use" }).functionUnits().firstOrNull({ _.name == "run" })
+        let statements = method.statements()
+        var BoundReturnStatement returned
+        returned = (BoundReturnStatement)statements.first
+        var BoundCallExpression call
+        call = (BoundCallExpression)returned.value
+        expect(call.target.returnType.value()).toBe(ArraySemanticType(SemanticTypes.longType()).value())
+        let arguments = call.argumentValues()
+        Object evidenceSource1 = arguments.last.semanticType
+        FunctionSemanticType callbackType = (FunctionSemanticType)evidenceSource1
+        expect(callbackType.asyncFunction).toBe(true)
+        expect(callbackType.returnType.value()).toBe(SemanticTypes.longType().value())
+    }
+
+    async test `static generic async overload accepts generic owner receiver and chunk callback`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-generic-owner"), "one")
+        let sources = [
+            "class Async { public static async all<Out, In>(In[] values, async toPromise(In, Int) -> Out, Int maxParallel = -1, async onAfterChunk(Int count) = {}) -> Out[] { return new Array<Out>(); } }",
+            "class Array<E> { construct() {} public async mapParallel<Out>(async mapFunc(E x, Int i, Array<E> array) -> Out, Int maxParallel = -1, async onAfterChunk(Int count) = {}) -> Out[] { return Async.all(this, { mapFunc(_, _, this) }, maxParallel, onAfterChunk); } }"
+        ]
+        let syntaxes = PrimitiveClassSyntax[]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+        }
+        let types = PrimitiveClassPartitionBinder().bind(syntaxes, snapshot).typeUnits()
+        let method = types.last.functionUnits().firstOrNull({ _.name == "mapParallel" })
+        expect(method.returnType.kind()).toBe("generic-instance")
+    }
+
+    async test `static generic callback rejects incompatible input mapping`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-generic-callback-invalid"), "one")
+        let sources = [
+            "class Async { public static async all<Out, In>(In[] values, async toPromise(In, Int) -> Out) -> Out[] { return Out[]; } }",
+            "class Use { run(Int[] values, async map(Bool, Int) -> Long) -> Long[] { return Async.all(values, { map(_, _) }); } }"
+        ]
+        let syntaxes = PrimitiveClassSyntax[]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+        }
+        var String failure
+        try { PrimitiveClassPartitionBinder().bind(syntaxes, snapshot) }
+        catch (Exception error) { failure = error.message }
+        if (!failure) throw Exception("Incompatible static generic callback accepted")
+    }
+
+    async test `instance callback reference captures lexical receiver and forwards a checked prefix`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Main { var Int total = 0; validate(Int n) { total = n; } public run(Bag<Int> items) { items.each(validate); } }",
+            "class Bag<E> { public each(fn(E x, Int i, Bag<E> bag)) {  } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:instance-prefix:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("probe", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Main" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+            Object first = method.statements().first
+            let statement = (BoundExpressionStatement)first
+            let call = (BoundCallExpression)statement.expression
+            let argument = call.argumentValues().first
+            let callback = (BoundLambdaExpression)argument
+            expect(callback.parameterValues().count).toBe(3)
+            expect(callback.captureValues().first.name).toBe("this")
+            expect(((BoundCallExpression)callback.body).argumentValues().count).toBe(1)
+        }
+    }
+}

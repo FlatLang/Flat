@@ -10,6 +10,7 @@ import flat/semantic/binding/primitive/PrimitiveOpaqueCodeBinder_Test
 import flat/semantic/binding/primitive/PrimitiveFunctionBinder_Test
 import flat/semantic/binding/primitive/PrimitiveClassBinder_Test
 import flat/semantic/binding/primitive/PrimitiveClassPartitionBinder_Test
+import flat/semantic/binding/primitive/PrimitivePartitionCallbackBinder_Test
 import flat/semantic/binding/primitive/PrimitiveInheritanceBinder_Test
 import flat/semantic/binding/primitive/PrimitiveSourceBindingContext_Test
 import flat/semantic/binding/primitive/PrimitiveCanonicalTextConversion_Test
@@ -25,6 +26,7 @@ import flat/semantic/binding/primitive/PrimitiveCanonicalTextConversion_Test
     PrimitiveFunctionBinder_Test,
     PrimitiveClassBinder_Test,
     PrimitiveClassPartitionBinder_Test,
+    PrimitivePartitionCallbackBinder_Test,
     PrimitiveInheritanceBinder_Test,
     PrimitiveSourceBindingContext_Test,
     PrimitiveCanonicalTextConversion_Test
