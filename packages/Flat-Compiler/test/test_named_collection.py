@@ -56,6 +56,27 @@ class NamedCollection(unittest.TestCase):
                     self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
                                      error[2])
 
+    def test_explicit_fresh_array_not_mutable_covariance(self):
+        model = '''package probe
+class Statement {}
+class Local extends Statement {}
+'''
+        main = '''package probe
+class Main {
+    public static main() { Main().run() }
+    planned(Statement[] items) -> Int => items.count
+    emit(Int n) { external js { console.log(#{n}); } }
+    run() {
+        let Statement[] setup = [Local()]
+        emit(planned(setup))
+    }
+}
+'''
+        self.check(main, model)
+        for declaration in ('let', 'let Local[]', 'var Local[]'):
+            self.check(main.replace('let Statement[]', declaration), model,
+                       error=('type.call-no-match', "'planned'", (8, 14, 8, 28)))
+
     def test_fresh_text_array_call(self):
         main = '''package probe
 class Main {

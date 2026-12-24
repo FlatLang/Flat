@@ -195,7 +195,7 @@ testable class {
         let secondParameter = BoundFunctionParameter("capacity", SymbolIdentity(childEntry.identity.declaration, "parameter", 1),
             SemanticTypes.intType(), BoundNativeCallExpression(range, SemanticTypes.intType(), "dependentDefault", [firstReference]))
         let retained = BoundReferenceExpression(range, SemanticTypes.intType(), "retained", fixture.symbol("local", "retained", 1033))
-        let setup = [BoundLocalDeclarationStatement(range, retained,
+        let BoundStatement[] setup = [BoundLocalDeclarationStatement(range, retained,
             BoundNativeCallExpression(range, SemanticTypes.intType(), "edgeDefault", BoundExpression[]),
             TypeConversions.classify(SemanticTypes.intType(), SemanticTypes.intType()))]
         let parentCall = BoundParentConstructorCall(parentOverload,
