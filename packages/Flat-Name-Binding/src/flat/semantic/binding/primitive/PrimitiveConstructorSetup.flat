@@ -21,12 +21,14 @@ class extends BoundTreeLoweringPass {
             } else if (statement.class.isOfType(PrimitiveIfSyntax.class)) {
                 let branch = (PrimitiveIfSyntax)statement
                 if (!admits(branch.thenValues()) || !admits(branch.elseValues())) return false
-            } else if (!statement.class.isOfType(PrimitiveAssignmentSyntax.class)) return false
+            } else if (!statement.class.isOfType(PrimitiveAssignmentSyntax.class) &&
+                !statement.class.isOfType(PrimitiveThrowSyntax.class)) return false
         }
         return true
     }
 
-    public validate(PrimitiveStatementSyntax[] sources, BoundStatement[] statements) {
+    /** Only paths reaching the following statement participate in its assignment join. */
+    public validate(PrimitiveStatementSyntax[] sources, BoundStatement[] statements) -> Bool {
         if (sources.count != statements.count) throw Exception("Constructor setup statement mismatch")
         var Int index
         for (statement in statements) {
@@ -42,20 +44,30 @@ class extends BoundTreeLoweringPass {
                 lowerExpression(store.value)
                 if (store.target.symbolIdentity.symbolKind != "local") throw Exception("Constructor setup requires local storage")
                 pending = pending.filter({ _ != store.target.symbolIdentity.value })
+            } else if (statement.class.isOfType(BoundThrowStatement.class)) {
+                lowerExpression(((BoundThrowStatement)statement).value)
+                if (index != statements.count) throw Exception("Constructor throw must end its branch")
+                return false
             } else if (statement.class.isOfType(BoundIfStatement.class)) {
                 let branch = (BoundIfStatement)statement
                 let syntax = (PrimitiveIfSyntax)source
                 lowerExpression(branch.condition)
                 let outer = pending
                 pending = String[]:addAll(outer)
-                validate(syntax.thenValues(), branch.thenValues())
+                let leftContinues = validate(syntax.thenValues(), branch.thenValues())
                 let left = pending
                 pending = String[]:addAll(outer)
-                validate(syntax.elseValues(), branch.elseValues())
+                let rightContinues = validate(syntax.elseValues(), branch.elseValues())
                 let right = pending
-                pending = outer.filter((key) => left.contains(key) || right.contains(key))
+                if (!leftContinues && !rightContinues) {
+                    if (index != statements.count) throw Exception("Constructor throw must end its branch")
+                    return false
+                }
+                pending = outer.filter((key) => (leftContinues && left.contains(key)) ||
+                    (rightContinues && right.contains(key)))
             } else throw Exception("Invalid constructor setup statement")
         }
+        return true
     }
 
     override public lowerExpression(BoundExpression expression) -> BoundExpression {

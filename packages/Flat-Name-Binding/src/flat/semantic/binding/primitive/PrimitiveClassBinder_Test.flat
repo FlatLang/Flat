@@ -624,6 +624,25 @@ testable class {
         expect(Object.referenceEquals(arguments.last, value)).toBe(true)
     }
 
+    async test `only surviving setup arms assign the single linear delegation input`() {
+        let arms = ["if (flag) { throw \"stop\"; } else { n = 7; }", "if (flag) { n = 8; } else { throw \"stop\"; }"]
+        for (arm in arms) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:throw-setup"), "one")
+            let stream = Lexer().lex("class Choice { public construct(visible Int value) {} " +
+                "public construct(Bool flag) { var Int n; #arm this(n); } }")
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+            let plans = unit.functionUnits().filter({ _.constructorFunction })
+            let plan = plans.last.constructorPlan
+            expect(plan.conditional).toBe(false)
+            expect(plan.branchEdges().isEmpty).toBe(true)
+            expect(plan.delegationPath().count).toBe(2)
+            expect(plan.delegationPath().last.value).toBe(plans.first.identity.value)
+            expect(plan.preBaseStatements()[1].class.isOfType(BoundIfStatement.class)).toBe(true)
+        }
+    }
+
     async test `branch assignments before one named delegation keep a linear plan`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:setup"), "one")
         let stream = Lexer().lex("class Choice { public construct(visible Int value, Int other) {} " +

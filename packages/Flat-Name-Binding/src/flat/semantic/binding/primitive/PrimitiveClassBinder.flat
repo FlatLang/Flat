@@ -743,7 +743,7 @@ class {
             BoundConstructorTransfer transfer = (BoundConstructorTransfer)lastStatement
             let setup = values.take(values.count - 1)
             let flow = PrimitiveConstructorSetup()
-            flow.validate(prefix, setup)
+            if (!flow.validate(prefix, setup)) throw Exception("Constructor delegation is unreachable")
             flow.lowerExpressions(transfer.edge.argumentValues())
             delegation = transfer.edge
             constructorSetupUnits.add(BoundFunctionUnit(identity, owner.name, SemanticTypes.unitType(), setup, syntax.range))

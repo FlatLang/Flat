@@ -25,6 +25,14 @@ testable class {
         mixed.add(nativeSetup)
         mixed.addAll(lowered)
         expect(BoundConstructorTransfer.collect(mixed, BoundConstructorDelegation[], linearPrefix: true)).toBe(true)
+        let stop = BoundThrowStatement(f.range(), BoundLiteralExpression(f.range(), SemanticTypes.stringType(), "'stop'"))
+        let guard = BoundIfStatement(f.range(), condition, [stop])
+        let guarded = BoundStatement[]
+        guarded.add(guard)
+        guarded.addAll(lowered)
+        let selected = BoundConstructorDelegation[]
+        expect(BoundConstructorTransfer.collect(guarded, selected, linearPrefix: true)).toBe(true)
+        expect(selected.count).toBe(2)
         var Bool rejected
         try { BoundConstructorTransfer.collect([BoundIfStatement(f.range(), condition, [tail])], edges) }
         catch (Exception error) { rejected = true }

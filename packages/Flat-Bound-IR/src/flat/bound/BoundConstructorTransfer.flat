@@ -11,21 +11,30 @@ data class extends BoundStatement {
      * escape a loop, cleanup or another execution owner. */
     public static collect(BoundStatement[] values, BoundConstructorDelegation[] edges,
         Bool linearPrefix = false) -> Bool {
+        return collectBlock(values, edges, linearPrefix, linearPrefix)
+    }
+
+    // A flattened linear prefix may have a throw-only exit. Never let a
+    // selected transfer fall through, or admit native setup in nested arms.
+    static collectBlock(BoundStatement[] values, BoundConstructorDelegation[] edges,
+        Bool allowThrowExit, Bool allowNative) -> Bool {
         var Bool terminal
         for (statement in values) {
             if (terminal) throw Exception("Constructor transfer must end its branch")
             // Only flattened linear callers contribute native setup. Plan safety
             // checks opaque control and bindings; recursive arms stay strict.
-            if (linearPrefix && statement.class.isOfType(BoundExternalStatement.class)) continue
+            if (allowNative && statement.class.isOfType(BoundExternalStatement.class)) continue
             if (statement.class.isOfType(BoundConstructorTransfer.class)) {
                 edges.add(((BoundConstructorTransfer)statement).edge)
                 terminal = true
             } else if (statement.class.isOfType(BoundIfStatement.class)) {
                 let branch = (BoundIfStatement)statement
-                let left = collect(branch.thenValues(), edges)
-                let right = collect(branch.elseValues(), edges)
-                if (left != right) throw Exception("Constructor decision requires exhaustive branches")
-                terminal = left
+                let before = edges.count
+                let left = collectBlock(branch.thenValues(), edges, allowThrowExit, false)
+                let right = collectBlock(branch.elseValues(), edges, allowThrowExit, false)
+                if (left != right && (!allowThrowExit || edges.count != before))
+                    throw Exception("Constructor decision requires exhaustive branches")
+                terminal = left && right
             } else if (statement.class.isOfType(BoundThrowStatement.class)) terminal = true
             else if (!statement.class.isOfType(BoundLocalDeclarationStatement.class) &&
                 !statement.class.isOfType(BoundAssignmentStatement.class) &&

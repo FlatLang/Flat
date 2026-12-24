@@ -182,6 +182,44 @@ data class Item {
             self.check(source.replace('value: 8', f'{name}: 8'),
                        ('type.call-no-match', "No overload of 'Item'", (5, 17, 5, end), (23, 29)), support=item)
 
+    def test_throw_before_linear_delegation(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let a = Item(true).value
+        external { console.log(#{a}); }
+    }
+}
+'''
+        item = '''package probe
+class Item {
+    visible Int marker = mark(4)
+    public construct(visible Int value) { external { console.log('body'); } }
+    public static mark(Int n) -> Int { external { console.log(#{n}); } return n }
+    public construct(Bool flag) {
+        var Int n
+        if (flag) { n = mark(2) } else { throw "stop" }
+        this(mark(n + 1))
+    }
+}
+'''
+        self.check(source, support=item, expected='2\n3\n4\nbody\n3\n')
+        self.check(source.replace('Item(true)', 'Item(false)'), support=item, thrown='stop')
+        swapped = item.replace('n = mark(2) } else { throw "stop"', 'throw "stop" } else { n = mark(2)')
+        self.check(source, support=swapped, thrown='stop')
+        self.check(source.replace('Item(true)', 'Item(false)'), support=swapped, expected='2\n3\n4\nbody\n3\n')
+
+        self.check(source, ('flow.unassigned', "local 'n' is not definitely assigned", (9, 19, 9, 20), (75, 76)),
+                   support=item.replace('n = mark(2)', 'let x = mark(2)'), error_file='Item.flat')
+        self.check(source, ('flow.unassigned', "local 'n' is not definitely assigned", (9, 19, 9, 20), (80, 81)),
+                   support=item.replace('n = mark(2)', 'if (flag) { n = mark(2) }'), error_file='Item.flat')
+        failing = item.replace('throw "stop"', 'throw fail(n)').replace(
+            '    public construct(Bool', '    public static fail(Int n) -> String { return "stop" }\n    public construct(Bool')
+        self.check(source, ('flow.unassigned', "local 'n' is not definitely assigned", (9, 53, 9, 54), (83, 84)),
+                   support=failing, error_file='Item.flat')
+        self.check(source, ('binding.constructor-before-base', 'uninitialized receiver', (6, 12, 10, 6), (44, 80)),
+                   support=item.replace('throw "stop"', 'throw this'), error_file='Item.flat')
+
     def test_branch_setup_before_named_delegation(self):
         source = '''package probe
 class Main {
