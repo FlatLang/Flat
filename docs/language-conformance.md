@@ -110,6 +110,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitivePartitionCallbackBinder: applied child callback retains the selected ancestor and substituted input
 - bind: primitive/PrimitiveClassPartitionBinder: applied child reads inherited field and getter through substituted parent
 - parse: PrimitiveClassParser: arrow getter visibility follows the full modifier list
+- bind: primitive/PrimitiveClassPartitionBinder: generic parameter getter uses the canonical root without erasing the parameter
 - bind: primitive/PrimitiveClassBinder: inherited implicit getter receives positional call around named call
 - Web: docs/class-types: traits and interfaces cannot have formal constructors
 - Java: Trait.decodeStatement
