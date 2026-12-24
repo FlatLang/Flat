@@ -232,17 +232,19 @@ class {
 
     requireIdentifier(Token token) {
         if (token.type != Token.Type.IDENTIFIER) {
-            rejectSyntax("Flat package and import declarations require identifier components", token)
+            var SourceRange? diagnosticRange = null
+            if (token.location && retained.isNotEmpty) {
+                diagnosticRange = SourceRange(snapshot, retainedIndexes.first, lastTokenIndex + 1,
+                    retained.first.location,
+                    Location(lineNumber: token.endLineNumber, column: token.endColumn))
+            }
+            rejectSyntax("Flat package and import declarations require identifier components", diagnosticRange)
         }
     }
 
-    rejectSyntax(String message, Token? token = null) {
-        var SourceRange? diagnosticRange = retained.isNotEmpty ? range() : null
-        if (token && token.location && retained.isNotEmpty) {
-            diagnosticRange = SourceRange(snapshot, retainedIndexes.first, lastTokenIndex + 1,
-                retained.first.location,
-                Location(lineNumber: token.endLineNumber, column: token.endColumn))
-        }
+    rejectSyntax(String message, SourceRange? offendingRange = null) {
+        var SourceRange? diagnosticRange = offendingRange
+        if (diagnosticRange == null && retained.isNotEmpty) diagnosticRange = range()
         let failure = ParseFailure(ParserDiagnostic("invalid-front-matter", message,
             snapshot, diagnosticRange))
         finished = true
