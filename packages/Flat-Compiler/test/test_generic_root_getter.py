@@ -52,10 +52,13 @@ class GenericRootGetter(unittest.TestCase):
                     self.assertTrue(report['complete'], report)
                     record, = report['records']
                     self.assertEqual(record['code'], 'binding.unresolved-member', record)
-                    self.assertIn("Unknown member 'hashCodeLong' on 'generic-parameter:", record['message'])
+                    offset = int('K? key' in reader)
+                    prefix = 'nullable:' if offset else ''
+                    self.assertIn(f"Unknown member 'hashCodeLong' on '{prefix}generic-parameter:", record['message'])
                     self.assertEqual(Path(record['source']).resolve(), files[0].resolve())
-                    self.assertEqual(record['range'], dict(startLine=3, endLine=3, startColumn=35,
-                                                           endColumn=51, startTokenIndex=17, endTokenIndex=20))
+                    self.assertEqual(record['range'], dict(startLine=3, endLine=3, startColumn=35 + offset,
+                                                           endColumn=51 + offset, startTokenIndex=17 + offset,
+                                                           endTokenIndex=20 + offset))
 
     def test_dispatch(self):
         self.check(ROOT, KEY, 37)
@@ -67,3 +70,6 @@ class GenericRootGetter(unittest.TestCase):
                      ROOT.replace('visible', 'private'), ROOT.replace('visible', 'public static'),
                      ROOT.replace('visible Long hashCodeLong', 'public hashCodeLong() -> Long')):
             self.check(root, 'package probe\nclass Key {}')
+
+    def test_nullable_parameter_is_not_upcast(self):
+        self.check(ROOT, KEY, reader=READER.replace('K key', 'K? key'))
