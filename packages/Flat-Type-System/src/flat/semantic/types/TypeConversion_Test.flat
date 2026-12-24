@@ -108,6 +108,33 @@ testable class {
         expect(nullValue.semanticType.kind()).toBe("null")
     }
 
+    test `root casts require erased concrete generic declarations`() {
+        let fixture = TypeSystem_TestFixture()
+        let root = fixture.userType("Object", 10)
+        let box = fixture.userType("Box", 20)
+        let token = fixture.userType("Token", 30)
+        let view = fixture.userType("View", 40)
+        let hierarchy = TypeHierarchyComponent()
+        hierarchy.add(TypeHierarchyDeclaration(root, "class", UserClassSemanticType[]))
+        hierarchy.add(TypeHierarchyDeclaration(box, "class", [root], genericParameters:
+            [GenericParameterSemanticType(box.declarationIdentity, "T", 0)]))
+        hierarchy.add(TypeHierarchyDeclaration(token, "class", [root], genericParameters:
+            [GenericParameterSemanticType(token.declarationIdentity, "T", 0, runtimeReified: true)]))
+        hierarchy.add(TypeHierarchyDeclaration(view, "interface", UserClassSemanticType[], genericParameters:
+            [GenericParameterSemanticType(view.declarationIdentity, "T", 0)]))
+        hierarchy.registerRootDeclaration(root)
+        hierarchy.seal()
+        let integers = GenericInstanceSemanticType(box, [SemanticTypes.intType()])
+        let strings = GenericInstanceSemanticType(box, [SemanticTypes.stringType()])
+        expect(TypeConversions.classify(root, integers, explicit: true, hierarchy: hierarchy).conversionKind).toBe("checked-reference-cast")
+        expect(TypeConversions.classify(strings, integers, explicit: true, hierarchy: hierarchy).applicable).toBe(false)
+        let unsupported = [view, token]
+        for (target in unsupported) {
+            let applied = GenericInstanceSemanticType(target, [SemanticTypes.intType()])
+            expect(TypeConversions.classify(root, applied, explicit: true, hierarchy: hierarchy).applicable).toBe(false)
+        }
+    }
+
     test `checks declared root cast contract`() {
         let fixture = TypeSystem_TestFixture()
         let root = fixture.userType("Object", 10)

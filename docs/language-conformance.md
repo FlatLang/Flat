@@ -339,6 +339,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: parses ordered type parameters
 - parse: PrimitiveClassParser: parses generic qualified and nested field types beside existing members
 - type: TypeConversion: generic instances project only to proven positive declared ancestors
+- type: TypeConversion: root casts require erased concrete generic declarations
 - node: Es6GenericExecution: executes ordered generic storage and reification
 - Open: Can a qualified nested field with a shadowed outer parameter preserve both parameter positions in reified metadata?
 

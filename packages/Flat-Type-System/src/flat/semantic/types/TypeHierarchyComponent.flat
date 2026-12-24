@@ -51,6 +51,13 @@ class {
             find(destination) != null
     }
 
+    /** A declaration-only check cannot prove reified arguments or trait membership. */
+    public admitsErasedCast(GenericInstanceSemanticType target) -> Bool {
+        let declaration = find(target.declarationType)
+        return declaration && declaration.declarationKind == "class" &&
+            declaration.genericArity == target.typeArguments().count && !declaration.hasReifiedParameters
+    }
+
     /** Registers the source-declared universal root of this component. */
     public registerRootDeclaration(UserClassSemanticType declaration) {
         if (sealed || !declaration || rootDeclaration) throw Exception("Root declaration must be registered once before sealing")

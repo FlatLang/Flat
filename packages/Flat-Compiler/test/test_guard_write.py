@@ -186,6 +186,10 @@ class Table<K,V> extends Object {
         extra = [('Table.flat', table), ('Pair.flat', 'package probe\nclass Pair<K,V> { public construct(public K key, public V value) {} }\n'),
                  ('Object.flat', 'package flat\nclass Object {}\n')]
         self.check(source, extra=extra, expected='true\n')
+        cast = source.replace('Table<Int,Object> other = (Table<Int,Object>)', 'Box<Int> other = (Box<Int>)')
+        for declaration in ('class Box<reified T> extends Object {}', 'trait Box<T> {}'):
+            self.check(cast, ('type.call-no-match', "No overload of 'forEach'", (4, 9, 8, 11), (26, 92)),
+                       extra=[*extra, ('Box.flat', 'package probe\n' + declaration + '\n')])
         implemented = table.replace('extends Object {', 'extends Object implements Sequence<Pair<K,V>> {').replace(
             'public forEach(func(Pair<K,V> x, Int i, Table<K,V> map)) => this { func(entry, 0, this) }',
             'override public forEach(func(Pair<K,V> x, Int i, Sequence<Pair<K,V>> map)) -> Int { func(entry, 0, this); return 1 }')

@@ -148,6 +148,8 @@ class {
                 }
             }
             if (explicit && declaredRoot(fromType, evidence) && isReference(toType)) {
+                if (toType.kind() == "generic-instance" && !evidence.admitsErasedCast((GenericInstanceSemanticType)toType))
+                    return none(fromType, toType)
                 return TypeConversion(fromType, toType, "checked-reference-cast", true, false, false, 20)
             }
         }
