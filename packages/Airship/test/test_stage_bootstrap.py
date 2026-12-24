@@ -30,7 +30,8 @@ class ProcessScopeTests(unittest.TestCase):
                 source = root / bootstrap.LIFECYCLE_SOURCE
                 source.parent.mkdir(parents=True)
                 shutil.copyfile(original, source)
-                runner = owner / 'runner.js'
+                runner = owner / 'dist/es6/test.js'
+                runner.parent.mkdir(parents=True)
                 scripts = list(bootstrap.LIFECYCLE_SCRIPTS)
                 if variant == 'changed':
                     scripts[0] = 'process.exit(9);'
@@ -45,21 +46,40 @@ class ProcessScopeTests(unittest.TestCase):
                 node = Path(shutil.which('node')).resolve()
                 policy = root / 'policy.json'
                 journal = root / 'journal'
-                policy.write_text(json.dumps({'stage': 1, 'root': str(root), 'node': str(node),
-                    'nodeSha256': bootstrap.digest(node), 'journal': str(journal),
-                    'fixtures': bootstrap.lifecycle_inventory(root, runner)}))
+                base = {'stage': 1, 'root': str(root), 'node': str(node),
+                        'nodeSha256': bootstrap.digest(node), 'journal': str(journal)}
+                policy.write_text(json.dumps({**base, 'fixtures': bootstrap.lifecycle_inventory(root, runner)}))
                 env = {**os.environ, 'FLAT_BOOTSTRAP_POLICY': str(policy),
                        'NODE_OPTIONS': '--require=' + str(HERE / 'stage_subprocess_guard.cjs')}
                 invoke = lambda: bootstrap.run_command([str(node), str(runner)], owner, env,
                                                        root / 'log', journal, timeout=10)
                 if variant == 'exact':
-                    self.assertEqual(invoke(), 0)
+                    import dogfood_acceptance as gate
+                    # Launch through the guard so the journal also binds the fresh runner.
+                    launcher = root / 'launcher.js'
+                    launcher.write_text("const cp=require('child_process');"
+                                        "process.exit(cp.spawnSync('node', [process.argv[2]]).status ?? 1);")
+                    argv = [str(node), str(launcher), str(runner)]
+                    cleanup = {}
+                    self.assertEqual(bootstrap.run_command(argv, owner, env, root / 'log', journal,
+                                                           timeout=10, cleanup_observation=cleanup), 0)
                     scope = json.loads((root / 'log.scope.json').read_text())
                     ends = [event for event in scope['events'] if event['kind'] == 'fixture-end']
                     self.assertEqual([event['outcome']['exit'] for event in ends], [0, 7, 0])
                     self.assertFalse(scope['scope_cancelled'])
                     self.assertTrue(scope['cleanup']['child_reaped'])
                     self.assertTrue(scope['cleanup']['process_group_absent'])
+                    (root / 'base.json').write_text(json.dumps(base))
+
+                    def reference(name):
+                        return {'path': name, 'sha256': bootstrap.digest(root / name)}
+
+                    command = {'argv': argv, 'process_cleanup': cleanup,
+                               'fixture_base_policy_reference': reference('base.json'),
+                               'fixture_policy_reference': reference('policy.json'),
+                               'fixture_scope_reference': reference('log.scope.json')}
+                    gate.validate_airship_fixtures(root, command, root, gate.output_inventory(root, 'Airship'),
+                                                   gate.scenario_sources(None, root), gate.admission_records(journal))
                 elif variant == 'source-drift':
                     source.write_bytes(source.read_bytes() + b'\n')
                     with self.assertRaisesRegex(ValueError, 'reviewed lifecycle'):

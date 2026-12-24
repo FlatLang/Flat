@@ -954,32 +954,45 @@ def validate_airship_fixtures(root, command, workspace, generated, sources, admi
     require(any(record.get('command') == command['argv'][0] and record.get('args') == [runner]
                 for record in admissions), 'Missing exact fresh Airship fixture runner admission')
     scope = read_json(root / command['fixture_scope_reference']['path'])
+    require(isinstance(scope, dict), 'Invalid Airship fixture scope')
     events = scope.get('events')
     require(scope.get('schema') == 'flat.stage.process-scope.v1'
+            and isinstance(scope.get('scope'), str) and re.fullmatch('[0-9a-f]{32}', scope['scope'])
+            and all(type(scope.get(key)) is int for key in
+                    ('fixtures_started', 'fixtures_finished', 'frame_count', 'hello_count'))
             and scope.get('ownership') == 'external-command-group'
             and scope.get('scope_cancelled') is False
             and scope.get('fixtures_started') == len(entries) == scope.get('fixtures_finished')
             and scope.get('cleanup') == command['process_cleanup']
             and isinstance(events, list) and len(events) <= 4096
             and scope.get('frame_count') == len(events), 'Incomplete Airship fixture process scope')
-    require(all(event.get('scope') == scope.get('scope') and type(event.get('pid')) is int
+    require(all(isinstance(event, dict) and event.get('scope') == scope.get('scope')
+                and type(event.get('pid')) is int
                 and event['pid'] > 0 for event in events), 'Foreign Airship fixture scope')
     hellos = [event for event in events if event.get('kind') == 'hello']
-    require(hellos and scope.get('hello_count') == len(hellos), 'Missing Airship fixture scope handshake')
+    require(hellos and scope.get('hello_count') == len(hellos)
+            and all(set(event) == {'kind', 'scope', 'pid'} for event in hellos),
+            'Missing Airship fixture scope handshake')
     outcomes = [event for event in events if event.get('kind') != 'hello']
     require(len(outcomes) == 2 * len(entries), 'Unexpected Airship fixture event count')
-    identities = set()
+    # The guard numbers calls in the single fresh runner, including non-fixture calls.
+    runner_pid = outcomes[0]['pid']
+    require(any(event['pid'] == runner_pid for event in hellos), 'Missing Airship runner handshake')
+    previous = 0
+    fields = {'kind', 'scope', 'pid', 'fixture', 'invocation'}
     for index, entry in enumerate(entries):
         start, end = outcomes[index * 2:index * 2 + 2]
-        identity = (start.get('pid'), start.get('invocation'))
-        require(start.get('kind') == 'fixture-start' and end.get('kind') == 'fixture-end'
-                and start.get('fixture') == entry['id'] == end.get('fixture')
-                and type(identity[1]) is int and identity not in identities
-                and identity == (end.get('pid'), end.get('invocation'))
-                and end.get('exit') == entry['outcome']['exit']
-                and end.get('signal') == entry['outcome']['signal'],
+        outcome = end.get('outcome')
+        require(set(start) == fields and set(end) == fields | {'outcome'}
+                and start['kind'] == 'fixture-start' and end['kind'] == 'fixture-end'
+                and start['fixture'] == entry['id'] == end['fixture']
+                and start['pid'] == runner_pid == end['pid']
+                and type(start['invocation']) is int and type(end['invocation']) is int
+                and previous < start['invocation'] == end['invocation']
+                and isinstance(outcome, dict) and type(outcome.get('exit')) is int
+                and outcome == entry['outcome'],
                 'Changed Airship fixture order/count/outcome')
-        identities.add(identity)
+        previous = start['invocation']
 
 
 def execute_production(context, package, seeds, budget, seconds):

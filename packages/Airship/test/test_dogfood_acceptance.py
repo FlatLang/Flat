@@ -1448,7 +1448,7 @@ class AcceptanceTests(unittest.TestCase):
                 for index, entry in enumerate(selected['fixtures'], 1):
                     identity = {'scope': 'a' * 32, 'pid': 42, 'invocation': index, 'fixture': entry['id']}
                     events.extend([dict(identity, kind='fixture-start'),
-                                   dict(identity, kind='fixture-end', **entry['outcome'])])
+                                   dict(identity, kind='fixture-end', outcome=entry['outcome'])])
                 self.write(log.with_suffix('.log.scope.json'), {
                     'schema': 'flat.stage.process-scope.v1', 'scope': 'a' * 32,
                     'ownership': 'external-command-group', 'scope_cancelled': False,
@@ -1497,15 +1497,43 @@ class AcceptanceTests(unittest.TestCase):
         command['fixture_policy_reference']['sha256'] = gate.bootstrap.digest(policy_path)
         scope_path = self.root / command['fixture_scope_reference']['path']
         scope = gate.read_json(scope_path)
-        for mutate in (lambda value: value['events'].pop(),
-                       lambda value: value['events'][4].update(exit=0),
-                       lambda value: value['events'].reverse(),
-                       lambda value: value.update(fixtures_finished=2)):
+        def flatten(value):
+            end = value['events'][2]
+            end.update(end.pop('outcome'))
+
+        def repeat_identity(value):
+            for event in value['events'][3:5]:
+                event['invocation'] = 1
+
+        def reorder(value):
+            events = value['events']
+            events[1:5] = events[3:5] + events[1:3]
+
+        for mutate in (flatten, repeat_identity, reorder,
+                       lambda v: v['events'][2].update(outcome=None),
+                       lambda v: v['events'][2].update(exit=7),
+                       lambda v: v['events'][2].update(signal=None),
+                       lambda v: v['events'][2]['outcome'].pop('signal'),
+                       lambda v: v['events'][2]['outcome'].pop('exit'),
+                       lambda v: v['events'][2]['outcome'].update(exit=False),
+                       lambda v: v['events'][2]['outcome'].update(exit=0.0),
+                       lambda v: v['events'][2]['outcome'].update(error='ENOENT'),
+                       lambda v: v['events'][2]['outcome'].update(signal='SIGTERM'),
+                       lambda v: v['events'][4]['outcome'].update(exit=0),
+                       lambda v: v['events'][2].update(invocation=True),
+                       lambda v: v['events'][2].update(pid=43),
+                       lambda v: v['events'][2].update(fixture='airship-lifecycle-1'),
+                       lambda v: v['events'][0].update(pid=43),
+                       lambda v: v['events'][0].update(outcome={}),
+                       lambda v: v['events'].pop(),
+                       lambda v: v.update(hello_count=True),
+                       lambda v: v.update(fixtures_started=3.0),
+                       lambda v: v.update(fixtures_finished=2)):
             changed = copy.deepcopy(scope)
             mutate(changed)
             self.write(scope_path, changed)
             command['fixture_scope_reference']['sha256'] = gate.bootstrap.digest(scope_path)
-            with self.assertRaises(ValueError):
+            with self.subTest(events=changed), self.assertRaises(ValueError):
                 validate()
         self.write(scope_path, scope)
         command['fixture_scope_reference']['sha256'] = gate.bootstrap.digest(scope_path)
