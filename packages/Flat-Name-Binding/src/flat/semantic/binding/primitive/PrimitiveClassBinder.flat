@@ -423,8 +423,10 @@ class {
         // Only the child lookup view changes. Initializers remain on the
         // declaring parent and are evaluated by its constructor, never here.
         var BoundFieldUnit[] parentFields = inheritedFields
-        if (parentInstance && parentDeclaration && inheritedFields.isNotEmpty) {
-            let storage = GenericSubstitution(parentDeclaration.genericParameters(), parentInstance.typeArguments())
+        let appliedParent = parentInstance
+        let genericParent = parentDeclaration
+        if (appliedParent && genericParent && inheritedFields.isNotEmpty) {
+            let storage = GenericSubstitution(genericParent.genericParameters(), appliedParent.typeArguments())
             parentFields = inheritedFields.map((field) => {
                 if (field.staticField) return field
                 let applied = storage.apply(field.semanticType)
@@ -456,7 +458,8 @@ class {
             ))
         }
         let methods = syntax.methodValues()
-        let boundMethods = BoundFunctionUnit[]
+        // Inference can finish out of order; only pending slots may be empty.
+        let boundMethods = Array<BoundFunctionUnit?>()
         for (method in methods) boundMethods.add(null)
         var Int remaining = methods.count
         while (remaining > 0) {
@@ -497,7 +500,7 @@ class {
                     while (signatureIndex < constructors.count) {
                         let signature = constructors[signatureIndex]
                         if (signature.identity.declaration.value == boundMethod.identity.value &&
-                            signature.ownerType && signature.ownerType.value() == type.value() &&
+                            matchesOwner(signature, type.value()) &&
                             signature.returnType.kind() == "unknown" &&
                             boundMethod.returnType.kind() != "unknown") {
                             constructors[signatureIndex] = CallableSignature(
@@ -519,7 +522,10 @@ class {
             }
             if (!progressed) throw Exception("Cyclic inferred method return in '#{syntax.name}'")
         }
-        functions.addAll(boundMethods)
+        for (boundMethod in boundMethods) {
+            if (!boundMethod) throw Exception("Missing bound method in '#{syntax.name}'")
+            functions.add(boundMethod)
+        }
         let metadata = BoundMetadataUnit[]
         for (parameter in classParameters) {
             metadata.add(BoundMetadataUnit("generic", parameter.name, parameter.value()))
@@ -535,7 +541,7 @@ class {
             typeIdentity, type, plannedFunctions, syntax.range,
             metadataValues: metadata, fieldValues: fields,
             parentType: parentType,
-            parentInstance: parentInstance, parentGenericDeclaration: parentDeclaration
+            parentInstance: appliedParent, parentGenericDeclaration: genericParent
         ))
     }
 
