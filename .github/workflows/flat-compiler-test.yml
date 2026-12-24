@@ -102,11 +102,39 @@ jobs:
           test -s packages/Airship/dist/airship.js
           test -s packages/Flat-Compiler/dist/es6/index.js
 
-      - name: Test oversized diagnostics and incremental recovery
+      - name: Test compiler CLI regressions
         env:
           # DEBUG parser traces echo full source tokens independently of CLI diagnostics.
           LOGGING_DEFAULT_LOGGING_LEVEL: INFO
-        run: python3 -IB -m unittest discover -s packages/Flat-Compiler/test -p test_diagnostic_overflow.py -v
+        run: |
+          python3 -IB - <<'PY'
+          import unittest
+
+          # Full discovery also requires production-driver.js, not built in this job.
+          modules = """
+          test_applied_property.py test_array_signatures.py test_bool_text.py
+          test_candidate_owner.py test_constraint_reads.py test_constructor_text.py
+          test_core_identity.py test_declaration_context.py test_default_getter.py
+          test_delegation_diagnostic.py test_diagnostic_overflow.py test_explicit_await.py
+          test_field_braced_indexer.py test_field_initializer.py test_field_result.py
+          test_generic_root_getter.py test_getter_receiver.py test_guard_write.py
+          test_interpolated_constructor.py test_intrinsic_diagnostic.py test_named_collection.py
+          test_named_delegation.py test_native_scope.py test_nullable_plus.py
+          test_parent_fields.py test_required_code.py test_safe_applied_field.py
+          test_scan_guards.py test_scoped_default.py test_self_type.py
+          test_source_text_addition.py test_statement_consumers.py test_structured_returns.py
+          test_unit_delegation.py test_writer_results.py
+          """.split()
+          if not modules or len(modules) != len(set(modules)):
+              raise SystemExit('Empty or duplicate compiler test selection')
+          runner = unittest.TextTestRunner(verbosity=2)
+          for module in modules:
+              suite = unittest.TestLoader().discover('packages/Flat-Compiler/test', pattern=module)
+              if not suite.countTestCases():
+                  raise SystemExit(f'No tests discovered for {module}')
+              if not runner.run(suite).wasSuccessful():
+                  raise SystemExit(1)
+          PY
 
       - name: Test offline toolchain with production artifacts
         run: FLAT_LOCAL_WORKSPACE="${GITHUB_WORKSPACE:?}" python3 -IB -m unittest discover -s tools -p test_offline_toolchain.py -v
