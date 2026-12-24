@@ -535,6 +535,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: regular and chained match labels resolve lexical static fields after locals
 - bind: primitive/PrimitiveCanonicalTextConversion: generic member callback retains context before a named fallback
 - bind: primitive/PrimitiveCanonicalTextConversion: callback prefers the implementation of an inherited default slot
+- bind: primitive/PrimitiveCanonicalTextConversion: fresh text array arguments construct canonical elements in source order
 - bind: primitive/PrimitiveCanonicalTextConversion: canonical String match saves its selector and dispatches equality for each label
 - bind: primitive/PrimitiveCanonicalTextConversion: named data constructor adapts text by inherited slot across an omitted default
 - bind: primitive/PrimitiveCanonicalTextConversion: generic block callback joins early interpolation with declared String

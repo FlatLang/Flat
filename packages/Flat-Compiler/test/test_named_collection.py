@@ -51,10 +51,35 @@ class NamedCollection(unittest.TestCase):
                     record, = report['records']
                     self.assertEqual(record["code"], error[0], record)
                     self.assertIn(error[1], record['message'])
-                    self.assertEqual(Path(record['source']).resolve(), (src if item == ITEM else ext).resolve())
+                    self.assertEqual(Path(record['source']).resolve(), src.resolve())
                     span = record['range']
                     self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
                                      error[2])
+
+    def test_fresh_text_array_call(self):
+        main = '''package probe
+class Main {
+    public static main() { Main().run("token", "raw") }
+    addStages(Int[] entries, String[] bodies) {
+        let n = bodies.count
+        external js { console.log(#{n}); }
+    }
+    run(String token, native String raw) {
+        addStages([1], VALUE)
+    }
+}
+'''
+        string = '''package flat
+class String {
+    public construct(native String text) { external js { console.log(#{text}); } }
+}
+'''
+        for value, expected in [('[token]', 'token\n1\n'), ('["parent"]', 'token\nparent\n1\n'),
+                                ('["first", "last"]', 'token\nfirst\nlast\n2\n')]:
+            self.check(main.replace('VALUE', value), string, expected=expected)
+        for value in ('[raw]', '["first", raw]', '[42]', '[null]'):
+            self.check(main.replace('VALUE', value), string,
+                       error=('type.call-no-match', "'addStages'", (9, 9, 9, 25 + len(value))))
 
     def test_aliases(self):
         self.check()

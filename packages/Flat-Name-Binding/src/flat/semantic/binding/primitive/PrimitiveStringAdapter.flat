@@ -100,7 +100,20 @@ class {
         if (instance.typeArguments().count != 1) return value
         let element = instance.typeArguments().first
         var BoundExpression input = storage
-        if (element.value() != type.elementType.value()) {
+        if (type.elementType.kind() == "string" && element.kind() == "user-class") {
+            // Only fresh source text can acquire canonical String storage. Keep
+            // the original bound operands and reject a native reference anywhere.
+            let sources = ((PrimitiveArraySyntax)syntax).elementValues()
+            let values = storage.elementValues()
+            if (sources.count != values.count) return value
+            let elements = BoundExpression[]
+            for (item in values) {
+                let adapted = storageText(sources[elements.count], item, element, context, callables, hierarchy)
+                if (adapted.semanticType.value() != element.value()) return value
+                elements.add(adapted)
+            }
+            input = BoundArrayExpression(value.range, ArraySemanticType(element), elements)
+        } else if (element.value() != type.elementType.value()) {
             // Only fresh literal elements can acquire the bare descriptor view.
             // Existing arrays remain invariant, including arrays of Class<T>.
             if (!hierarchy || element.kind() != "user-class" || type.elementType.kind() != "generic-instance" ||

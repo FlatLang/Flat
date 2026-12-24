@@ -53,6 +53,24 @@ testable class {
         }
     }
 
+    async test `fresh text array arguments construct canonical elements in source order`() {
+        let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
+            defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
+            defaultSource("probe", "Writer", "class Writer { addStages(Int[] entries, String[] bodies) {} run() { addStages([1, 2], [\"first\", \"last\"]); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let writer = units.firstOrNull({ _.identity.name == "Writer" })
+            Object statement = writer.functionUnits().firstOrNull({ _.name == "run" }).statements().first
+            Object invocation = ((BoundExpressionStatement)statement).expression
+            Object collection = ((BoundCallExpression)invocation).argumentValues()[1]
+            Object storage = ((BoundCallExpression)collection).argumentValues().first
+            let elements = ((BoundArrayExpression)storage).elementValues()
+            expect(elements.count).toBe(2)
+            for (element in elements) expect(element.class.isOfType(BoundCallExpression.class)).toBe(true)
+            expect(elements.first.range.startTokenIndex < elements.last.range.startTokenIndex).toBe(true)
+        }
+    }
+
     async test `canonical String match saves its selector and dispatches equality for each label`() {
         let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} public equals(String other) -> Bool => true }"),
             defaultSource("flat", "Choice", "class Choice { public select(String input) -> Int { match input { \"js\" => \"es6\" => return 1; } return 0; } }")]
