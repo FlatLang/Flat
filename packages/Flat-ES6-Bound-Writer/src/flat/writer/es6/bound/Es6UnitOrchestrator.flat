@@ -244,8 +244,8 @@ class {
     /** Compatibility adapter: emit once, retain legacy combined output. */
     public emitType(BoundTypeUnit typeUnit, Int ordinal) -> Es6EmissionResult {
         let emitted = emitTypeSections(typeUnit, ordinal)
-        if (!emitted.emitted) return Es6EmissionResult(diagnostic: emitted.diagnostic)
         let sections = emitted.sections
+        if (!sections) return Es6EmissionResult(diagnostic: emitted.diagnostic)
         let effects = sections.asyncInitialization ?
             Es6FragmentAssembler.ASYNC_OPEN + sections.eagerInitializers + Es6FragmentAssembler.ASYNC_CLOSE :
             sections.eagerInitializers
