@@ -127,6 +127,36 @@ class Main {
         self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
                    ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
 
+    def test_native_prefix_into_conditional_delegation(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let a = Item().value
+        external { console.log(#{a}); }
+    }
+}
+'''
+        item = '''package probe
+class Item extends Base {
+    visible Int marker = mark(2)
+    public static mark(Int n) -> Int { external { console.log(#{n}); } return n }
+    public construct(visible Int value) { external { console.log('body'); } }
+    public construct(Bool flag) {
+        if (flag) { this(7) } else { this(8) }
+    }
+    public construct() {
+        native Bool chosen
+        external { chosen = true; console.log('setup'); }
+        this(chosen)
+    }
+}
+'''
+        base = '''package probe
+class Base { public construct() { external { console.log('parent'); } } }
+'''
+        self.check(source, support=item, extra=[('Base.flat', base)],
+                   expected='setup\nparent\n2\nbody\n7\n')
+
     def test_conditional_delegation(self):
         source = '''package probe
 class Main {
