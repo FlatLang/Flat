@@ -34,7 +34,7 @@ async function init(options, mainClass = 'HelloWorld') {
     assert.equal(code, 0, log);
     assert.equal(answers.length, 0, log);
     const root = path.join(options.cwd, 'HelloWorld');
-    const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+    const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
     const { main, test } = JSON.parse(read('flat.json')).sources;
     const className = path.posix.basename(mainClass);
     assert.equal(main.mainClass, mainClass);
