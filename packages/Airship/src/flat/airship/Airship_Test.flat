@@ -1254,6 +1254,48 @@ testable class {
         }
     }
 
+    test `package source JSON preserves ordered entries and optional binary forms`() {
+        let service = Airship(["--use-links", "-t", "es6"]).dependencyService
+        let json = JsonDeserializer()
+        let inputs = ["{}", "{\"excluded\":null,\"defaultExports\":null,\"dependencies\":null,\"bin\":null,\"outFile\":null}", "{\"bin\":false}"]
+        for (text in inputs) {
+            let empty = PackageSource(service, "main", json.parseObject(text))
+            expect(empty.excludedSources.count).toBe(0)
+            expect(empty.defaultExports.count).toBe(0)
+            expect(empty.dependencies.count).toBe(0)
+            expect(empty.binaries.count).toBe(0)
+            expect(empty.outFile == null).toBe(true)
+        }
+        let map = json.parseObject("{\"excluded\":[\"a\",\"b\"],\"defaultExports\":[\"x\",{\"location\":\"y\",\"static\":true}],\"dependencies\":{\"path\":\"local\"},\"bin\":{\"cmd\":\"run.js\",\"other\":null},\"outFile\":\"app.js\"}")
+        let loaded = PackageSource(service, "main", map)
+        expect(loaded.excludedSources.map({ _.location }).join(",")).toBe("a,b")
+        expect(loaded.defaultExports.first.location).toBe("x")
+        expect(loaded.defaultExports.last.staticImport).toBe(true)
+        expect(loaded.localDependencies.count).toBe(1)
+        expect(loaded.binaries.count).toBe(2)
+        expect(loaded.binaries.firstOrNull({ _.name == "cmd" }).value).toBe("run.js")
+        expect(loaded.binaries.firstOrNull({ _.name == "other" }).value == null).toBe(true)
+        expect(loaded.outFile).toBe("app.js")
+        let single = PackageSource(service, "main", json.parseObject("{\"bin\":\"tool\"}"))
+        expect(single.binaries.first.name).toBe("tool")
+        expect(single.binaries.first.value == null).toBe(true)
+    }
+
+    test `package source JSON rejects malformed entries in source order`() {
+        let service = Airship(["--use-links", "-t", "es6"]).dependencyService
+        let json = JsonDeserializer()
+        let inputs = ["{\"excluded\":[{}],\"defaultExports\":[{}]}", "{\"defaultExports\":[{}]}", "{\"bin\":{\"tool\":42}}", "{\"dependencies\":{\"path\":false}}"]
+        let errors = ["Invalid ExcludedSource", "Invalid DefaultExport", "Invalid package binary", "Invalid package dependency"]
+        var Int index
+        for (text in inputs) {
+            var Bool rejected = false
+            try { PackageSource(service, "main", json.parseObject(text)) }
+            catch (Exception error) { rejected = error.message.startsWith(errors[index]) }
+            expect(rejected).toBe(true)
+            index++
+        }
+    }
+
     test `JSON source entries preserve export flags and reject invalid objects`() {
         let json = JsonDeserializer()
         let values = json.parseArray("[\"flat/io\",{\"location\":\"flat/test\",\"static\":true},{\"location\":\"flat/log\"},{}]")

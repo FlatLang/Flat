@@ -23,30 +23,10 @@ data class {
         String name,
         HashMap<String, Object> map
     ) {
-        let excludesValue = (Object)(map["excluded"])
-        let excludedSourcesArray = (Array)excludesValue
-        let excludedSources = excludedSourcesArray?.map({ ExcludedSource(_) })
-        let exportsValue = (Object)(map["defaultExports"])
-        let defaultExportsArray = (Array)exportsValue
-        let defaultExports = defaultExportsArray?.map({ DefaultExport(_) })
-        let dependenciesValue = (Object)(map["dependencies"])
-        let dependenciesMap = (HashMap)dependenciesValue
-        let dependencies = Array<Dependency>()
-        if (dependenciesMap) {
-            dependencies.addAll(dependenciesMap.map({ dependencyService.getDependencyFromKeyValue((String)_x.key, (String)_x.value) }))
-        }
-
-        binaries = Array<PackageBinary>()
-
-        if (map["bin"] && map["bin"].class.isOfType(HashMap.class)) {
-            let HashMap<String, String> binMap = (HashMap)map["bin"]
-
-            binMap.forEach({ binaries.add(PackageBinary(_x.key, _x.value)) })
-        } else if (map["bin"] && map["bin"].class.isOfType(String.class)) {
-            let String binString = (String)map["bin"]
-
-            binaries.add(PackageBinary(binString))
-        }
+        let excludedSources = readExclusions(map["excluded"])
+        let defaultExports = readExports(map["defaultExports"])
+        let dependencies = readDependencies(map["dependencies"])
+        let binaries = readBinaries(map["bin"])
 
         this(
             name: name,
@@ -54,10 +34,56 @@ data class {
             outDirectory: (String)map["outDirectory"],
             outFile: map.containsKey("outFile") ? (String)map["outFile"] : null,
             source: (String)map["source"],
-            excludedSources: excludedSources ?: Array<ExcludedSource>(),
-            defaultExports: defaultExports ?: Array<DefaultExport>(),
-            dependencies: dependencies ?: Array<Dependency>(),
-            binaries: binaries ?: Array<PackageBinary>()
+            excludedSources: excludedSources,
+            defaultExports: defaultExports,
+            dependencies: dependencies,
+            binaries: binaries
         )
+    }
+
+    static readExclusions(Object input) -> ExcludedSource[] {
+        if (!input) return Array<ExcludedSource>()
+        if (!input.class.isOfType(Array.class)) throw Exception("Invalid package excluded: expected an array")
+        let Object[] values = (Array<Object>)input
+        return values.map({ ExcludedSource(_) })
+    }
+
+    static readExports(Object input) -> DefaultExport[] {
+        if (!input) return Array<DefaultExport>()
+        if (!input.class.isOfType(Array.class)) throw Exception("Invalid package defaultExports: expected an array")
+        let Object[] values = (Array<Object>)input
+        return values.map({ DefaultExport(_) })
+    }
+
+    // JSON objects have string keys, not necessarily string values.
+    static readDependencies(Object input) -> Dependency[] {
+        let result = Array<Dependency>()
+        if (!input) return result
+        if (!input.class.isOfType(HashMap.class)) throw Exception("Invalid package dependencies: expected an object")
+        let HashMap<String, Object> entries = (HashMap<String, Object>)input
+        result.addAll(entries.map({ readDependency(_x.key, _x.value) }))
+        return result
+    }
+
+    static readDependency(String key, Object value) -> Dependency {
+        if (!value || !value.class.isOfType(String.class)) throw Exception("Invalid package dependency: expected a string")
+        return DependencyService.getDependencyFromKeyValue(key, (String)value)
+    }
+
+    static readBinaries(Object input) -> PackageBinary[] {
+        let result = Array<PackageBinary>()
+        if (input && input.class.isOfType(HashMap.class)) {
+            let HashMap<String, Object> entries = (HashMap<String, Object>)input
+            entries.forEach({ result.add(readBinary(_x.key, _x.value)) })
+        } else if (input && input.class.isOfType(String.class)) {
+            result.add(PackageBinary((String)input))
+        }
+        return result
+    }
+
+    static readBinary(String key, Object value) -> PackageBinary {
+        if (!value) return PackageBinary(key)
+        if (!value.class.isOfType(String.class)) throw Exception("Invalid package binary: expected a string")
+        return PackageBinary(key, (String)value)
     }
 }
