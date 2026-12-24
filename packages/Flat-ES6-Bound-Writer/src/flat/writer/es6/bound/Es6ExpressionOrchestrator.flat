@@ -434,6 +434,29 @@ class {
         return Es6CodeResult(code: operation)
     }
 
+    // Unconstrained parameters can upcast only to the registered root. Erased
+    // storage can supply JS scalars here, while references still own their slot.
+    genericRootEquality(BoundCallExpression expression) -> Bool {
+        let target = expression.target
+        if (target.name != "equals" || target.asyncFunction || target.externalName ||
+            target.returnType.value() != SemanticTypes.boolType().value()) return false
+        // Lambda calls can carry the same checked upcast directly on the call.
+        var TypeConversion upcast = expression.receiverConversion
+        if (expression.receiver.class.isOfType(BoundConversionExpression.class)) {
+            let converted = (BoundConversionExpression)expression.receiver
+            if (converted.semanticType.value() == target.receiverType().value()) upcast = converted.conversion
+        }
+        if (!upcast || upcast.conversionKind != "reference-upcast" || !upcast.implicit) return false
+        let sourceType = upcast.fromType
+        if (sourceType.kind() != "generic-parameter") return false
+        let genericSource = (GenericParameterSemanticType)sourceType
+        if (genericSource.constraint != null || upcast.toType.value() != target.receiverType().value()) return false
+        let parameters = target.parameterTypes()
+        return parameters.count == 1 && target.optionalParameterCount == 0 && !target.lazyAt(0) &&
+            parameters.first.kind() == "nullable" &&
+            ((NullableSemanticType)parameters.first).underlyingType.value() == upcast.toType.value()
+    }
+
     emitCall(BoundCallExpression expression) -> Es6CodeResult {
         if (expression.safeAccess) return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
             "es6.unlowered-safe-call", "Safe call requires target-independent lowering"))
@@ -486,6 +509,12 @@ class {
             }
             let receiver = emit(expression.receiver)
             if (!receiver.emitted) return receiver
+            if (genericRootEquality(expression)) {
+                // Capture in source order once, without touching wrapper classes during initialization.
+                let dispatch = calls.emitInstanceCall("self", name, "other")
+                return Es6CodeResult(code: "((self, other) => typeof self === 'string' || typeof self === 'number' || " +
+                    "typeof self === 'boolean' ? self === other : " + dispatch + ")(" + receiver.requireCode() + ", " + argumentText + ")")
+            }
             return selectedCall(expression, calls.emitInstanceCall(receiver.requireCode(), name, argumentText))
         }
         return Es6CodeResult(diagnostic: Es6BackendDiagnostic(

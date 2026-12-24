@@ -24,6 +24,9 @@ testable class {
             [TypeConversions.classify(other, other)])
         let emitted = Es6ExpressionOrchestrator().emit(call)
         expect(emitted.emitted).toBe(true)
+        let direct = BoundCallExpression(f.range(), target.returnType, target, receiver.value, [argument],
+            [TypeConversions.classify(other, other)], receiverConversion: receiver.conversion)
+        expect(Es6ExpressionOrchestrator().emit(direct).requireCode()).toBe(emitted.requireCode())
         let slot = Es6NameMangler.mangle(target.identity.declaration.value)
         execute("let events = '', a, b; globalThis.left=()=>{events+='L';return a}; globalThis.right=()=>{events+='R';return b};\n" +
             "function check(x,y,want,order='LR'){a=x;b=y;events='';const got=" + emitted.requireCode() +
