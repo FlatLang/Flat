@@ -137,6 +137,35 @@ class Main {
 '''
         self.check(scoped, extra=extra, expected='42 41\n')
 
+    def test_block_filter_inputs(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let hit = Item(1).filter({
+            let type = _.type
+            return type != Item.Type.WHITESPACE && type != Item.Type.COMMENT
+        })
+        external js { console.log(#{hit}); }
+    }
+}
+'''
+        item = '''package probe
+data class Item {
+    visible Int type
+    public filter(keep(Item x) -> Bool) -> Bool { return keep(this) }
+    class Type {
+        visible static Int WHITESPACE = 6
+        visible static Int COMMENT = 5
+    }
+}
+'''
+        self.check(source, support=item, expected='true\n')
+        self.check(source.replace('Item(1)', 'Item(6)'), support=item, expected='false\n')
+        for bad in ('_.missing', '_.type.type'):
+            self.check(source.replace('_.type', bad),
+                       ('type.call-no-match', "No overload of 'filter'", (4, 19, 7, 11),
+                        (14, 46 if bad == '_.missing' else 48)), support=item)
+
     def test_nullable_filter_predicate(self):
         source = '''package probe
 class Main {
