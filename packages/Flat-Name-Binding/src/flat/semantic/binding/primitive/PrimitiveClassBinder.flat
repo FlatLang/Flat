@@ -1921,6 +1921,7 @@ class {
         let declarations = declarationContext ? declarationContext.visibleCandidates("Array") : null
         if (!declarations || declarations.isEmpty) return expression(syntax, receiver, fields, locals)
         let declaration = declarationContext.resolve("Array", syntax.range)
+        if (!declarationContext.isArrayDeclaration(declaration)) return expression(syntax, receiver, fields, locals)
         let owner = UserClassSemanticType(declaration)
         let published = constructors.filter((candidate) => candidate.callableKind.value == "constructor" &&
             candidate.ownerType.value() == owner.value() && candidate.ownerGenericDeclaration)

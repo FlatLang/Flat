@@ -110,7 +110,7 @@ class {
             let implementation = hierarchy.arrayImplementation(instance)
             if (implementation == null) return value
             instance = implementation
-        } else if (instance.declarationType.declarationIdentity.name != "Array") return value
+        } else if (!context || !context.isArrayDeclaration(instance.declarationType.declarationIdentity)) return value
         if (instance.typeArguments().count != 1) return value
         let element = instance.typeArguments().first
         var BoundExpression input = storage
@@ -259,9 +259,9 @@ class {
     // Only positional constructor literals reach this path. Project their already
     // bound elements, never an array reference or the syntax producing an effect.
     static constructorStorage(BoundExpression argument, GenericInstanceSemanticType destination,
-        TypeHierarchyComponent? hierarchy) -> BoundExpression {
+        TypeHierarchyComponent? hierarchy, PrimitiveResolvedDeclarationContext context) -> BoundExpression {
         if (!argument.class.isOfType(BoundArrayExpression.class) || !hierarchy ||
-            destination.declarationType.declarationIdentity.name != "Array" || destination.typeArguments().count != 1)
+            !context.isArrayDeclaration(destination.declarationType.declarationIdentity) || destination.typeArguments().count != 1)
             return argument
         let element = destination.typeArguments().first
         let storage = (BoundArrayExpression)argument
@@ -326,7 +326,7 @@ class {
                     try {
                         let destination = arrayStorageType(required)
                         let input = candidate.callableKind.value == "constructor" ?
-                            constructorStorage(argument, (GenericInstanceSemanticType)destination, hierarchy) : argument
+                            constructorStorage(argument, (GenericInstanceSemanticType)destination, hierarchy, context) : argument
                         adapted.add(materializeArrayLiteral(sourceArguments[index], input,
                             destination, callables, hierarchy, context, enclosingReceiver))
                     } catch (Exception error) {

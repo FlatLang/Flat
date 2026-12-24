@@ -43,6 +43,14 @@ class {
 
     public candidates(String qualifiedName) -> DeclarationIdentity[] => lookup.candidates(qualifiedName)
 
+    // Use the selected signature's declaration, not the caller's visible Array.
+    // The compact flat/Array contract is also used by standalone sources.
+    public isArrayDeclaration(DeclarationIdentity identity) -> Bool {
+        let entry = lookup.declaration(identity)
+        return entry && entry.syntax && !entry.syntax.enclosingPath && (entry.qualified == "flat/datastruct/list/Array" ||
+            entry.qualified == "flat/Array")
+    }
+
     /** Match a class first, otherwise expand exactly the admitted namespace, as Flat imports do. */
     importCandidates(String importedName, SourceRange? importRange = null) -> DeclarationIdentity[] {
         if (importedName.contains(".")) return nestedImportCandidates(importedName, importRange)

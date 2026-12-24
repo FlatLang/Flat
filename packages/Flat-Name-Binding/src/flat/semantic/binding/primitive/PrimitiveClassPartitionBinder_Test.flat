@@ -6799,8 +6799,10 @@ testable class {
             stream.emit("start")
             syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
         }
-        let units = PrimitiveClassPartitionBinder().bind(syntaxes, snapshot).typeUnits()
-        let initializer = units.last.fieldUnits().first.initializer
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, syntaxes)
+        ]).typeUnits()
+        let initializer = units.firstOrNull({ _.identity.name == "Value" }).fieldUnits().first.initializer
         expect(initializer.expressionKind()).toBe("call")
         expect(initializer.semanticType.kind()).toBe("generic-instance")
     }

@@ -406,7 +406,12 @@ testable class {
         let syntax = PrimitiveClassSyntax(range, "String", null, null, PrimitiveFieldSyntax[],
             PrimitiveConstructorSyntax(range, PrimitiveFunctionParameterSyntax[], PrimitiveStatementSyntax[]),
             PrimitiveFunctionSyntax[])
-        let source = PrimitiveSourceBindingContext("flat", range.snapshot, [syntax])
+        let arrayRange = SourceRange(range.snapshot, 100, 101,
+            Location(lineNumber: 2, column: 1), Location(lineNumber: 2, column: 12))
+        let array = PrimitiveClassSyntax(arrayRange, "Array", null, null, PrimitiveFieldSyntax[],
+            PrimitiveConstructorSyntax(arrayRange, PrimitiveFunctionParameterSyntax[], PrimitiveStatementSyntax[]),
+            PrimitiveFunctionSyntax[])
+        let source = PrimitiveSourceBindingContext("flat", range.snapshot, [syntax, array])
         return PrimitiveResolvedDeclarationContext(source, [source])
     }
 
@@ -507,7 +512,7 @@ testable class {
         expect((arrayNode(native.expression)).elementValues().count).toBe(0)
         let constructor = arrayStorageConstructor(range)
         let required = GenericInstanceSemanticType(constructor.ownerType, [SemanticTypes.stringType()])
-        let declared = binder.bind(syntax, required, callables: [constructor])
+        let declared = binder.bind(syntax, required, callables: [constructor], declarationContext: arrayTextContext(range))
         expect(declared.succeeded).toBe(true)
         let call = (BoundCallExpression)declared.expression
         expect(call.semanticType.value()).toBe(required.value())
@@ -696,12 +701,12 @@ testable class {
         let constructor = arrayStorageConstructor(range)
         let required = GenericInstanceSemanticType(constructor.ownerType, [SemanticTypes.stringType()])
         let syntax = PrimitiveArraySyntax(range, [PrimitiveLiteralSyntax(range, Token.Type.STRING, "\"value\"")])
-        let missing = PrimitiveExpressionBinder().bind(syntax, required)
+        let missing = PrimitiveExpressionBinder().bind(syntax, required, declarationContext: arrayTextContext(range))
         expect(missing.succeeded).toBe(false)
         let wrong = CallableSignature(constructor.identity, "Array", CallableKind("constructor"),
             [ArraySemanticType(SemanticTypes.intType()), SemanticTypes.intType()], constructor.ownerType,
             constructor.ownerType, ownerGenericDeclaration: constructor.ownerGenericDeclaration)
-        let invalid = PrimitiveExpressionBinder().bind(syntax, required, callables: [wrong])
+        let invalid = PrimitiveExpressionBinder().bind(syntax, required, callables: [wrong], declarationContext: arrayTextContext(range))
         expect(invalid.succeeded).toBe(false)
     }
 
