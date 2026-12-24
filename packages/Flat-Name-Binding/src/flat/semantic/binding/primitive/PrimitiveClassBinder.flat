@@ -2547,7 +2547,10 @@ class {
                 declarationContext.visibleCandidates(((PrimitiveReferenceSyntax)value.receiver).name, value.receiver.range).isEmpty
             if (!lexicalOwner && value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let ownerName = ((PrimitiveReferenceSyntax)value.receiver).name
-                if (staticOwnerAvailable(ownerName, fields, locals)) {
+                // A positional call can wrap a named call on the same getter.
+                // Bind the bare receiver as a value before trying a type qualifier.
+                if (staticOwnerAvailable(ownerName, fields, locals) &&
+                    !(receiver && constructors.any({ implicitProperty(_, ownerName, receiver) }))) {
                     var CallableSignature[] staticCandidates = qualifiedStaticMethods(ownerName, value)
                     // File siblings and nested classes are children of this exact
                     // lexical owner. Do not infer a native numeric result for them.
@@ -3450,11 +3453,7 @@ class {
                     value.range, field.semanticType, receiver, field.name, field.identity
                 )
             }
-            let properties = constructors.filter((candidate) =>
-                candidate.callableKind.value == "instance-method" && receiver &&
-                candidate.ownerType.value() == receiver.semanticType.value() &&
-                candidate.name == value.name && candidate.parameterTypes().isEmpty
-            )
+            let properties = constructors.filter({ implicitProperty(_, value.name, receiver) })
             if (properties.isNotEmpty) {
                 let resolution = OverloadResolver.resolve(
                     value.name, properties, receiver.semanticType,
@@ -4811,6 +4810,11 @@ class {
         if (!parent || publishedFields.any((field) => field.staticField && field.name == access.memberName &&
             field.canonicalOwner().value == parent.value)) return null
         return declarationContext.nestedOwner(parent, access.memberName, access.range)
+    }
+
+    implicitProperty(CallableSignature candidate, String name, BoundReferenceExpression? receiver) -> Bool {
+        return receiver && candidate.name == name && candidate.callableKind.value == "instance-method" &&
+            candidate.ownerType.value() == receiver.semanticType.value() && candidate.parameterTypes().isEmpty
     }
 
     staticOwnerAvailable(String name, BoundFieldUnit[] fields, LocalBinding[] locals) -> Bool {
