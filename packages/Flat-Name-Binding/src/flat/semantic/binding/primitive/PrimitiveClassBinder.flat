@@ -2350,8 +2350,7 @@ class {
             if (value.namedArgumentValues().isNotEmpty) {
                 if (!value.safeAccess && value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                     let ownerName = ((PrimitiveReferenceSyntax)value.receiver).name
-                    if (ownerName != "this" && staticOwnerAvailable(ownerName, fields, locals) &&
-                        !implicitInstanceCandidates(ownerName, receiver).any({ _.parameterTypes().isEmpty }) &&
+                    if (ownerName != "this" && staticOwnerAvailable(ownerName, fields, locals, receiver) &&
                         (!declarationContext || (!declarationContext.importedOwner(ownerName, value.receiver.range, false) &&
                             declarationContext.visibleCandidates(ownerName, value.receiver.range).isNotEmpty))) {
                         let statics = qualifiedStaticMethods(ownerName, value)
@@ -2599,8 +2598,7 @@ class {
                 let ownerName = ((PrimitiveReferenceSyntax)value.receiver).name
                 // A positional call can wrap a named call on the same getter.
                 // Bind the bare receiver as a value before trying a type qualifier.
-                if (staticOwnerAvailable(ownerName, fields, locals) &&
-                    !(receiver && constructors.any({ implicitProperty(_, ownerName, receiver) }))) {
+                if (staticOwnerAvailable(ownerName, fields, locals, receiver)) {
                     var CallableSignature[] staticCandidates = qualifiedStaticMethods(ownerName, value)
                     // File siblings and nested classes are children of this exact
                     // lexical owner. Do not infer a native numeric result for them.
@@ -3227,7 +3225,7 @@ class {
             let value = (PrimitiveClassNameSyntax)syntax
             if (declarationContext && value.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let reference = (PrimitiveReferenceSyntax)value.receiver
-                if (staticOwnerAvailable(reference.name, fields, locals) &&
+                if (staticOwnerAvailable(reference.name, fields, locals, receiver) &&
                     !classParameters.any({ _.name == reference.name }) &&
                     declarationContext.visibleCandidates(reference.name, reference.range).isNotEmpty) {
                     let owner = declarationContext.resolve(reference.name, reference.range)
@@ -3511,22 +3509,26 @@ class {
                     value.range, field.semanticType, receiver, field.name, field.identity
                 )
             }
-            let properties = constructors.filter({ implicitProperty(_, value.name, receiver) })
-            if (properties.isNotEmpty) {
-                let resolution = OverloadResolver.resolve(
-                    value.name, properties, receiver.semanticType,
-                    SemanticType[], value.range
-                )
-                if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
-                let target = resolution.selected
-                let checked = CallTypeChecker.check(
-                    target, receiver.semanticType, SemanticType[], value.range
-                )
+            let properties = implicitProperties(value.name, receiver)
+            if (receiver && properties.isNotEmpty) {
+                let owner = properties.first.ownerType
+                let lexical = boundType
+                var BoundReferenceExpression self = receiver
+                if (owner && lexical && classParameters.isNotEmpty && owner.value() != receiver.semanticType.value() &&
+                    receiver.semanticType.value() == lexical.value()) {
+                    self = BoundReferenceExpression(value.range, selfType(lexical), receiver.name, receiver.symbolIdentity)
+                }
+                let resolution = OverloadResolver.resolve(value.name, properties, self.semanticType,
+                    SemanticType[], value.range, typeHierarchy)
+                if (!resolution.resolved) throw PrimitiveContextBindingException(BindingDiagnostic(
+                    "binding.ambiguous-member", "Ambiguous getter '#{value.name}'",
+                    SyntaxIslandIdentity(value.range.snapshot, "getter", value.range.startTokenIndex), value.range))
+                let checked = CallTypeChecker.check(resolution.selected, self.semanticType,
+                    SemanticType[], value.range, typeHierarchy)
                 if (!checked.valid) throw Exception(checked.diagnostic.message)
-                return BoundCallExpression(
-                    value.range, checked.semanticType, target, receiver,
-                    BoundExpression[], checked.argumentConversions()
-                )
+                return BoundCallExpression(value.range, checked.semanticType, checked.target, self,
+                    BoundExpression[], checked.argumentConversions(), receiverConversion: TypeConversions.classifyReceiver(
+                        self.semanticType, checked.target.receiverType(), typeHierarchy))
             }
             let staticProperties = lexicalStaticProperties(value.name)
             if (staticProperties.isNotEmpty) {
@@ -4111,7 +4113,7 @@ class {
         if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
             let access = (PrimitiveMemberAccessSyntax)syntax
             if (declarationContext && !access.safeAccess && access.receiver.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
-                let nested = staticPathOwner(access.receiver, fields, locals)
+                let nested = staticPathOwner(access.receiver, fields, locals, receiver)
                 if (nested) {
                     let selected = publishedFields.firstOrNull((candidate) => candidate.staticField &&
                         candidate.name == access.memberName && candidate.canonicalOwner().value == nested.value)
@@ -4125,7 +4127,7 @@ class {
             }
             if (access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let ownerName = ((PrimitiveReferenceSyntax)access.receiver).name
-                if (staticOwnerAvailable(ownerName, fields, locals)) {
+                if (staticOwnerAvailable(ownerName, fields, locals, receiver)) {
                     let ownerIdentity = declarationContext && declarationContext.visibleCandidates(ownerName).isNotEmpty
                         ? declarationContext.resolve(ownerName, access.range) : null
                     if (access.memberName == "class") {
@@ -4855,30 +4857,59 @@ class {
         return BoundEvaluationExpression(range, checked.semanticType, setup, call)
     }
 
-    staticPathOwner(PrimitiveExpressionSyntax syntax, BoundFieldUnit[] fields, LocalBinding[] locals) -> DeclarationIdentity? => null {
+    staticPathOwner(PrimitiveExpressionSyntax syntax, BoundFieldUnit[] fields, LocalBinding[] locals,
+        BoundReferenceExpression? receiver) -> DeclarationIdentity? => null {
         if (syntax.class.isOfType(PrimitiveReferenceSyntax.class)) {
             let name = ((PrimitiveReferenceSyntax)syntax).name
-            if (!staticOwnerAvailable(name, fields, locals) || declarationContext.visibleCandidates(name).isEmpty) return null
+            if (!staticOwnerAvailable(name, fields, locals, receiver) || declarationContext.visibleCandidates(name).isEmpty) return null
             return declarationContext.resolve(name, syntax.range)
         }
         if (!syntax.class.isOfType(PrimitiveMemberAccessSyntax.class)) return null
         let access = (PrimitiveMemberAccessSyntax)syntax
         if (access.safeAccess) return null
-        let parent = staticPathOwner(access.receiver, fields, locals)
+        let parent = staticPathOwner(access.receiver, fields, locals, receiver)
         if (!parent || publishedFields.any((field) => field.staticField && field.name == access.memberName &&
             field.canonicalOwner().value == parent.value)) return null
         return declarationContext.nestedOwner(parent, access.memberName, access.range)
     }
 
-    implicitProperty(CallableSignature candidate, String name, BoundReferenceExpression? receiver) -> Bool {
-        let owner = candidate.ownerType
-        return receiver && owner && candidate.name == name && candidate.callableKind.value == "instance-method" &&
-            owner.value() == receiver.semanticType.value() && candidate.parameterTypes().isEmpty
+    // Use the same candidates for qualifier disambiguation and the eventual read.
+    // Keep lexical zero-argument methods; only exported getters cross an owner boundary.
+    implicitProperties(String name, BoundReferenceExpression? receiver) -> CallableSignature[] {
+        if (!receiver) return CallableSignature[]
+        let type = receiver.semanticType
+        let lookup = instanceLookup
+        let matching = lookup ? lookup.propertyCandidates(name, constructors) :
+            constructors.filter((candidate) => candidate.name == name &&
+                candidate.callableKind.value == "instance-method" && candidate.parameterTypes().isEmpty)
+        if (matching.isEmpty) return matching
+        let local = matching.filter({ matchesOwner(_, type.value()) })
+        let hierarchy = typeHierarchy
+        let context = declarationContext
+        if (local.isNotEmpty || !hierarchy || !context) return local
+        let inherited = matching.filter((candidate) => {
+            let owner = candidate.ownerType
+            if (!owner) return false
+            let syntax = context.classFor(owner.declarationIdentity)
+            let origin = candidate.identity.declaration.syntaxIdentity
+            return syntax && syntax.methodValues().any((method) => method.propertyGetter && method.publicMethod &&
+                method.range.snapshot.value == origin.snapshot.value && method.range.startTokenIndex == origin.ordinal)
+        })
+        if (inherited.isEmpty) return local
+        if (type.kind() == "generic-instance") return appliedInstanceCandidates(
+            (GenericInstanceSemanticType)type, name, inherited, hierarchy)
+        let lexical = boundType
+        if (lexical && classParameters.isNotEmpty && type.value() == lexical.value()) {
+            return appliedInstanceCandidates(GenericInstanceSemanticType(lexical, classParameters), name, inherited, hierarchy)
+        }
+        return inheritedInstanceCandidates(type, name, inherited, hierarchy, context)
     }
 
-    staticOwnerAvailable(String name, BoundFieldUnit[] fields, LocalBinding[] locals) -> Bool {
+    staticOwnerAvailable(String name, BoundFieldUnit[] fields, LocalBinding[] locals,
+        BoundReferenceExpression? receiver) -> Bool {
         return !implicitCallbackReceiver(name) && !locals.any({ _.name == name }) &&
-            !fields.any({ _.name == name }) && lexicalStaticProperties(name).isEmpty
+            !fields.any({ _.name == name }) && lexicalStaticProperties(name).isEmpty &&
+            implicitProperties(name, receiver).isEmpty
     }
 
     qualifiedStaticMethods(String name, PrimitiveMemberCallSyntax value) -> CallableSignature[] {

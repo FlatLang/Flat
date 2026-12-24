@@ -309,6 +309,8 @@ testable class {
         let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
         expect(parsed.fieldValues().count).toBe(0)
         expect(parsed.methodValues().map({ _.name })).toBe(["first", "items", "size"])
+        expect(parsed.methodValues().first.publicMethod).toBe(true)
+        expect(parsed.methodValues()[1].publicMethod).toBe(false)
         let getter = parsed.methodValues()[1]
         expect(getter.propertyGetter).toBe(true)
         expect(getter.returnTypeName).toBe("Node[]")

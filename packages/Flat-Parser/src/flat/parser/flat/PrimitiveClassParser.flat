@@ -354,7 +354,7 @@ class {
                         range(propertyStart, end), propertyName,
                         PrimitiveFunctionParameterSyntax[], returnType, body,
                         staticMethod: staticProperty, lazyProperty: lazyProperty,
-                        propertyGetter: true,
+                        propertyGetter: true, publicMethod: visibleProperty || tokens[propertyStart].value == "public",
                         nativeReturnModifierRange: nativePropertyRange,
                         nativeArrayReturnModifierRange: nativeArrayPropertyRange
                     ))

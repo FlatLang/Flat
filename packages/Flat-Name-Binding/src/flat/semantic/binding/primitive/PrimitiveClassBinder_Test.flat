@@ -73,6 +73,45 @@ testable class {
         }
     }
 
+    async test `inherited implicit getter receives positional call around named call`() {
+        let sources = [
+            "class Text { public construct(visible Int count) {} public slice(Int start = 0, Int end = 0) -> Int { return count + start + end; } }",
+            "class Base { visible Text name => Text(7) }",
+            "class Reader extends Base { visible Int result => name.slice(name.slice(end: name.count)) }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inherited-getter-receiver:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            if (!reader) throw Exception("Missing Reader type")
+            let result = reader.functionUnits().firstOrNull({ _.name == "result" })
+            if (!result) throw Exception("Missing result getter")
+            let statement = result.statements().first
+            let returned = (BoundReturnStatement)statement
+            let call = (BoundCallExpression)returned.value
+            let owner = call.receiver
+            if (!owner) throw Exception("Missing slice receiver")
+            let selected = (BoundCallExpression)owner
+            let base = units.firstOrNull({ _.identity.name == "Base" })
+            if (!base) throw Exception("Missing Base type")
+            let getter = base.functionUnits().firstOrNull({ _.name == "name" })
+            if (!getter) throw Exception("Missing name getter")
+            let self = selected.receiver
+            if (!self) throw Exception("Missing getter receiver")
+            expect(selected.target.identity.declaration.value).toBe(getter.identity.value)
+            expect(self.semanticType.value()).toBe(reader.semanticType.value())
+            expect(call.target.name).toBe("slice")
+            expect(selected.target.name).toBe("name")
+        }
+    }
+
     async test `incompatible ancestor result rejects collection dispatch`() {
         let sources = collectionSources("Bool")
         for (index in 0..2) {
@@ -410,7 +449,9 @@ testable class {
             SemanticType[], other, other)
         let staticMethod = CallableSignature(SymbolIdentity(identity, "static"), "get", CallableKind("static-method"),
             SemanticType[], owner, owner)
-        let signatures = [first, unrelated, staticMethod, second]
+        let ownerless = CallableSignature(SymbolIdentity(identity, "function"), "get", CallableKind("function"),
+            SemanticType[], owner)
+        let signatures = [first, unrelated, staticMethod, second, ownerless]
         let lookup = PrimitiveInstanceLookup(signatures)
         let receiver = GenericInstanceSemanticType(owner, [SemanticTypes.stringType()])
         let initial = PrimitiveClassBinder.appliedInstanceCandidates(receiver, "get", signatures, null, lookup)
@@ -422,6 +463,11 @@ testable class {
         local[0] = CallableSignature(first.identity, "get", kind, [parameter], parameter, owner,
             ownerGenericDeclaration: declaration, dispatchIdentity: "settled")
         local.add(second)
+        local.add(ownerless)
+        let getters = lookup.propertyCandidates("get", local)
+        expect(getters.count).toBe(3)
+        expect(getters.any({ _.identity.value == ownerless.identity.value })).toBe(false)
+        expect(lookup.propertyCandidates("absent", local).isEmpty).toBe(true)
         let next = PrimitiveClassBinder.appliedInstanceCandidates(
             GenericInstanceSemanticType(owner, [SemanticTypes.boolType()]), "get", local, null, lookup)
         expect(next.count).toBe(3)

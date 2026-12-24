@@ -13,12 +13,39 @@ class {
         let entries = PrimitiveInstanceSlot[]
         var Int position
         for (signature in signatures) {
-            if (signature.callableKind.value == "instance-method") {
-                entries.add(PrimitiveInstanceSlot(signature.ownerType.value(), signature.name, position))
+            let owner = signature.ownerType
+            if (owner && signature.callableKind.value == "instance-method") {
+                entries.add(PrimitiveInstanceSlot(owner.value(), signature.name, position))
             }
             position++
         }
         slots = entries.sort({ _a.compareSlot(_b) })
+    }
+
+    /** The primary sort key is the name. Read only its range and any local
+     * appendices; ownership and visibility are decided by the lexical binder. */
+    public propertyCandidates(String name, CallableSignature[] current) -> CallableSignature[] {
+        var Int low = 0
+        var Int high = slots.count
+        while (low < high) {
+            let mid = low + (high - low) / 2
+            if (slots[mid].name.compareTo(name) < 0) low = mid + 1
+            else high = mid
+        }
+        let result = CallableSignature[]
+        while (low < slots.count && slots[low].name == name) {
+            let slot = slots[low]
+            let candidate = current[slot.position]
+            if (candidate.parameterTypes().isEmpty) result.add(candidate)
+            low++
+        }
+        var Int index = prefixCount
+        while (index < current.count) {
+            let candidate = current[index++]
+            if (candidate.name == name && candidate.callableKind.value == "instance-method" &&
+                candidate.parameterTypes().isEmpty) result.add(candidate)
+        }
+        return result
     }
 
     /** Read the caller's current signatures in publication order. Never retain
@@ -42,8 +69,9 @@ class {
         var Int index = prefixCount
         while (index < current.count) {
             let candidate = current[index++]
-            if (candidate.callableKind.value == "instance-method" && candidate.name == name &&
-                candidate.ownerType.value() == key) result.add(candidate)
+            let declaring = candidate.ownerType
+            if (declaring && candidate.callableKind.value == "instance-method" && candidate.name == name &&
+                declaring.value() == key) result.add(candidate)
         }
         return result
     }
