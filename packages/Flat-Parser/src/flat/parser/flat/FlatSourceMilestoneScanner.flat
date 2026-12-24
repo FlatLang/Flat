@@ -9,9 +9,8 @@ import flat/compiler/models
  * top-level type headers/bodies without retaining completed phases.
  */
 class {
-    var FlatSyntaxMilestoneScanner frontMatter
-    var FlatTopLevelTypeMilestoneScanner topLevelTypes
-    var Bool frontMatterComplete
+    var FlatSyntaxMilestoneScanner? frontMatter
+    var FlatTopLevelTypeMilestoneScanner? topLevelTypes
     visible var Bool finished
 
     visible Int retainedTokenCount =>
@@ -39,24 +38,26 @@ class {
     }
 
     acceptToken(Token token, Int tokenIndex) -> SyntaxIsland[] {
-        if (!frontMatterComplete) {
-            let islands = frontMatter.accept(token, tokenIndex)
-
-            if (frontMatter.finished) {
-                frontMatterComplete = true
-                topLevelTypes = FlatTopLevelTypeMilestoneScanner(
-                    snapshot,
-                    maxTypeHeaderTokens,
-                    frontMatter.nextOrdinal
-                )
-                islands.addAll(topLevelTypes.accept(token, tokenIndex))
-                frontMatter = null
+        let front = frontMatter
+        if (front) {
+            let islands = front.accept(token, tokenIndex)
+            if (front.finished) {
+                let types = beginTypes(front.nextOrdinal)
+                islands.addAll(types.accept(token, tokenIndex))
             }
-
             return islands
         }
 
-        return topLevelTypes.accept(token, tokenIndex)
+        let types = topLevelTypes
+        if (!types) throw Exception("Missing active top-level scanner")
+        return types.accept(token, tokenIndex)
+    }
+
+    beginTypes(Int ordinal) -> FlatTopLevelTypeMilestoneScanner {
+        let types = FlatTopLevelTypeMilestoneScanner(snapshot, maxTypeHeaderTokens, ordinal)
+        topLevelTypes = types
+        frontMatter = null
+        return types
     }
 
     public end() -> SyntaxIsland[] {
@@ -73,18 +74,16 @@ class {
     finishSource() -> SyntaxIsland[] {
         let islands = SyntaxIsland[]
 
-        if (!frontMatterComplete) {
-            islands.addAll(frontMatter.end())
-            frontMatterComplete = true
-            topLevelTypes = FlatTopLevelTypeMilestoneScanner(
-                snapshot,
-                maxTypeHeaderTokens,
-                frontMatter.nextOrdinal
-            )
-            frontMatter = null
+        let front = frontMatter
+        if (front) {
+            islands.addAll(front.end())
+            beginTypes(front.nextOrdinal)
         }
 
-        islands.addAll(topLevelTypes.end())
+        let types = topLevelTypes
+        if (!types) throw Exception("Missing active top-level scanner")
+        islands.addAll(types.end())
+        topLevelTypes = null
         finished = true
         return islands
     }

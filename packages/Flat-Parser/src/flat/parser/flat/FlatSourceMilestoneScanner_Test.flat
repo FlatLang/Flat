@@ -48,6 +48,32 @@ testable class {
         }
     }
 
+    async test `front matter alone publishes once at EOF and cancellation discards it`() {
+        let tokens = lex("package flat/test")
+        let complete = scanner()
+        let cancelled = scanner()
+        var Int index
+        for (token in tokens) {
+            expect(complete.accept(token, index).count).toBe(0)
+            cancelled.accept(token, index)
+            index++
+        }
+
+        expect(cancelled.retainedTokenCount > 0).toBe(true)
+        cancelled.cancel()
+        expect(cancelled.retainedTokenCount).toBe(0)
+        expect(cancelled.end().count).toBe(0)
+        expect(cancelled.accept(tokens[0], index).count).toBe(0)
+
+        let islands = complete.end()
+        expect(islands.count).toBe(1)
+        expect(islands[0].class).toBe(PackageSyntaxIsland.class)
+        expect(islands[0].identity.ordinal).toBe(0)
+        expect(complete.finished).toBe(true)
+        expect(complete.retainedTokenCount).toBe(0)
+        expect(complete.end().count).toBe(0)
+    }
+
     async test `coordinates stable source ordered milestones`() {
         let source = "|
             package flat/test
