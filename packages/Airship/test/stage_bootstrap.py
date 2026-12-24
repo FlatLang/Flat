@@ -952,9 +952,9 @@ def verify_resolution(log, expected, runtime='flat'):
 LIFECYCLE_SOURCE = 'packages/Airship/src/flat/airship/Airship_Test.flat'
 # Frozen consumer source reviewed for these three literal compiler probes. A
 # source change requires an explicit inventory review, never automatic discovery.
-# Reviewed f106e94c6..93f66ec6f: CLI inheritance and absent-runtime assertions
-# leave all three probes, their argv, output checks and finally cleanup unchanged.
-LIFECYCLE_SOURCE_SHA256 = '5a1c038f9e1ffcf333fe606dcd200047ec2c087f8f037ad135ef41a22568d0e0'
+# Reviewed 4cae83327..cc4bddec1: CLI, JSON and workspace tests leave the
+# three lifecycle probes, their argv, output checks and finally cleanup unchanged.
+LIFECYCLE_SOURCE_SHA256 = '010dd862c1a68258f86ed4083ca94e5fce733daff3b0489aff38c1df03bf4b17'
 LIFECYCLE_SCRIPTS = (
     'process.exit(0);',
     "const fs=require('fs'); if(fs.readFileSync(process.argv[2],'utf8')!=='committed') process.exit(9); process.exit(7);",
