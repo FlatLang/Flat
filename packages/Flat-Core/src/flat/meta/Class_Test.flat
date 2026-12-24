@@ -139,9 +139,7 @@ testable class {
         let Function? constructor = functions.firstWhere({ _.name == "construct" })
         if (!constructor) { throw NullAccessException("Missing construct") }
 
-        let Object[] args = ["test", "bob"]
-        let actual = constructor.callStatic(TestClass.class, args)
-        expect(actual).toBe(TestClass("test", "bob"))
+        expect(constructor.callStatic(TestClass.class, ["test", "bob"])).toBe(TestClass("test", "bob"))
     }
 }
 
