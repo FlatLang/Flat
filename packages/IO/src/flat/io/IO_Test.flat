@@ -10,6 +10,25 @@ testable class {
         expect(File.EXECUTED_FILE.getParent().normalizedLocation).toBe(File.EXECUTED_DIRECTORY.normalizedLocation)
     }
 
+    test `file suffixes ignore dots in parent directories`() {
+        let file = File("dir.with.dots/HelloWorld")
+        expect(file.rootName).toBe("HelloWorld")
+        expect(file.extension).toBe("")
+        expect(file.extensionName).toBe("")
+    }
+
+    test `file suffixes use the last dot including a leading dot`() {
+        let hidden = File("folder/.hidden")
+        expect(hidden.rootName).toBe("")
+        expect(hidden.extension).toBe(".hidden")
+        expect(hidden.extensionName).toBe("hidden")
+
+        let archive = File("folder.a/name.tar.gz")
+        expect(archive.rootName).toBe("name.tar")
+        expect(archive.extension).toBe(".gz")
+        expect(archive.extensionName).toBe("gz")
+    }
+
     test `extension segments preserve repeated and trailing dots`() {
         expect(File("folder.a/name.tar.gz").extensionNames).toBe(["tar", "gz"])
         expect(File("name.a..b.").extensionNames).toBe(["a", "", "b", ""])
