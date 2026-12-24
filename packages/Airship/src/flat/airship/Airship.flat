@@ -571,10 +571,11 @@ class {
     public getGitProtocol() -> String => parent?.getGitProtocol() ?: (cliArgs.gitProtocolValueArg.value ?: "auto")
 
     public getWorkspacePackagesDirectory() -> File => null {
-        if (parent) return parent.getWorkspacePackagesDirectory()
+        let ancestor = parent
+        if (ancestor) return ancestor.getWorkspacePackagesDirectory()
         if (!cliArgs.useLinksArg.enabled) return null
 
-        var current = packageLocation
+        var File? current = packageLocation
 
         while (current) {
             let packages = current.getChild("packages")
@@ -588,8 +589,9 @@ class {
     }
 
     getRootParent() -> Airship => this {
-        if (parent) {
-            return parent.getRootParent()
+        let ancestor = parent
+        if (ancestor) {
+            return ancestor.getRootParent()
         }
     }
 

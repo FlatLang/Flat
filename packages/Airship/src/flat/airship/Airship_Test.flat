@@ -1235,6 +1235,24 @@ testable class {
         }
     }
 
+    test `workspace and root delegation read each parent once`() {
+        let root = Airship(["--use-links", "-t", "es6"])
+        let child = Airship(["-t", "es6"], root)
+        native var Int reads
+        external js {
+            const delegated = new Proxy(#{child}, {
+                get(target, key) {
+                    if (key === 'parent') #{reads}++;
+                    return target[key];
+                }
+            });
+            const directory = delegated.getWorkspacePackagesDirectory();
+            if (directory.normalizedLocation.chars.data !== #{root}.getWorkspacePackagesDirectory().normalizedLocation.chars.data ||
+                delegated.getRootParent() !== #{root}) throw new Error('Expected root workspace and parent');
+        }
+        expect(reads).toBe(2)
+    }
+
     test async `flat home only creates a missing leaf with a directory parent`() {
         let root = File(".airship-home-#{Time.currentTimeMillis}")
         root.mkdir()
