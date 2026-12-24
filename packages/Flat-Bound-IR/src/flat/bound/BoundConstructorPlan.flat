@@ -35,7 +35,8 @@ data class {
             throw Exception("Constructor plan requires exact entry, field stage, path and source evidence")
         }
         if (conditional) {
-            if (parentCall || !BoundConstructorTransfer.collect(preBaseStatements, transfers) || transfers.isEmpty)
+            if (parentCall || !BoundConstructorTransfer.collect(preBaseStatements, transfers,
+                linearPrefix: delegationPath.count > 1) || transfers.isEmpty)
                 throw Exception("Constructor decision requires terminal transfers without a direct base")
             for (transfer in transfers) {
                 let owner = transfer.target.ownerType

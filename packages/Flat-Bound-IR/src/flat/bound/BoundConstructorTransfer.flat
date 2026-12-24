@@ -9,10 +9,14 @@ data class extends BoundStatement {
 
     /** Only structured, exhaustive tails may transfer control. No edge can
      * escape a loop, cleanup or another execution owner. */
-    public static collect(BoundStatement[] values, BoundConstructorDelegation[] edges) -> Bool {
+    public static collect(BoundStatement[] values, BoundConstructorDelegation[] edges,
+        Bool linearPrefix = false) -> Bool {
         var Bool terminal
         for (statement in values) {
             if (terminal) throw Exception("Constructor transfer must end its branch")
+            // Only flattened linear callers contribute native setup. Plan safety
+            // checks opaque control and bindings; recursive arms stay strict.
+            if (linearPrefix && statement.class.isOfType(BoundExternalStatement.class)) continue
             if (statement.class.isOfType(BoundConstructorTransfer.class)) {
                 edges.add(((BoundConstructorTransfer)statement).edge)
                 terminal = true

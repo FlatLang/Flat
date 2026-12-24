@@ -20,6 +20,11 @@ testable class {
         expect(BoundConstructorTransfer.collect(lowered, edges)).toBe(true)
         expect(edges.count).toBe(2)
         expect(edges.first.parameterSlots()).toBe([1])
+        let nativeSetup = BoundExternalStatement(f.range(), "es6", [BoundExternalCodeSegment(f.range(), "chosen = true;")])
+        let mixed = BoundStatement[]
+        mixed.add(nativeSetup)
+        mixed.addAll(lowered)
+        expect(BoundConstructorTransfer.collect(mixed, BoundConstructorDelegation[], linearPrefix: true)).toBe(true)
         var Bool rejected
         try { BoundConstructorTransfer.collect([BoundIfStatement(f.range(), condition, [tail])], edges) }
         catch (Exception error) { rejected = true }
