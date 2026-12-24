@@ -436,25 +436,28 @@ class {
 
     // Unconstrained parameters can upcast only to the registered root. Erased
     // storage can supply JS scalars here, while references still own their slot.
-    genericRootEquality(BoundCallExpression expression) -> Bool {
+    genericRootEquality(BoundCallExpression expression, BoundExpression receiver) -> Bool {
         let target = expression.target
         if (target.name != "equals" || target.asyncFunction || target.externalName ||
             target.returnType.value() != SemanticTypes.boolType().value()) return false
         // Lambda calls can carry the same checked upcast directly on the call.
-        var TypeConversion upcast = expression.receiverConversion
-        if (expression.receiver.class.isOfType(BoundConversionExpression.class)) {
-            let converted = (BoundConversionExpression)expression.receiver
-            if (converted.semanticType.value() == target.receiverType().value()) upcast = converted.conversion
+        var TypeConversion? evidence = expression.receiverConversion
+        if (receiver.class.isOfType(BoundConversionExpression.class)) {
+            let converted = (BoundConversionExpression)receiver
+            if (converted.semanticType.value() == target.receiverType().value()) evidence = converted.conversion
         }
-        if (!upcast || upcast.conversionKind != "reference-upcast" || !upcast.implicit) return false
+        if (!evidence) return false
+        let upcast = evidence
+        if (upcast.conversionKind != "reference-upcast" || !upcast.implicit) return false
         let sourceType = upcast.fromType
         if (sourceType.kind() != "generic-parameter") return false
         let genericSource = (GenericParameterSemanticType)sourceType
         if (genericSource.constraint != null || upcast.toType.value() != target.receiverType().value()) return false
         let parameters = target.parameterTypes()
-        return parameters.count == 1 && target.optionalParameterCount == 0 && !target.lazyAt(0) &&
-            parameters.first.kind() == "nullable" &&
-            ((NullableSemanticType)parameters.first).underlyingType.value() == upcast.toType.value()
+        if (parameters.count != 1 || target.optionalParameterCount != 0 || target.lazyAt(0)) return false
+        let argumentType = parameters[0]
+        return argumentType.kind() == "nullable" &&
+            ((NullableSemanticType)argumentType).underlyingType.value() == upcast.toType.value()
     }
 
     emitCall(BoundCallExpression expression) -> Es6CodeResult {
@@ -500,16 +503,17 @@ class {
                 calls.emitConstructorCall(owner, argumentText, constructorName))
         }
         if (kind == "instance-method") {
-            if (!expression.receiver) {
+            let operand = expression.receiver
+            if (!operand) {
                 return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
                     "es6.call-receiver-missing",
                     "ES6 instance call requires a bound receiver",
                     expression.range
                 ))
             }
-            let receiver = emit(expression.receiver)
+            let receiver = emit(operand)
             if (!receiver.emitted) return receiver
-            if (genericRootEquality(expression)) {
+            if (genericRootEquality(expression, operand)) {
                 // Capture in source order once, without touching wrapper classes during initialization.
                 let dispatch = calls.emitInstanceCall("self", name, "other")
                 return Es6CodeResult(code: "((self, other) => typeof self === 'string' || typeof self === 'number' || " +
