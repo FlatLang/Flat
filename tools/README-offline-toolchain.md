@@ -1,7 +1,8 @@
 # Private offline Airship and Flat compiler pair
 
-This opt-in POSIX prototype needs Python 3, Node on `PATH`, and two trusted,
-already generated files in one workspace:
+This opt-in POSIX prototype needs Python 3, Node on `PATH` (tested with Node 20),
+and a trusted pair. To package it locally, start with these generated files in
+one workspace:
 
 - `packages/Airship/dist/airship.js`
 - `packages/Flat-Compiler/dist/es6/index.js`
@@ -23,12 +24,22 @@ private="$HOME/flat-private"
 mkdir "$private"
 pair="$private/pair-1"
 root="$private/installed"
-python3 "$tool" "$pair" package "$PWD"
 ```
 
-Record the printed pin separately at trusted packaging time. At installation,
-retrieve the expected pin from that independent record, not by hashing the
-incoming files or reading a pin shipped with them. For example, with a trusted
+For a local build, run `python3 "$tool" "$pair" package "$PWD"` and record
+the printed pin separately at trusted packaging time.
+
+Alternatively, the [compiler workflow](../.github/workflows/flat-compiler-test.yml)
+can export `flat-dev-pair-java-bootstrapped` after successful tests on a push to
+`master` with `FLAT_EXPORT_DEV_PAIR=true`. This is for development only, not a
+release or self-hosting evidence. Verify the origin (repository, revision and
+workflow run) separately; a matching pin verifies bytes, not origin. Never
+trust a run log alone. Skip `package`: extract only `airship.js` and `index.js`
+directly into the new `$pair` directory. Node reads them without execute bits.
+
+For either route, retrieve the expected pair pin from an independent trusted
+record, not by hashing the incoming files or reading a pin shipped with them.
+For example, with a trusted
 one-line record in `PIN_FILE`:
 
 ```sh
@@ -54,10 +65,11 @@ the host, and any project scripts before running them.
 
 ## Use and recover
 
-From a workspace with local dependencies and links prepared, for example:
+From a workspace with local dependencies and links prepared, run only after a
+successful build: a failed compile can leave an older output in place.
 
 ```sh
-python3 "$tool" "$root" airship --use-links -f packages/Interval install test -t es6
+python3 "$tool" "$root" airship --use-links -f packages/Interval install test -t es6 &&
 python3 "$tool" "$root" airship --use-links -f packages/Interval run test
 ```
 
