@@ -29,7 +29,7 @@ class {
         dependencyService.getDependenciesForSource(target, source).dependencies
             .filter({ _.isFlatPackage() })
             .map({ _.airship })
-            .filter({ _.package?.assets.isNotEmpty })
+            .filter({ _.package?.assets?.isNotEmpty ?: false })
             .flatMap(airship => airship.package.assets.map({ File(airship.packageLocation, _) }))
             .forEachParallel((asset) => {
                 let targetFile = File(targetDirectory, asset.name)
