@@ -3829,9 +3829,16 @@ class {
                         if (!namedArguments.any((argument) =>
                             names.skip(argumentIndex + 1).contains(argument.name)
                         )) break
-                        arguments.add(defaultArgument(
-                            target, argumentIndex, receiver, fields
-                        ))
+                        if (argumentIndex < parameters.count - target.optionalParameterCount)
+                            throw Exception("Missing named argument '#{names[argumentIndex]}'")
+                        if (target.lazyParameters().isNotEmpty)
+                            throw Exception("Named lazy calls cannot skip interior defaults")
+                        // The member path retains supplied inputs once, then binds each
+                        // default against the preceding converted parameter locals.
+                        return expression(PrimitiveMemberCallSyntax(value.range,
+                            PrimitiveReferenceSyntax(value.range, "this"), value.name,
+                            value.argumentValues(), namedArguments, suppressImplicitAwait: value.suppressImplicitAwait),
+                            receiver, fields, locals, requiredType)
                     }
                     argumentIndex++
                 }
@@ -4376,48 +4383,6 @@ class {
         return true
     }
 
-    defaultArgument(
-        CallableSignature target,
-        Int parameterIndex,
-        BoundReferenceExpression? receiver,
-        BoundFieldUnit[] fields
-    ) -> BoundExpression {
-        let owner = scopedTypeResolver && scopedTypeResolver.implementationOwner ?
-            scopedTypeResolver.implementationOwner : boundSyntax
-        if (!owner) throw Exception("Named call target '#{target.name}' has no source defaults")
-        let method = owner.methodValues().firstOrNull((candidate) =>
-            candidate.range.snapshot == target.identity.declaration.syntaxIdentity.snapshot &&
-            candidate.range.startTokenIndex == target.identity.declaration.syntaxIdentity.ordinal
-        )
-        if (!method) throw Exception(
-            "Named call target '#{target.name}' has no source defaults"
-        )
-        let parameter = method.parameterValues()[parameterIndex]
-        let defaultSource = parameter.defaultValue
-        if (defaultSource == null) throw Exception(
-            "Missing named argument '#{parameter.name}'"
-        )
-        let defaultLocals = LocalBinding[]
-        let parameters = method.parameterValues()
-        var Int index
-        while (index < parameterIndex) {
-            defaultLocals.add(LocalBinding(
-                parameters[index].name,
-                SymbolIdentity(target.identity.declaration, "parameter", index),
-                target.parameterTypes()[index]
-            ))
-            index++
-        }
-        if (defaultSource.class.isOfType(PrimitiveLambdaSyntax.class)) {
-            let bound = PrimitiveExpressionBinder().bind(
-                defaultSource, requiredType: target.parameterTypes()[parameterIndex],
-                locals: defaultLocals, declarationContext: declarationContext
-            )
-            return bound.requireExpression()
-        }
-        return expression(defaultSource, receiver, fields, defaultLocals)
-    }
-
     static interfaceFailure(String code, String message, SourceRange? range) -> Exception {
         let site = range
         if (!site) return Exception(message)
@@ -4734,8 +4699,8 @@ class {
     /** Defaults belong to the selected declaration, never the caller's lexical receiver. */
     bindNamedDefault(CallableSignature target, PrimitiveExpressionSyntax syntax,
         BoundReferenceExpression retained, LocalBinding[] parameterLocals) -> BoundExpression {
-        let owner = declarationContext.classFor(target.ownerType.declarationIdentity)
-        let scope = declarationContext.scopeForSnapshot(syntax.range.snapshot)
+        let owner = defaultOwner(target)
+        let scope = declarationContext ? declarationContext.scopeForSnapshot(syntax.range.snapshot) : null
         let ownerFields = publishedFields.filter((field) =>
             field.canonicalOwner().value == target.ownerType.declarationIdentity.value)
         let scopedLocals = LocalBinding[]:addAll(parameterLocals)
@@ -4764,11 +4729,21 @@ class {
         }
     }
 
+    defaultOwner(CallableSignature target) -> PrimitiveClassSyntax? => null {
+        let type = target.ownerType
+        if (!type) return null
+        if (declarationContext) return declarationContext.classFor(type.declarationIdentity)
+        if (!boundType || boundType.value() != type.value()) return null
+        return scopedTypeResolver && scopedTypeResolver.implementationOwner ?
+            scopedTypeResolver.implementationOwner : boundSyntax
+    }
+
     namedDefaultSyntax(CallableSignature target, Int index) -> PrimitiveExpressionSyntax? => null {
         let targetOwner = target.ownerType
-        if (!targetOwner || !declarationContext) return null
-        let owner = declarationContext.classFor(targetOwner.declarationIdentity)
+        if (!targetOwner) return null
+        let owner = defaultOwner(target)
         if (!owner) {
+            if (!declarationContext) return null
             let contract = declarationContext.interfaceFor(targetOwner.declarationIdentity)
             if (!contract) return null
             let member = interfaceMember(contract, target)
