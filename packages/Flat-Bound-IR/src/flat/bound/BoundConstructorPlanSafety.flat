@@ -6,6 +6,7 @@ import flat/semantic/types
 class extends BoundTreeLoweringPass {
     var String[] available = String[]
     var Int lambdaDepth
+    var Int remainingTransfers
     override public name() => "constructor-plan-safety"
     override public inputInvariant() => "selected-constructor-plan"
     override public outputInvariant() => "receiver-free-constructor-setup"
@@ -18,8 +19,10 @@ class extends BoundTreeLoweringPass {
             if (parameter.defaultValue) lowerExpression(parameter.defaultValue)
             available.add(parameter.identity.value)
         }
+        remainingTransfers = plan.branchEdges().count
         let output = BoundStatement[]
         for (statement in plan.preBaseStatements()) lowerStatement(statement, output)
+        if (remainingTransfers != 0) throw Exception("Constructor transfer count mismatch")
         if (plan.parentCall) lowerExpressions(plan.requireParentCall().argumentValues())
         for (call in plan.initializationCalls()) lowerExpressions(call.argumentValues())
     }
@@ -32,6 +35,10 @@ class extends BoundTreeLoweringPass {
     }
 
     override public lowerStatement(BoundStatement statement, BoundStatement[] output) {
+        if (statement.class.isOfType(BoundConstructorTransfer.class)) {
+            if (lambdaDepth != 0 || remainingTransfers == 0) throw Exception("Unexpected constructor transfer")
+            remainingTransfers--
+        }
         if (lambdaDepth == 0 && (statement.class.isOfType(BoundReturnStatement.class) ||
             statement.class.isOfType(BoundBreakStatement.class) ||
             statement.class.isOfType(BoundContinueStatement.class))) {

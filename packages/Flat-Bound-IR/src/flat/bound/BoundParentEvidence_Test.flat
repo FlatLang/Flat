@@ -5,6 +5,27 @@ import flat/semantic/types
 
 /** Missing semantic parent evidence is attributable without guessing an initializer. */
 testable class {
+    test `constructor decisions require exhaustive tails and preserve selected slots`() {
+        let f = BoundIR_TestFixture()
+        let owner = UserClassSemanticType(f.declaration("class", "Entry", 990))
+        let type = SemanticTypes.intType()
+        let target = CallableSignature(f.symbol("constructor", "Entry", 991), "Entry",
+            CallableKind("constructor"), [type, type], owner, owner, 2)
+        let edge = BoundConstructorDelegation(target, [BoundLiteralExpression(f.range(), type, "7")],
+            [TypeConversions.classify(type, type)], f.range(), [1])
+        let tail = BoundConstructorTransfer(edge)
+        let condition = BoundLiteralExpression(f.range(), SemanticTypes.boolType(), "true")
+        let edges = BoundConstructorDelegation[]
+        let lowered = CoreLanguageLoweringPass().lowerStatements([BoundIfStatement(f.range(), condition, [tail], [tail])])
+        expect(BoundConstructorTransfer.collect(lowered, edges)).toBe(true)
+        expect(edges.count).toBe(2)
+        expect(edges.first.parameterSlots()).toBe([1])
+        var Bool rejected
+        try { BoundConstructorTransfer.collect([BoundIfStatement(f.range(), condition, [tail])], edges) }
+        catch (Exception error) { rejected = true }
+        expect(rejected).toBe(true)
+    }
+
     test `static method slots survive lowering and cannot skip required inputs`() {
         let fixture = BoundIR_TestFixture()
         let owner = UserClassSemanticType(fixture.declaration("class", "Tools", 980))

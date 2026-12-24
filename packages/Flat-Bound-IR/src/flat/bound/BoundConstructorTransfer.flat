@@ -1,0 +1,33 @@
+package flat/bound
+
+/** Terminal pre-base edge. The selected entry owns allocation and all field stages. */
+data class extends BoundStatement {
+    public construct(visible BoundConstructorDelegation edge) {
+        super(edge.range)
+    }
+    override public unitKind() => "constructor-transfer"
+
+    /** Only structured, exhaustive tails may transfer control. No edge can
+     * escape a loop, cleanup or another execution owner. */
+    public static collect(BoundStatement[] values, BoundConstructorDelegation[] edges) -> Bool {
+        var Bool terminal
+        for (statement in values) {
+            if (terminal) throw Exception("Constructor transfer must end its branch")
+            if (statement.class.isOfType(BoundConstructorTransfer.class)) {
+                edges.add(((BoundConstructorTransfer)statement).edge)
+                terminal = true
+            } else if (statement.class.isOfType(BoundIfStatement.class)) {
+                let branch = (BoundIfStatement)statement
+                let left = collect(branch.thenValues(), edges)
+                let right = collect(branch.elseValues(), edges)
+                if (left != right) throw Exception("Constructor decision requires exhaustive branches")
+                terminal = left
+            } else if (statement.class.isOfType(BoundThrowStatement.class)) terminal = true
+            else if (!statement.class.isOfType(BoundLocalDeclarationStatement.class) &&
+                !statement.class.isOfType(BoundAssignmentStatement.class) &&
+                !statement.class.isOfType(BoundExpressionStatement.class))
+                throw Exception("Unsupported constructor decision setup")
+        }
+        return terminal
+    }
+}

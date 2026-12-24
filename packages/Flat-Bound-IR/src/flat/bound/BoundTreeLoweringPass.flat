@@ -49,7 +49,7 @@ abstract class extends BoundFunctionLoweringPass {
         return BoundConstructorPlan(plan.entry, plan.fieldInitializer,
             lowerStatements(plan.preBaseStatements()), parent ? BoundParentConstructorCall(parent.target,
                 lowerExpressions(parent.argumentValues()), parent.argumentConversions(), parent.range, parent.parameterSlots()) : null,
-            calls, plan.delegationPath(), plan.range, plan.parentAfterBody)
+            calls, plan.delegationPath(), plan.range, plan.parentAfterBody, plan.conditional)
     }
 
     public lowerParameters(BoundFunctionParameter[] parameters) -> BoundFunctionParameter[] {
@@ -79,7 +79,11 @@ abstract class extends BoundFunctionLoweringPass {
     }
 
     public lowerStatement(BoundStatement statement, BoundStatement[] output) {
-        if (statement.class.isOfType(BoundIfStatement.class)) {
+        if (statement.class.isOfType(BoundConstructorTransfer.class)) {
+            let edge = ((BoundConstructorTransfer)statement).edge
+            output.add(BoundConstructorTransfer(BoundConstructorDelegation(edge.target,
+                lowerExpressions(edge.argumentValues()), edge.argumentConversions(), edge.range, edge.parameterSlots())))
+        } else if (statement.class.isOfType(BoundIfStatement.class)) {
             Object castSource1 = statement
             BoundIfStatement value = (BoundIfStatement)castSource1
             output.add(BoundIfStatement(value.range, lowerExpression(value.condition),

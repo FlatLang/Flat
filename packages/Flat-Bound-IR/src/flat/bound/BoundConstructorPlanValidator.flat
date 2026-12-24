@@ -12,13 +12,15 @@ class {
         if (constructors.any((value) => value.constructorPlan == null)) {
             throw Exception("Constructor owner cannot mix raw and planned entries: " + identity.value)
         }
+        let complete = String[]
+        let visited = String[]
         let fieldIdentity = BoundConstructorPlan.fieldInitializerIdentity(identity)
         for (constructor in constructors) {
             let plan = constructor.constructorPlan
             if (plan.entry.ownerType.value() != owner.value() ||
                 plan.fieldInitializer.value != fieldIdentity.value ||
-                (parent != null) != (plan.parentCall != null) ||
-                (parent && plan.requireParentCall().target.ownerType.value() != parent.value())) {
+                (!plan.conditional && (parent != null) != (plan.parentCall != null)) ||
+                (parent && !plan.conditional && plan.requireParentCall().target.ownerType.value() != parent.value())) {
                 throw Exception("Constructor plan requires exact owner and direct parent: " + constructor.identity.value)
             }
             let expectedOptional = constructor.parameterValues().filter((parameter) => parameter.defaultValue != null).count
@@ -26,6 +28,7 @@ class {
                 plan.entry.parameterTypes().count != constructor.parameterValues().count) {
                 throw Exception("Constructor plan entry signature does not match published parameters")
             }
+            if (plan.conditional) validateEdges(plan, constructors, visited, complete)
             let path = plan.delegationPath()
             var Int pathIndex
             for (step in path) {
@@ -33,6 +36,8 @@ class {
                 if (selected.count != 1) {
                     throw Exception("Constructor plan path target is not published: " + step.value)
                 }
+                if (selected.first.constructorPlan.conditional != plan.conditional)
+                    throw Exception("Constructor decision suffix mismatch")
                 let suffix = selected.first.constructorPlan.delegationPath()
                 if (suffix.count != path.count - pathIndex) throw Exception("Constructor delegation suffix mismatch")
                 var Int suffixIndex
@@ -80,5 +85,29 @@ class {
                 }
             }
         }
+    }
+
+    // Visit each selected entry once, not once per path through a diamond.
+    static validateEdges(BoundConstructorPlan plan, BoundFunctionUnit[] constructors,
+        String[] visited, String[] complete) {
+        let key = plan.entry.identity.declaration.value
+        if (complete.contains(key)) return
+        if (visited.contains(key)) throw Exception("Cyclic constructor delegation in " + key)
+        visited.add(key)
+        for (edge in plan.branchEdges()) {
+            let matches = constructors.filter({ _.identity.value == edge.target.identity.declaration.value })
+            if (matches.count != 1) throw Exception("Constructor transfer target is not published")
+            let next = matches.first.constructorPlan
+            if (edge.target.optionalParameterCount != next.entry.optionalParameterCount ||
+                edge.target.parameterTypes().count != next.entry.parameterTypes().count)
+                throw Exception("Constructor transfer signature mismatch")
+            var Int index
+            for (parameter in next.entry.parameterTypes()) {
+                if (parameter.value() != edge.target.parameterTypes()[index++].value())
+                    throw Exception("Constructor transfer parameter mismatch")
+            }
+            validateEdges(next, constructors, visited, complete)
+        }
+        complete.add(key)
     }
 }
