@@ -62,6 +62,32 @@ class UnitDelegation(unittest.TestCase):
         self.check(model.replace('BODY', 'let slot = functionUnit.parentConstructorCall.parameterSlots()'), None,
                    "No overload of 'parameterSlots'", main_source=MAIN)
 
+    def test_metadata(self):
+        source = harness.WRITER.with_name('Es6UnitOrchestrator.flat').read_text()
+        branch = source.split('metadataKind == "implements" })', 1)[1].split('result += owner', 1)[0]
+        model = '''package probe
+class Identity { public construct(visible Int value) {} }
+class Entry { public construct(visible Identity? declarationIdentity = null) {} }
+class Renderer {
+    public metadataLiteral(Int value) -> Int { return value }
+    public collect(Entry[] implemented) -> Int[] {
+BODY
+        return identityValues
+    }
+}
+'''
+        main = '''package probe
+class Main {
+    public static main() {
+        let ids = Renderer().collect([Entry(Identity(7)), Entry(), Entry(Identity(3))])
+        external { console.log(#{ids}.join(',')); }
+    }
+}
+'''
+        self.check(model.replace('BODY', branch.replace('String[]', 'Int[]')), '7,3\n', main_source=main)
+        self.check(model.replace('BODY', 'let identityValues = [implemented[0].declarationIdentity.value]'),
+                   None, "Unknown member 'value'", main_source=main)
+
     def test_factory_parent(self):
         source = harness.WRITER.with_name('Es6UnitEmitter.flat').read_text()
         parameter = source.split('public emitConstructorFactory(', 1)[1].split(',')[2].strip()
