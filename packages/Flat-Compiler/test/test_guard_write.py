@@ -83,6 +83,41 @@ class GuardWrite(unittest.TestCase):
             self.check(MAIN.replace('arg.enabled =', target + ' ='),
                        (code, target.split('.')[1], (6, 13, 6, 13 + len(target))))
 
+    def test_lexical_match_labels(self):
+        source = '''package probe
+class Main {
+    static Int PACKAGE_EXPECT_NAME = 1
+    static Int COMPONENT = 2
+    static Int FINISHED = 3
+    public static read(Int n) -> Int { external { console.log(#{n}); } return n }
+    public accept(Int state, Int COMPONENT) -> Int {
+        match read(state) {
+            PACKAGE_EXPECT_NAME => COMPONENT => return 7
+            FINISHED => return 9
+        }
+        return 0
+    }
+    public static main() {
+        let scanner = Main()
+        let a = scanner.accept(1, 4)
+        let b = scanner.accept(2, 4)
+        let c = scanner.accept(3, 4)
+        let d = scanner.accept(4, 4)
+        external js { console.log(#{a}, #{b}, #{c}, #{d}); }
+    }
+}
+'''
+        item = 'package probe\nclass Item { private static Int SECRET = 2 }\n'
+        expected = '1\n2\n3\n4\n7 0 9 7\n'
+        self.check(source, support=item, expected=expected)
+        self.check(source.replace('Int FINISHED', 'Long FINISHED'), support=item, expected=expected)
+        self.check(source.replace('PACKAGE_EXPECT_NAME =>', 'Item.SECRET =>'),
+                   ('binding.inaccessible-field', 'not visible', (9, 13, 9, 24), (55, 58)), support=item)
+        self.check(source.replace('COMPONENT =>', 'SECRET =>'),
+                   ('binding.unresolved-reference', 'SECRET', (9, 36, 9, 42), (57, 58)), support=item)
+        self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
+                   ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
+
     def test_canonical_text_match(self):
         source = '''package probe
 class Main {
