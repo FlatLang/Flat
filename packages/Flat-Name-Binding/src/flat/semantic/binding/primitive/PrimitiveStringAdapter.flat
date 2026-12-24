@@ -208,7 +208,8 @@ class {
         if (value.class.isOfType(BoundInterpolatedStringExpression.class) &&
             context.candidates("flat/operators/PlusOperator").isNotEmpty) {
             let segments = ((BoundInterpolatedStringExpression)value).segmentValues()
-            if (segments.any((part) => !part.literal() && declaredTextReference(part.expression.semanticType))) {
+            if (segments.any((part) => !part.literal() && (declaredTextReference(part.expression.semanticType) ||
+                nullableTextSegment(part.expression.semanticType, owner)))) {
                 var BoundExpression result
                 for (part in segments) {
                     var BoundExpression operand = part.literal() ? BoundLiteralExpression(part.range, SemanticTypes.stringType(),
@@ -217,6 +218,13 @@ class {
                     // turn primitive interpolation into a source-level scalar + overload.
                     if (operand.semanticType.kind() == "primitive") {
                         operand = BoundInterpolatedStringExpression(part.range, [part])
+                    }
+                    // Coalesce only a canonical String? segment. The bound coalescing
+                    // operator evaluates its left operand once and the fallback lazily.
+                    if (nullableTextSegment(operand.semanticType, owner)) {
+                        let absent = BoundLiteralExpression(part.range, SemanticTypes.stringType(), "\"null\"")
+                        operand = BoundBinaryExpression(part.range, owner, "?:", operand,
+                            wrap(absent, owner, context, callables, hierarchy))
                     }
                     if (!result) result = textOperand(operand, required, context, callables, hierarchy)
                     else {
@@ -417,6 +425,9 @@ class {
             candidate.returnType.value() == ownerType.value())
         return call("plus", candidates, receiver, [argument], context, callables, hierarchy, callRange: callRange)
     }
+
+    static nullableTextSegment(SemanticType type, UserClassSemanticType owner) -> Bool =>
+        type.kind() == "nullable" && ((NullableSemanticType)type).underlyingType.value() == owner.value()
 
     static declaredTextReference(SemanticType type) -> Bool => type.kind() == "generic-parameter" ||
         type.kind() == "user-class" || type.kind() == "generic-instance"
