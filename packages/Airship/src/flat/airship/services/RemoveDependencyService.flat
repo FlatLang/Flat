@@ -29,7 +29,7 @@ class {
     }
 
     public async removeDependency(String dependencyName, Bool purge = false) {
-        let dependency = dependencyService.getDependencyFromPackage(dependencyName, useLinks: false)
+        let dependency = DependencyService.getDependencyFromPackage(dependencyName, useLinks: false)
         let source = airship.cliArgs.sourceArg.enabled
             ? airship.requireSourceForPackage(airship.cliArgs.sourceValueArg.value)
             : airship.package.defaultSource
