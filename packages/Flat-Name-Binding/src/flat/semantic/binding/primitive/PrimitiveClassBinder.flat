@@ -2364,48 +2364,21 @@ class {
                         candidate.name == value.memberName
                     ) : null
                 let candidateReceiverType = declaredString ? declaredString.ownerType : owner.semanticType
-                // A fully supplied, declaration-order named suffix needs no
-                // default or reorder setup. Specialize the generic receiver before
-                // binding the callback, but never discard names during lookup.
-                if (!value.safeAccess && candidateReceiverType.kind() == "generic-instance" &&
-                    value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) })) {
-                    let instance = (GenericInstanceSemanticType)candidateReceiverType
-                    let inputs = value.argumentValues()
-                    let positional = inputs.count
-                    for (argument in value.namedArgumentValues()) inputs.add(argument.value)
-                    let methods = appliedInstanceCandidates(instance, value.memberName, constructors, typeHierarchy, instanceLookup)
-                    let aligned = methods.filter((method) => {
-                        let names = method.parameterNames()
-                        if (names.count != inputs.count || method.lazyParameters().isNotEmpty) return false
-                        var Int slot = positional
-                        for (argument in value.namedArgumentValues()) {
-                            if (names[slot++] != argument.name) return false
-                        }
-                        return true
-                    })
-                    let call = PrimitiveMemberCallSyntax(value.range, value.receiver, value.memberName, inputs)
-                    let matches = CallCheckResult[]
-                    let invocations = BoundCallExpression[]
-                    checkCallbackCalls(call, aligned, SemanticType[], owner, candidateReceiverType,
-                        receiver, fields, locals, matches, invocations)
-                    let direct = matches.filter({ _.target.ownerType.value() == instance.declarationType.value() })
-                    let selected = OverloadResolver.resolveChecked(value.memberName, aligned,
-                        direct.isEmpty ? matches : direct, value.range)
-                    if (!selected.resolved) throw PrimitiveContextBindingException(BindingDiagnostic(
-                        selected.diagnostic.code, selected.diagnostic.message,
-                        SyntaxIslandIdentity(value.range.snapshot, "callback-call", value.range.startTokenIndex),
-                        selected.diagnostic.range))
-                    return invocations.firstOrNull({ _.target.identity.value == selected.selected.identity.value })
-                }
-                let candidates = constructors.filter((candidate) =>
-                    candidate.callableKind.value == "instance-method" &&
-                    candidate.ownerType.value() == candidateReceiverType.value() &&
-                    candidate.name == value.memberName &&
-                    candidate.parameterNames().isNotEmpty &&
-                    candidate.parameterTypes().count >= value.argumentValues().count +
-                        value.namedArgumentValues().count &&
-                    value.namedArgumentValues().all((argument) => candidate.parameterNames().contains(argument.name))
-                )
+                let positional = value.argumentValues().count
+                let callback = value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) })
+                if (callback && candidateReceiverType.kind() == "nullable" && !value.safeAccess)
+                    throw PrimitiveContextBindingException(BindingDiagnostic("type.call-receiver",
+                        "Cannot call '#{value.memberName}' on a nullable receiver without a guard or safe access",
+                        SyntaxIslandIdentity(value.range.snapshot, "callback-call", value.range.startTokenIndex), value.receiver.range))
+                let instance = callback && candidateReceiverType.kind() == "generic-instance" && !value.safeAccess ?
+                    (GenericInstanceSemanticType)candidateReceiverType : null
+                let methods = instance ? appliedInstanceCandidates(instance, value.memberName, constructors, typeHierarchy, instanceLookup) :
+                    constructors.filter((candidate) => candidate.callableKind.value == "instance-method" &&
+                        candidate.ownerType && candidate.ownerType.value() == candidateReceiverType.value() &&
+                        candidate.name == value.memberName)
+                let candidates = methods.filter((candidate) => candidate.parameterNames().isNotEmpty &&
+                    candidate.parameterTypes().count >= positional + value.namedArgumentValues().count &&
+                    value.namedArgumentValues().all((argument) => candidate.parameterNames().indexOf(argument.name) >= positional))
                 let checks = CallCheckResult[]
                 let calls = BoundExpression[]
                 var Int adaptationPass
@@ -2414,6 +2387,28 @@ class {
                 while (adaptationPass < 2 && checks.isEmpty) {
                 for (candidate in candidates) {
                     let named = candidate.parameterNames()
+                    let callbacks = BoundExpression[]
+                    if (instance) {
+                        // Bind each lambda against this candidate before default or
+                        // reorder setup; do not expose sibling argument bindings.
+                        let callbackLocals = PrimitiveNullableLocalFlow.clear(locals)
+                        if (receiver) callbackLocals.add(LocalBinding("this", receiver.symbolIdentity,
+                            classParameters.isNotEmpty ? GenericInstanceSemanticType(boundType, classParameters) : receiver.semanticType))
+                        for (input in value.argumentValues()) {
+                            let slot = callbacks.count
+                            if (!input.class.isOfType(PrimitiveLambdaSyntax.class)) callbacks.add(null)
+                            else {
+                                let formal = candidate.parameterTypes()[slot]
+                                if (formal.kind() != "function") break
+                                let bound = bindCallback((PrimitiveLambdaSyntax)input, (FunctionSemanticType)formal,
+                                    callbackLocals, constructors, typeHierarchy,
+                                    originalContract: callbackDeclaration(candidate, slot), fields: fields)
+                                if (!bound.succeeded) break
+                                callbacks.add(bound.requireExpression())
+                            }
+                        }
+                        if (callbacks.count != positional) continue
+                    }
                     let supplied = BoundExpression[]
                     let omitted = candidate.parameterNames().skip(value.argumentValues().count)
                         .any((name) => !value.namedArgumentValues().any({ _.name == name }))
@@ -2439,7 +2434,8 @@ class {
                         var Int sourceIndex
                         for (inputSyntax in syntaxes) {
                             var BoundExpression input
-                            if (inputSyntax.class.isOfType(PrimitiveArraySyntax.class)) {
+                            if (sourceIndex < callbacks.count && callbacks[sourceIndex]) input = callbacks[sourceIndex]
+                            else if (inputSyntax.class.isOfType(PrimitiveArraySyntax.class)) {
                                 var Int slot = sourceIndex
                                 if (sourceIndex >= value.argumentValues().count) {
                                     let suppliedName = value.namedArgumentValues()[sourceIndex - value.argumentValues().count].name
@@ -2497,6 +2493,8 @@ class {
                         if (omitted) {
                             argument = inputIndex >= 0 ? inputReferences[inputIndex] :
                                 bindNamedDefault(candidate, argumentSyntax, retained, defaultLocals)
+                        } else if (argumentIndex < callbacks.count && callbacks[argumentIndex]) {
+                            argument = callbacks[argumentIndex]
                         } else if (argumentSyntax.class.isOfType(PrimitiveArraySyntax.class)) {
                             try {
                                 argument = namedArrayInput((PrimitiveArraySyntax)argumentSyntax,
@@ -2532,7 +2530,7 @@ class {
                     }
                     if (complete) {
                         let checked = CallTypeChecker.check(candidate, candidateReceiverType,
-                            supplied.map({ _.semanticType }), value.range, typeHierarchy)
+                            supplied.map({ _.semanticType }), value.range, typeHierarchy, positionalCount: positional)
                         if (checked.valid) {
                             checks.add(checked)
                             if (reordered || candidate.lazyParameters().isNotEmpty) {
@@ -2556,15 +2554,18 @@ class {
                 adaptationPass++
                 }
                 if (checks.isEmpty && arrayFailure) throw arrayFailure
+                let direct = instance ? directCallbackChecks(checks, instance.declarationType.value()) : CallCheckResult[]
                 let resolution = OverloadResolver.resolveChecked(
-                    value.memberName, candidates, checks, value.range
+                    value.memberName, candidates, direct.isEmpty ? checks : direct, value.range
                 )
                 if (resolution.diagnostic) throw PrimitiveContextBindingException(BindingDiagnostic(
                     resolution.diagnostic.code, resolution.diagnostic.message,
                     SyntaxIslandIdentity(value.range.snapshot, "named-call", value.range.startTokenIndex), value.range))
+                let selected = resolution.selected
+                if (!selected) throw Exception("Named call has no selected signature")
                 var Int selectedIndex
                 while (selectedIndex < checks.count) {
-                    if (checks[selectedIndex].target.identity.value == resolution.selected.identity.value) return calls[selectedIndex]
+                    if (checks[selectedIndex].target.identity.value == selected.identity.value) return calls[selectedIndex]
                     selectedIndex++
                 }
                 throw Exception("Resolved named call has no bound invocation")
@@ -2709,7 +2710,11 @@ class {
                                     resolution.diagnostic.message + ": " + contextualFailure)
                                 throw Exception(resolution.diagnostic.message)
                             }
-                            return boundCalls.firstOrNull({ _.target.identity.value == resolution.selected.identity.value })
+                            let selected = resolution.selected
+                if (!selected) throw Exception("Callback call has no selected signature")
+                let result = boundCalls.firstOrNull({ _.target.identity.value == selected.identity.value })
+                if (!result) throw Exception("Resolved callback has no bound invocation")
+                return result
                         }
                         let arguments = BoundExpression[]
                         for (argument in value.argumentValues()) {
@@ -2827,7 +2832,7 @@ class {
                 // and its ancestor. Prefer applicable direct contracts, retaining
                 // every same-level candidate for ambiguity diagnostics.
                 let directOwner = instance ? instance.declarationType.value() : contextOwner.value()
-                let direct = checks.filter({ _.target.ownerType.value() == directOwner })
+                let direct = directCallbackChecks(checks, directOwner)
                 let resolution = OverloadResolver.resolveChecked(value.memberName, candidates,
                     direct.isEmpty ? checks : direct, value.range)
                 if (!resolution.resolved) {
@@ -2836,7 +2841,11 @@ class {
                         SyntaxIslandIdentity(value.range.snapshot, "callback-call", value.range.startTokenIndex),
                         diagnostic.range, candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
                 }
-                return boundCalls.firstOrNull({ _.target.identity.value == resolution.selected.identity.value })
+                let selected = resolution.selected
+                if (!selected) throw Exception("Callback call has no selected signature")
+                let result = boundCalls.firstOrNull({ _.target.identity.value == selected.identity.value })
+                if (!result) throw Exception("Resolved callback has no bound invocation")
+                return result
             }
             let arguments = BoundExpression[]
             let suppliedArguments = value.argumentValues()
@@ -5197,6 +5206,23 @@ class {
                 return candidate.instantiateConstructor(context.typeArguments())
         }
         return candidate
+    }
+
+    directCallbackChecks(CallCheckResult[] checks, String owner) -> CallCheckResult[] {
+        let direct = checks.filter((check) => check.target.ownerType && check.target.ownerType.value() == owner)
+        // Trait defaults are also published on the concrete owner. Before
+        // dispatch settles, only the source declaration identifies a local method.
+        if (direct.count < 2 || !declarationContext) return direct
+        let type = direct.first.target.ownerType
+        if (!type) return direct
+        let syntax = declarationContext.classFor(type.declarationIdentity)
+        if (!syntax) return direct
+        let declared = direct.filter((check) => {
+            let origin = check.target.identity.declaration.syntaxIdentity
+            return syntax.methodValues().any((method) => method.name == check.target.name &&
+                method.range.snapshot.value == origin.snapshot.value && method.range.startTokenIndex == origin.ordinal)
+        })
+        return declared.isEmpty ? direct : declared
     }
 
     /** Shape narrows contextual typing only; the normal checker still selects the overload. */

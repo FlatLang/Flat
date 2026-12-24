@@ -22,6 +22,25 @@ testable class {
         expect(((BoundReferenceExpression)last).staticOwner).toBe(unit.identity)
     }
 
+    async test `callback prefers the implementation of an inherited default slot`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-sequence"), "one")
+        let stream = Lexer().lex("trait Sequence<T> { public apply(func(T x) -> Bool) -> Int => 2 }")
+        stream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let sources = [PrimitiveSourceBindingContext("flat", snapshot, PrimitiveClassSyntax[], [contract]),
+            defaultSource("flat", "Search", "class Search<T> implements Sequence<T> { override public apply(func(T x) -> Bool) -> Int => 1 }"),
+            defaultSource("flat", "Reader", "class Reader { public read(Search<Int> values) -> Int => values.apply({ _ == 2 }) }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            Object statement = reader.functionUnits().firstOrNull({ _.name == "read" }).statements().first
+            let returned = (BoundReturnStatement)statement
+            let call = (BoundCallExpression)returned.value
+            let implementation = units.firstOrNull({ _.identity.name == "Search" })
+            expect(call.target.identity.declaration.value).toBe(implementation.functionUnits().firstOrNull({ _.name == "apply" }).identity.value)
+        }
+    }
+
     async test `generic member callback retains context before a named fallback`() {
         let sources = [defaultSource("flat", "Search", "class Search<T> { public findIndex(condition(T x) -> Bool, Int fallback = -1) -> Int => fallback }"),
             defaultSource("flat", "Reader", "class Reader { public read(Search<Int> values) -> Int => values.findIndex({ _ == 2 }, fallback: 4) }")]

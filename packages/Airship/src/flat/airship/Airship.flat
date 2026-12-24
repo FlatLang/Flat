@@ -396,8 +396,8 @@ class {
             }
 
             if (pair.value.class.isOfType(HashMap.class)) {
-                let HashMap<String, Object> hashmap = (HashMap)pair.value
-                let HashMap<String, Object> existingHashmap = (HashMap)dest[pair.key]
+                let HashMap<String, Object> hashmap = (HashMap<String, Object>)pair.value
+                let HashMap<String, Object> existingHashmap = (HashMap<String, Object>)dest[pair.key]
                 merge(hashmap, existingHashmap)
             } else {
                 dest[pair.key] = pair.value

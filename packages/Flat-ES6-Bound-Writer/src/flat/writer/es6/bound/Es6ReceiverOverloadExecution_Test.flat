@@ -846,6 +846,10 @@ testable class {
         let expression = BoundConversionExpression(range, child, operand,
             TypeConversion(parent, child, "checked-reference-cast", true, false, false, 20))
         let code = Es6ExpressionEmitter().emitConversion(expression, Es6CodeResult(code: "next()")).code
+        let applied = GenericInstanceSemanticType(child, [SemanticTypes.intType()])
+        let appliedCast = BoundConversionExpression(range, applied, operand,
+            TypeConversion(parent, applied, "checked-reference-cast", true, false, false, 20))
+        expect(Es6ExpressionEmitter().emitConversion(appliedCast, Es6CodeResult(code: "next()")).code).toBe(code)
         let name = Es6NameMangler.mangle(child.declarationIdentity.value)
         let root = File(".flat-es6-checked-cast-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)

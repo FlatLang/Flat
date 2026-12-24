@@ -262,14 +262,17 @@ class {
             return emitGenericResult(expression.value.semanticType, value, resultBoxingConstructor)
         }
         if (expression.conversion.conversionKind == "checked-reference-cast") {
-            if (expression.semanticType.kind() != "user-class") {
+            // Applied classes share the runtime constructor of their declaration.
+            let type = expression.semanticType
+            if (type.kind() != "user-class" && type.kind() != "generic-instance") {
                 return Es6CodeResult(diagnostic: Es6BackendDiagnostic(
                     "es6.unsupported-checked-cast",
                     "Checked reference casts require declared class runtime evidence",
                     expression.range
                 ))
             }
-            let target = (UserClassSemanticType)expression.semanticType
+            let target = type.kind() == "generic-instance" ?
+                ((GenericInstanceSemanticType)type).declarationType : (UserClassSemanticType)type
             let name = Es6NameMangler.mangle(target.declarationIdentity.value)
             return Es6CodeResult(code: "((value) => { if (value === null || value instanceof " + name +
                 ") return value; throw new TypeError('Invalid checked reference cast'); })(" + value.requireCode() + ")")

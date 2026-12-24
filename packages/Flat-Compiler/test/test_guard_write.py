@@ -121,6 +121,44 @@ class Main {
         self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
                    ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
 
+    def test_explicit_pair_callback_casts(self):
+        source = '''package probe
+class Main {
+    public static copy(Table<Int,Object> source, Table<Int,Object> dest) {
+        source.forEach((Pair<Int,Object> pair) => {
+            let Table<Int,Object> other = (Table<Int,Object>)pair.value
+            let Table<Int,Object> existing = (Table<Int,Object>)dest[pair.key]
+            dest[pair.key] = pair.value
+        })
+    }
+    public static main() {
+        let inner = Table<Int,Object>(Pair<Int,Object>(1, Object()))
+        let dest = Table<Int,Object>(Pair<Int,Object>(1, inner))
+        copy(Table<Int,Object>(Pair<Int,Object>(1, inner)), dest)
+        let value = dest[1]
+        external { console.log(#{value} === #{inner}); }
+    }
+}
+'''
+        table = '''package probe
+class Table<K,V> extends Object {
+    public construct(visible Pair<K,V> entry) {}
+    public forEach(func(Pair<K,V> x, Int i, Table<K,V> map)) => this { func(entry, 0, this) }
+    public containsKey(K key) -> Bool => false
+    this[K key] -> V { get { return entry.value } set { entry.value = value; } }
+}
+'''
+        extra = [('Table.flat', table), ('Pair.flat', 'package probe\nclass Pair<K,V> { public construct(public K key, public V value) {} }\n'),
+                 ('Object.flat', 'package flat\nclass Object {}\n')]
+        self.check(source, extra=extra, expected='true\n')
+        implemented = table.replace('extends Object {', 'extends Object implements Sequence<Pair<K,V>> {').replace(
+            'public forEach(func(Pair<K,V> x, Int i, Table<K,V> map)) => this { func(entry, 0, this) }',
+            'override public forEach(func(Pair<K,V> x, Int i, Sequence<Pair<K,V>> map)) -> Int { func(entry, 0, this); return 1 }')
+        sequence = 'package probe\ntrait Sequence<T> { public forEach(func(T x, Int i, Sequence<T> list)) -> Int => 2 }\n'
+        self.check(source, extra=[('Table.flat', implemented), ('Sequence.flat', sequence), *extra[1:]], expected='true\n')
+        self.check(source.replace('(Table<Int,Object>)', '(Table)'),
+                   ('type.call-no-match', "No overload of 'forEach'", (4, 9, 8, 11), (26, 86)), extra=extra)
+
     def test_sort_score_narrowing(self):
         source = '''package probe
 class Main {
@@ -172,6 +210,17 @@ class File<T> {
 '''
         extra = [('File.flat', search)]
         self.check(source, extra=extra, expected='0 4\n')
+        for parameter in ('Int ignored = 0, Int', 'lazy Int'):
+            variant = search.replace('Int defaultReturnValue', parameter + ' defaultReturnValue')
+            self.check(source, extra=[('File.flat', variant)], expected='0 4\n')
+        reordered = source.replace('defaultReturnValue: 4', 'defaultReturnValue: 4, ignored: 1')
+        self.check(reordered, extra=[('File.flat', search.replace('Int defaultReturnValue',
+                                                                  'Int ignored, Int defaultReturnValue'))],
+                   expected='0 4\n')
+        self.check(source.replace('let values = File<Int>(2)', 'let File<Int>? values = null'),
+                   ('type.call-receiver', "Cannot call 'findIndex'", (5, 21, 5, 27), (23, 24)), extra=extra)
+        self.check(source.replace('_ == 2', 'defaultReturnValue == 2'),
+                   ('type.call-no-match', "No overload of 'findIndex'", (5, 21, 5, 89), (24, 38)), extra=extra)
         for invalid in (source.replace('_ == 2', '_ +  2'), source.replace('defaultReturnValue:', 'unknownReturnValue:')):
             self.check(invalid, ('type.call-no-match', "No overload of 'findIndex'",
                                  (5, 21, 5, 72), (24, 38)), extra=extra)
