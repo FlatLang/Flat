@@ -199,12 +199,13 @@ class {
                     ),
                     "array-getter", "getAt"
                 )
-                arrayGetter = CallableSignature(
+                let getter = CallableSignature(
                     SymbolIdentity(identity, "array-getter"), "getAt",
                     CallableKind("instance-method"), [indexType], elementType, type,
                     ownerGenericDeclaration: ownerGenerics
                 )
-                constructors.add(arrayGetter)
+                arrayGetter = getter
+                constructors.add(getter)
             }
             if (override.setterValues().isNotEmpty) {
                 let identity = DeclarationIdentity(
@@ -213,12 +214,13 @@ class {
                     ),
                     "array-setter", "setAt"
                 )
-                arraySetter = CallableSignature(
+                let setter = CallableSignature(
                     SymbolIdentity(identity, "array-setter"), "setAt",
                     CallableKind("instance-method"), [indexType, elementType],
                     SemanticTypes.unitType(), type, ownerGenericDeclaration: ownerGenerics
                 )
-                constructors.add(arraySetter)
+                arraySetter = setter
+                constructors.add(setter)
             }
         }
         for (method in syntax.methodValues()) {
@@ -436,12 +438,14 @@ class {
             constructorIndex++
         }
         for (override in syntax.arrayOverrideValues()) {
-            if (arrayGetter) functions.add(bindArrayOverrideAccessor(
-                override, arrayGetter, typeIdentity, type, fields, parentFields,
+            let getter = arrayGetter
+            if (getter) functions.add(bindArrayOverrideAccessor(
+                override, getter, typeIdentity, type, fields, parentFields,
                 override.getterValues(), false
             ))
-            if (arraySetter) functions.add(bindArrayOverrideAccessor(
-                override, arraySetter, typeIdentity, type, fields, parentFields,
+            let setter = arraySetter
+            if (setter) functions.add(bindArrayOverrideAccessor(
+                override, setter, typeIdentity, type, fields, parentFields,
                 override.setterValues(), true
             ))
         }
@@ -896,6 +900,11 @@ class {
         return PrimitiveOpaqueCodeBinder().bind(syntax, locals)
     }
 
+    matchesArrayOwner(CallableSignature signature, String indexedOwner) -> Bool {
+        let owner = signature.ownerType
+        return owner && owner.value() == indexedOwner
+    }
+
     bindArrayOverrideAccessor(
         PrimitiveArrayOverrideSyntax syntax,
         CallableSignature signature,
@@ -906,15 +915,18 @@ class {
         PrimitiveStatementSyntax[] syntaxStatements,
         Bool setter
     ) -> BoundFunctionUnit {
+        var CallableSignature effectiveSignature = signature
         if (setter && syntax.elementTypeName == "inferred") {
-            if (!arrayGetter || arrayGetter.returnType.kind() == "unknown") {
+            let getter = arrayGetter
+            if (!getter || getter.returnType.kind() == "unknown") {
                 throw Exception("Inferred array setter requires resolved getter")
             }
-            arraySetter = CallableSignature(signature.identity, signature.name, signature.callableKind,
-                [signature.parameterTypes().first, arrayGetter.returnType], SemanticTypes.unitType(),
+            effectiveSignature = CallableSignature(signature.identity, signature.name, signature.callableKind,
+                [signature.parameterTypes().first, getter.returnType], SemanticTypes.unitType(),
                 signature.ownerType, ownerGenericDeclaration: signature.ownerGenericDeclaration,
                 asyncFunction: signature.asyncFunction, externalName: signature.externalName,
                 dispatchIdentity: signature.dispatchIdentity, lazySlots: signature.lazyParameters())
+            arraySetter = effectiveSignature
         }
         let identity = signature.identity.declaration
         let parameters = BoundFunctionParameter[]
@@ -925,14 +937,13 @@ class {
         ))
         if (setter) parameters.add(BoundFunctionParameter(
             "value", SymbolIdentity(identity, "parameter", 1),
-            (syntax.elementTypeName == "inferred" ? arraySetter : signature).parameterTypes().last
+            effectiveSignature.parameterTypes().last
         ))
         let locals = localBindings(parameters)
         let receiver = receiver(syntax.range, typeIdentity, type)
         let allFields = BoundFieldUnit[]
         allFields.addAll(fields)
         allFields.addAll(inheritedFields)
-        var CallableSignature effectiveSignature = signature
         if (syntax.elementTypeName == "inferred" && !setter) {
             let inferredResult = PrimitiveControlStatementBinder(instanceLookup).bind(
                 PrimitiveStatementSyntaxResult(syntaxStatements),
@@ -3028,13 +3039,12 @@ class {
                 let indexedOwner = indexedType.kind() == "generic-instance"
                     ? ((GenericInstanceSemanticType)indexedType).declarationType.value()
                     : indexedType.value()
-                var CallableSignature getter
-                if (arrayGetter && arrayGetter.ownerType.value() == indexedOwner) {
-                    getter = arrayGetter
-                } else getter = constructors.firstOrNull((candidate) =>
-                    candidate.identity.symbolKind == "array-getter" &&
-                    candidate.ownerType.value() == indexedOwner
-                )
+                let localGetter = arrayGetter
+                let getter = localGetter && matchesArrayOwner(localGetter, indexedOwner)
+                    ? localGetter : constructors.firstOrNull((candidate) =>
+                        candidate.identity.symbolKind == "array-getter" &&
+                        matchesArrayOwner(candidate, indexedOwner)
+                    )
                 if (getter) {
                     return PrimitiveStringAdapter.indexedRead(value, indexedReceiver, index, getter,
                         declarationContext, constructors, typeHierarchy)
