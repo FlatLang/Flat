@@ -51,10 +51,12 @@ jobs:
         with:
           prebuild-targets: es6
 
-      - name: Check assignment annotations in serial and parallel
+      - name: Check anonymous helper names and assignment annotations
         run: |
           package_root="${FLAT_HOME:-$HOME/.flat}/packages/github.com/FlatLang"
           target="$package_root/Flat/[link]/target"
+          java -Dflat.test.engineJar="$package_root/Flat-ES6/[link]/target/flat-es6.jar" \
+            -cp "$target/test-classes:$target/flatc.jar" flat.tree.AnonymousMethodTest
           for mode in serial parallel; do
             java -Dflat.test.engineJar="$package_root/Flat-ES6/[link]/target/flat-es6.jar" \
               -cp "$target/test-classes:$target/flatc.jar" flat.tree.AssignmentAnnotationTest "$mode"
