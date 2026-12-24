@@ -33,7 +33,8 @@ class extends BoundTreeLoweringPass {
             let source = sources[index++]
             if (statement.class.isOfType(BoundLocalDeclarationStatement.class)) {
                 let local = (BoundLocalDeclarationStatement)statement
-                lowerExpression(local.initializer)
+                let initial = local.initializer
+                if (initial) lowerExpression(initial)
                 // A synthesized storage default is not a source assignment.
                 if (!((PrimitiveLocalDeclarationSyntax)source).initializer) pending.add(local.local.symbolIdentity.value)
             } else if (statement.class.isOfType(BoundAssignmentStatement.class)) {

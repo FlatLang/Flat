@@ -127,6 +127,35 @@ class Main {
         self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
                    ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
 
+    def test_constructor_setup_nullable_initializer(self):
+        setup = (Path(__file__).resolve().parents[2] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
+                 / 'PrimitiveConstructorSetup.flat').read_text()
+        start = setup.index('let local = (BoundLocalDeclarationStatement)statement')
+        visit = setup[setup.index('\n', start) + 1:setup.index('                // A synthesized', start)]
+        model = '''package probe
+class BoundExpression {}
+class BoundLocalDeclarationStatement { public construct(visible BoundExpression? initializer) {} }
+'''
+        main = '''package probe
+class Main {
+    public lowerExpression(BoundExpression expression) -> BoundExpression {
+        external { console.log('visit'); }
+        return expression
+    }
+    public validate(BoundLocalDeclarationStatement local) {
+BLOCK    }
+    public static main() {
+        let check = Main()
+        check.validate(BoundLocalDeclarationStatement(null))
+        check.validate(BoundLocalDeclarationStatement(BoundExpression()))
+    }
+}
+'''
+        self.check(main.replace('BLOCK', '                lowerExpression(local.initializer)\n'),
+                   ('type.call-no-match', "No overload of 'lowerExpression'", (8, 17, 8, 51), (28, 34)),
+                   support=model)
+        self.check(main.replace('BLOCK', visit), support=model, expected='visit\n')
+
     def test_branch_setup_before_named_delegation(self):
         source = '''package probe
 class Main {
