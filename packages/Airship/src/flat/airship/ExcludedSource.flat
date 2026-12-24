@@ -11,7 +11,7 @@ data class {
         if (value.class.isOfType(String.class)) {
             this((String)value)
         } else if (value.class.isOfType(HashMap.class)) {
-            this((HashMap)value)
+            this((HashMap<String, Object>)value)
         } else {
             throw Exception("Invalid ExcludedSource value: #value")
         }

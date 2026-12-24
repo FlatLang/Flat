@@ -35,7 +35,7 @@ class Main {
 
 
 class GuardWrite(unittest.TestCase):
-    def check(self, main=MAIN, error=None, support=ITEM, expected='true false true\n', extra=(), thrown=None):
+    def check(self, main=MAIN, error=None, support=ITEM, expected='true false true\n', extra=(), thrown=None, error_file='Main.flat'):
         with tempfile.TemporaryDirectory() as tmp:
             src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'Item.flat'
             src.write_text(main)
@@ -72,7 +72,7 @@ class GuardWrite(unittest.TestCase):
                     record, = report['records']
                     self.assertEqual(record['code'], error[0])
                     self.assertIn(error[1], record['message'])
-                    self.assertEqual(Path(record['source']).resolve(), src.resolve())
+                    self.assertEqual(Path(record['source']).resolve(), (src.parent / error_file).resolve())
                     span = record['range']
                     if len(error) == 4:
                         self.assertEqual((span['startTokenIndex'], span['endTokenIndex']), error[3])
@@ -186,6 +186,12 @@ class Table<T> { public construct(visible Bool present, visible T item) {} }
         self.check(source, extra=extra, expected='8\n')
         self.check(source.replace('true, 8', 'false, 8'), extra=extra, thrown='missing')
         self.check(source.replace('map, false', 'map, true'), extra=extra, expected='7\n')
+
+        for cast, end_column, end_token in [('Table', 56, 43), ('Table<Bool>', 62, 46)]:
+            invalid = entry.replace('(Table<Int>)input', f'({cast})input')
+            self.check(source, ('type.call-no-match', "No overload of 'Entry'",
+                                (5, 38, 5, end_column), (36, end_token)),
+                       extra=[('Entry.flat', invalid), ('Table.flat', table)], error_file='Entry.flat')
 
     def test_conditional_delegation_rejections(self):
         source = '''package probe

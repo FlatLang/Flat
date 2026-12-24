@@ -5,6 +5,7 @@ import flat/airship/services
 import flat/fucli/FuCli.InvalidCliArgumentException
 import flat/fucli/FuCli.RequiredCliArgumentException
 import flat/io
+import flat/json/JsonDeserializer
 import flat/datastruct
 import flat/regex
 import flat/test/InvalidAssertionException
@@ -1219,6 +1220,28 @@ testable class {
             if (File(root, "flat.json").isFile) Airship.clearCache(File(root, "flat.json").normalizedLocation)
             root.delete(recursive: true)
         }
+    }
+
+    test `JSON source entries preserve export flags and reject invalid objects`() {
+        let json = JsonDeserializer()
+        let values = json.parseArray("[\"flat/io\",{\"location\":\"flat/test\",\"static\":true},{\"location\":\"flat/log\"},{}]")
+        let plain = DefaultExport(values[0])
+        expect(plain.location).toBe("flat/io")
+        expect(plain.staticImport).toBe(false)
+        expect(ExcludedSource(values[0]).location).toBe("flat/io")
+        let named = DefaultExport(values[1])
+        expect(named.location).toBe("flat/test")
+        expect(named.staticImport).toBe(true)
+        expect(DefaultExport(values[2]).staticImport).toBe(false)
+
+        var Bool missing
+        try { DefaultExport(values[3]) }
+        catch (Exception error) { missing = error.message.startsWith("Invalid DefaultExport value:") }
+        expect(missing).toBe(true)
+        var Bool excluded
+        try { ExcludedSource(values[1]) }
+        catch (Exception error) { excluded = error.message.startsWith("Invalid ExcludedSource value:") }
+        expect(excluded).toBe(true)
     }
 
     test async `source propagation reads the normalized main entry once`() {

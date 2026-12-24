@@ -12,7 +12,7 @@ data class {
         if (value.class.isOfType(String.class)) {
             this((String)value, false)
         } else if (value.class.isOfType(HashMap.class)) {
-            this((HashMap)value)
+            this((HashMap<String, Object>)value)
         } else {
             throw Exception("Invalid DefaultExport value: #value")
         }
