@@ -61,6 +61,54 @@ testable class {
         }
     }
 
+    async test `remote info reads chunked headers and preserves failed responses`() {
+        external js {
+            const cp = require('child_process');
+            const original = cp.spawn;
+            const valid = ['* rem', 'ote origin\r\n  Fetch URL: local fetch\r\n  Pu',
+                'sh  URL: local push\r\n  HEAD branch: main\r\n  Remote branch:\r\n'];
+            const cases = [[valid, 0], [[], 0], [['* remote origin\n  Fetch URL: local'], 0],
+                [[valid.join('').replace('Fetch URL:', 'Wrong URL:')], 0],
+                [[valid.join('').replace('local push', ' ')], 0], [valid, 17]];
+            let calls = 0;
+            cp.spawn = () => {
+                const [chunks, code] = cases[calls++];
+                const Event = require('events').EventEmitter;
+                const proc = new Event();
+                proc.stdout = new Event();
+                proc.stderr = new Event();
+                process.nextTick(() => {
+                    for (const chunk of chunks) proc.stdout.emit('data', Buffer.from(chunk));
+                    if (code) proc.stderr.emit('data', Buffer.from('failed'));
+                    proc.emit('close', code);
+                });
+                return proc;
+            };
+        }
+        try {
+            let info = Git.remoteInfo("origin", silent: true)
+            expect(info.success).toBe(true)
+            expect(info.remote).toBe("origin")
+            expect(info.fetchUrl).toBe("local fetch")
+            expect(info.pushUrl).toBe("local push")
+            expect(info.headBranch).toBe("main")
+            expect(info.executionResponse.stdout.count).toBe(3)
+            for (i in 0..5) {
+                let invalid = Git.remoteInfo("origin", silent: true)
+                expect(invalid.success).toBe(false)
+                expect(invalid.remote).toBe("")
+                expect(invalid.fetchUrl).toBe("")
+                expect(invalid.pushUrl).toBe("")
+                expect(invalid.headBranch).toBe("")
+                expect(invalid.executionResponse.exitCode).toBe(i == 4 ? 17 : 0)
+                if (i == 4) expect(invalid.executionResponse.stderr.join()).toBe("failed")
+            }
+            external js { if (calls !== cases.length) throw Error('Unexpected git invocation count'); }
+        } finally {
+            external js { cp.spawn = original; }
+        }
+    }
+
     async test `can fetch remote info`() {
         let fixture = createRemoteFixture()
         let info = Git.remoteInfo(fixture.location, silent: true)

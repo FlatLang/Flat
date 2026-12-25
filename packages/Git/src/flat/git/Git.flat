@@ -618,22 +618,44 @@ class {
             silent: silent
         )
 
-        let success = response.exitCode == 0
+        if (response.exitCode != 0) return failedRemoteInfo(response)
 
-        let allInfo = response.stdout.firstWhere({ _x.startsWith("* remote") }).split("\n  ")
-        let remote = allInfo[0].substring("* remote ".count).trim()
-        let fetchUrl = allInfo[1].substring("Fetch Url: ".count).trim()
-        let pushUrl = allInfo[2].substring("Push  Url: ".count).trim()
-        let headBranch = allInfo[3].substring("HEAD branch: ".count).trim()
+        // stdout entries are arbitrary chunks. Only collect the remote header,
+        // not the potentially large list of branches after it.
+        let lines = String[]
+        var String pending = ""
+        for (chunk in response.stdout) {
+            var Int start = 0
+            var Int end = chunk.indexOf('\n')
+            while (end != -1 && lines.count < 4) {
+                lines.add(pending + chunk.substring(start, end))
+                pending = ""
+                start = end + 1
+                end = chunk.indexOf('\n', start)
+            }
+            if (lines.count == 4) break
+            pending = pending + chunk.substring(start)
+        }
+        if (lines.count < 4) lines.add(pending)
+        if (lines.count < 4) return failedRemoteInfo(response)
 
-        return RemoteInfoResponse(
-            remote: remote,
-            fetchUrl: fetchUrl,
-            pushUrl: pushUrl,
-            headBranch: headBranch,
-            success: success,
-            executionResponse: response
-        )
+        let remote = remoteField(lines[0], "* remote ")
+        let fetchUrl = remoteField(lines[1], "  Fetch URL: ")
+        let pushUrl = remoteField(lines[2], "  Push  URL: ")
+        let headBranch = remoteField(lines[3], "  HEAD branch: ")
+        if (remote.isEmpty || fetchUrl.isEmpty || pushUrl.isEmpty || headBranch.isEmpty) {
+            return failedRemoteInfo(response)
+        }
+        return RemoteInfoResponse(remote, fetchUrl, pushUrl, headBranch, true, response)
+    }
+
+    static remoteField(String line, String prefix) -> String {
+        if (!line.startsWith(prefix)) return ""
+        return line.substring(prefix.count).trim()
+    }
+
+    static failedRemoteInfo(ExecutionResponse response) -> RemoteInfoResponse {
+        return RemoteInfoResponse("", "", "", "", false, response)
     }
 
     data class LsTagsResponse {
