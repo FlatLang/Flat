@@ -215,7 +215,9 @@ IDENTITY
         binder = BINDER.read_text()
         start = binder.index('\n', binder.index('let parentType = parentConstructor?.ownerType')) + 1
         guard = binder[start:binder.index(' {\n', start) + 2]
-        identity, = (line for line in binder.splitlines() if 'let selectedIdentity =' in line)
+        owner_call = binder.index('let ownerValue = parentType.value()', start)
+        candidates = binder.index('for (candidate in availableConstructors)', owner_call)
+        identity, = (line for line in binder[owner_call:candidates].splitlines() if 'let selectedIdentity =' in line)
         test_guard_write.GuardWrite.check(self, source.replace('GUARD', guard).replace('IDENTITY', identity),
                                           support=support, expected='42 0\n')
         mutable = source.replace('GUARD', '        var Signature? selected = parentConstructor\n        if (selected) {')
