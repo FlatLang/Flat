@@ -55,7 +55,11 @@ class {
             question("#{cyan("Compilation target")} (default: #{underscore(defaultTarget)}): ")
                 .trim().orElse(defaultTarget)
 
-        pipelineFile.getParent().mkdirs()
+        let pipelineDirectory = pipelineFile.getParent()
+        if (!pipelineDirectory) {
+            throw ExecutionFailureException("Pipeline file has no parent directory: #{pipelineLocation}")
+        }
+        pipelineDirectory.mkdirs()
 
         FileWriter(pipelineFile)
             :write("|
