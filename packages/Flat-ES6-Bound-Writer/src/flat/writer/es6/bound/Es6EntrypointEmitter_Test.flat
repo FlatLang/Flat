@@ -157,7 +157,7 @@ testable class {
         let code = "let calls = 0; class " + wrapperName + " { static " + factory + "(text) { " +
             "calls++; if (text === 'reject') throw new Error('argument conversion failed'); " +
             "const value = new this(); value.text = text; return value; } }\n" +
-            emitted.fragment.code + bootstrap.code
+            emitted.requireFragment().code + bootstrap.requireCode()
         let root = File(".flat-es6-wrapper-entrypoint-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         try {
@@ -187,8 +187,8 @@ testable class {
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "main.js")
         let type = owner(main)
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code +
-            Es6EntrypointEmitter().emit(type, main).code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code +
+            Es6EntrypointEmitter().emit(type, main).requireCode()
         Es6ArtifactCommitter().commit(destination, code)
         let response = System.executeExact(
             ["node", destination.normalizedLocation, "alpha", "two words", "λ"],
@@ -213,7 +213,7 @@ testable class {
         let root = File(".flat-es6-entrypoint-async-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "main.js")
-        Es6ArtifactCommitter().commit(destination, emitted.fragment.code + bootstrap.code)
+        Es6ArtifactCommitter().commit(destination, emitted.requireFragment().code + bootstrap.requireCode())
         let response = System.executeExact(["node", destination.normalizedLocation], silent: true, shell: false)
         expect(response.exitCode).toBe(0)
         expect(response.stdout.join("")).toBe("complete\n")
@@ -226,8 +226,8 @@ testable class {
         while (asyncValue < 2) {
             let main = mainUnit(body: "throw new Error('entrypoint failed');", asyncFunction: asyncValue == 1)
             let type = owner(main)
-            let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code +
-                Es6EntrypointEmitter().emit(type, main).code
+            let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code +
+                Es6EntrypointEmitter().emit(type, main).requireCode()
             let root = File(".flat-es6-entrypoint-failure-#{Time.currentTimeMillis}")
             Es6ArtifactFiles.ensureDirectory(root)
             let destination = File(root, "main.js")
