@@ -292,8 +292,7 @@ class HashMap<K, V> implements List<Pair<K, V>> {
         if (count != other.count) return false
 
         for (element in this) {
-            Pair p = element
-            if (!other.contains(p)) return false
+            if (!other.contains(element)) return false
         }
     }
 

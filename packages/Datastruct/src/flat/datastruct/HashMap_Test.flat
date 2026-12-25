@@ -35,6 +35,24 @@ testable class {
         expect(snapshot.first.value).toBe(7)
     }
 
+    test `equality checks every key and value independent of insertion order`() {
+        let left = HashMap<String, Int>()
+        let right = HashMap<String, Int>()
+        left.add("a", 1)
+        left.add("b", 2)
+        right.add("b", 2)
+        expect(left.equals(right)).toBe(false)
+        right.add("a", 1)
+        expect(left.equals(right)).toBe(true)
+        expect(right.equals(left)).toBe(true)
+        right.add("b", 3)
+        expect(left.equals(right)).toBe(false)
+        let different = HashMap<String, Int>()
+        different.add("a", 1)
+        different.add("c", 2)
+        expect(left.equals(different)).toBe(false)
+    }
+
     test `can create`() {
         let value = HashMap()
 
