@@ -87,6 +87,10 @@ jobs:
         if: matrix.target == 'es6'
         run: node packages/Airship/test/create_parents.cjs
 
+      - name: Test nested script arguments with offline process doubles
+        if: matrix.target == 'es6'
+        run: node packages/Airship/test/script_argv.cjs
+
       - name: Run Airship Tests
         run: |
           node packages/Airship/dist/airship.js --use-links -f packages/Airship run test -t ${{ matrix.target }}
