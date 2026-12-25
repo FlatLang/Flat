@@ -8,7 +8,7 @@ class {
     public static async boolQuestion(
         String value,
         String? invalidResponseMessage = null
-    ) =>
+    ) -> Bool =>
         Bool.fromString(question(
             value,
             {
