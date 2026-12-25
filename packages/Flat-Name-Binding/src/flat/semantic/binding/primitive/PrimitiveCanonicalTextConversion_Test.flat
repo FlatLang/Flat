@@ -154,6 +154,22 @@ testable class {
         }
     }
 
+    async test `generic self calls and unrelated generic siblings retain inference cycles`() {
+        let declarations = ["class Writer { public create(Box<Int> target) => create([target])\n public create(Box<Int>[] targets, Int required) {} }",
+            "class Writer { public create(Token target) => create([target])\n public create(Box<Token> targets, Int required) {} }"]
+        for (source in declarations) {
+            let writer = defaultSource("probe", "Writer", source)
+            let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
+                defaultSource("probe", "Token", "class Token {}"), defaultSource("probe", "Box", "class Box<E> {}"), writer]
+            for (index in 0..2) {
+                var String failure
+                try { PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()) }
+                catch (Exception error) { failure = error.message }
+                expect(failure).toBe("Cyclic inferred method return in 'Writer'")
+            }
+        }
+    }
+
     async test `competing exact constructor cannot impose its array slot on a defaulted candidate`() {
         let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
             defaultSource("probe", "Expr", "class Expr {}"),

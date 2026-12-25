@@ -4296,8 +4296,10 @@ class {
                     supplied.any({ _.class.isOfType(PrimitiveArraySyntax.class) })) {
                     let rejected = OverloadResolver.resolveChecked(value.name, instanceCandidates,
                         CallCheckResult[], value.range)
-                    throw PrimitiveContextBindingException(BindingDiagnostic(rejected.diagnostic.code,
-                        rejected.diagnostic.message, SyntaxIslandIdentity(value.range.snapshot, "call",
+                    let diagnostic = rejected.diagnostic
+                    if (!diagnostic) throw Exception("Rejected implicit array call lacks a diagnostic")
+                    throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code,
+                        diagnostic.message, SyntaxIslandIdentity(value.range.snapshot, "call",
                             value.range.startTokenIndex), value.range,
                         instanceCandidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
                 }
@@ -5744,16 +5746,20 @@ class {
     scalarArrayForwarder(CallableSignature candidate, PrimitiveCallSyntax call) -> Bool {
         if (candidate.callableKind.value != "instance-method" || call.namedArgumentValues().isNotEmpty ||
             call.argumentValues().count != 1 || !call.argumentValues().first.class.isOfType(PrimitiveArraySyntax.class) ||
-            candidate.parameterTypes().count != 1 || !declarationContext) return false
+            candidate.parameterTypes().count != 1) return false
+        let owner = candidate.ownerType
+        if (!owner) return false
+        let context = declarationContext
+        if (!context) return false
         let slot = candidate.parameterTypes().first
         if (slot.kind() != "user-class" && slot.kind() != "primitive" && slot.kind() != "string") return false
         for (sibling in constructors) {
             if (sibling.name != call.name || sibling.callableKind.value != "instance-method" ||
-                !matchesOwner(sibling, candidate.ownerType.value())) continue
+                !matchesOwner(sibling, owner.value())) continue
             let types = sibling.parameterTypes()
             if (types.count - sibling.optionalParameterCount <= 1 || types.first.kind() != "generic-instance") continue
             let declaration = ((GenericInstanceSemanticType)types.first).declarationType.declarationIdentity
-            if (declarationContext.isArrayDeclaration(declaration)) return true
+            if (context.isArrayDeclaration(declaration)) return true
         }
         return false
     }

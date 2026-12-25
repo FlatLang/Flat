@@ -63,6 +63,58 @@ TEXT = ('String.flat', 'package flat\nclass String { public construct(visible na
 
 
 class DeclarationContext(unittest.TestCase):
+    def test_implicit_array_snapshots(self):
+        binder = BINDER.read_text()
+        miss = binder.split('resolveChecked(value.name, instanceCandidates,', 1)[1]
+        guards, diagnostic = miss.split('CallCheckResult[], value.range)', 1)[1].split(
+            'throw PrimitiveContextBindingException(BindingDiagnostic(', 1)
+        fields = diagnostic.split(', SyntaxIslandIdentity(', 1)[0]
+        helper = binder.split('    scalarArrayForwarder(', 1)[1].split('    acceptsArrayLiterals(', 1)[0]
+        checks = helper.split('candidate.parameterTypes().count != 1) return false', 1)[1].split('let slot =', 1)[0]
+        owner = helper.split('!matchesOwner(sibling, ', 1)[1].split(')) continue', 1)[0]
+        context = helper.split('declarationIdentity\n', 1)[1].split('return false', 1)[0].split('}', 1)[0]
+        field, = (line for line in binder.splitlines() if line.endswith(' declarationContext')
+                  and 'var PrimitiveResolvedDeclarationContext' in line)
+        support = '''package probe
+class Exception { public construct(String message) {} }
+class TypeDiagnostic { public construct(visible Int code, visible Int message) {} }
+class OverloadResolution { public construct(visible TypeDiagnostic? diagnostic) {} }
+class UserClassSemanticType { public value() -> Int { return 42 } }
+class CallableSignature { public construct(visible UserClassSemanticType? ownerType) {} }
+class PrimitiveResolvedDeclarationContext {
+    public isArrayDeclaration(Int declaration) -> Bool { return declaration == 42 }
+}
+'''
+        main = '''package probe
+class Main {
+FIELD
+    public sum(Int code, Int message) -> Int { return code + message }
+    public report(OverloadResolution rejected) -> Int {
+        GUARDS
+        return sum(FIELDS)
+    }
+    public check(CallableSignature candidate, PrimitiveResolvedDeclarationContext? scope) -> Bool {
+        declarationContext = scope
+        CHECKS
+        let declaration = OWNER
+        declarationContext = null
+        CONTEXT
+        return false
+    }
+    public static main() {
+        let binder = Main()
+        let result = binder.report(OverloadResolution(TypeDiagnostic(40, 2)))
+        let candidate = CallableSignature(UserClassSemanticType())
+        let scope = PrimitiveResolvedDeclarationContext()
+        let hit = binder.check(candidate, scope)
+        let missingOwner = binder.check(CallableSignature(null), scope)
+        let missingContext = binder.check(candidate, null)
+        external js { console.log(#{result}, #{hit}, #{missingOwner}, #{missingContext}); }
+    }
+}
+'''.replace('FIELD\n', field + '\n').replace('GUARDS', guards).replace('FIELDS', fields)
+        main = main.replace('CHECKS', checks).replace('OWNER', owner).replace('CONTEXT', context)
+        test_guard_write.GuardWrite.check(self, main, support=support, expected='42 true false false\n')
     def test_reset(self):
         lines = BINDER.read_text().splitlines()
         field, = (s.strip() for s in lines if s.strip().startswith('var PrimitiveResolvedDeclarationContext')
