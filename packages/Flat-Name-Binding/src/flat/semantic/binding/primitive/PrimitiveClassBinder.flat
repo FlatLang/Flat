@@ -353,7 +353,7 @@ class {
                     BoundConversionExpression(fieldRange, fieldType, value, conversion)
             } else if (fieldSource != null) {
                 let untyped = PrimitiveExpressionBinder().bind(
-                    fieldSource, callables: constructors, declarationContext: declarationContext
+                    fieldSource, callables: constructors, hierarchy: typeHierarchy, declarationContext: declarationContext
                 )
                 let untypedValue = checkedExpression(untyped)
                 if (untypedValue.semanticType.kind() == "null") {
@@ -368,7 +368,7 @@ class {
                 } else {
                     let bound = PrimitiveExpressionBinder().bind(
                         fieldSource, requiredType: fieldType,
-                        callables: constructors, declarationContext: declarationContext
+                        callables: constructors, hierarchy: typeHierarchy, declarationContext: declarationContext
                     )
                     initializer = checkedExpression(bound)
                 }
@@ -653,20 +653,26 @@ class {
         if (storage && delegationValues.isEmpty && !decision) {
             for (field in fields) {
                 if (field.staticField) continue
-                var BoundExpression value = field.initializer
+                let initializer = field.initializer
+                var BoundExpression value
                 if (syntax.implicitData && storage.parameterValues().any((slot) =>
                     slot.initializesExistingField && slot.name == field.name)) {
                     let input = parameters.firstOrNull({ _.name == field.name })
+                    if (!input) throw Exception("Missing data storage input")
                     let supplied = BoundReferenceExpression(field.range, input.semanticType, input.name, input.identity)
-                    if (input.defaultValue.class.isOfType(BoundOmittedInputExpression.class)) {
+                    let initial = input.defaultValue
+                    if (!initial) throw Exception("Missing data storage default")
+                    if (initial.class.isOfType(BoundOmittedInputExpression.class)) {
+                        if (!initializer) throw Exception("Missing deferred field initializer")
+                        value = initializer
                         let conversion = TypeConversions.classify(value.semanticType, field.semanticType)
                         if (conversion.conversionKind != "identity")
                             value = BoundConversionExpression(value.range, field.semanticType, value, conversion)
                         value = BoundConditionalExpression(field.range, field.semanticType,
                             BoundInputOmittedExpression(field.range, supplied), value, supplied)
                     } else value = supplied
-                }
-                if (!value) continue
+                } else if (initializer) value = initializer
+                else continue
                 let target = BoundMemberAccessExpression(field.range, field.semanticType, receiver, field.name, field.identity)
                 statements.add(BoundMemberAssignmentStatement(field.range, target, value,
                     TypeConversions.classify(value.semanticType, field.semanticType)))

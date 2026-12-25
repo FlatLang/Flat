@@ -41,7 +41,9 @@ class {
             availableFields: availableFields, interfaceSyntaxValues: interfaceSyntaxValues,
             hierarchy: conversionHierarchy, resolvedContext: parentContext
         ).typeUnit
-        let parentConstructor = constructorSignature(parent)
+        let parentEntry = parent.functionUnits().firstOrNull({ _.constructorFunction })
+        if (!parentEntry) throw Exception("Reduced parent requires a constructor")
+        let parentConstructor = constructorSignature(parent, parentEntry)
         let inheritedSignatures = CallableSignature[]:addAll(availableConstructors)
         for (function in parent.functionUnits().filter({ _.constructorFunction })) {
             let signature = PrimitiveConstructorPlanner().signature(function, parent.semanticType)
@@ -49,7 +51,6 @@ class {
         }
         // Only pass omission through synthesized storage, never through a
         // source constructor default. The parent's plan also covers ancestors.
-        let parentEntry = parent.functionUnits().firstOrNull({ _.constructorFunction })
         let deferred = parentEntry.parameterValues().filter((input) =>
             input.defaultValue && input.defaultValue.class.isOfType(BoundOmittedInputExpression.class))
         let child = PrimitiveClassBinder(instanceLookup, deferred.map({ _.name })).bind(
@@ -112,9 +113,7 @@ class {
         )
     }
 
-    constructorSignature(BoundTypeUnit typeUnit) -> CallableSignature {
-        let constructor = typeUnit.functionUnits().firstOrNull({ _.constructorFunction })
-        if (!constructor) throw Exception("Reduced parent requires a constructor")
+    constructorSignature(BoundTypeUnit typeUnit, BoundFunctionUnit constructor) -> CallableSignature {
         if (constructor.constructorPlan) return constructor.constructorPlan.entry
         let parameterTypes = constructor.parameterValues().map({ _.semanticType })
         let optionalCount = constructor.parameterValues().filter({ _.defaultValue != null }).count

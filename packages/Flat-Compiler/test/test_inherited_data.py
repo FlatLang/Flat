@@ -178,3 +178,33 @@ class Main {
 }
 ''',
         }, expected='parent\nchild\nchild\nparent\n41 8 41\n')
+
+    def test_nullable_factory_default(self):
+        sources = {
+            'Base': 'package probe\nclass Base {}',
+            'Derived': 'package probe\nclass Derived extends Base {}',
+            'Parent': '''package probe
+data class Parent {
+    visible Base? value = make()
+    public static make() -> Derived { external js { console.log('make'); } return Derived() }
+}
+''',
+            'Child': 'package probe\ndata class Child extends Parent { visible Int n }',
+            'Main': '''package probe
+class Main {
+    public static main() {
+        let a = Parent().value
+        let b = Parent(value: null).value
+        let c = Child(n: 1).value
+        let d = Child(value: null).value
+        let supplied = Derived()
+        let e = Child(value: supplied).value
+        external js { console.log(#{a} !== #{c}, #{b} === null, #{d} === null, #{e} === #{supplied}); }
+    }
+}
+''',
+        }
+        self.check(sources, expected='make\nmake\ntrue true true true\n')
+        invalid = dict(sources, Derived='package probe\nclass Derived {}',
+                       Main=sources['Main'].replace('let supplied = Derived()', 'let supplied = Base()'))
+        self.check(invalid, 'type.primitive-conversion')

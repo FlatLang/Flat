@@ -125,6 +125,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: data storage overload follows unrelated explicit constructors without replacing them
 - parse: PrimitiveClassParser: explicit storage signatures and promotions do not acquire extra data overloads
 - parse: PrimitiveClassParser: only synthesized data constructors retain data provenance without local fields
+- bind: primitive/PrimitiveInheritanceBinder: data field factory retains the checked subtype conversion before default selection
 - bind: primitive/PrimitiveInheritanceBinder: implicit data child forwards inherited inputs to the selected parent constructor
 - bind: primitive/PrimitiveInheritanceBinder: implicit data child forwards matching storage to an explicit data parent
 - bind: primitive/PrimitiveClassBinder: initialized data inputs select their default at the ordered field store

@@ -28,6 +28,28 @@ testable class {
             expect(storage.typeArguments().first.value()).toBe(units.firstOrNull({ _.identity.name == "Base" }).semanticType.value())
         }
     }
+    async test `data field factory retains the checked subtype conversion before default selection`() {
+        let sources = ["class Base {}", "class Derived extends Base {}",
+            "data class Item { visible Base value = make(); public static make() -> Derived { return Derived(); } }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:data-factory:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("model", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let item = units.firstOrNull({ _.identity.name == "Item" })
+            let field = item.fieldUnits().first
+            Object expression = field.initializer
+            let converted = (BoundConversionExpression)expression
+            expect(converted.conversion.conversionKind).toBe("reference-upcast")
+            expect(converted.semanticType.value()).toBe(field.semanticType.value())
+        }
+    }
+
     async test `implicit data child forwards matching storage to an explicit data parent`() {
         let sources = ["data class Token extends Lexeme { visible Int type; }",
             "data class Lexeme { visible String value; visible Location location; public construct(String value, Location location) { this.value = value; this.location = location; } }",
