@@ -693,7 +693,7 @@ class {
                 let expression = operand
                 let conversion = TypeConversions.classify(
                     expression.semanticType, target.semanticType,
-                    explicit: value.assignmentOperator != "="
+                    hierarchy: currentHierarchy
                 )
                 if (!conversion.applicable) throw PrimitiveContextBindingException(BindingDiagnostic(
                     "binding.member-assignment-type", "Member assignment type mismatch",
@@ -751,7 +751,7 @@ class {
                             callables, currentHierarchy)
                         let conversion = TypeConversions.classify(
                             expression.semanticType, target.semanticType,
-                            explicit: value.assignmentOperator != "="
+                            hierarchy: currentHierarchy
                         )
                         if (!conversion.applicable) throw PrimitiveContextBindingException(BindingDiagnostic(
                             "binding.field-assignment-type", "Field assignment type mismatch for '#{field.name}'",

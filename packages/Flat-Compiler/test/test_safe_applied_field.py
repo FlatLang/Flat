@@ -560,3 +560,38 @@ class Main { public static main() {
         for wrong in ('Table<V,K> map', 'Table<K,K> map'):
             self.check(unused.replace('Table<K,V> map', wrong), model, 'Invalid interface method')
         self.check(unused.replace('Int i', 'Bool i'), model, 'Invalid interface method')
+
+    def test_bucket_iterator_assignment(self):
+        model = PAIR + '''
+trait Cursor<E> { visible E stepNext => null }
+'''
+        source = '''package probe
+class Concrete<E> implements Cursor<E> {
+    public construct(visible E item) {}
+    visible E stepNext => item
+}
+class Bucket<E> {
+    public construct(visible E item) {}
+    visible Concrete<E> iterator => Concrete<E>(item)
+}
+class Walk<K,V> {
+    var Cursor<Pair<K,V>> valueIterator
+    public construct(visible Cursor<Bucket<Pair<K,V>>> bucketIterator) {}
+    public read() -> V {
+        valueIterator = bucketIterator.stepNext.iterator
+        return valueIterator.stepNext.value
+    }
+}
+class Main { public static main() {
+    let item = Pair<Bool,Int>(true,42)
+    let buckets = Concrete<Bucket<Pair<Bool,Int>>>(Bucket<Pair<Bool,Int>>(item))
+    let result = Walk<Bool,Int>(buckets).read()
+    external { console.log(#{result}); }
+} }
+'''
+        self.check(source, model, output='42\n')
+        self.check(source.replace('valueIterator =', 'this.valueIterator ='), model, output='42\n')
+        self.check(source.replace('var Cursor<Pair<K,V>>', 'var Cursor<Pair<V,K>>'), model,
+                   'binding.field-assignment-type', (25, 57, 106, 111), line=14)
+        self.check(source.replace('visible Concrete<E> iterator', 'visible Concrete<E>? iterator'), model,
+                   'binding.field-assignment-type', (25, 57, 107, 112), line=14)

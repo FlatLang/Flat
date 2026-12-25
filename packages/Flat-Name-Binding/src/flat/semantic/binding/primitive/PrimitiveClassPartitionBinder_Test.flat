@@ -7901,12 +7901,18 @@ testable class {
         let traitStream = Lexer().lex("trait Cursor<E> { visible E next => null }")
         traitStream.emit("start")
         let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
-        let stream = Lexer().lex("class Source<A,B> implements Cursor<B> { visible B next => item\nvisible var B item\npublic view(Source<Bool,Int> value) -> Cursor<Int> { return value; } }")
+        let stream = Lexer().lex("class Source<A,B> implements Cursor<B> { visible B next => item\nvisible var B item\nvar Cursor<B> stored\npublic store(Source<A,B> input) { stored = input; this.stored = input; }\npublic view(Source<Bool,Int> value) -> Cursor<Int> { return value; } }")
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 100)
         let context = PrimitiveSourceBindingContext("probe", snapshot, [syntax], [contract])
         let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
         let unit = units.firstOrNull({ _.identity.name == "Source" })
+        let store = unit.functionUnits().firstOrNull({ _.name == "store" })
+        expect(store.statements().count).toBe(2)
+        for (write in store.statements()) {
+            let assignment = (BoundMemberAssignmentStatement)write
+            expect(assignment.conversion.conversionKind).toBe("reference-upcast")
+        }
         let getter = unit.functionUnits().firstOrNull({ _.name == "next" })
         expect(getter.dispatchIdentity).toNotBe(null)
         let method = unit.functionUnits().firstOrNull({ _.name == "view" })
