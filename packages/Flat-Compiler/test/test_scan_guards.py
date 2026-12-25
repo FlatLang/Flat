@@ -203,3 +203,100 @@ class ArrayContractGuards(unittest.TestCase):
         main = ARRAY_MAIN.replace('HELPER', helper[1] if helper else '').replace('SLOT', slot).replace('MATCHES', matches)
         main = main.replace('STRICT', strict)
         test_guard_write.GuardWrite.check(self, main, support=ARRAY_MODEL, expected='true false false false\n')
+
+
+SCAN_MODEL = '''package probe
+class Owner {
+    public construct(visible String key) {}
+    public value() -> String {
+        external js { globalThis.renders++; }
+        return key
+    }
+}
+class Kind { public construct(visible String value) {} }
+class Size { public construct(visible Int count, visible Bool isEmpty) {} }
+class Call {
+    public construct(visible String name) {}
+    public argumentValues() -> Size {
+        external js { globalThis.copies++; }
+        return Size(1, false)
+    }
+    public namedArgumentValues() -> Size {
+        external js { globalThis.copies++; }
+        return Size(0, true)
+    }
+}
+class CallableSignature {
+    public construct(visible Owner? ownerType, visible Kind callableKind, visible String name,
+        visible Size params, visible Int optionalParameterCount) {}
+    public parameterTypes() -> Size => params
+}
+class Signatures {
+    public construct(visible CallableSignature[] entries) {}
+    public filter(test(CallableSignature candidate) -> Bool) -> Int {
+        var Int hits = 0
+        for (entry in entries) {
+            if (test(entry)) hits++
+        }
+        return hits
+    }
+}
+'''
+SCAN_MAIN = '''package probe
+class Main {
+    HELPER
+    public scan(Signatures entries) -> Int {
+        let name = "x"
+        let call = Call(name)
+        let type = Owner("A")
+        let declaration = type
+        let constructors = entries
+        let callables = entries
+        return FILTER
+    }
+    public static main() {
+        let binder = Main()
+        let owner = Owner("A")
+        let method = Kind("instance-method")
+        let good = ARITY
+        let other = CallableSignature(owner, method, "y", good, 0)
+        let kind = CallableSignature(owner, Kind("function"), "x", good, 0)
+        let foreign = CallableSignature(Owner("B"), method, "x", good, 0)
+        let absent = CallableSignature(null, method, "x", good, 0)
+        let wrong = CallableSignature(owner, method, "x", Size(2, false), 0)
+        let hit = CallableSignature(owner, method, "x", good, 0)
+        let optional = CallableSignature(owner, Kind("static-method"), "x", Size(2, false), 1)
+        external js { globalThis.renders = 0; globalThis.copies = 0; }
+        let unrelated = binder.scan(Signatures([other, kind]))
+        external js { console.log(#{unrelated}, globalThis.renders); }
+        let missing = binder.scan(Signatures([foreign, absent]))
+        external js { console.log(#{missing}, globalThis.copies); globalThis.renders = 0; }
+        let arity = binder.scan(Signatures([wrong]))
+        external js { console.log(#{arity}, globalThis.renders); }
+        let unique = binder.scan(Signatures([hit]))
+        let ambiguous = binder.scan(Signatures([hit, hit]))
+        let sibling = binder.scan(Signatures([optional]))
+        external js { console.log(#{unique}, #{ambiguous}, #{sibling}); }
+    }
+}
+'''
+
+
+class OwnerScanGuards(unittest.TestCase):
+    def test_await_same_owner(self):
+        source = BINDER.read_text()
+        body = source.split('\n    awaitSameOwnerExpression(', 1)[1]
+        predicate = body.split('let candidates = ', 1)[1].split('\n            //', 1)[0]
+        helper = re.search(r'^    (matchesOwner\(.*?\n    })', source, re.M | re.S)
+        main = SCAN_MAIN.replace('HELPER', helper[1]).replace('FILTER', predicate)
+        # Both argument accessors copy arrays: check ownership before arity.
+        test_guard_write.GuardWrite.check(self, main.replace('ARITY', 'Size(1, false)'),
+                                         support=SCAN_MODEL, expected='0 0\n0 0\n0 2\n1 2 1\n')
+
+    def test_protocol_property(self):
+        source = BINDER.with_name('PrimitiveControlStatementBinder.flat').read_text()
+        body = source.split('\n    protocolProperty(', 1)[1]
+        predicate = body.split('let candidates = ', 1)[1].split('.map(', 1)[0]
+        main = SCAN_MAIN.replace('HELPER', '').replace('FILTER', predicate)
+        test_guard_write.GuardWrite.check(self, main.replace('ARITY', 'Size(0, true)'),
+                                         support=SCAN_MODEL, expected='0 0\n0 0\n0 0\n1 2 0\n')
