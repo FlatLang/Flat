@@ -2506,6 +2506,8 @@ class {
                     BoundExpression[], declarationContext, constructors, typeHierarchy,
                     safeAccess: true, callRange: access.range)
             }
+            if (!field.visibleField && !PrimitiveAppliedProperty.canReadPrivate(field.canonicalOwner(), boundType, declarationContext))
+                throw memberFailure(access, "binding.inaccessible-field", "Field '#{field.name}' is not visible at #{access.range.startTokenIndex}")
             let resultType = field.semanticType.kind() == "nullable" ? field.semanticType :
                 NullableSemanticType(field.semanticType)
             return BoundMemberAccessExpression(access.range, resultType, owner,
@@ -4730,7 +4732,7 @@ class {
                         throw Exception("Ambiguous inherited field '#{access.memberName}' at #{access.range.startTokenIndex}")
                     }
                 }
-                if (field && !field.visibleField) throw memberFailure(access,
+                if (field && !field.visibleField && !PrimitiveAppliedProperty.canReadPrivate(field.canonicalOwner(), boundType, declarationContext)) throw memberFailure(access,
                         "binding.inaccessible-field", "Field '#{field.name}' is not visible at #{access.range.startTokenIndex}")
                 if (field) return BoundMemberAccessExpression(
                     access.range, field.semanticType, projectedReceiver,

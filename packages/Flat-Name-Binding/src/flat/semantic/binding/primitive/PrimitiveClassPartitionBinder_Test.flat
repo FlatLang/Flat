@@ -1092,6 +1092,23 @@ testable class {
         expect(failure.diagnostic.code).toBe("binding.type-unresolved")
         expect(failure.diagnostic.range).toBe(syntax.genericParameters().first.bound?.range)
     }
+    async test `nested private reads share only their lexical declaration root`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lexical"), "one")
+        let stream = Lexer().lex("class Host { class Left {} class Right { class Deep {} } }")
+        stream.emit("start")
+        let host = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let other = Lexer().lex("class Other { class Left {} }")
+        other.emit("start")
+        let foreign = PrimitiveClassParser().parse(other.consumeAll<Token>("data"), snapshot, 100)
+        let source = PrimitiveSourceBindingContext("probe", snapshot, [host, foreign])
+        let scope = PrimitiveResolvedDeclarationContext(source, [source])
+        let deep = scope.classIdentity(host.nestedClasses().last.nestedClasses().first)
+        let left = scope.classIdentity(host.nestedClasses().first)
+        expect(scope.sharesLexicalRoot(deep, scope.classIdentity(host))).toBe(true)
+        expect(scope.sharesLexicalRoot(deep, left)).toBe(true)
+        expect(scope.sharesLexicalRoot(deep, scope.classIdentity(foreign.nestedClasses().first))).toBe(false)
+    }
+
     async test `file companions stay lexical while namespace imports select roots in either order`() {
         let library = SourceSnapshotIdentity(SourceIdentity("lib/Host.flat"), "one")
         let stream = Lexer().lex("class Host { class Nested {} }")

@@ -896,3 +896,63 @@ class Main { public static main() {
         self.check(source, contract, output='0 true\n')
         self.check(source.replace('Int? value', 'Int value'), contract,
                    'binding.local-initializer-type', line=7, span=(5, 32, 54, 61))
+
+    def test_nested_private(self):
+        source = '''package probe
+class Table<K,V> {
+    public construct(private V buckets) {}
+    class Walk<A,B> {
+        public read(Table<A,B> map) -> B => map.buckets
+        public peek(Table<A,B>? map) -> B? => map?.buckets
+    }
+    public static class Peer {
+        public static read(Table<Bool,Int> map) -> Int => map.buckets
+    }
+}
+class Main { public static main() {
+    let map = Table<Bool,Int>(42)
+    let walk = Table.Walk<Bool,Int>()
+    let item = walk.read(map)
+    let missing = walk.peek(null) == null
+    external { console.log(#{item}, #{missing}); }
+} }
+'''
+        self.check(source)
+        self.check(source.replace('-> B =>', '-> A =>'), error='type.return', line=5, span=(45, 56, 41, 44))
+        self.check(source.replace('    class Walk', '}\nclass Stranger {\n    class Walk').replace('Table.Walk', 'Stranger.Walk'),
+                   error='binding.inaccessible-field', line=7, span=(45, 56, 45, 48))
+        self.check(source.replace('=> map.buckets\n    }', '=> this.buckets\n    }'),
+                   error='binding.missing-receiver', line=9, span=(59, 71, 84, 87))
+
+    def test_private_peer(self):
+        source = '''package probe
+class Box {
+    class Left { public construct(private Int item) {} }
+    public static class Right {
+        public static read(Left peer) -> Int => peer.item
+    }
+    public static run() -> Int => Right.read(Left(42))
+}
+class Main { public static main() {
+    let result = Box.run()
+    external { console.log(#{result}); }
+} }
+'''
+        self.check(source, output='42\n')
+        foreign = '''package other
+class Box { public construct(private Int item) {} }
+'''
+        other = '''package probe
+import other/Box
+class Stranger {
+    class Right { public read(Box peer) -> Int => peer.item }
+}
+class Main { public static main() {} }
+'''
+        self.check(other, foreign, 'binding.inaccessible-field', line=4, span=(51, 60, 21, 24))
+        self.check(other.replace('Box peer) -> Int => peer.', 'Box? peer) -> Int? => peer?.'),
+                   foreign, 'binding.inaccessible-field', line=4, span=(53, 63, 23, 26))
+        # The lexical class and selected field owner have the same simple name.
+        twin = foreign.replace('class Box {', 'class Box { class Left {').replace(' {} }', ' {} } }')
+        namesake = other.replace('class Right', 'class Left').replace('Box peer', 'Box.Left peer')
+        self.check(namesake, twin, 'binding.inaccessible-field', line=4, span=(55, 64, 23, 26))

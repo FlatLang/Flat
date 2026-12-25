@@ -111,6 +111,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: covariant iterator result keeps concrete type
 - bind: primitive/PrimitiveClassPartitionBinder: covariant cursor result
 - bind: primitive/PrimitiveClassPartitionBinder: forwarded results keep target scope
+- bind: primitive/PrimitiveClassPartitionBinder: nested private reads share only their lexical declaration root
 - bind: primitive/PrimitiveClassPartitionBinder: trait null observations lift applied results but not required advancement
 - bind: primitive/PrimitiveClassPartitionBinder: class implements applied trait without Array in scope
 - bind: primitive/PrimitiveClassPartitionBinder: external receiver reads applied parent storage

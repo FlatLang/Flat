@@ -326,6 +326,26 @@ class {
         return found.first
     }
 
+    // Follow actual syntax children, not import aliases, file companions or path prefixes.
+    public sharesLexicalRoot(DeclarationIdentity left, DeclarationIdentity right) -> Bool {
+        if (left.value == right.value) return true
+        let first = lookup.declaration(left)
+        let second = lookup.declaration(right)
+        if (!first || !second || first.source.snapshot.value != second.source.snapshot.value) return false
+        for (root in first.source.classValues()) {
+            if (containsClass(root, left) && containsClass(root, right)) return true
+        }
+        return false
+    }
+
+    containsClass(PrimitiveClassSyntax root, DeclarationIdentity target) -> Bool {
+        if (classIdentity(root).value == target.value) return true
+        for (child in root.nestedClasses()) {
+            if (containsClass(child, target)) return true
+        }
+        return false
+    }
+
     public classFor(DeclarationIdentity identity) -> PrimitiveClassSyntax? => lookup.declaration(identity)?.syntax
 
     public interfaceFor(DeclarationIdentity identity) -> PrimitiveInterfaceSyntax? => lookup.declaration(identity)?.contract

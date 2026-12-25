@@ -1,10 +1,19 @@
 package flat/semantic/binding/primitive
 
+import flat/compiler/models
 import flat/parser/flat
 import flat/bound
 import flat/semantic/types
 
 class {
+    public static canReadPrivate(DeclarationIdentity declaring, UserClassSemanticType? lexicalOwner,
+        PrimitiveResolvedDeclarationContext? context) -> Bool {
+        if (!lexicalOwner) return false
+        let caller = lexicalOwner.declarationIdentity
+        if (caller.value == declaring.value) return true
+        return context != null && context.sharesLexicalRoot(caller, declaring)
+    }
+
     // Search by applied inheritance depth. Keep the original receiver and the
     // declaring member identity; substitute arguments from the declaring owner.
     public static bind(PrimitiveMemberAccessSyntax access, BoundExpression receiver,
@@ -73,8 +82,7 @@ class {
                 if (selected && (field || getter)) throw PrimitiveClassBinder.memberFailure(access,
                     "binding.ambiguous-member", "Ambiguous inherited member '#{access.memberName}'")
                 if (field) {
-                    if (!field.visibleField && (!lexicalOwner ||
-                        lexicalOwner.declarationIdentity.value != field.canonicalOwner().value)) throw PrimitiveClassBinder.memberFailure(access,
+                    if (!field.visibleField && !canReadPrivate(field.canonicalOwner(), lexicalOwner, context)) throw PrimitiveClassBinder.memberFailure(access,
                         "binding.inaccessible-field", "Field '#{field.name}' is not visible at #{access.range.startTokenIndex}")
                     let declaration = genericOwner
                     if (!declaration) throw PrimitiveClassBinder.memberFailure(access, "binding.unresolved-member",
