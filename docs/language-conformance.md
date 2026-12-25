@@ -405,6 +405,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: configured static calls retain indexed getter scope
 - bind: primitive/PrimitiveClassPartitionBinder: configured static calls retain wrapped getter scope
 - README: Callback extension fallback
+- README: Positional extension array literals
+- bind: primitive/PrimitiveClassPartitionBinder: positional extension array literals use the slot after the receiver
 - bind: primitive/PrimitivePartitionCallbackBinder: callback static lookup respects lexical field and private overload
 - README: Nullable callback receivers
 - bind: primitive/PrimitivePartitionCallbackBinder: unsafe nullable callback calls diagnose the receiver before lambda binding
