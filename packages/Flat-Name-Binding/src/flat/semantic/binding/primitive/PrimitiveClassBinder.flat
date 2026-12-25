@@ -555,34 +555,42 @@ class {
      * Keep the field symbol class-owned; only the accessor shares the trait slot. */
     bindTraitProperties(PrimitiveClassSyntax syntax, UserClassSemanticType type,
         BoundFieldUnit[] fields, BoundFunctionUnit[] functions, PrimitiveResolvedDeclarationContext context) {
-        for (edge in syntax.implementedTypeNames()) {
-            let open = edge.indexOf("<", defaultReturnValue: -1)
-            let owner = context.resolve(open < 0 ? edge : edge.substring(0, open), syntax.range)
+        let slots = String[]
+        for (view in PrimitiveTraitProperties.receivers(syntax, context, typeHierarchy, classParameters)) {
+            let owner = PrimitiveTraitProperties.owner(view).declarationIdentity
             let contract = context.interfaceFor(owner)
-            if (!contract) continue
             for (member in contract.methodValues()) {
-                if (member.storageProperty || member.defaultValue || member.parameterTypeNames().isNotEmpty || member.declaration()) continue
+                if (!member.range) continue
+                let slot = PrimitiveTraitProperties.origin(member).value
                 let signature = propertyCandidates(member.name).firstOrNull((candidate) =>
-                    candidate.ownerType.declarationIdentity.value == owner.value &&
-                    candidate.identity.declaration.syntaxIdentity.ordinal == member.range.startTokenIndex)
+                    candidate.identity.symbolKind == "trait-property" && candidate.identity.declaration.value == slot &&
+                    candidate.ownerType.declarationIdentity.value == owner.value)
                 if (!signature) continue
-                let slot = signature.identity.declaration.value
-                if (functions.any({ _.dispatchIdentity == slot })) continue
+                if (slots.contains(slot)) throw interfaceFailure("binding.ambiguous-member",
+                    "Conflicting applications of '#{member.name}'", syntax.range)
+                slots.add(slot)
                 let field = fields.firstOrNull((item) => item.name == member.name && !item.staticField && item.visibleField)
-                let getter = syntax.methodValues().firstOrNull((item) => item.name == member.name && item.propertyGetter && !item.staticMethod)
-                if (!field && !getter) continue
-                let applied = appliedTraits.firstOrNull({ _.declarationType.declarationIdentity.value == owner.value })
-                let expected = applied ? signature.instantiateReceiver(applied).returnType : signature.returnType
+                let getter = syntax.methodValues().firstOrNull((item) => item.name == member.name &&
+                    item.propertyGetter && item.publicMethod && !item.staticMethod)
+                if (!field && !getter) throw interfaceFailure("type.interface-visibility",
+                    "Missing visible property '#{member.name}'", syntax.range)
+                if (functions.any({ _.dispatchIdentity == slot })) continue
+                var SemanticType expected = signature.returnType
+                if (view.kind() == "generic-instance") {
+                    let applied = (GenericInstanceSemanticType)view
+                    expected = signature.instantiateReceiver(applied).returnType
+                }
                 let range = field ? field.range : getter.range
-                let self = receiver(range, type.declarationIdentity, type)
+                let instanceRead = receiver(range, type.declarationIdentity, type)
                 var BoundExpression value
                 if (field) {
-                    value = BoundMemberAccessExpression(range, field.semanticType, self, field.name, field.identity)
+                    value = BoundMemberAccessExpression(range, field.semanticType, instanceRead, field.name, field.identity)
                 } else {
                     let selected = propertyCandidates(member.name).firstOrNull((candidate) =>
-                        matchesOwner(candidate, type.value()) && candidate.identity.declaration.syntaxIdentity.ordinal == range.startTokenIndex)
+                        matchesOwner(candidate, type.value()) && candidate.identity.declaration.syntaxIdentity.snapshot.value == range.snapshot.value &&
+                        candidate.identity.declaration.syntaxIdentity.ordinal == range.startTokenIndex)
                     if (!selected) throw Exception("Missing property implementation '#{member.name}'")
-                    value = BoundCallExpression(range, selected.returnType, selected, self, BoundExpression[], TypeConversion[])
+                    value = BoundCallExpression(range, selected.returnType, selected, instanceRead, BoundExpression[], TypeConversion[])
                 }
                 let conversion = TypeConversions.classify(value.semanticType, expected, hierarchy: typeHierarchy)
                 if (!conversion.applicable || !conversion.implicit || !validPropertyResult(value.semanticType, expected))
@@ -1524,6 +1532,9 @@ class {
             for (applied in appliedTraits) {
                 for (signature in appliedInstanceCandidates(applied, syntax.name, constructors, typeHierarchy, instanceLookup, syntax.range)) {
                     if (signature.identity.declaration.value == identity.value) continue
+                    // A child getter may also occupy a parent method slot. Keep
+                    // that slot and forward the trait read through its own bridge.
+                    if (signature.identity.symbolKind == "trait-property" && (!syntax.propertyGetter || boundSyntax.parentName)) continue
                     let alpha = overrideSubstitution(signature, publishedSignature)
                     if (!alpha) continue
                     if (!syntax.publicMethod) {
@@ -1536,8 +1547,9 @@ class {
                     if (expected.kind() == "unknown") continue
                     if (expected.value() != returnType.value()) {
                         let conversion = TypeConversions.classify(returnType, expected, hierarchy: typeHierarchy)
-                        if (!(syntax.propertyGetter && validPropertyResult(returnType, expected)) &&
-                            (!conversion.applicable || !conversion.implicit || conversion.conversionKind != "reference-upcast"))
+                        let propertyResult = syntax.propertyGetter && validPropertyResult(returnType, expected)
+                        let upcast = conversion.applicable && conversion.implicit && conversion.conversionKind == "reference-upcast"
+                        if (!propertyResult && !upcast)
                             throw PrimitiveContextBindingException(BindingDiagnostic(
                                 "type.interface-result", "Invalid interface result for '#{syntax.name}'",
                                 SyntaxIslandIdentity(syntax.range.snapshot, "interface-result", syntax.range.startTokenIndex), syntax.range))

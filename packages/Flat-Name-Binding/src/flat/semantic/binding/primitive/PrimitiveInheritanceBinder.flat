@@ -177,6 +177,12 @@ class {
                 result.add(copy(function, null))
                 continue
             }
+            // Synthetic accessors already carry an originating property slot.
+            // They are not source methods, even when name and arity coincide.
+            if (function.identity.declarationKind == "trait-read") {
+                result.add(function)
+                continue
+            }
             let parent = parentFunctionMatching(parentFunctions, function)
             if (!parent) {
                 let interfaceMethod = interfaceMethodNamed(
@@ -241,7 +247,7 @@ class {
                 implementedName.substring(0, genericStart)
             let syntax = interfaceSyntaxValues.firstOrNull({ _.name == interfaceName })
             if (syntax) {
-                let method = syntax.methodValues().firstOrNull({ _.name == name })
+                let method = syntax.methodValues().firstOrNull((item) => item.name == name && item.declaration() != null)
                 if (method) return method
             }
         }
@@ -381,7 +387,7 @@ class {
     ) -> BoundFunctionUnit {
         for (function in functions) {
             if (function.constructorFunction || constructorStage(function)) continue
-            if (function.name == target.name &&
+            if (function.identity.declarationKind != "trait-read" && function.name == target.name &&
                 function.staticFunction == target.staticFunction &&
                 sameParameters(function.parameterValues(), target.parameterValues())) {
                 return function

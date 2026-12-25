@@ -2244,17 +2244,50 @@ testable class {
         expect(result.functionUnits().firstOrNull({ _.name == "read" }).returnType.value()).toBe(field.semanticType.value())
     }
 
+    async test `trait storage absence belongs to its applied receiver`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-mixed"), "one")
+        let contracts = PrimitiveInterfaceSyntax[]
+        var Int offset = 0
+        let traitSources = ["trait Slots<E> { visible E first }", "trait L implements Slots<Entry> {}",
+            "trait R implements Slots<Entry> {}"]
+        for (source in traitSources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            contracts.add(PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot, offset))
+            offset += 100
+        }
+        let classes = PrimitiveClassSyntax[]
+        let classSources = ["class Entry {}", "class Empty implements L, R {}", "class Zero implements Slots<Int> {}",
+            "class Reader { read(Slots<Int> x) -> Int { return x.first; } miss(Slots<Entry> x) -> Entry? { return x.first; } }"]
+        for (source in classSources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            classes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, offset))
+            offset += 100
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("probe", snapshot, classes, contracts)]).typeUnits()
+        let bridges = units[1].functionUnits().filter({ _.identity.declarationKind == "trait-read" })
+        expect(bridges.count).toBe(1)
+        expect(bridges.first.returnType.kind()).toBe("nullable")
+        let scalar = units[2].functionUnits().firstOrNull({ _.identity.declarationKind == "trait-read" })
+        expect(scalar.returnType.value()).toBe(SemanticTypes.intType().value())
+        expect(scalar.dispatchIdentity).toBe(bridges.first.dispatchIdentity)
+    }
+
     async test `trait reads publish nullable results and dispatch to concrete storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-property-read"), "one")
-        for (edge in ["Storage", "Storage<Entry>"]) {
+        let edges = ["Storage", "Storage<Entry>"]
+        for (edge in edges) {
             let traitStream = Lexer().lex(edge == "Storage" ? "trait Storage { visible Entry first }" :
                 "trait Storage<E> { visible E first }")
             traitStream.emit("start")
             let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
             let syntaxes = PrimitiveClassSyntax[]
             var Int offset = 100
-            for (source in ["class Entry {}", "class Buffer implements #edge {}",
-                "class Reader { read(#edge x) -> Entry? { return x.first; } }"]) {
+            let sources = ["class Entry {}", "class Buffer implements #edge {}",
+                "class Reader { read(#edge x) -> Entry? { return x.first; } }"]
+            for (source in sources) {
                 let stream = Lexer().lex(source)
                 stream.emit("start")
                 syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, offset))

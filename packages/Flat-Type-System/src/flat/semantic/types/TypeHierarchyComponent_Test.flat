@@ -1,6 +1,24 @@
 package flat/semantic/types
 
 testable class {
+    test `plain parents preserve concrete applications without erasure`() {
+        let fixture = TypeSystem_TestFixture()
+        let slots = fixture.userType("Slots", 1)
+        let left = fixture.userType("Left", 2)
+        let right = fixture.userType("Right", 3)
+        let child = fixture.userType("Child", 4)
+        let applied = GenericInstanceSemanticType(slots, [SemanticTypes.intType()])
+        let hierarchy = TypeHierarchyComponent()
+        hierarchy.add(TypeHierarchyDeclaration(slots, "interface", UserClassSemanticType[],
+            genericParameters: [GenericParameterSemanticType(slots.declarationIdentity, "T", 0)]))
+        hierarchy.add(TypeHierarchyDeclaration(left, "interface", [slots], genericParents: [applied]))
+        hierarchy.add(TypeHierarchyDeclaration(right, "interface", [slots], genericParents: [applied]))
+        hierarchy.add(TypeHierarchyDeclaration(child, "class", [left, right]))
+        hierarchy.seal()
+        expect(hierarchy.concreteGenericDistance(child, applied)).toBe(2)
+        expect(hierarchy.concreteGenericDistance(child, GenericInstanceSemanticType(slots, [SemanticTypes.boolType()]))).toBe(-1)
+    }
+
     test `only registered metadata projects to its own bare descriptor`() {
         let fixture = TypeSystem_TestFixture()
         let descriptor = fixture.userType("Class", 1)

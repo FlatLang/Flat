@@ -239,6 +239,83 @@ class Main {
         self.check(static.replace('static label() -> String', 'label() -> Int'),
                    error='type.return', line=3, span=(36, 50, 13, 16))
 
+    def test_mixed_trait_storage(self):
+        contract = '''package probe
+trait Slots<E> { visible E first }
+trait L implements Slots<Entry> {}
+trait R implements Slots<Entry> {}
+'''
+        main = '''package probe
+class Entry {}
+class Empty implements L, R {}
+class Zero implements Slots<Int> {}
+class Main {
+    public static miss(Slots<Entry> x) -> Entry? { return x.first; }
+    public static read(Slots<Int> x) -> Int { return x.first; }
+    public static main() {
+        let a = miss(Empty()) == null
+        let b = read(Zero())
+        external { console.log(#{a}, #{b}); }
+    }
+}
+'''
+        for parents in ('L, R', 'R, L', 'Slots<Entry>'):
+            self.check(main.replace('L, R', parents), contract, output='true 0\n')
+        self.check(main.replace('Entry?', 'Entry'), contract, 'type.return', line=6, span=(58, 65, 40, 43))
+
+    def test_trait_read_collisions(self):
+        contract = '''package probe
+trait Slots<E> { visible E first visible var Int count }
+'''
+        main = '''package probe
+class Parent { public first() -> Int => 99 }
+class C extends Parent implements Slots<Int> {
+    visible Int first = 17
+    public first(Int n) -> Int => n
+    public bump() { count++; }
+}
+class Main {
+    public static read(Slots<Int> x) -> Int { return x.first; }
+    public static current(Slots<Int> x) -> Int { return x.count; }
+    public static other(Parent x) -> Int { return x.first(); }
+    public static main() {
+        let x = C()
+        x.bump()
+        let a = read(x)
+        let b = current(x)
+        let c = other(x)
+        let d = x.first(42)
+        external { console.log(#{a}, #{b}, #{c}, #{d}); }
+    }
+}
+'''
+        self.check(main, contract, output='17 1 99 42\n')
+        self.check(main.replace('visible Int first = 17', 'public first() -> Int => 23\n    visible Int first = 17'),
+                   contract, output='17 1 23 42\n')
+
+        self.check(main.replace('visible Int first = 17', 'visible Int first => 17'),
+                   contract, output='17 1 17 42\n')
+
+    def test_trait_getter_only(self):
+        contract = 'package probe\ntrait Slots<E> { visible E first }\n'
+        main = """package probe
+class Entry { visible Int n = 42 }
+class Empty implements Slots<Bool> {}
+class C implements Slots<Entry> { visible Entry first => Entry() }
+class Main {
+    public static read(Slots<Entry> x) -> Entry { return x.first; }
+    public static main() {
+        let n = read(C()).n
+        external { console.log(#{n}); }
+    }
+}
+"""
+        self.check(main, contract, output='42\n')
+        self.check(main.replace('visible Entry first', 'private Entry first'), contract,
+                   'type.interface-visibility', line=4, span=(1, 67, 20, 36))
+        self.check(main.replace('visible Entry first => Entry()', 'private Entry first = Entry()'), contract,
+                   'type.interface-visibility', line=4, span=(1, 66, 20, 36))
+
     def test_trait_read(self):
         for edge, declaration, span in (('T', 'T { visible Entry first }', (56, 63, 26, 29)),
                                         ('T<Entry>', 'T<E> { visible E first }', (63, 70, 32, 35))):

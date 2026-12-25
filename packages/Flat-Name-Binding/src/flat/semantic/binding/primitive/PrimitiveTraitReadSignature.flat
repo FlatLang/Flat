@@ -1,0 +1,28 @@
+package flat/semantic/binding/primitive
+
+import flat/semantic/types
+
+/** The declaration keeps its open result. Adapt the selected signature only
+ * after owner substitution, including through inherited property lookup. */
+class extends CallableSignature {
+    var PrimitiveTraitAbsence[] evidence
+
+    public construct(CallableSignature signature, PrimitiveTraitAbsence[] matches) {
+        super(signature.identity, signature.name, signature.callableKind, SemanticType[],
+            signature.returnType, signature.ownerType, ownerGenericDeclaration: signature.ownerGenericDeclaration)
+        evidence = PrimitiveTraitAbsence[]:addAll(matches)
+    }
+
+    override public instantiateReceiver(GenericInstanceSemanticType receiver) -> CallableSignature {
+        let selected = super.instantiateReceiver(receiver)
+        if (evidence.any({ _.matches(receiver) })) return lift(selected)
+        return selected
+    }
+
+    public static lift(CallableSignature selected) -> CallableSignature {
+        if (selected.returnType.kind() == "nullable") return selected
+        return CallableSignature(selected.identity, selected.name, selected.callableKind,
+            SemanticType[], NullableSemanticType(selected.returnType), selected.ownerType,
+            ownerGenericDeclaration: selected.ownerGenericDeclaration, ownerInstance: selected.ownerInstance)
+    }
+}

@@ -1,0 +1,90 @@
+package flat/semantic/binding/primitive
+
+import flat/compiler/models
+import flat/bound
+import flat/parser/flat
+import flat/semantic/types
+
+/** One applied view per reachable trait, shared by storage evidence and virtual reads. */
+class {
+    public static receivers(PrimitiveClassSyntax syntax, PrimitiveResolvedDeclarationContext scope,
+        TypeHierarchyComponent hierarchy, GenericParameterSemanticType[] parameters) -> SemanticType[] {
+        let result = SemanticType[]
+        let resolver = PrimitiveStructuralTypeResolver(classGenericParameters: parameters,
+            declarationContext: scope, lookupRange: syntax.range, hierarchy: hierarchy)
+        for (name in syntax.implementedTypeNames()) {
+            visit(resolver.resolve(name), scope, hierarchy, result)
+        }
+        return result
+    }
+
+    public static owner(SemanticType view) -> UserClassSemanticType {
+        if (view.kind() == "generic-instance") return ((GenericInstanceSemanticType)view).declarationType
+        return (UserClassSemanticType)view
+    }
+
+    static visit(SemanticType view, PrimitiveResolvedDeclarationContext context,
+        TypeHierarchyComponent hierarchy, SemanticType[] result) {
+        let key = view.value()
+        if (result.any({ _.value() == key })) return
+        let identity = owner(view).declarationIdentity
+        let contract = context.interfaceFor(identity)
+        if (!contract) return
+        result.add(view)
+        let scope = context.scopeFor(identity)
+        let resolver = PrimitiveStructuralTypeResolver(declarationContext: scope,
+            lookupRange: contract.range, hierarchy: hierarchy)
+        if (view.kind() == "generic-instance") {
+            for (parent in hierarchy.appliedParents((GenericInstanceSemanticType)view)) {
+                visit(parent, scope, hierarchy, result)
+            }
+        }
+        for (name in contract.parentTypeNames()) {
+            if (view.kind() == "generic-instance" && name.contains("<")) continue
+            visit(resolver.resolve(name), scope, hierarchy, result)
+        }
+    }
+
+    /** Use only nullable fields synthesized at the original declaration. The
+     * evidence is local to the existing bounded component, before body binding. */
+    public static adapt(CallableSignature[] signatures, BoundFieldUnit[] fields,
+        PrimitiveClassSyntax[] classes, PrimitiveResolvedDeclarationContext component,
+        TypeHierarchyComponent hierarchy) {
+        if (signatures.none({ _.identity.symbolKind == "trait-property" })) return
+        let evidence = PrimitiveTraitAbsence[]
+        for (syntax in classes) {
+            if (syntax.implementedTypeNames().isEmpty) continue
+            let identity = component.classIdentity(syntax)
+            let nullable = fields.filter((field) => field.semanticType.kind() == "nullable" &&
+                field.canonicalOwner().value == identity.value && !field.staticField)
+            if (nullable.isEmpty) continue
+            let scope = component.scopeFor(identity)
+            let parameters = PrimitiveClassParameters.bind(syntax, identity, scope, signatures)
+            let template = parameters.isEmpty ? null : GenericDeclaration(identity, parameters, UserClassSemanticType(identity))
+            for (view in receivers(syntax, scope, hierarchy, parameters)) {
+                let contract = scope.interfaceFor(owner(view).declarationIdentity)
+                for (member in contract.methodValues()) {
+                    if (member.storageProperty || !member.range) continue
+                    if (nullable.none((field) => field.name == member.name &&
+                        field.range.snapshot.value == member.range.snapshot.value &&
+                        field.range.startTokenIndex == member.range.startTokenIndex)) continue
+                    evidence.add(PrimitiveTraitAbsence(origin(member).value, view, template, member.range))
+                }
+            }
+        }
+        var Int index = 0
+        while (index < signatures.count) {
+            let signature = signatures[index++]
+            if (signature.identity.symbolKind != "trait-property") continue
+            let slot = signature.identity.declaration.value
+            let matches = evidence.filter({ _.slot == slot })
+            if (matches.isEmpty) continue
+            if (signature.ownerGenericDeclaration) signatures[index - 1] = PrimitiveTraitReadSignature(signature, matches)
+            else signatures[index - 1] = PrimitiveTraitReadSignature.lift(signature)
+        }
+    }
+
+    public static origin(PrimitiveInterfaceMethodSyntax member) -> DeclarationIdentity =>
+        DeclarationIdentity(SyntaxIslandIdentity(member.range.snapshot, "instance-method",
+            member.range.startTokenIndex), "instance-method", member.name)
+}
