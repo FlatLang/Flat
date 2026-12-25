@@ -85,12 +85,14 @@ public class ImportList extends TypeList<Import> {
     // Equivalent to name.equals(SyntaxUtils.getClassName(location, false)),
     // but reject unrelated imports without scanning or copying their prefixes.
     static boolean matchesSimpleName(String location, String name) {
-        if (location == null || !location.endsWith(name)) return false;
+        if (location == null) return false;
         int start = location.length() - name.length();
-        if (start > 0 && location.charAt(start - 1) != '/' && location.charAt(start - 1) != '.') {
-            return false;
+        if (start < 0) return false;
+        if (start > 0) {
+            char boundary = location.charAt(start - 1);
+            if (boundary != '/' && boundary != '.') return false;
         }
-        return name.indexOf('/') < 0 && name.indexOf('.') < 0;
+        return location.endsWith(name) && name.indexOf('/') < 0 && name.indexOf('.') < 0;
     }
 
     public String getAbsoluteClassLocation(String className) {

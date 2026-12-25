@@ -95,8 +95,10 @@ public final class OverlaySignatureTest {
         first.location = "new/Changed";
         if (imports.getImport("Changed", false, false) != first
             || imports.getImport("new/Changed", true, false) != first) throw new AssertionError("location");
-        for (String location : new String[] {null, "", "pkg/", "A.B", "a.b/c", "a/b.C", "plain"}) {
-            for (String name : new String[] {"", "B", "C", "c", "a.b/c", "b.C", "plain", "lain"}) {
+        for (String location : new String[] {null, "", "/", ".", "pkg/", "pkg.", "A.B", "a.b/c",
+            "a/b.C", "plain", "pkg/Outer.Inner.Leaf", "名/Δelta", "名.叶", "𐐀", "pkg/X𐐀"}) {
+            for (String name : new String[] {"", "/", ".", "B", "C", "c", "a.b/c", "b.C", "plain",
+                "lain", "longerThanPlain", "Leaf", "Inner.Leaf", "Δelta", "叶", "𐐀", "X𐐀"}) {
                 boolean expected = name.equals(flat.util.SyntaxUtils.getClassName(location, false));
                 if (ImportList.matchesSimpleName(location, name) != expected) {
                     throw new AssertionError(location + " vs " + name);
