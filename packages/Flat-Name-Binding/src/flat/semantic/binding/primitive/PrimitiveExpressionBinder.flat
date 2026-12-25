@@ -297,7 +297,11 @@ class {
         }
         let text = inferredText
         for (element in literalElements) {
-            let bound = bindElement(element, text && elementType && elementType.value() == text.value() ? null : elementType)
+            // An inferred sibling application cannot supply missing constructor
+            // tokens. Only the agreed slot can contextualize a fresh producer.
+            let producerType = fallbackElement && element.class.isOfType(PrimitiveCallSyntax.class) ?
+                fallbackElement : elementType
+            let bound = bindElement(element, text && producerType && producerType.value() == text.value() ? null : producerType)
             if (!elementType) elementType = bound.semanticType
             // A declared String fixes the representation of a fresh literal even
             // when source text came first. Reuse the bound prefix, never rebind it.
