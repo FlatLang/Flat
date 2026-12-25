@@ -136,6 +136,8 @@ class {
         PrimitiveResolvedDeclarationContext? context, UserClassSemanticType? receiver = null) -> BoundExpression {
         if (!syntax || !syntax.class.isOfType(PrimitiveArraySyntax.class) ||
             !value.class.isOfType(BoundArrayExpression.class) || required.kind() != "generic-instance") return value
+        let scope = context
+        if (!scope) return value
         var GenericInstanceSemanticType instance = (GenericInstanceSemanticType)required
         let storage = (BoundArrayExpression)value
         let type = (ArraySemanticType)storage.semanticType
@@ -144,15 +146,13 @@ class {
             let implementation = hierarchy.arrayImplementation(instance)
             if (implementation == null) return value
             instance = implementation
-        } else if (!context || !context.isArrayDeclaration(instance.declarationType.declarationIdentity)) return value
+        } else if (!scope.isArrayDeclaration(instance.declarationType.declarationIdentity)) return value
         if (instance.typeArguments().count != 1) return value
         let element = instance.typeArguments().first
         var BoundExpression input = storage
         if (type.elementType.kind() == "string" && element.kind() == "user-class") {
             // Only fresh source text can acquire canonical String storage. Keep
             // the original bound operands and reject a native reference anywhere.
-            let scope = context
-            if (!scope) return value
             let sources = ((PrimitiveArraySyntax)syntax).elementValues()
             let values = storage.elementValues()
             if (sources.count != values.count) return value
@@ -190,7 +190,7 @@ class {
         let declaration = resolution.selected.ownerGenericDeclaration
         let arguments = instance.typeArguments()
         PrimitiveClassParameters.check(declaration.genericParameters(), arguments, value.range,
-            hierarchy, context, PrimitiveClassSyntax[], value.range.snapshot)
+            hierarchy, scope, PrimitiveClassSyntax[], value.range.snapshot)
         PrimitiveClassParameters.requireTokens(declaration, arguments, value.range, receiver)
         let checked = CallTypeChecker.check(resolution.selected, null,
             [input.semanticType, count.semanticType], value.range, hierarchy)
@@ -328,7 +328,7 @@ class {
         let exact = OverloadResolver.resolve(name, candidates, receiverType,
             arguments.map({ _.semanticType }), range, hierarchy)
         var Bool contextualArrays
-        if (sourceArguments) {
+        if (scope && sourceArguments) {
             var Int sourceIndex
             for (source in sourceArguments) {
                 if (source.class.isOfType(PrimitiveArraySyntax.class) && candidates.any((candidate) =>
@@ -358,11 +358,12 @@ class {
                 let required = candidate.parameterTypes()[index]
                 let contextualArray = sourceArguments && index < sourceArguments.count &&
                     sourceArguments[index].class.isOfType(PrimitiveArraySyntax.class) && arrayStorageType(required).kind() == "generic-instance"
-                if (sourceArguments && contextualArray) {
+                if (scope && sourceArguments && contextualArray) {
                     try {
                         let destination = arrayStorageType(required)
-                        let input = candidate.callableKind.value == "constructor" ?
-                            constructorStorage(argument, (GenericInstanceSemanticType)destination, hierarchy, context) : argument
+                        var BoundExpression input = argument
+                        if (candidate.callableKind.value == "constructor")
+                            input = constructorStorage(argument, (GenericInstanceSemanticType)destination, hierarchy, scope)
                         adapted.add(materializeArrayLiteral(sourceArguments[index], input,
                             destination, callables, hierarchy, scope, enclosingReceiver))
                     } catch (Exception error) {

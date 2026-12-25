@@ -47,6 +47,53 @@ class Main {
 
 
 class AdapterContext(unittest.TestCase):
+    def test_array_storage_scope(self):
+        adapter = ADAPTER.read_text()
+        storage = adapter.split('static constructorStorage(', 1)[1].split(' {', 1)[0]
+        materialize = adapter.split('public static materializeArrayLiteral(', 1)[1].split(' {', 1)[0]
+        body = adapter.split('var Bool rejected', 1)[1]
+        guard = body.split('let contextualArray =', 1)[1].split('try {', 1)[0].splitlines()[-2]
+        calls = body.split('let destination = arrayStorageType(required)', 1)[1].split('} catch', 1)[0]
+        model = MODEL.replace('class CallableSignature {}', '''class Kind { visible String value => "constructor" }
+class CallableSignature { visible Kind callableKind => Kind() }
+class SemanticType {}
+class GenericInstanceSemanticType extends SemanticType {}''').split('class PrimitiveStringAdapter')[0]
+        main = '''package probe
+class Main {
+    static constructorStorage(STORAGE {
+        external js { console.log("storage"); }
+        return argument
+    }
+    public static materializeArrayLiteral(MATERIALIZE {
+        external js { console.log("literal"); }
+        return value
+    }
+    public static run(PrimitiveResolvedDeclarationContext? context) -> Int {
+        let scope = context
+        let sourceArguments = [PrimitiveExpressionSyntax()]
+        let index = 0
+        let contextualArray = true
+        let candidate = CallableSignature()
+        let argument = BoundExpression()
+        let destination = GenericInstanceSemanticType()
+        let hierarchy = TypeHierarchyComponent()
+        let callables = [candidate]
+        let enclosingReceiver = UserClassSemanticType()
+        let adapted = BoundExpression[]
+GUARD
+CALLS
+        }
+        return adapted.count
+    }
+    public static main() {
+        let a = run(PrimitiveResolvedDeclarationContext())
+        let b = run(null)
+        external js { console.log(#{a}, #{b}); }
+    }
+}
+'''.replace('STORAGE', storage).replace('MATERIALIZE', materialize).replace('GUARD', guard).replace('CALLS', calls)
+        test_guard_write.GuardWrite.check(self, main, support=model, expected='storage\nliteral\n1 0\n')
+
     def test_constructor_edge(self):
         binder = BINDER.read_text()
         field = next(line.strip() for line in binder.splitlines() if line.endswith(' declarationContext')
