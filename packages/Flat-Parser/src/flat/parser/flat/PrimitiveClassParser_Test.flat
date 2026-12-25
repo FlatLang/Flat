@@ -1025,8 +1025,8 @@ testable class {
         expect(fields[1].mutableField).toBe(true)
         expect(fields[1].visibleField).toBe(true)
         expect(fields[1].typeName).toBe("TokenMatch")
-        expect(fields[1].dataIgnoreRange.start.column).toBe(8)
-        expect(fields[2].dataIgnoreRange.start.lineNumber).toBe(3)
+        expect(requiredRange(fields[1].dataIgnoreRange).start.column).toBe(8)
+        expect(requiredRange(fields[2].dataIgnoreRange).start.lineNumber).toBe(3)
         expect(fields[3].dataIgnoreRange == null).toBe(true)
         expect(parsed.constructorValues().first.parameterValues().map({ _.name })).toBe(["id", "next"])
     }
@@ -1046,11 +1046,13 @@ testable class {
         for (suffix in suffixes) {
             let stream = Lexer().lex("data class Box {\npublic data_ignore " + suffix + " }")
             stream.emit("start")
-            var ParseFailure failure = null
+            var ParseFailure? failure = null
             try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
             catch (ParseFailure error) { failure = error }
-            expect(failure.diagnostic.code).toBe("invalid-class-syntax")
-            expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+            let rejected = failure
+            if (rejected == null) throw Exception("Invalid data modifier was accepted")
+            expect(rejected.diagnostic.code).toBe("invalid-class-syntax")
+            expect(rejected.diagnostic.range.start.lineNumber).toBe(2)
         }
     }
 
@@ -1063,15 +1065,17 @@ testable class {
         expect(fields.map({ _.name })).toBe(["value", "location", "next"])
         expect(fields[1].visibleField).toBe(true)
         expect(fields[1].typeName).toBe("Location")
-        expect(fields[1].dataEqualsIgnoreRange.start.column).toBe(9)
-        expect(fields[1].dataToStringIgnoreRange.start.column).toBe(28)
+        expect(requiredRange(fields[1].dataEqualsIgnoreRange).start.column).toBe(9)
+        expect(requiredRange(fields[1].dataToStringIgnoreRange).start.column).toBe(28)
         expect(fields[2].dataEqualsIgnoreRange == null).toBe(true)
         let duplicate = Lexer().lex("data class D { data_equals_ignore data_equals_ignore Int n; }")
         duplicate.emit("start")
-        var String failure
+        var String? failure = null
         try { PrimitiveClassParser().parse(duplicate.consumeAll<Token>("data"), snapshot) }
         catch (Exception error) { failure = error.message }
-        expect(failure.contains("Duplicate data_equals_ignore")).toBe(true)
+        let message = failure
+        if (message == null) throw Exception("Duplicate equality modifier was accepted")
+        expect(message.contains("Duplicate data_equals_ignore")).toBe(true)
         expect(fields[1].range.endTokenIndex).toBe(fields[2].range.startTokenIndex)
         let overlay = Lexer().lex("class Lexeme { visible native Location location }")
         overlay.emit("start")
@@ -1917,8 +1921,8 @@ testable class {
         expect(methods.first.implementation()).toBe(null)
         let text = methods.first.declaration()
         expect(text.abstractMethod).toBe(true)
-        expect(text.nativeReturnModifierRange.startTokenIndex).toBe(24)
-        expect(text.nativeReturnModifierRange.snapshot).toBe(snapshot)
+        expect(requiredRange(text.nativeReturnModifierRange).startTokenIndex).toBe(24)
+        expect(requiredRange(text.nativeReturnModifierRange).snapshot).toBe(snapshot)
         let read = methods[1].declaration()
         expect(read.nativeArrayReturnModifierRange != null).toBe(true)
         expect(read.parameterValues().first.nativeArrayStorage).toBe(true)
@@ -2094,7 +2098,7 @@ testable class {
         expect(method.asyncMethod).toBe(true)
         expect(method.externalName).toBe("read")
         expect(method.range.snapshot).toBe(overlaySnapshot)
-        expect(method.nativeReturnModifierRange.snapshot).toBe(overlaySnapshot)
+        expect(requiredRange(method.nativeReturnModifierRange).snapshot).toBe(overlaySnapshot)
         expect(method.range).toBe(overlay.methodValues().first.range)
     }
 
@@ -2132,7 +2136,7 @@ testable class {
             let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
             let method = syntax.methodValues().first
             if (!method.nativeArrayReturnModifierRange) throw Exception("Return representation was lost")
-            expect(method.nativeArrayReturnModifierRange.snapshot).toBe(snapshot)
+            expect(requiredRange(method.nativeArrayReturnModifierRange).snapshot).toBe(snapshot)
             let merged = syntax.mergedWith(syntax)
             expect(merged.methodValues().first.nativeArrayReturnModifierRange).toBe(method.nativeArrayReturnModifierRange)
         }

@@ -95,10 +95,11 @@ class {
             }
         }
         require("class")
-        let name = index < tokens.count && implicitName &&
+        let useImplicit = index < tokens.count && implicitName &&
             (tokens[index].value == "{" || tokens[index].value == "<" ||
                 tokens[index].value == "extends" ||
                 tokens[index].value == "implements")
+        let name = useImplicit && implicitName != null
             ? implicitName
             : identifier("Expected class name")
         let parameters = PrimitiveClassParameterSyntax[]
@@ -178,9 +179,9 @@ class {
                     PrimitiveFunctionParameterSyntax[], "Unit", body, staticMethod: true, asyncMethod: asyncBlock, staticInitializer: true))
                 continue
             }
-            var SourceRange dataIgnore = null
-            var SourceRange equalsIgnore = null
-            var SourceRange toStringIgnore = null
+            var SourceRange? dataIgnore = null
+            var SourceRange? equalsIgnore = null
+            var SourceRange? toStringIgnore = null
             if (dataFieldModifier(tokens[index].value)) {
                 if (fieldModifierStart < 0) fieldModifierStart = index
                 while (index < tokens.count && dataFieldModifier(tokens[index].value)) {
@@ -284,8 +285,8 @@ class {
                 var Bool lazyProperty
                 var Bool nativePropertyModifier
                 var Bool nativeArrayProperty
-                var SourceRange nativePropertyRange
-                var SourceRange nativeArrayPropertyRange
+                var SourceRange? nativePropertyRange = null
+                var SourceRange? nativeArrayPropertyRange = null
                 while (propertyCursor < tokens.count &&
                     (isFunctionModifier(tokens[propertyCursor].value) ||
                         tokens[propertyCursor].value == "visible" || tokens[propertyCursor].value == "lazy")) {
@@ -505,7 +506,7 @@ class {
                     tokens[index + 2].value == ".")) {
                 let propertyStart = index
                 let returnType = tokens[index++].value
-                var PrimitiveTypeReferenceSyntax receiver
+                var PrimitiveTypeReferenceSyntax? receiver = null
                 if (tokens[index + 1].value == ".") {
                     if (!extensionModifierRange) syntax("Receiver-qualified property requires an extension class", index + 1)
                     let token = tokens[index]
@@ -561,7 +562,7 @@ class {
                 )
                 index = typeEnd
                 let fieldName = tokens[index++].value
-                var PrimitiveExpressionSyntax initializer
+                var PrimitiveExpressionSyntax? initializer = null
                 var Bool followingMember = bareMemberHeaderAt(index, fieldStart)
                 if (index < tokens.count && tokens[index].value == "=") {
                     index++
