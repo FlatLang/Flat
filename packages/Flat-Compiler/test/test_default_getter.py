@@ -981,6 +981,27 @@ class Failure {
         self.check(source, fixture=fixture, expected='first\nsecond\n')
         self.check(source.replace('let a =', 'var Failure? a ='), (10, 9, 23, 73, 79), fixture=fixture)
 
+    def test_nested_implicit_async_call(self):
+        source = '''package app
+class Main {
+    public static async main() { Main().run() }
+    async runSelectedAirship(String executable, String compiler, File root, String[] command) -> Int { return 0 }
+    async run() {
+        let root = File("root")
+        let executable = root.normalizedLocation
+        let compiler = root.normalizedLocation
+        expect(runSelectedAirship(executable, compiler, root, ["install", "main"])).toBe(0)
+    }
+}
+'''
+        array = CLI.parents[2] / 'test-fixtures/field-array-literal/Array.flat'
+        fixture = {'Test': TEST, 'Array': array.read_text(),
+                   'File': 'package app\nclass File { public construct(visible String normalizedLocation) {} }',
+                   'String': 'package flat\nclass String { public construct(visible native String text) {} }'}
+        self.check(source, fixture=fixture, expected='0\n')
+        self.check(source.replace('"main"', '42'), (9, 9, 80, 67, 84), fixture=fixture)
+        self.check(source.replace(', root,', ', 42,'), (9, 9, 82, 67, 84), fixture=fixture)
+
     def test_qualified_lookup_segments(self):
         source = '''package app
 class Main {

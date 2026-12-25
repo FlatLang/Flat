@@ -290,8 +290,12 @@ class {
         let literalElements = value.elementValues()
         // An inferred String is not an explicit request to wrap native references.
         // Let storageText check each producer, including those after the first field.
-        let strings = !contextualElement && context ? context.candidates("flat/String") : null
-        let text = strings && strings.count == 1 ? UserClassSemanticType(strings.first) : null
+        var UserClassSemanticType? inferredText = null
+        if (!contextualElement && context) {
+            let strings = context.candidates("flat/String")
+            if (strings.count == 1) inferredText = UserClassSemanticType(strings.first)
+        }
+        let text = inferredText
         for (element in literalElements) {
             let bound = bindElement(element, text && elementType && elementType.value() == text.value() ? null : elementType)
             if (!elementType) elementType = bound.semanticType

@@ -533,6 +533,38 @@ testable class {
         }
     }
 
+    async test `nested implicit async call retains its lexical receiver`() {
+        let sources = ["class Test<X> { public construct(visible X data) {} public toBe(X other, String? message = null) => true\n public static expect<T>(T obj) => Test<T>(obj)\n public static expect(func()) => Test<func()>(func) }",
+            "class String { public construct(visible native String text) {} }",
+            "class File {}",
+            "class Consumer { async launch(File root, String[] command) -> Int { return 0; } public async run() { let root = File(); expect(launch(root, [\"install\", \"main\"])).toBe(0); } }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:implicit-async:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let defaults = PrimitiveDefaultImport[]
+            if (contexts.count == 3) defaults.add(PrimitiveDefaultImport("library/Test", true))
+            contexts.add(PrimitiveSourceBindingContext(contexts.isEmpty ? "library" : contexts.count == 1 ? "flat" : "app", snapshot, [syntax],
+                defaultImports: defaults))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let consumer = units.firstOrNull({ _.identity.name == "Consumer" })
+            let body = consumer.functionUnits().firstOrNull({ _.name == "run" }).statements()
+            Object source = body.last
+            let statement = (BoundExpressionStatement)source
+            let assertion = (BoundCallExpression)statement.expression
+            let selected = (BoundCallExpression)assertion.receiver
+            expect(selected.target.name).toBe("expect")
+            let nested = (BoundCallExpression)selected.argumentValues().first
+            expect(nested.target.name).toBe("launch")
+            expect(nested.receiver.semanticType.value()).toBe(consumer.semanticType.value())
+            expect(nested.semanticType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
     async test `nested lookup receives declared array storage`() {
         let sources = ["class Test<X> { public construct(visible X data) {} public toBe(X other, String? message = null) => true\n public static expect<T>(T obj) => Test<T>(obj)\n public static expect(func()) => Test<func()>(func) }",
             "class String { public construct(visible native String text) {} }",

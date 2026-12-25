@@ -1135,23 +1135,34 @@ class {
             candidate.canonicalOwner().name == receiver.symbolIdentity.declaration.name)
     }
 
-    needsMemberScope(PrimitiveExpressionSyntax argument) -> Bool {
+    needsMemberScope(PrimitiveExpressionSyntax argument, BoundReferenceExpression? receiver,
+        LocalBinding[] locals, CallableSignature[] callables) -> Bool {
         if (argument.class.isOfType(PrimitiveUnarySyntax.class)) {
-            return needsMemberScope(((PrimitiveUnarySyntax)argument).operand)
+            return needsMemberScope(((PrimitiveUnarySyntax)argument).operand, receiver, locals, callables)
         }
         if (argument.class.isOfType(PrimitiveConditionalSyntax.class)) {
             let branch = (PrimitiveConditionalSyntax)argument
-            return needsMemberScope(branch.condition) || needsMemberScope(branch.whenTrue) ||
-                needsMemberScope(branch.whenFalse)
+            return needsMemberScope(branch.condition, receiver, locals, callables) ||
+                needsMemberScope(branch.whenTrue, receiver, locals, callables) ||
+                needsMemberScope(branch.whenFalse, receiver, locals, callables)
         }
         if (argument.class.isOfType(PrimitiveCallSyntax.class)) {
             let call = (PrimitiveCallSyntax)argument
-            return call.argumentValues().any({ needsMemberScope(_) }) ||
-                call.namedArgumentValues().any({ needsMemberScope(_.value) })
+            // An unqualified instance call also needs lexical self, even when
+            // every operand is a local or a literal. A local callable wins first.
+            if (receiver && !locals.any({ _.name == call.name })) {
+                let owner = receiver.semanticType
+                if (callables.any((candidate) => candidate.name == call.name &&
+                    candidate.callableKind.value == "instance-method" &&
+                    TypeConversions.classifyReceiver(owner, candidate.receiverType(), currentHierarchy).applicable)) return true
+            }
+            return call.argumentValues().any({ needsMemberScope(_, receiver, locals, callables) }) ||
+                call.namedArgumentValues().any({ needsMemberScope(_.value, receiver, locals, callables) })
         }
         if (argument.class.isOfType(PrimitiveBinarySyntax.class)) {
             let binary = (PrimitiveBinarySyntax)argument
-            return needsMemberScope(binary.left) || needsMemberScope(binary.right)
+            return needsMemberScope(binary.left, receiver, locals, callables) ||
+                needsMemberScope(binary.right, receiver, locals, callables)
         }
         return argument.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
             argument.class.isOfType(PrimitiveMemberCallSyntax.class) ||
@@ -1954,7 +1965,7 @@ class {
             // for configured static calls just as for explicit static imports.
             if (currentTypeResolver && currentTypeResolver.declarationContext && !locals.any({ _.name == value.name }) &&
                 (currentTypeResolver.declarationContext.hasStaticImports() ||
-                    (value.argumentValues().any({ needsMemberScope(_) }) &&
+                    (value.argumentValues().any({ needsMemberScope(_, receiver, locals, callables) }) &&
                         currentTypeResolver.declarationContext.staticDefaultOwners(value.name, value.range).isNotEmpty))) {
                 return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)

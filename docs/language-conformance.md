@@ -431,6 +431,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitivePartitionCallbackBinder: nested callback waits for an inferred method on a captured constructed local
 - bind: primitive/PrimitiveClassPartitionBinder: listener infers after adapting its fixed event name to declared String
 - bind: primitive/PrimitiveClassPartitionBinder: fixed text adaptation preserves generic payload inference for emit
+- bind: primitive/PrimitiveClassPartitionBinder: nested implicit async call retains its lexical receiver
 - bind: primitive/PrimitiveClassPartitionBinder: nested lookup receives declared array storage
 - bind: primitive/PrimitiveClassPartitionBinder: configured static overloads bind getters calls and binary operands in structured assertion chains
 - bind: primitive/PrimitiveClassPartitionBinder: switch assignment waits for the inferred positional extension overload
