@@ -329,6 +329,69 @@ class AirshipProcess {
             ('fail', output + 'Script exited with exit code 7\n', ''),
         ])
 
+    def test_uninstall_directory(self):
+        body = SERVICE.read_text().split('async uninstallGitDependency(GitDependency dependency) {', 1)[1].split('\n    }', 1)[0]
+        program = '''package probe
+class Main {
+    public async uninstall(GitDependency dependency) {BODY
+    }
+    public async uninstallPackageDirectory(File dir) { external { console.log("remove", #{dir.id}); } }
+    public static async main() {
+        Main().uninstall(GitDependency(true, File(1)))
+        Main().uninstall(GitDependency(false, File(2)))
+    }
+}
+'''
+        support = {
+            'GitDependency': '''package probe
+class GitDependency {
+    public construct(visible Bool isWorkspace, visible File directory) {}
+    public getFlatPackageDirectory() -> File? {
+        external { console.log("lookup"); if (process.argv[2] === "missing") return null; }
+        return directory
+    }
+}
+''',
+            'File': 'package probe\nclass File { public construct(visible Int id) {} }',
+            'InvalidCommandException': '''package probe
+class InvalidCommandException { public construct(String message) { external { console.log(#{message}); } } }
+''',
+        }
+        unsafe = '\n        uninstallPackageDirectory(dependency.getFlatPackageDirectory())'
+        cases = [(body, None), (unsafe, ('type.call-no-match', "No overload of 'uninstallPackageDirectory'",
+                                         4, 72, 13, 21, 9))]
+        self.check_cases(program, support, cases, 'lookup\nremove 2\n',
+                         [('missing', 'lookup\nGit dependency is not an installed Flat package\n', '')])
+
+    def test_setup_cache_directory(self):
+        service = SERVICE.with_name('SetupService.flat').read_text()
+        body = service.split('let existingDependency = ', 1)[1].split('\n', 1)[1].split('        let airshipDependency', 1)[0]
+        program = '''package probe
+class Main {
+    public static check(GitDependency existingDependency) {BODY    }
+    public static main() {
+        check(GitDependency(null))
+        check(GitDependency(File(false)))
+        check(GitDependency(File(true)))
+    }
+}
+'''
+        support = {
+            'GitDependency': '''package probe
+class GitDependency {
+    public construct(visible File? directory) {}
+    visible Int airship = 7
+    public isFlatPackage() -> Bool { return directory != null }
+    public getFlatPackageDirectory() -> File? { external { console.log("lookup"); } return directory }
+}
+''',
+            'File': 'package probe\nclass File { public construct(visible Bool exists) {} }',
+            'Airship': 'package probe\nclass Airship { public static clearCache(Int id) { external { console.log("clear", #{id}); } } }',
+        }
+        unsafe = '\n        if (existingDependency.isFlatPackage() && existingDependency.getFlatPackageDirectory().exists) {}\n'
+        cases = [(body, None), (unsafe, ('binding.unresolved-member', "Unknown member 'exists'", 4, 102, 21, 28, 51))]
+        self.check_cases(program, support, cases, 'lookup\nlookup\nlookup\nclear 7\n')
+
     def check_cases(self, program, support, cases, expected='base/main base/tests\n', failures=()):
         for body, error in cases:
             for reverse in (False, True):

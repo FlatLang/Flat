@@ -436,7 +436,14 @@ class {
     }
 
     async uninstallGitDependency(GitDependency dependency) {
-        uninstallPackageDirectory(dependency.getFlatPackageDirectory())
+        // Workspace checkouts are not managed installs.
+        if (dependency.isWorkspace) return
+
+        let directory = dependency.getFlatPackageDirectory()
+        if (directory == null) {
+            throw InvalidCommandException("Git dependency is not an installed Flat package")
+        }
+        uninstallPackageDirectory(directory)
     }
 
     async uninstallNpmDependency(NpmDependency dependency) {

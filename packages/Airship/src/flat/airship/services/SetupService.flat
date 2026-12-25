@@ -37,7 +37,8 @@ class {
     async install() {
         let existingDependency = GitDependency("git@github.com:FlatLang/Airship", "master")
 
-        if (existingDependency.isFlatPackage() && existingDependency.getFlatPackageDirectory().exists) {
+        let existingDirectory = existingDependency.getFlatPackageDirectory()
+        if (existingDirectory != null && existingDirectory.exists) {
             Airship.clearCache(existingDependency.airship)
         }
 
