@@ -1562,7 +1562,11 @@ class {
                     }
                     let expected = alpha.apply(signature.returnType)
                     if (expected.kind() == "unknown") continue
-                    if (expected.value() != returnType.value()) {
+                    // An implementation may always supply the exact observed value, even
+                    // when the applied default can miss. No scalar changes or unwrapping.
+                    let suppliesValue = syntax.propertyGetter && expected.kind() == "nullable" &&
+                        ((NullableSemanticType)expected).underlyingType.value() == returnType.value()
+                    if (!suppliesValue && expected.value() != returnType.value()) {
                         let conversion = TypeConversions.classify(returnType, expected, hierarchy: typeHierarchy)
                         let propertyResult = syntax.propertyGetter && validPropertyResult(returnType, expected)
                         let upcast = conversion.applicable && conversion.implicit && conversion.conversionKind == "reference-upcast"

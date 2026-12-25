@@ -567,7 +567,7 @@ class Main { public static main() {
 
     def test_bucket_iterator_assignment(self):
         model = PAIR + '''
-trait Cursor<E> { visible E stepNext => null }
+trait Cursor<E> { visible E stepNext }
 '''
         source = '''package probe
 class Concrete<E> implements Cursor<E> {
@@ -848,3 +848,51 @@ class Main { public static main() {
 } }
 '''
         self.check(source, model, output='true false 1 0\n')
+
+    def test_applied_observation(self):
+        contract = PAIR + '''trait Cursor<E> {
+    visible E stepNext
+    visible E current => null
+}
+'''
+        source = '''package probe
+class Walk<K,V> implements Cursor<Pair<K,V>> {
+    public construct(visible Pair<K,V> item) {}
+    visible Pair<K,V> stepNext => item
+    visible Pair<K,V>? current => null
+}
+class Main {
+    public static main() {
+        let Cursor<Pair<Bool,Int>> cursor = Walk<Bool,Int>(Pair<Bool,Int>(true,42))
+        let Pair<Bool,Int> entry = cursor.stepNext
+        let missing = cursor.current == null
+        external { console.log(#{entry.value}, #{missing}); }
+    }
+}
+'''
+        self.check(source, contract)
+        self.check(source.replace('entry = cursor.stepNext', 'entry = cursor.current'), contract,
+                   'binding.local-initializer-type', line=10, span=(9, 50, 96, 108))
+        self.check(source.replace('Pair<K,V>? current', 'Pair<V,K>? current'), contract,
+                   'type.interface-result', line=5, span=(5, 39, 44, 55))
+        self.check(source.replace('Pair<K,V> stepNext', 'Pair<K,V>? stepNext'), contract,
+                   'type.interface-result', line=4, span=(5, 40, 34, 45))
+
+    def test_observed_zero(self):
+        contract = '''package probe
+trait Read<E> { visible E current => null }
+'''
+        source = '''package probe
+class Zero implements Read<Int> { visible Int current => 0 }
+class Empty implements Read<Int> {}
+class Main { public static main() {
+    let Read<Int> hit = Zero()
+    let Read<Int> miss = Empty()
+    let Int? value = hit.current
+    let absent = miss.current == null
+    external { console.log(#{value}, #{absent}); }
+} }
+'''
+        self.check(source, contract, output='0 true\n')
+        self.check(source.replace('Int? value', 'Int value'), contract,
+                   'binding.local-initializer-type', line=7, span=(5, 32, 54, 61))

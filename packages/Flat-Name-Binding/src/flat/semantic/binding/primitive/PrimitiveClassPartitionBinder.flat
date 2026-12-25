@@ -339,6 +339,11 @@ class {
                             argumentNames.add(parameter.name)
                             if (parameter.defaultValue) optionalCount++
                         }
+                        // The trait getter expression is stored separately from method arrow fallbacks.
+                        let defaultExpression = member.defaultValue
+                        let nullGetter = implementation.propertyGetter && defaultExpression != null &&
+                            defaultExpression.class.isOfType(PrimitiveLiteralSyntax.class) &&
+                            ((PrimitiveLiteralSyntax)defaultExpression).sourceValue == "null"
                         signatures.add(CallableSignature(SymbolIdentity(identity, "instance-method"), member.name,
                             CallableKind("instance-method"), argumentTypes, returnType, owner,
                             optionalCount, argumentNames, methodParameters,
@@ -346,7 +351,8 @@ class {
                             asyncFunction: implementation.asyncMethod, externalName: implementation.externalName,
                             lazySlots: implementation.parameterValues().map({ _.lazyParameter }),
                             ownerNullFallback: returnType.kind() == "generic-parameter" &&
-                                parameters.any({ _.value() == returnType.value() }) && memberResolver.hasNullFallback(implementation)))
+                                parameters.any({ _.value() == returnType.value() }) &&
+                                (nullGetter || memberResolver.hasNullFallback(implementation))))
                         continue
                     }
                     let declared = member.nativeArrayReturnModifierRange ? resolver.resolveNativeArrayStorage(member.returnTypeName) :

@@ -7928,6 +7928,23 @@ testable class {
         expect(failure.diagnostic.range.startTokenIndex).toBe(syntax.methodValues().first.range.startTokenIndex)
     }
 
+    async test `trait null observations lift applied results but not required advancement`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:observations"), "one")
+        let traitStream = Lexer().lex("trait Cursor<E> { visible E stepNext visible E current => null }")
+        traitStream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
+        let stream = Lexer().lex("class Reader { public observe(Cursor<Int> input) => input.current\npublic advance(Cursor<Int> input) => input.stepNext }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 100)
+        let context = PrimitiveSourceBindingContext("probe", snapshot, [syntax], [contract])
+        let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
+        let methods = units.firstOrNull({ _.identity.name == "Reader" }).functionUnits()
+        let observed = methods.firstOrNull({ _.name == "observe" }).returnType
+        let advanced = methods.firstOrNull({ _.name == "advance" }).returnType
+        expect(advanced.kind()).toBe("primitive")
+        expect(observed.value()).toBe(NullableSemanticType(advanced).value())
+    }
+
     async test `class implements applied trait without Array in scope`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-upcast"), "one")
         let traitStream = Lexer().lex("trait Cursor<E> { visible E next => null }")
