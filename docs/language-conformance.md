@@ -129,6 +129,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveInheritanceBinder: data field factory retains the checked subtype conversion before default selection
 - bind: primitive/PrimitiveInheritanceBinder: derived storage follows explicit constructors without changing their identities
 - bind: primitive/PrimitiveInheritanceBinder: implicit data child forwards to nonprimary synthesized parent storage
+- bind: primitive/PrimitiveInheritanceBinder: inherited omission follows the selected storage entry not the first constructor
 - bind: primitive/PrimitiveInheritanceBinder: implicit data child forwards inherited inputs to the selected parent constructor
 - bind: primitive/PrimitiveInheritanceBinder: implicit data child forwards matching storage to an explicit data parent
 - bind: primitive/PrimitiveClassBinder: initialized data inputs select their default at the ordered field store
