@@ -36,6 +36,7 @@ import flat/operators/PlusOperator
 class String implements PlusOperator<String, String> {
     visible native String data
     public construct(native String value) { data = value }
+    public equals(String other) -> Bool { external { return #{data} === #{other.data}; } return false }
     public plus(String other) -> String { native var String joined; external { #{joined} = #{data} + #{other.data}; } return String(joined) }
 }
 ''',
@@ -113,6 +114,56 @@ class Log {
         cases = [(actual, None), (unsafe, ('semantic.primitive-expression', "No overload of 'toString'", 4, 123, 24, 25, 99))]
         self.check_cases(program, support, cases,
                          'read\nFound source for base with source source\nFound source for base with source null\n')
+
+    def test_npm_install_arguments(self):
+        service = SERVICE.read_text()
+        start = service.index('        let packageToInstall')
+        actual = service[start:service.index('        if (response.exitCode', start)]
+        program = '''package probe
+class Main {
+    public static async run(NpmDependency dependency, Ctx airship, Ctx cliArgs, Logger log) {
+BODY    }
+HELPER
+    public static async main() {
+        let a = Ctx(Flag(false), File("cwd"))
+        let b = Ctx(Flag(true), File("cwd"))
+        run(NpmDependency("pkg", "latest"), a, a, Logger(null))
+        run(NpmDependency("@scope/pkg", "1.2"), a, a, Logger(5))
+        run(NpmDependency("pkg", "latest"), a, b, Logger(6))
+    }
+}
+'''
+        support = {
+            'String': SUPPORT['String'], 'Plus': SUPPORT['Plus'],
+            'Logger': '''package probe
+class Logger {
+    visible static Int DEBUG = 5
+    public construct(visible Int? loggingLevel) {}
+}
+''',
+            'NpmDependency': '''package probe
+class NpmDependency { public construct(visible String packageName, visible String version) {} }
+''',
+            'Ctx': 'package probe\nclass Ctx { public construct(visible Flag quietArg, visible File packageLocation) {} }',
+            'Flag': 'package probe\nclass Flag { public construct(visible Bool enabled) {} }',
+            'File': 'package probe\nclass File { public construct(visible String location) {} }',
+            'Npm': '''package probe
+class Npm {
+    public static async install(String packageName, String: workingDirectory = "default", Bool: silent = false) -> Int {
+        external { console.log(#{packageName.data}, #{workingDirectory.data}, #{silent}); }
+        return 0
+    }
+}
+''',
+        }
+        helper = next(line for line in service.splitlines() if 'static belowDebug(' in line)
+        program = program.replace('HELPER', helper)
+        cases = [(actual, None),
+                 (actual.replace('airship.packageLocation.location', 'true'),
+                  ('type.call-no-match', "No overload of 'install'", 12, 35, 54, 55, 31)),
+                 (actual.replace('silent:', 'quiet:'),
+                  ('type.call-no-match', "No overload of 'install'", 13, 76, 60, 74, 13))]
+        self.check_cases(program, support, cases, 'pkg cwd true\n@scope/pkg@1.2 cwd false\npkg cwd true\n')
 
     def check_cases(self, program, support, cases, expected='base/main base/tests\n'):
         for body, error in cases:

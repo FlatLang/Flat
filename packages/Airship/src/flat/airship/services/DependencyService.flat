@@ -309,6 +309,8 @@ class {
         }
     }
 
+    static belowDebug(Int? level) -> Bool { return level == null || level < Logger.DEBUG }
+
     public async installNpmDependency(NpmDependency dependency) {
         let cmd = Array<String>()
             :addAll(["npm", "install"])
@@ -322,7 +324,7 @@ class {
         let response = Npm.install(
             packageToInstall,
             workingDirectory: airship.packageLocation.location,
-            silent: cliArgs.quietArg.enabled || log.loggingLevel < Logger.DEBUG
+            silent: cliArgs.quietArg.enabled || belowDebug(log.loggingLevel)
         )
 
         if (response.exitCode != 0) {
