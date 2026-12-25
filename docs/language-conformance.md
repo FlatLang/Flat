@@ -67,6 +67,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 - README: Abstract methods with implicit Unit
 - README: Root class metadata
+- bind: primitive/PrimitiveClassPartitionBinder: trait storage distinguishes user classes from scalar defaults and keeps overloads
 - bind: primitive/PrimitiveClassPartitionBinder: inherited contract storage substitutes only complete generic type identifiers
 - bind: primitive/PrimitiveClassBinder: implicit and explicit locations retain the qualified runtime owner
 - bind: primitive/PrimitiveCanonicalTextConversion: declared metadata names respect lexical shadowing

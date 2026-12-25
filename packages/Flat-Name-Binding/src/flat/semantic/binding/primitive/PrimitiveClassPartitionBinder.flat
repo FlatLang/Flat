@@ -34,7 +34,7 @@ class {
         if (syntaxValues.any({ _.nestedClasses().isNotEmpty })) throw Exception("Nested declarations require source binding contexts")
         interfaces = PrimitiveInterfaceSyntax[]:addAll(interfaceSyntaxValues)
         let effectiveSyntaxValues = syntaxValues.map({
-            withImplicitRootParent(withTraitImplementations(PrimitiveDataConstructor.expand(_, syntaxValues)), syntaxValues)
+            withImplicitRootParent(withTraitImplementations(PrimitiveDataConstructor.expand(_, syntaxValues), syntaxValues), syntaxValues)
         })
         if (effectiveSyntaxValues.count > maxTypes) {
             throw Exception("Primitive class partition exceeds configured type capacity")
@@ -263,7 +263,7 @@ class {
                     signatureContext = component.scopeForSource(source, original)
                     let expanded = PrimitiveExtensionCall.publish(PrimitiveTestRunnerBinder().expand(original, signatureContext))
                     let dataOwner = PrimitiveDataConstructor.expand(expanded, syntaxes, signatureContext)
-                    let syntax = withTraitImplementations(withImplicitRootParent(dataOwner, syntaxes))
+                    let syntax = withTraitImplementations(withImplicitRootParent(dataOwner, syntaxes), syntaxes)
                     effectiveSyntaxes.add(syntax)
                     pendingImports.add(null)
                     signatureLookupRange = syntax.range
@@ -1372,14 +1372,22 @@ class {
     }
 
     /** Publish default bodies before signatures, scoped to this finite class partition. */
-    withTraitImplementations(PrimitiveClassSyntax syntax) -> PrimitiveClassSyntax {
+    withTraitImplementations(PrimitiveClassSyntax syntax, PrimitiveClassSyntax[] syntaxes) -> PrimitiveClassSyntax {
         let methods = syntax.methodValues()
         let fields = syntax.fieldValues()
         for (name in syntax.implementedTypeNames()) {
             publishTraitDefaults(syntax, name, methods, String[])
         }
+        if (syntax.implementedTypeNames().isEmpty) return syntax
+        let owner = PrimitiveDeclarationLookup.classIdentity(syntax)
+        let resolver = PrimitiveStructuralTypeResolver(syntaxes: syntaxes, interfaces: interfaces,
+            receiverType: UserClassSemanticType(owner), declarationContext: signatureContext,
+            classGenericParameters: PrimitiveClassParameters.bind(syntax, owner, signatureContext,
+                syntaxes: syntaxes, interfaces: interfaces))
+        // One original application per synthesized field, before nullable storage adaptation.
+        let applications = String[]
         for (name in syntax.implementedTypeNames()) {
-            publishTraitStorage(syntax, name, fields, methods, String[])
+            publishTraitStorage(syntax, name, fields, methods, resolver, applications, String[])
         }
         if (methods.count == syntax.methodValues().count && fields.count == syntax.fieldValues().count) return syntax
         return PrimitiveClassSyntax(syntax.range, syntax.name, syntax.genericParameterName,
@@ -1390,7 +1398,8 @@ class {
     }
 
     publishTraitStorage(PrimitiveClassSyntax syntax, String implementedName,
-        PrimitiveFieldSyntax[] fields, PrimitiveFunctionSyntax[] methods, String[] path,
+        PrimitiveFieldSyntax[] fields, PrimitiveFunctionSyntax[] methods,
+        PrimitiveStructuralTypeResolver resolver, String[] applications, String[] path,
         PrimitiveResolvedDeclarationContext? edgeContext = null) {
         let context = edgeContext ?: signatureContext
         let open = implementedName.indexOf("<", defaultReturnValue: -1)
@@ -1409,32 +1418,35 @@ class {
         }
         let parameters = contract.genericParameterNames()
         if (parameters.count != arguments.count) throw Exception("Trait storage generic arity mismatch")
-        let scalars = ["Bool", "Byte", "Short", "Int", "Long", "Float", "Double", "Char", "UInt", "ULong", "UShort", "UByte"]
+        let application = contractIdentity.value + "<" + arguments.join(",") + ">"
         for (member in contract.methodValues()) {
             // Only a property without a declaration body or method signature
             // supplies implicit storage. Explicit implementations take priority.
             if (syntax.fieldValues().any({ _.name == member.name }) ||
-                methods.any({ _.name == member.name }) || syntax.constructorValues().any((ctor) =>
+                methods.any((method) => method.name == member.name && method.propertyGetter &&
+                    !method.staticMethod && method.parameterValues().isEmpty) || syntax.constructorValues().any((ctor) =>
                     ctor.parameterValues().any((slot) => slot.name == member.name &&
                         (slot.visibleParameter || slot.privateParameter)))) continue
             if (!member.storageProperty && (member.defaultValue || member.parameterTypeNames().isNotEmpty ||
                 member.declaration() != null)) continue
             let existing = fields.firstOrNull({ _.name == member.name })
-            var String typeName = substituteTraitTypeNames(qualifyTraitEdge(member.returnTypeName, parameters,
-                context ? context.scopeFor(contractIdentity) : null, member.range), parameters, arguments)
-            var PrimitiveExpressionSyntax initial = member.defaultValue
-            if (!member.storageProperty && !member.nativeArrayReturnModifierRange &&
-                !member.nativeReturnModifierRange && !scalars.contains(typeName)) {
-                if (!typeName.endsWith("?")) typeName += "?"
-                initial = PrimitiveLiteralSyntax(member.range, Token.Type.NULL, "null")
-            }
             if (existing) {
                 if (existing.range.snapshot.value == member.range.snapshot.value &&
-                    existing.range.startTokenIndex == member.range.startTokenIndex && existing.typeName == typeName) continue
+                    existing.range.startTokenIndex == member.range.startTokenIndex &&
+                    applications[fields.indexOf(existing) - syntax.fieldValues().count] == application) continue
                 throw PrimitiveContextBindingException(BindingDiagnostic("binding.ambiguous-member",
                     "Ambiguous trait storage '#{member.name}'", SyntaxIslandIdentity(syntax.range.snapshot,
                         "trait-storage", syntax.range.startTokenIndex), syntax.range))
             }
+            var String typeName = substituteTraitTypeNames(qualifyTraitEdge(member.returnTypeName, parameters,
+                context ? context.scopeFor(contractIdentity) : null, member.range), parameters, arguments)
+            var PrimitiveExpressionSyntax? initial = member.defaultValue
+            if (!member.storageProperty && !member.nativeArrayReturnModifierRange &&
+                !member.nativeReturnModifierRange && resolver.resolveAt(typeName, member.range).kind() != "primitive") {
+                if (!typeName.endsWith("?")) typeName += "?"
+                initial = PrimitiveLiteralSyntax(member.range, Token.Type.NULL, "null")
+            }
+            applications.add(application)
             fields.add(PrimitiveFieldSyntax(member.range, typeName, member.name, true,
                 initial, mutableField: member.storageProperty,
                 nativeArrayStorage: member.nativeArrayReturnModifierRange != null,
@@ -1446,7 +1458,7 @@ class {
         for (parent in contract.parentTypeNames()) {
             let instantiated = substituteTraitTypeNames(qualifyTraitEdge(parent, parameters,
                 context ? context.scopeFor(contractIdentity) : null, contract.range), parameters, arguments)
-            publishTraitStorage(syntax, instantiated, fields, methods, visited,
+            publishTraitStorage(syntax, instantiated, fields, methods, resolver, applications, visited,
                 context ? context.scopeFor(contractIdentity) : null)
         }
     }
@@ -1460,7 +1472,7 @@ class {
     /** Qualify edge-authored identifiers before inserting consumer arguments. */
     qualifyTraitEdge(String value, String[] parameters, PrimitiveResolvedDeclarationContext context, SourceRange range) -> String {
         if (!context) return value
-        let scalars = ["Bool", "Byte", "Short", "Int", "Long", "Float", "Double", "Char", "UInt", "ULong", "UShort", "UByte", "Unit", "Void", "func", "async"]
+        let scalars = ["Bool", "Byte", "Short", "Int", "Long", "Float", "Double", "Char", "UInt", "ULong", "Unit", "Void", "func", "async"]
         let identifierCharacters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_/"
         var String result = ""
         var Int index

@@ -2167,6 +2167,25 @@ testable class {
         }
     }
 
+    async test `trait storage distinguishes user classes from scalar defaults and keeps overloads`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-storage-types"), "one")
+        let stream = Lexer().lex("trait Storage<E> { visible E value visible Int count visible var Int item }")
+        stream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let syntaxes = PrimitiveClassSyntax[]
+        let sources = ["class UByte {}", "class Buffer implements Storage<UByte> { public item(Int i) -> Int => i }"]
+        for (source in sources) {
+            let tokens = Lexer().lex(source)
+            tokens.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(tokens.consumeAll<Token>("data"), snapshot, 100 + syntaxes.count * 100))
+        }
+        let result = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("flat", snapshot, syntaxes, [contract])]).typeUnits().last
+        expect(result.fieldUnits().firstOrNull({ _.name == "value" }).semanticType.kind()).toBe("nullable")
+        expect(result.fieldUnits().firstOrNull({ _.name == "count" }).semanticType.value()).toBe(SemanticTypes.intType().value())
+        expect(result.fieldUnits().any((field) => field.name == "item" && field.mutableField)).toBe(true)
+    }
+
     async test `inherited contract storage publication retains native array representation`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-native-storage"), "one")
         let traitStream = Lexer().lex("trait Storage<E> { visible native_array var E[] data }")

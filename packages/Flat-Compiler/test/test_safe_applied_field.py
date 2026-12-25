@@ -260,3 +260,57 @@ class Main { public static main() {
         self.check(source.replace('Items<Pair<K,V>> {}', 'Items<Pair<K,V>>, Other {}'),
                    contract + 'trait Other { visible Int first }\n', error='binding.ambiguous-member',
                    line=3, span=(1, 53, 24, 45))
+
+    def test_trait_storage_types(self):
+        contract = '''package probe
+trait Slots<E> { visible E first visible UShort second visible Int count visible Bool flag }
+'''
+        main = '''package probe
+class UByte {}
+class UShort {}
+class C implements Slots<UByte> {}
+class Main { public static main() {
+    let x = C()
+    external { console.log(#{x.first}, #{x.second}, #{x.count}, #{x.flag}); }
+} }
+'''
+        self.check(main, contract, output='null null 0 false\n')
+        self.check(main.replace('Slots<UByte> {}', 'Slots<UByte> { public bad() -> UByte { return first; } }'),
+                   contract, error='type.return', line=4, span=(66, 71, 26, 27))
+
+    def test_trait_storage_diamond(self):
+        contract = '''package probe
+trait Base<E> { visible E first }
+trait L implements Base<Entry> {}
+trait R implements Base<Entry> {}
+'''
+        main = '''package probe
+class Entry {}
+class C implements L, R {}
+class Main { public static main() {
+    let v = C().first
+    external { console.log(#{v}); }
+} }
+'''
+        self.check(main, contract, output='null\n')
+        conflict = contract.replace('R implements Base<Entry>', 'R implements Base<Entry?>')
+        for parents in ('L, R', 'R, L'):
+            self.check(main.replace('L, R', parents), conflict, error='binding.ambiguous-member',
+                       line=3, span=(1, 27, 6, 14))
+
+    def test_trait_storage_overloads(self):
+        contract = '''package probe
+trait Slots { visible var Int first visible Int second }
+trait Other { public first(Int i) -> Int => i }
+'''
+        main = '''package probe
+class C implements Slots, Other { public second(Int i) -> Int => i }
+class Main { public static main() {
+    let x = C()
+    let a = x.first(7)
+    let b = x.second(9)
+    external { console.log(#{x.first}, #{x.second}, #{a}, #{b}); }
+} }
+'''
+        for parents in ('Slots, Other', 'Other, Slots'):
+            self.check(main.replace('Slots, Other', parents), contract, output='0 0 7 9\n')
