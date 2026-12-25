@@ -22,7 +22,7 @@ testable class {
         expect(gatedResult.completed).toBe(false)
         executor.runNext()
         let readyEmission = readyResult.get()
-        expect(readyEmission.fragment.ordinal).toBe(0)
+        expect(readyEmission.requireFragment().ordinal).toBe(0)
         expect(gatedResult.completed).toBe(false)
 
         gate.complete(true)
@@ -34,7 +34,7 @@ testable class {
         expect(executor.queuedCount).toBe(1)
         executor.runNext()
         let gatedEmission = gatedResult.get()
-        expect(gatedEmission.fragment.ordinal).toBe(1)
+        expect(gatedEmission.requireFragment().ordinal).toBe(1)
     }
 
     async test `executor capacity rejection is a stable diagnostic`() {
@@ -45,7 +45,9 @@ testable class {
         let result = future.get()
 
         expect(result.emitted).toBe(false)
-        expect(result.diagnostic.code).toBe("es6.emission-capacity")
+        let diagnostic = result.diagnostic
+        if (!diagnostic) throw Exception("Rejected emission must produce a diagnostic")
+        expect(diagnostic.code).toBe("es6.emission-capacity")
     }
 
     functionUnit(
