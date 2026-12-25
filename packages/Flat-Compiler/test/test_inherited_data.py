@@ -296,3 +296,112 @@ class Main {
 ''',
         }
         self.check(sources, expected='3 4 5 6 9\n')
+
+    def test_nonprimary_initialized_storage(self):
+        sources = {
+            'Parent': '''package probe
+data class Parent {
+    visible Int value = mark()
+    public static mark() -> Int {
+        external js { console.log('parent'); }
+        return 41
+    }
+    public construct(Bool flag) {
+        this.value = 17
+        external js { console.log('explicit'); }
+    }
+}
+''',
+            'Child': '''package probe
+data class Child extends Parent {
+    visible Int code = childMark()
+    public static childMark() -> Int {
+        external js { console.log('child'); }
+        return 42
+    }
+}
+''',
+            'Main': '''package probe
+class Main {
+    public static main() {
+        let first = Child()
+        let second = Child(value: 8)
+        let third = Child(code: 9)
+        let pair = Child(5, 6)
+        let direct = Parent(flag: true)
+        let a = first.value
+        let b = first.code
+        let c = second.value
+        let d = second.code
+        let e = third.value
+        let f = third.code
+        let g = pair.value
+        let h = pair.code
+        let i = direct.value
+        external js { console.log(#{a}, #{b}, #{c}, #{d}, #{e}, #{f}, #{g}, #{h}, #{i}); }
+    }
+}
+''',
+        }
+        self.check(sources, expected='parent\nchild\nchild\nparent\nparent\nexplicit\n41 42 8 42 41 9 5 6 17\n')
+
+        for args, column, token in [('value: true', 40, 26), ('flag: true', 39, 26), ('1, 2, 3', 36, 28)]:
+            with self.subTest(args=args):
+                main = sources['Main'].replace('value: 8', args)
+                self.check(dict(sources, Main=main), dict(startLine=5, startColumn=22, endLine=5,
+                                                          endColumn=column, startTokenIndex=20, endTokenIndex=token))
+
+        child = sources['Child'].replace('    public static childMark', '''    public construct(String text) {
+        super(true)
+        this.code = 23
+        external js { console.log('child-explicit'); }
+    }
+    public static childMark''')
+        main = sources['Main'].replace('        let a =', '''        let custom = Child(text: "tag")
+        let j = custom.value
+        let k = custom.code
+        let a =''').replace('#{i});', '#{i}, #{j}, #{k});')
+        self.check(dict(sources, Child=child, Main=main),
+                   expected='parent\nchild\nchild\nparent\nparent\nexplicit\nparent\nexplicit\nchild\nchild-explicit\n'
+                            '41 42 8 42 41 9 5 6 17 17 23\n')
+
+    def test_mutable_storage_survives_explicit_overloads(self):
+        sources = {
+            'Parent': '''package model
+data class Parent {
+    visible var Int value = 41
+    public construct(Bool flag) { this.value = 17 }
+}
+''',
+            'Child': '''package model
+data class Child extends Parent {
+    visible Int code = 42
+    public construct(String text) {
+        super(true)
+        this.code = 23
+    }
+}
+''',
+            'Main': '''package probe
+import model/Parent
+import model/Child
+class Main {
+    public static main(String[] args) {
+        let first = Child()
+        let second = Child(value: 0)
+        let custom = Child(text: "tag")
+        let direct = Parent(flag: true)
+        let a = first.value
+        first.value = 71
+        let b = first.value
+        let c = second.value
+        let d = custom.value
+        let e = custom.code
+        let f = direct.value
+        let g = Child().value
+        external js { console.log(#{a}, #{b}, #{c}, #{d}, #{e}, #{f}, #{g}); }
+    }
+}
+''',
+        }
+        self.check(sources, expected='41 71 0 17 23 17 41\n')

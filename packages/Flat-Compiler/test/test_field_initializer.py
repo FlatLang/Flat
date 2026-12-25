@@ -85,25 +85,81 @@ BODY
         test_guard_write.GuardWrite.check(self, main.replace('BODY', body), support=STORE,
                                          expected='read\n2 4\nread\n2 4\nread\n')
 
+    def test_optional_storage_entry(self):
+        source = BINDER.with_name('PrimitiveDataConstructor.flat').read_text()
+        entry = source[source.index('    static storageEntry('):source.index('    public static expand(')]
+        main = '''package probe
+class Main {
+    static forwardsStorage(PrimitiveClassSyntax owner) -> Bool => false
+ENTRY
+    public static read(PrimitiveClassSyntax owner) -> Int {
+        let storage = storageEntry(owner)
+        if (!storage) return 0
+        return storage.parameterValues()
+    }
+    public static main() {
+        let first = PrimitiveConstructorSyntax(false)
+        let second = PrimitiveConstructorSyntax(true)
+        let a = read(PrimitiveClassSyntax(first, first))
+        let b = read(PrimitiveClassSyntax(first, second))
+        let c = read(PrimitiveClassSyntax(second, first))
+        external js { console.log(#{a}, #{b}, #{c}); }
+    }
+}
+'''
+        support = '''package probe
+class PrimitiveConstructorSyntax {
+    public construct(visible Bool implicitData) {}
+    public parameterValues() -> Int => 7
+}
+class PrimitiveClassSyntax {
+    public construct(visible PrimitiveConstructorSyntax constructorValue, visible PrimitiveConstructorSyntax other) {}
+    public constructorValues() -> PrimitiveClassSyntax => this
+    public firstOrNull(test(PrimitiveConstructorSyntax entry) -> Bool) -> PrimitiveConstructorSyntax? {
+        external js { console.log('lookup'); }
+        return test(other) ? other : null
+    }
+}
+'''
+        test_guard_write.GuardWrite.check(self, main.replace('ENTRY', entry), support=support,
+                                         expected='lookup\nlookup\n0 7 7\n')
+
     def test_parent_entry(self):
         source = BINDER.with_name('PrimitiveInheritanceBinder.flat').read_text()
         lookup = source[source.index('        let parentEntry ='):source.index('        let parentConstructor =')]
-        selection = source[source.index('        let deferred ='):source.index('        let child = PrimitiveClassBinder')]
-        body = lookup + selection
+        selection = source[source.index('    public static selectedParentEntry('):source.index('    constructorSignature(')]
         main = '''package probe
 class Main {
-    public static bind(Parent parent) -> Bool {
-BODY
-        return deferred
+SELECTION
+    public static bind(BoundTypeUnit parent, CallableSignature target) -> Int {
+LOOKUP
+        let selected = selectedParentEntry(parent, target)
+        return parentEntry.identity.value * 10 + selected.identity.value
     }
     public static main() {
-        let a = bind(Parent(Input(BoundOmittedInputExpression())))
-        let b = bind(Parent(Input(null)))
+        let parent = BoundTypeUnit(BoundFunctionUnit(Identity(1)), BoundFunctionUnit(Identity(2)))
+        let a = bind(parent, CallableSignature(Identity(2)))
+        let b = bind(parent, CallableSignature(Identity(1)))
         external js { console.log(#{a}, #{b}); }
     }
 }
 '''
-        test_guard_write.GuardWrite.check(self, main.replace('BODY', body), support=STORE, expected='true false\n')
+        support = '''package probe
+class Exception { public construct(String message) {} }
+class Identity { public construct(visible Int value) {} visible Identity declaration => this }
+class CallableSignature { public construct(visible Identity identity) {} }
+class BoundFunctionUnit { public construct(visible Identity identity) {} visible Bool constructorFunction => true }
+class BoundTypeUnit {
+    public construct(visible BoundFunctionUnit first, visible BoundFunctionUnit second) {}
+    public functionUnits() -> BoundTypeUnit => this
+    public firstOrNull(test(BoundFunctionUnit entry) -> Bool) -> BoundFunctionUnit? {
+        if (test(first)) return first
+        return test(second) ? second : null
+    }
+}
+'''
+        test_guard_write.GuardWrite.check(self, main.replace('LOOKUP', lookup).replace('SELECTION', selection),
+                                         support=support, expected='12 11\n')
 
 
 STORE = re.sub(r'\bExpr\b', 'BoundExpression', MODEL).replace(
@@ -139,12 +195,5 @@ class Parameters {
 class Storage {
     public construct(visible Bool implicitData) {}
     public parameterValues() -> Parameters => Parameters(Input(null))
-}
-class Parent {
-    public construct(visible Input item) {}
-    public functionUnits() -> Parent => this
-    visible Bool constructorFunction => true
-    public firstOrNull(test(Parent entry) -> Bool) -> Parent? => test(this) ? this : null
-    public parameterValues() -> Parameters => Parameters(item)
 }
 '''

@@ -27,11 +27,10 @@ class {
 
     // The parser preserves the primary explicit entry and appends storage.
     // Use its provenance, not overload order or an unrelated parameter list.
-    static storageEntry(PrimitiveClassSyntax owner) -> PrimitiveConstructorSyntax {
+    static storageEntry(PrimitiveClassSyntax owner) -> PrimitiveConstructorSyntax? => null {
         if (owner.constructorValue.implicitData) return owner.constructorValue
         let storage = owner.constructorValues().firstOrNull({ _.implicitData })
-        if (storage && !owner.fieldValues().any((field) =>
-            field.visibleField && !field.staticField && !field.dataIgnoreRange && field.initializer)) return storage
+        if (storage) return storage
         return forwardsStorage(owner) ? owner.constructorValue : null
     }
 
@@ -43,7 +42,7 @@ class {
         if (!entry.implicitData && (child.abstractClass || child.constructorValues().any({ _.implicitData }))) return child
         var PrimitiveClassSyntax current = child
         var PrimitiveResolvedDeclarationContext scope = context
-        let ancestors = PrimitiveClassSyntax[]
+        let ancestors = PrimitiveConstructorSyntax[]
         while (current.parentName) {
             let name = current.parentName
             let parent = scope ? scope.classFor(scope.resolve(name, current.range)) : admitted.firstOrNull({ _.name == name })
@@ -53,18 +52,16 @@ class {
             // Applied parents need substituted input types, never the free names
             // from the generic declaration. Preserve their existing parent edge.
             if (parent.genericParameters().isNotEmpty) break
-            if (ancestors.contains(parent) || parent == child) throw Exception("Cyclic data constructor inheritance")
-            if (!entry.implicitData && parent.fieldValues().any((field) =>
-                field.visibleField && !field.staticField && !field.dataIgnoreRange && field.initializer)) return child
-            ancestors.add(parent)
+            if (ancestors.contains(storage) || parent == child) throw Exception("Cyclic data constructor inheritance")
+            ancestors.add(storage)
             if (!storage.implicitData || storage.parentArgumentValues().isNotEmpty) break
             if (scope) scope = scope.scopeFor(scope.classIdentity(parent))
             current = parent
         }
         let inputs = PrimitiveFunctionParameterSyntax[]
         let arguments = PrimitiveExpressionSyntax[]
-        for (owner in ancestors.reverse()) {
-            for (parameter in storageEntry(owner).parameterValues()) {
+        for (ancestor in ancestors.reverse()) {
+            for (parameter in ancestor.parameterValues()) {
                 if ((entry.implicitData && entry.parameterValues().any({ _.name == parameter.name })) || inputs.any({ _.name == parameter.name }))
                     throw Exception("Duplicate inherited data input '#{parameter.name}'")
                 inputs.add(PrimitiveFunctionParameterSyntax(parameter.range, parameter.typeName, parameter.name,
@@ -85,7 +82,7 @@ class {
             // signature, body or super call as the synthesized storage entry.
             for (field in child.fieldValues()) {
                 if (field.visibleField && !field.staticField && !field.dataIgnoreRange) {
-                    if (field.initializer || inputs.any({ _.name == field.name })) return child
+                    if (inputs.any({ _.name == field.name })) return child
                     inputs.add(PrimitiveFunctionParameterSyntax(field.range, field.typeName, field.name,
                         nativeArrayStorage: field.nativeArrayStorage, nativeScalarStorage: field.nativeScalarStorage,
                         initializesExistingField: true))

@@ -9,7 +9,7 @@ import flat/semantic/binding/BindingDiagnostic
 /** Binds one reduced class with fields, constructor, and instance methods. */
 class {
     public construct(private PrimitiveInstanceLookup? instanceLookup = null,
-        private String[] deferredParentInputs = String[]) {}
+        private BoundTypeUnit? boundParent = null) {}
 
     var BoundFunctionUnit[] constructorSetupUnits = BoundFunctionUnit[]
     var BoundStatement[] constructorFieldStatements = BoundStatement[]
@@ -857,6 +857,25 @@ class {
             }
         } else if (syntax.parentArgumentValues().isNotEmpty || syntax.parentNamedArgumentValues().isNotEmpty) {
             throw Exception("Root constructor cannot delegate to a parent")
+        }
+        // Synthesized forwarding uses the inherited parameter prefix in order.
+        // Only replace defaults after overload selection; references retain their identities.
+        let parent = boundParent
+        if (syntax.implicitData && parent && parentCall && syntax.parentArgumentValues().isNotEmpty) {
+            let selected = PrimitiveInheritanceBinder.selectedParentEntry(parent, parentCall.target)
+            let inputs = selected.parameterValues()
+            let slots = parentCall.parameterSlots()
+            let forwarded = syntax.parameterValues()
+            for (index in 0..slots.count) {
+                let slot = slots[index]
+                let initial = inputs[slot].defaultValue
+                if (initial && initial.class.isOfType(BoundOmittedInputExpression.class)) {
+                    let input = parameters[index]
+                    parameters[index] = BoundFunctionParameter(input.name, input.identity, input.semanticType,
+                        BoundOmittedInputExpression(forwarded[index].range, input.semanticType),
+                        input.externalParameterName, input.lazyParameter)
+                }
+            }
         }
         return BoundFunctionUnit(
             identity, owner.name, SemanticTypes.unitType(), statements,
@@ -1780,8 +1799,8 @@ class {
             // source null default. Explicit inputs still require normal conversions.
             if (dataDefaults && !defaultSource) {
                 // Pass omission, not the initializer, through receiver-free setup.
-                let deferred = value.initializesExistingField ? boundSyntax.fieldValues().any((field) =>
-                    field.name == value.name && field.initializer != null) : deferredParentInputs.contains(value.name)
+                let deferred = value.initializesExistingField && boundSyntax.fieldValues().any((field) =>
+                    field.name == value.name && field.initializer != null)
                 if (deferred) defaultValue = BoundOmittedInputExpression(value.range, type)
                 else defaultValue = storageDefault(value.range, type)
             } else if (defaultSource != null) {

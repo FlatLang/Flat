@@ -49,11 +49,7 @@ class {
             let signature = PrimitiveConstructorPlanner().signature(function, parent.semanticType)
             if (inheritedSignatures.none({ _.identity.value == signature.identity.value })) inheritedSignatures.add(signature)
         }
-        // Only pass omission through synthesized storage, never through a
-        // source constructor default. The parent's plan also covers ancestors.
-        let deferred = parentEntry.parameterValues().filter((input) =>
-            input.defaultValue && input.defaultValue.class.isOfType(BoundOmittedInputExpression.class))
-        let child = PrimitiveClassBinder(instanceLookup, deferred.map({ _.name })).bind(
+        let child = PrimitiveClassBinder(instanceLookup, parent).bind(
             PrimitiveDataConstructor.expand(childSyntax, [parentSyntax], childContext),
             childSnapshot, parentConstructor, parent.fieldUnits(),
             inheritedSignatures, availableFields, interfaceSyntaxValues, conversionHierarchy, childContext
@@ -111,6 +107,15 @@ class {
                 parentInstance: child.parentInstance, parentGenericDeclaration: child.parentGenericDeclaration
             )
         )
+    }
+
+    // The first constructor supplies the owner, not the omission contract.
+    // Only the resolved parent edge identifies the slots that defer initialization.
+    public static selectedParentEntry(BoundTypeUnit parent, CallableSignature target) -> BoundFunctionUnit {
+        let selected = parent.functionUnits().firstOrNull((entry) =>
+            entry.constructorFunction && entry.identity.value == target.identity.declaration.value)
+        if (!selected) throw Exception("Missing selected parent constructor")
+        return selected
     }
 
     constructorSignature(BoundTypeUnit typeUnit, BoundFunctionUnit constructor) -> CallableSignature {
