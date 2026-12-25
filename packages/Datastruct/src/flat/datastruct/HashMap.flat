@@ -282,7 +282,7 @@ class HashMap<K, V> implements List<Pair<K, V>> {
         }
     }
 
-    override public equals(Object other) => (other || !this) && other.class.isOfType(HashMap.class) && equals((HashMap)other)
+    override public equals(Object? other) => other && other.class.isOfType(HashMap.class) && equals((HashMap)other)
     public equals(HashMap other) => true {
         if (count != other.count) return false
 

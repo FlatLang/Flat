@@ -61,12 +61,13 @@ class SafeAppliedField(unittest.TestCase):
                     self.assertNotEqual(run.returncode, 0)
                     self.assertFalse(out.exists())
                     report = next(json.loads(line) for line in log.splitlines() if 'diagnostics.v1' in line)
-                    if error == 'Invalid interface method':
+                    if error in ('Invalid interface method', 'Invalid interface method equals'):
+                        method = 'equals' if error.endswith('equals') else 'any'
                         self.assertFalse(report['complete'])
                         self.assertEqual(report['records'], [])
                         self.assertEqual(report['diagnosticCount'], 1)
                         self.assertTrue(report['cleanupSettled'])
-                        self.assertTrue(report['terminalFailure'].endswith(": Invalid interface method 'any'"), report)
+                        self.assertTrue(report['terminalFailure'].endswith(f": Invalid interface method '{method}'"), report)
                         continue
                     self.assertTrue(report['complete'])
                     record, = report['records']
@@ -595,3 +596,62 @@ class Main { public static main() {
                    'binding.field-assignment-type', (25, 57, 106, 111), line=14)
         self.check(source.replace('visible Concrete<E> iterator', 'visible Concrete<E>? iterator'), model,
                    'binding.field-assignment-type', (25, 57, 107, 112), line=14)
+
+    def test_nullable_contract_and_self_overload(self):
+        model = '''package probe
+trait Items<T> { public equals(Object? another) => true { return false } }
+'''
+        source = '''package probe
+class Parent { public equals(Object? another) => false }
+class Table<K,V> extends Parent implements Items<K> {
+    override public equals(Object? other) => true
+    public equals(Table other) => false
+}
+class Main { public static main() {
+    let table = Table<Bool,Int>()
+    let Object boxed = table
+    let generic = table.equals(boxed)
+    let typed = table.equals((Table)boxed)
+    external { console.log(#{generic}, #{typed}); }
+} }
+'''
+        self.check(source, model, output='true false\n')
+        direct = source.replace('Table<K,V>', 'Table').replace('Items<K>', 'Items<Int>')
+        self.check(direct.replace('Table<Bool,Int>()', 'Table()').replace('(Table)boxed', 'table'),
+                   model, output='true false\n')
+        unused = source.split('class Main')[0] + 'class Main { public static main() {} }\n'
+        for bad in (unused.replace('Object? other', 'Object other'),
+                    unused.replace('Table other', 'Int other'),
+                    unused.replace('Table other', 'Parent other'),
+                    unused.replace('equals(Table other) => false', 'equals(Table other) => 1')):
+            self.check(bad, model, 'Invalid interface method equals')
+        self.check(unused.replace('Object?', 'Parent?'), model.replace('Object?', 'Parent?'),
+                   'Invalid interface method equals')
+        missing = unused.replace('    override public equals(Object? other) => true\n', '')
+        self.check(missing, model.replace('=> true { return false }', '-> Bool'),
+                   'Invalid interface method equals')
+
+    def test_callback_identity_guard_self_host(self):
+        binder = (CLI.parents[3] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
+                  / 'PrimitiveInheritanceBinder.flat').read_text()
+        method = binder[binder.index('    sameSelfCallback('):binder.index('    sameParameters(')]
+        model = '''package probe
+class SemanticType { public kind() => "function"
+ public value() => 1 }
+class FunctionSemanticType extends SemanticType {
+ public construct(visible SemanticType returnType, visible Bool asyncFunction) {}
+ public parameterTypes() -> SemanticType[] => [returnType]
+}
+'''
+        source = 'package probe\nclass Probe {\n    public ' + method.strip() + '''
+}
+class Main { public static main() {
+ let t = SemanticType()
+ let f = FunctionSemanticType(t,false)
+ let ok = Probe().sameSelfCallback(f,f,t,t)
+ let miss = Probe().sameSelfCallback(f,f,null,t)
+ let absent = Probe().sameSelfCallback(f,f,t,null)
+ external { console.log(#{ok}, #{miss}, #{absent}); }
+} }
+'''
+        self.check(source, model, output='true false false\n')

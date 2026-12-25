@@ -205,7 +205,7 @@ class {
                 )
                 if (interfaceMethod) {
                     validateInterfaceMethod(function, childSyntax, interfaceSyntaxValues,
-                        availableConstructors, childType, context)
+                        availableConstructors, childType, context, functions, parentFunctions)
                 }
                 result.add(copy(function, function.staticFunction ? null : function.dispatchIdentity ?: function.identity.value))
                 continue
@@ -238,7 +238,7 @@ class {
                 )
                 if (interfaceMethod) {
                     validateInterfaceMethod(function, childSyntax, interfaceSyntaxValues,
-                        availableConstructors, childType, context)
+                        availableConstructors, childType, context, functions, parentFunctions)
                     result.add(copy(function, function.identity.value))
                     continue
                 }
@@ -275,7 +275,7 @@ class {
         PrimitiveInterfaceSyntax[] interfaceSyntaxValues,
         CallableSignature[] availableConstructors,
         UserClassSemanticType childType,
-        PrimitiveResolvedDeclarationContext? context = null
+        PrimitiveResolvedDeclarationContext? context, BoundFunctionUnit[] functions, BoundFunctionUnit[] parents
     ) {
         let implementedNames = childSyntax.implementedTypeNames()
         for (implementedName in implementedNames) {
@@ -358,6 +358,8 @@ class {
                 if (function.parameterValues()[index].semanticType.value() != expected.value() &&
                     !sameSelfCallback(expected, function.parameterValues()[index].semanticType,
                         contractSelf, childSelf)) {
+                    if (parameterNames.count == 1 && selfOverload(function, expected, childType,
+                        functions, parents, context)) return
                     throw Exception("Invalid interface method '#{function.name}'")
                 }
                 index++
@@ -367,8 +369,36 @@ class {
         throw Exception("Child method '#{function.name}' must override a parent or interface method")
     }
 
+    // A unary self overload is a separate slot only when a concrete sibling
+    // already implements the exact nullable Object contract on the parent.
+    selfOverload(BoundFunctionUnit method, SemanticType expected, UserClassSemanticType child,
+        BoundFunctionUnit[] functions, BoundFunctionUnit[] parents, PrimitiveResolvedDeclarationContext? context) -> Bool {
+        if (method.staticFunction || method.abstractFunction || method.parameterValues().first.lazyParameter ||
+            method.parameterValues().first.semanticType.value() != child.value() || expected.kind() != "nullable") return false
+        let root = ((NullableSemanticType)expected).underlyingType
+        if (root.value() != SemanticTypes.objectType().value()) {
+            if (root.kind() != "user-class") return false
+            let identity = ((UserClassSemanticType)root).declarationIdentity
+            if (!context) return false
+            if (context.qualifiedName(identity) != "flat/Object") return false
+        }
+        for (sibling in functions) {
+            if (sibling.name != method.name || sibling.staticFunction || sibling.abstractFunction ||
+                sibling.asyncFunction != method.asyncFunction || sibling.returnType.value() != method.returnType.value() ||
+                sibling.parameterValues().count != 1 || sibling.parameterValues().first.lazyParameter ||
+                sibling.parameterValues().first.semanticType.value() != expected.value()) continue
+            let parent = parentFunctionMatching(parents, sibling)
+            if (parent && parent.returnType.value() == sibling.returnType.value() &&
+                parent.asyncFunction == sibling.asyncFunction) return true
+        }
+        return false
+    }
+
     sameSelfCallback(SemanticType expected, SemanticType actual, SemanticType? contractSelf, SemanticType? childSelf) -> Bool {
-        if (!contractSelf || !childSelf) return false
+        if (!contractSelf) return false
+        let contractKey = contractSelf.value()
+        if (!childSelf) return false
+        let childKey = childSelf.value()
         if (expected.kind() != "function" || actual.kind() != "function") return false
         let required = (FunctionSemanticType)expected
         let supplied = (FunctionSemanticType)actual
@@ -380,7 +410,7 @@ class {
             if (parameter.value() == replacement.value()) continue
             // Only the exact direct self input can change. The implemented edge
             // can project several child slots into one nested trait argument.
-            if (parameter.value() != contractSelf.value() || replacement.value() != childSelf.value()) return false
+            if (parameter.value() != contractKey || replacement.value() != childKey) return false
         }
         return true
     }

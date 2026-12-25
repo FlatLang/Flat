@@ -61,6 +61,12 @@ testable class {
         right.add("a", 1)
         expect(left.equals(right)).toBe(true)
         expect(right.equals(left)).toBe(true)
+        let Object boxed = right
+        let Object unrelated = "other"
+        let Object? absent = null
+        expect(left.equals(boxed)).toBe(true)
+        expect(left.equals(unrelated)).toBe(false)
+        expect(left.equals(absent)).toBe(false)
         right.add("b", 3)
         expect(left.equals(right)).toBe(false)
         let different = HashMap<String, Int>()
