@@ -589,7 +589,7 @@ class {
             ),
             "constructor", owner.name
         )
-        let parameters = parameters(syntax.parameterValues(), identity, dataDefaults: syntax.implicitData)
+        let parameters = parameters(syntax.parameterValues(), identity, fields: fields, dataDefaults: syntax.implicitData)
         var LocalBinding[] locals = localBindings(parameters)
         for (field in inheritedFieldBindings(inheritedFields)) {
             if (!locals.any({ _.name == field.name })) locals.add(field)
@@ -642,21 +642,29 @@ class {
                 TypeConversions.classify(value.semanticType, field.semanticType, hierarchy: typeHierarchy)
             ))
         }
+        let sourceStatements = syntax.statements()
+        let delegationValues = sourceStatements.filter({ _.class.isOfType(PrimitiveConstructorDelegationSyntax.class) })
+        let decision = delegationValues.isEmpty && hasBranchEdge(sourceStatements)
+        let storage = owner.constructorValues().firstOrNull({ _.implicitData })
         for (field in fields) {
             let initializer = field.initializer
             if (initializer && !field.staticField) {
                 let target = BoundMemberAccessExpression(
                     field.range, field.semanticType, receiver, field.name, field.identity
                 )
-                if (ordinal == 0) constructorFieldStatements.add(BoundMemberAssignmentStatement(
+                let store = BoundMemberAssignmentStatement(
                     field.range, target, initializer,
                     TypeConversions.classify(initializer.semanticType, field.semanticType)
-                ))
+                )
+                // Storage entries evaluate a field default only when omitted. A
+                // direct explicit entry still owns the ordinary initializer.
+                if (storage && storage.parameterValues().any((input) =>
+                    input.initializesExistingField && input.name == field.name)) {
+                    if (!syntax.implicitData && delegationValues.isEmpty && !decision) statements.add(store)
+                } else if (ordinal == 0) constructorFieldStatements.add(store)
             }
         }
         var BoundConstructorDelegation? delegation
-        let sourceStatements = syntax.statements()
-        let delegationValues = sourceStatements.filter({ _.class.isOfType(PrimitiveConstructorDelegationSyntax.class) })
         var Int prefixCount
         while (prefixCount < sourceStatements.count &&
             !sourceStatements[prefixCount].class.isOfType(PrimitiveConstructorDelegationSyntax.class)) prefixCount++
@@ -692,7 +700,6 @@ class {
                 "; statementKinds=" + sourceStatements.map({ _.statementKind() }).join(","))
         }
         let delegationSyntax = delegationValues.firstOrNull({ true })
-        let decision = delegationValues.isEmpty && hasBranchEdge(sourceStatements)
         if (decision && (syntax.beforeParentStatements().isNotEmpty || syntax.parentAfterBody ||
             syntax.parentArgumentValues().isNotEmpty || syntax.parentNamedArgumentValues().isNotEmpty))
             throw Exception("Conditional delegation cannot combine with parent setup")
@@ -1735,7 +1742,10 @@ class {
             // Generated data inputs inherit uninitialized field storage, not a
             // source null default. Explicit inputs still require normal conversions.
             if (dataDefaults && !defaultSource) {
-                defaultValue = storageDefault(value.range, type)
+                // Reuse the checked initializer in the declaring scope.
+                // Forwarded parent inputs retain their own storage defaults.
+                let field = fields.firstOrNull((candidate) => value.initializesExistingField && candidate.name == value.name)
+                defaultValue = field && field.initializer ? field.initializer : storageDefault(value.range, type)
             } else if (defaultSource != null) {
                 var PrimitiveExpressionBindingResult bound
                 let defaultLocals = LocalBinding[]

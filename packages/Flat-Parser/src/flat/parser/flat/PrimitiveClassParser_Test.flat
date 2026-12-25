@@ -1177,7 +1177,7 @@ testable class {
         expect(child.range.end.lineNumber).toBe(6)
         expect(child.fieldValues().map({ _.name })).toBe(["start", "found", "cached"])
         let inputs = child.constructorValue.parameterValues()
-        expect(inputs.map({ _.name })).toBe(["start", "found"])
+        expect(inputs.map({ _.name })).toBe(["start", "found", "cached"])
         expect(inputs.first.range).toBe(child.fieldValues().first.range)
         expect(inputs.all({ _.initializesExistingField })).toBe(true)
     }

@@ -618,9 +618,10 @@ class {
             if (dataClass) {
                 // Use the same field assignment contract as an explicit `this Type name` input.
                 for (field in fields) {
-                    if (field.visibleField && !field.dataIgnoreRange && !field.staticField && !field.initializer) {
+                    if (field.visibleField && !field.dataIgnoreRange && !field.staticField) {
                         inputs.add(PrimitiveFunctionParameterSyntax(
-                            field.range, field.typeName, field.name, initializesExistingField: true
+                            field.range, field.typeName, field.name, nativeArrayStorage: field.nativeArrayStorage,
+                            nativeScalarStorage: field.nativeScalarStorage, initializesExistingField: true
                         ))
                     }
                 }
