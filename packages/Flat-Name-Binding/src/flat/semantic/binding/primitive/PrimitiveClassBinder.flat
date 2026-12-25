@@ -1029,7 +1029,8 @@ class {
         if (diagnostic) throw Exception(diagnostic.message)
         let selected = resolution.selected
         if (!selected) throw Exception("Named constructor has no selected signature")
-        return edges.firstOrNull((edge) => edge.target.identity.value == selected.identity.value)
+        let selectedIdentity = selected.identity.value
+        return edges.firstOrNull((edge) => edge.target.identity.value == selectedIdentity)
     }
 
     bindConstructorOpaqueCode(
@@ -2938,7 +2939,8 @@ class {
                             }
                             let selected = resolution.selected
                 if (!selected) throw Exception("Callback call has no selected signature")
-                let result = boundCalls.firstOrNull({ _.target.identity.value == selected.identity.value })
+                let selectedIdentity = selected.identity.value
+                let result = boundCalls.firstOrNull({ _.target.identity.value == selectedIdentity })
                 if (!result) throw Exception("Resolved callback has no bound invocation")
                 return result
                         }
@@ -3069,7 +3071,8 @@ class {
                 }
                 let selected = resolution.selected
                 if (!selected) throw Exception("Callback call has no selected signature")
-                let result = boundCalls.firstOrNull({ _.target.identity.value == selected.identity.value })
+                let selectedIdentity = selected.identity.value
+                let result = boundCalls.firstOrNull({ _.target.identity.value == selectedIdentity })
                 if (!result) throw Exception("Resolved callback has no bound invocation")
                 return result
             }
