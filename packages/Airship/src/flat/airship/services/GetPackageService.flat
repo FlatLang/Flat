@@ -26,7 +26,7 @@ class {
     }
 
     public async getPackage(String dependencyName, Bool logIfExists = true) {
-        let dependency = dependencyService.getDependencyFromPackage(dependencyName, useLinks: false)
+        let dependency = DependencyService.getDependencyFromPackage(dependencyName, useLinks: false)
 
         if (dependencyService.isDependencyInstalled(dependency)) {
             if (logIfExists) log.info("Package already exists at #{dependency.getLocation()}")

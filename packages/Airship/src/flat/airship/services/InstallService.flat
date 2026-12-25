@@ -45,7 +45,7 @@ class {
         if (cliArgs.installLinkArg.enabled) {
             installAndLink(package)
         } else if (package.contains(":")) {
-            installDependency(dependencyService.getDependencyFromPackage(package), install, installDependencies)
+            installDependency(DependencyService.getDependencyFromPackage(package), install, installDependencies)
         } else {
             installLocalPackage(package)
         }
@@ -92,7 +92,7 @@ class {
         }
 
         let package = "git@github.com:FlatLang/Flat-#{target}"
-        return dependencyService.getDependencyFromPackage(package)
+        return DependencyService.getDependencyFromPackage(package)
     }
 
     getOutputDirectory(PackageSource source) => File("#{airship.packageLocation.normalizedLocation}/#{source.outDirectory}")
@@ -148,7 +148,7 @@ class {
     }
 
     async getFlatCompilerDependency() -> Dependency {
-        let dependency = dependencyService.getDependencyFromPackage("https://github.com/FlatLang/Flat-Compiler.git")
+        let dependency = DependencyService.getDependencyFromPackage("https://github.com/FlatLang/Flat-Compiler.git")
         return dependencyService.resolveDependency(dependency)
     }
 
@@ -249,9 +249,9 @@ class {
         let args = String[]
 
         let originUrl = airship.getGitOriginUrl()
-        let gitDependency = originUrl ? dependencyService.getDependencyFromUrl(originUrl) : null
+        let gitDependency = originUrl ? DependencyService.getDependencyFromUrl(originUrl) : null
         let currentDependencyCanonicalLocation = airship.packageLocation.getCanonicalFile().normalizedLocation
-        let currentDependency = dependencyService.getDependencyFromPackage("local:#{currentDependencyCanonicalLocation}")
+        let currentDependency = DependencyService.getDependencyFromPackage("local:#{currentDependencyCanonicalLocation}")
         let sourceLocations = dependencyService.getDependencySourceLocations(currentDependency, installationTarget)
         let excludeSources = dependencyService.getDependencyExclusions(currentDependency, installationTarget)
         let testSource = airship.package.testSource?.source
@@ -390,7 +390,7 @@ class {
 
         let url = Git.getOriginUrl(workingDirectory: d.getLocation(), silent: true).value
 
-        return url ? dependencyService.getDependencyFromUrl(url) : null
+        return url ? DependencyService.getDependencyFromUrl(url) : null
     }
 
     async areDependencySourcesEquivalent(Dependency d1, Dependency d2) -> Bool {

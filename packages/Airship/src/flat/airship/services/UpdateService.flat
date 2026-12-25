@@ -53,7 +53,7 @@ class {
         String package,
         Bool: build = true
     ) =>
-        updatePackage(dependencyService.getDependencyFromPackage(package), build)
+        updatePackage(DependencyService.getDependencyFromPackage(package), build)
 
     public async updatePackage(
         Dependency dependency,

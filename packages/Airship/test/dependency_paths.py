@@ -392,6 +392,74 @@ class GitDependency {
         cases = [(body, None), (unsafe, ('binding.unresolved-member', "Unknown member 'exists'", 4, 102, 21, 28, 51))]
         self.check_cases(program, support, cases, 'lookup\nlookup\nlookup\nclear 7\n')
 
+    def test_dependency_factory_owner(self):
+        def call(service, factory):
+            source = SERVICE.with_name(service + 'Service.flat').read_text()
+            line = next(line for line in source.splitlines() if '.' + factory + '(' in line)
+            start = line.index('.' + factory) - len('DependencyService')
+            return line[start:line.index(')', start) + 1].replace('(package)', '(spec)')
+
+        get = call('GetPackage', 'getDependencyFromPackage')
+        install = call('Install', 'getDependencyFromPackage')
+        reinstall = call('Reinstall', 'getDependencyFromUrl')
+        program = '''package probe
+class Main {
+    public static async run(DependencyService dependencyService, String dependencyName, String spec) {
+        let dependency = BODY
+        dependencyService.isDependencyInstalled(dependency)
+    }
+    public static async main() { run(DependencyService(), "get", "other") }
+}
+'''
+        support = {'DependencyService': '''package probe
+class DependencyService {
+    public static async getDependencyFromPackage(String spec, Bool useLinks = true) -> String {
+        external { console.log("package", #{spec}, #{useLinks}); }
+        return spec
+    }
+    public static async getDependencyFromUrl(String url, Bool useLinks = true) -> String {
+        external { console.log("url", #{url}, #{useLinks}); }
+        return url
+    }
+    public isDependencyInstalled(String name) { external { console.log("check", #{name}); } }
+}
+'''}
+        cases = [(get, None),
+                 ('dependencyService.getDependencyFromPackage(dependencyName, useLinks: false)',
+                  ('type.call-no-match', "No overload of 'getDependencyFromPackage'", 4, 101, 23, 33, 26)),
+                 ('dependencyService.getDependencyFromUrl(spec)',
+                  ('type.call-no-match', "No overload of 'getDependencyFromUrl'", 4, 43, 23, 24, 26))]
+        self.check_cases(program, support, cases, 'package get false\ncheck get\n')
+        self.check_cases(program, support, [(install, None)], 'package other true\ncheck other\n')
+        self.check_cases(program, support, [(reinstall, None)], 'url other true\ncheck other\n')
+
+    def test_github_link_policy(self):
+        expansion = next(line.strip() for line in SERVICE.read_text().splitlines()
+                         if 'return getDependencyFromUrl("git@github.com:' in line)
+        program = '''package probe
+class Main {
+    public static async expand(String url, Bool useLinks = true) -> Bool {
+        BODY
+    }
+    public static async getDependencyFromUrl(String url, Bool useLinks = true) -> Bool {
+        external { console.log(#{url.data}, #{useLinks}); }
+        return useLinks
+    }
+    public static async main() {
+        expand("github:A/B", false)
+        expand("github:A/B")
+    }
+}
+'''
+        string = SUPPORT['String'].replace('    public plus', '''    public substring(Int start) -> String {
+        native var String result
+        external { #{result} = #{data}.slice(#{start}); }
+        return String(result)
+    }
+    public plus''')
+        self.check_cases(program, {'String': string, 'Plus': SUPPORT['Plus']}, [(expansion, None)],
+                         'git@github.com:A/B false\ngit@github.com:A/B true\n')
+
     def check_cases(self, program, support, cases, expected='base/main base/tests\n', failures=()):
         for body, error in cases:
             for reverse in (False, True):

@@ -28,7 +28,7 @@ class {
     }
 
     async reinstall(String package) {
-        reinstallGitPackage(dependencyService.getDependencyFromUrl(package))
+        reinstallGitPackage(DependencyService.getDependencyFromUrl(package))
     }
 
     async reinstallGitPackage(GitDependency dependency) {

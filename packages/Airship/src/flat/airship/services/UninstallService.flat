@@ -34,7 +34,7 @@ class {
     }
 
     public async uninstall(String package) {
-        uninstallDependency(dependencyService.getDependencyFromPackage(package))
+        uninstallDependency(DependencyService.getDependencyFromPackage(package))
     }
 
     public async uninstallDependency(Dependency dependency) {

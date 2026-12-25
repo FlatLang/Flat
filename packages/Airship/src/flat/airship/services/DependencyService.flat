@@ -517,7 +517,7 @@ class {
         let lower = url.toLowerCase()
 
         if (lower.startsWith("github:")) {
-            return getDependencyFromUrl("git@github.com:#{url.substring(7)}")
+            return getDependencyFromUrl("git@github.com:#{url.substring(7)}", useLinks)
         } else if (lower.startsWith("git@")) {
             let branchStart = url.indexOf('@', start: 5) + 1
 
