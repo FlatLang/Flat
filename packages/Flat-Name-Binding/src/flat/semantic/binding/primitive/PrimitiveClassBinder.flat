@@ -438,7 +438,8 @@ class {
             for (statement in override.getterValues()) {
                 if (awaitSameOwnerStatement(statement, type, inputs)) pendingAccessor = true
             }
-            let setterInputs = [override.indexParameter.name, "value"]
+            let input = override.setterParameter
+            let setterInputs = [override.indexParameter.name, input ? input.name : "value"]
             for (statement in override.setterValues()) {
                 if (awaitSameOwnerStatement(statement, type, setterInputs)) pendingAccessor = true
             }
@@ -1057,7 +1058,8 @@ class {
             override.range.startTokenIndex), kind, name)
         let parameters = SemanticType[]
         parameters.add(indexType)
-        if (setter) parameters.add(elementType)
+        let input = override.setterParameter
+        if (setter) parameters.add(input ? typeOf(input.typeName, memberRange: input.range) : elementType)
         return CallableSignature(SymbolIdentity(identity, kind), name, CallableKind("instance-method"),
             parameters, setter ? SemanticTypes.unitType() : elementType, type, ownerGenericDeclaration: ownerGenerics)
     }
@@ -1125,8 +1127,9 @@ class {
             SymbolIdentity(identity, "parameter", 0),
             signature.parameterTypes().first
         ))
+        let input = syntax.setterParameter
         if (setter) parameters.add(BoundFunctionParameter(
-            "value", SymbolIdentity(identity, "parameter", 1),
+            input ? input.name : "value", SymbolIdentity(identity, "parameter", 1),
             signature.parameterTypes().last
         ))
         let locals = localBindings(parameters)

@@ -349,3 +349,28 @@ class Main { public static main() {
             self.check(source, base, error='binding.ambiguous-member', message="Ambiguous trait storage 'first'",
                        line=5, span=(1, 27, 14, 22), extra=models + [
                            ('L.flat', left), ('R.flat', right.replace('import left', 'import right/Entry'))])
+
+    def test_optional_read_required_write(self):
+        source = '''package probe
+class Lookup<K, V> {
+    var Pair<K, V>? entry
+    this[K key] -> V? {
+        get { return key ? getPair(key)?.value : null }
+        set(V next) { entry = Pair<K, V>(key, next) }
+    }
+    getPair(K key) => entry
+}
+class Main { public static main() {
+    let table = Lookup<Bool, Int>()
+    let miss = table[true] == null
+    let Int stored = table[true] = 42
+    let Int? hit = table[true]
+    external { console.log(#{hit}, #{miss}, #{stored}); }
+} }
+'''
+        self.check(source, output='42 true 42\n')
+        self.check(source.replace('-> V?', '-> V'), error='type.return', line=5, span=(22, 54, 30, 40))
+        self.check(source.replace('Int? hit', 'Int hit'), error='binding.local-initializer-type',
+                   line=14, span=(5, 30, 110, 118))
+        self.check(source.replace('key, next)', 'key, value)'), error='binding.unresolved-reference',
+                   line=6, span=(47, 52, 59, 60))

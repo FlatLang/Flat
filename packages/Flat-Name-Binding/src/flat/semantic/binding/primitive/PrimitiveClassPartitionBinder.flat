@@ -2075,6 +2075,10 @@ class {
                     ))
                 }
                 if (override.setterValues().isNotEmpty) {
+                    let input = override.setterParameter
+                    let writeType = input ? signatureType(input.typeName, syntaxes, snapshot, classGeneric,
+                        implementationOwner: syntax, implementationRange: override.range,
+                        lookupRange: input.range) : elementType
                     let identity = DeclarationIdentity(
                         SyntaxIslandIdentity(
                             override.range.snapshot, "array-setter", override.range.startTokenIndex
@@ -2083,7 +2087,7 @@ class {
                     )
                     result.add(CallableSignature(
                         SymbolIdentity(identity, "array-setter"), "setAt",
-                        CallableKind("instance-method"), [indexType, elementType],
+                        CallableKind("instance-method"), [indexType, writeType],
                         SemanticTypes.unitType(), owner, ownerGenericDeclaration: ownerGenerics
                     ))
                 }
