@@ -3239,8 +3239,10 @@ class {
                         TypeConversions.classify(owner.semanticType, candidateReceiverType, hierarchy: typeHierarchy))
                 } else callOwner = PrimitiveStringAdapter.wrap(owner, candidateReceiverType, declarationContext, constructors, typeHierarchy)
             }
-            return PrimitiveStringAdapter.call(value.memberName, candidates, callOwner,
-                arguments, declarationContext, constructors, typeHierarchy, sourceArguments: value.argumentValues(),
+            let eligible = positionalInstanceCandidates(value, candidates, suppliedArguments, declarationContext,
+                scopedTypeResolver && scopedTypeResolver.implementationOwner ? scopedTypeResolver.implementationOwner : boundSyntax)
+            return PrimitiveStringAdapter.call(value.memberName, eligible, callOwner,
+                arguments, declarationContext, constructors, typeHierarchy, sourceArguments: suppliedArguments,
                 enclosingReceiver: receiver ? boundType : null, memberCall: value)
         }
         if (syntax.class.isOfType(PrimitivePostfixUpdateSyntax.class)) {
@@ -5230,6 +5232,59 @@ class {
             scopedTypeResolver.implementationOwner : boundSyntax
     }
 
+    public static positionalInstanceCandidates(PrimitiveMemberCallSyntax value, CallableSignature[] candidates,
+        PrimitiveExpressionSyntax[] suppliedArguments, PrimitiveResolvedDeclarationContext? context,
+        PrimitiveClassSyntax? localOwner = null) -> CallableSignature[] {
+        if (suppliedArguments.isEmpty || (!context && !localOwner)) return candidates
+        // A positional spelling may be shorthand for one overload but not another.
+        // Check source labels before ranking, without changing type conversions.
+        let eligible = CallableSignature[]
+        var PrimitiveExpressionSyntax? missingLabel
+        var String label
+        for (candidate in candidates) {
+            let slot = missingInstanceLabel(candidate, suppliedArguments, context, localOwner)
+            if (slot < 0) eligible.add(candidate)
+            else if (!missingLabel) {
+                missingLabel = suppliedArguments[slot]
+                label = candidate.parameterNames()[slot]
+            }
+        }
+        if (missingLabel && eligible.isEmpty) {
+            throw PrimitiveContextBindingException(BindingDiagnostic("type.call-label-required",
+                "Argument requires name '#label'", SyntaxIslandIdentity(value.range.snapshot,
+                    "call", value.range.startTokenIndex), missingLabel.range))
+        }
+        return eligible
+    }
+
+    static missingInstanceLabel(CallableSignature target, PrimitiveExpressionSyntax[] supplied,
+        PrimitiveResolvedDeclarationContext? context, PrimitiveClassSyntax? localOwner) -> Int {
+        if (supplied.isEmpty || supplied.count > target.parameterTypes().count ||
+            supplied.count < target.parameterTypes().count - target.optionalParameterCount ||
+            target.parameterNames().isEmpty) return -1
+        let type = target.ownerType
+        if (!type) return -1
+        let owner = context ? context.classFor(type.declarationIdentity) : localOwner
+        if (!owner) return -1
+        let method = declaredMethod(owner, target)
+        if (!method) return -1
+        let parameters = method.parameterValues()
+        var Int index
+        for (argument in supplied) {
+            if (index < parameters.count && parameters[index].requiresName &&
+                (!argument.class.isOfType(PrimitiveReferenceSyntax.class) ||
+                    ((PrimitiveReferenceSyntax)argument).name != parameters[index].name)) return index
+            index++
+        }
+        return -1
+    }
+
+    static declaredMethod(PrimitiveClassSyntax owner, CallableSignature target) -> PrimitiveFunctionSyntax? => null {
+        let identity = target.identity.declaration.syntaxIdentity
+        return owner.methodValues().firstOrNull((candidate) => candidate.range.snapshot == identity.snapshot &&
+            candidate.range.startTokenIndex == identity.ordinal)
+    }
+
     namedDefaultSyntax(CallableSignature target, Int index) -> PrimitiveExpressionSyntax? => null {
         let targetOwner = target.ownerType
         if (!targetOwner) return null
@@ -5244,8 +5299,7 @@ class {
             if (!declaration || index >= declaration.parameterValues().count) return null
             return declaration.parameterValues()[index].defaultValue
         }
-        let method = owner.methodValues().firstOrNull((candidate) => candidate.range.snapshot == target.identity.declaration.syntaxIdentity.snapshot &&
-            candidate.range.startTokenIndex == target.identity.declaration.syntaxIdentity.ordinal)
+        let method = declaredMethod(owner, target)
         if (!method || index >= method.parameterValues().count) return null
         return method.parameterValues()[index].defaultValue
     }

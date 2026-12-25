@@ -78,6 +78,23 @@ class Main {
             with self.subTest(args=args):
                 self.check(self.source.replace('ARGS', args), self.deps, 'work dir ' + expected + '\n')
 
+    def test_instance_label(self):
+        self.check(self.source.replace('ARGS', '"%s", true, false'), self.deps,
+                   error=('type.call-label-required', 6, 30, 35, 32, 33))
+        self.check(self.source.replace('ARGS', '"%s", true'), self.deps, 'work dir %s true false\n')
+        self.check(self.source.replace('ARGS', '"%s", true, silent: true'), self.deps, 'work dir %s true true\n')
+        shorthand = self.source.replace('git.show(ARGS)', 'let silent = true\n        git.show("%s", true, silent)')
+        self.check(shorthand, self.deps, 'work dir %s true true\n')
+
+    def test_instance_label_overload(self):
+        # The exact Bool overload requires a label; the positional nullable overload remains viable.
+        methods = '''public show(Bool: silent) -> Int => 1
+    public show(Bool? flag) -> Int => 2'''
+        deps = dict(self.deps, Git='package probe\nclass Git { public construct(String cwd) {}\n    ' + methods + '\n}\n')
+        source = self.source.replace('git.show(ARGS)', 'let result = git.show(ARGS)\n        external js { console.log(#{result}); }')
+        self.check(source.replace('ARGS', 'true'), deps, '2\n')
+        self.check(source.replace('ARGS', 'silent: true'), deps, '1\n')
+
     def test_invalid_named_inputs(self):
         for args, end, stop in [('"%s", true, false, true, silent: true', 56, 40),
                                 ('"%s", format: "%s"', 37, 34),

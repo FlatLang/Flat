@@ -597,6 +597,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: fresh text array arguments construct canonical elements in source order
 - bind: primitive/PrimitiveCanonicalTextConversion: nullable canonical equality uses a safe call after both operands
 - bind: primitive/PrimitiveCanonicalTextConversion: canonical String match saves its selector and dispatches equality for each label
+- bind: primitive/PrimitiveClassBinder: instance label failure points to the unlabeled argument
 - bind: primitive/PrimitiveCanonicalTextConversion: named instance text uses the nullable slot before retaining default inputs
 - bind: primitive/PrimitiveCanonicalTextConversion: named data constructor adapts text by inherited slot across an omitted default
 - bind: primitive/PrimitiveCanonicalTextConversion: generic block callback joins early interpolation with declared String

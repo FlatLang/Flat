@@ -37,6 +37,8 @@ testable class {
         expect(inputs.first.typeName).toBe("Object")
         expect(inputs.first.range.start.column).toBe(7)
         expect(inputs.first.range.end.column).toBe(24)
+        expect(inputs.first.requiresName).toBe(false)
+        expect(inputs.last.requiresName).toBe(true)
         expect(inputs.last.lazyParameter).toBe(false)
         let bad = Lexer().lex("trace(lazy lazy Object value) {}")
         bad.emit("start")

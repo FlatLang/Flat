@@ -1897,8 +1897,10 @@ class {
                     currentAvailableFields, currentHierarchy)
             }
             if (candidates.isNotEmpty) {
-                return PrimitiveStringAdapter.call(value.memberName, candidates, owner, arguments,
-                    currentTypeResolver?.declarationContext, callables, currentHierarchy, sourceArguments: supplied,
+                let context = currentTypeResolver?.declarationContext
+                let eligible = PrimitiveClassBinder.positionalInstanceCandidates(value, candidates, supplied, context)
+                return PrimitiveStringAdapter.call(value.memberName, eligible, owner, arguments,
+                    context, callables, currentHierarchy, sourceArguments: supplied,
                     enclosingReceiver: receiver ? currentTypeResolver?.receiverType : null, memberCall: value)
             }
         }

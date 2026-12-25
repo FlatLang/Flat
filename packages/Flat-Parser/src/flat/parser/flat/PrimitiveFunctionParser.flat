@@ -347,6 +347,7 @@ class {
         if (lazyParameter && index != start + 1) syntax("Lazy parameter requires an ordinary value type", start + 1)
         var String typeName
         let callbackNames = String[]
+        var Bool requiresName
         var String name
         if (index + 1 < tokens.count &&
             tokens[index].type == Token.Type.IDENTIFIER &&
@@ -379,7 +380,8 @@ class {
             }
         } else {
             typeName = parseTypeName("Expected parameter type")
-            if (index < tokens.count && tokens[index].value == ":") index++
+            requiresName = index < tokens.count && tokens[index].value == ":"
+            if (requiresName) index++
             if ((index >= tokens.count || tokens[index].value == "," ||
                 tokens[index].value == ")") && typeName.indexOf("(") > 0) {
                 name = typeName.substring(0, typeName.indexOf("("))
@@ -404,7 +406,7 @@ class {
         return PrimitiveFunctionParameterSyntax(
             range(start, index), typeName, name, defaultValue,
             nativeArrayStorage: nativeArrayStorage, callbackNamesValue: callbackNames,
-            externalParameterName: externalParameterName, lazyParameter: lazyParameter,
+            externalParameterName: externalParameterName, requiresName: requiresName, lazyParameter: lazyParameter,
             nativeScalarStorage: nativeModifier && !nativeArrayStorage && !typeName.endsWith("[]")
         )
     }
