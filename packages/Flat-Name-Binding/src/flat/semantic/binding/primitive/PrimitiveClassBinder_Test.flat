@@ -79,6 +79,38 @@ testable class {
         }
     }
 
+    async test `inferred getter settles before setter reads without mutating caller signatures`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:index-settlement"), "one")
+        let stream = Lexer().lex("class Buffer { this[Int key] -> Int { get { return key; } set { let old = this[key]; } } }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let original = parsed.arrayOverrideValues().first
+        // Model an inferred accessor pair directly: shorthand normally synthesizes the setter.
+        let pair = PrimitiveArrayOverrideSyntax(original.range, original.indexParameter, "inferred",
+            original.getterValues(), original.setterValues())
+        let syntax = PrimitiveClassSyntax(parsed.range, parsed.name, null, null, parsed.fieldValues(),
+            parsed.constructorValue, parsed.methodValues(), arrayOverrideValues: [pair])
+        let owner = UserClassSemanticType(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class",
+            parsed.range.startTokenIndex), "class", "Buffer"))
+        let identity = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "array-getter",
+            original.range.startTokenIndex), "array-getter", "getAt")
+        let provisional = CallableSignature(SymbolIdentity(identity, "array-getter"), "getAt",
+            CallableKind("instance-method"), [SemanticTypes.intType()], SemanticTypes.unknownType(), owner)
+        let inputs = [provisional]
+        let methods = PrimitiveClassBinder().bind(syntax, snapshot, availableConstructors: inputs).typeUnit.functionUnits()
+        expect(inputs.count).toBe(1)
+        expect(Object.referenceEquals(inputs.first, provisional)).toBe(true)
+        expect(inputs.first.returnType.kind()).toBe("unknown")
+        expect(methods.filter({ _.name == "getAt" }).count).toBe(1)
+        let setter = methods.firstOrNull({ _.name == "setAt" })
+        if (!setter) throw Exception("Missing setter")
+        let statement = setter.statements().first
+        let local = (BoundLocalDeclarationStatement)statement
+        let read = (BoundCallExpression)local.initializer
+        expect(read.target.identity.declaration.value).toBe(identity.value)
+        expect(read.semanticType.value()).toBe("primitive:Int")
+    }
+
     async test `secondary typed and inferred indexers read the primary lexical slot`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:secondary-index"), "one")
         let sources = [

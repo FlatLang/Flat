@@ -191,16 +191,15 @@ class {
         arrayGetter = null
         arraySetter = null
         let overrides = syntax.arrayOverrideValues()
-        if (overrides.isNotEmpty) {
-            let primary = overrides.first
-            if (primary.getterValues().isNotEmpty) {
-                let getter = accessorSignature(primary, typeIdentity, type, false)
-                arrayGetter = getter
+        for (override in overrides) {
+            if (override.getterValues().isNotEmpty) {
+                let getter = accessorSignature(override, typeIdentity, type, false)
+                if (!arrayGetter) arrayGetter = getter
                 if (!constructors.any({ _.identity.value == getter.identity.value })) constructors.add(getter)
             }
-            if (primary.setterValues().isNotEmpty) {
-                let setter = accessorSignature(primary, typeIdentity, type, true)
-                arraySetter = setter
+            if (override.setterValues().isNotEmpty) {
+                let setter = accessorSignature(override, typeIdentity, type, true)
+                if (!arraySetter) arraySetter = setter
                 if (!constructors.any({ _.identity.value == setter.identity.value })) constructors.add(setter)
             }
         }
@@ -1004,7 +1003,13 @@ class {
             let unit = bindArrayOverrideAccessor(override, getter, typeIdentity, type, fields, parentFields,
                 override.getterValues(), false)
             functions.add(unit)
-            if (override.elementTypeName == "inferred") inferred = unit.returnType
+            if (override.elementTypeName == "inferred") {
+                inferred = unit.returnType
+                // Setter bodies may read the getter. Settle its local copy first.
+                let settled = accessorSignature(override, typeIdentity, type, false, inferred)
+                settleAccessor(settled)
+                if (primary && primary.identity.value == settled.identity.value) arrayGetter = settled
+            }
         }
         if (override.setterValues().isNotEmpty) {
             if (override.elementTypeName == "inferred" && (!inferred || inferred.kind() == "unknown"))
@@ -1012,15 +1017,10 @@ class {
             let setter = accessorSignature(override, typeIdentity, type, true, inferred)
             functions.add(bindArrayOverrideAccessor(override, setter, typeIdentity, type, fields, parentFields,
                 override.setterValues(), true))
-        }
-        if (inferred && primary && primary.identity.declaration.syntaxIdentity.ordinal == override.range.startTokenIndex) {
-            let getter = accessorSignature(override, typeIdentity, type, false, inferred)
-            settleAccessor(getter)
-            arrayGetter = getter
-            if (arraySetter) {
-                let setter = accessorSignature(override, typeIdentity, type, true, inferred)
+            if (inferred) {
                 settleAccessor(setter)
-                arraySetter = setter
+                let current = arraySetter
+                if (current && current.identity.value == setter.identity.value) arraySetter = setter
             }
         }
     }

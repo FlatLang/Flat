@@ -1870,8 +1870,8 @@ class {
     ) -> CallableSignature[] {
         let result = CallableSignature[]
         for (syntax in syntaxes) {
-            if (syntax.arrayOverrideValues().isEmpty) continue
-            let override = syntax.arrayOverrideValues().first
+            let overrides = syntax.arrayOverrideValues()
+            if (overrides.isEmpty) continue
             let syntaxSnapshot = snapshot ?: syntax.range.snapshot
             let ownerIdentity = DeclarationIdentity(
                 SyntaxIslandIdentity(syntaxSnapshot, "class", syntax.range.startTokenIndex),
@@ -1883,60 +1883,62 @@ class {
             let ownerGenerics = classGeneric.isNotEmpty ? GenericDeclaration(
                 ownerIdentity, classGeneric, owner
             ) : null
-            let indexType = signatureType(
-                override.indexParameter.typeName, syntaxes, snapshot, classGeneric,
-                implementationOwner: syntax, implementationRange: override.range,
-                lookupRange: override.indexParameter.range
-            )
-            var SemanticType elementType = override.elementTypeName == "inferred"
-                ? SemanticTypes.unknownType()
-                : signatureType(override.elementTypeName, syntaxes, snapshot, classGeneric)
-            if (override.elementTypeName == "inferred" && override.getterValues().count == 1) {
-                let statement = override.getterValues().first
-                if (statement.class.isOfType(PrimitiveReturnSyntax.class)) {
-                    let returned = (PrimitiveReturnSyntax)statement
-                    if (returned.value && returned.value.class.isOfType(PrimitiveArrayAccessSyntax.class)) {
-                        let access = (PrimitiveArrayAccessSyntax)returned.value
-                        if (access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
-                            let reference = (PrimitiveReferenceSyntax)access.receiver
-                            let field = syntax.fieldValues().firstOrNull({ _.name == reference.name })
-                            if (field) {
-                                let storage = signatureType(field.typeName, syntaxes, snapshot,
-                                    classGeneric, nativeArrayStorage: field.nativeArrayStorage, nativeScalarStorage: field.nativeScalarStorage)
-                                if (storage.kind() == "array") {
-                                    let array = (ArraySemanticType)storage
-                                    elementType = array.elementType
+            for (override in overrides) {
+                let indexType = signatureType(
+                    override.indexParameter.typeName, syntaxes, snapshot, classGeneric,
+                    implementationOwner: syntax, implementationRange: override.range,
+                    lookupRange: override.indexParameter.range
+                )
+                var SemanticType elementType = override.elementTypeName == "inferred"
+                    ? SemanticTypes.unknownType()
+                    : signatureType(override.elementTypeName, syntaxes, snapshot, classGeneric)
+                if (override.elementTypeName == "inferred" && override.getterValues().count == 1) {
+                    let statement = override.getterValues().first
+                    if (statement.class.isOfType(PrimitiveReturnSyntax.class)) {
+                        let returned = (PrimitiveReturnSyntax)statement
+                        if (returned.value && returned.value.class.isOfType(PrimitiveArrayAccessSyntax.class)) {
+                            let access = (PrimitiveArrayAccessSyntax)returned.value
+                            if (access.receiver.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                                let reference = (PrimitiveReferenceSyntax)access.receiver
+                                let field = syntax.fieldValues().firstOrNull({ _.name == reference.name })
+                                if (field) {
+                                    let storage = signatureType(field.typeName, syntaxes, snapshot,
+                                        classGeneric, nativeArrayStorage: field.nativeArrayStorage, nativeScalarStorage: field.nativeScalarStorage)
+                                    if (storage.kind() == "array") {
+                                        let array = (ArraySemanticType)storage
+                                        elementType = array.elementType
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-            if (override.getterValues().isNotEmpty) {
-                let identity = DeclarationIdentity(
-                    SyntaxIslandIdentity(
-                        override.range.snapshot, "array-getter", override.range.startTokenIndex
-                    ),
-                    "array-getter", "getAt"
-                )
-                result.add(CallableSignature(
-                    SymbolIdentity(identity, "array-getter"), "getAt",
-                    CallableKind("instance-method"), [indexType], elementType, owner,
-                    ownerGenericDeclaration: ownerGenerics
-                ))
-            }
-            if (override.setterValues().isNotEmpty) {
-                let identity = DeclarationIdentity(
-                    SyntaxIslandIdentity(
-                        override.range.snapshot, "array-setter", override.range.startTokenIndex
-                    ),
-                    "array-setter", "setAt"
-                )
-                result.add(CallableSignature(
-                    SymbolIdentity(identity, "array-setter"), "setAt",
-                    CallableKind("instance-method"), [indexType, elementType],
-                    SemanticTypes.unitType(), owner, ownerGenericDeclaration: ownerGenerics
-                ))
+                if (override.getterValues().isNotEmpty) {
+                    let identity = DeclarationIdentity(
+                        SyntaxIslandIdentity(
+                            override.range.snapshot, "array-getter", override.range.startTokenIndex
+                        ),
+                        "array-getter", "getAt"
+                    )
+                    result.add(CallableSignature(
+                        SymbolIdentity(identity, "array-getter"), "getAt",
+                        CallableKind("instance-method"), [indexType], elementType, owner,
+                        ownerGenericDeclaration: ownerGenerics
+                    ))
+                }
+                if (override.setterValues().isNotEmpty) {
+                    let identity = DeclarationIdentity(
+                        SyntaxIslandIdentity(
+                            override.range.snapshot, "array-setter", override.range.startTokenIndex
+                        ),
+                        "array-setter", "setAt"
+                    )
+                    result.add(CallableSignature(
+                        SymbolIdentity(identity, "array-setter"), "setAt",
+                        CallableKind("instance-method"), [indexType, elementType],
+                        SemanticTypes.unitType(), owner, ownerGenericDeclaration: ownerGenerics
+                    ))
+                }
             }
         }
         return result

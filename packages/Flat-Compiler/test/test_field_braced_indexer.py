@@ -22,6 +22,30 @@ class BracedIndexerTests(unittest.TestCase):
                                capture_output=True, timeout=60)
                 self.assertEqual(subprocess.check_output(['node', output], text=True, timeout=10), '4\n')
 
+    def test_secondary_key_dispatch(self):
+        bodies = ('this[Int index] => index\n this[Bool flag] -> Int { get { return this[7]; } }',
+                  'this[Int index] -> Int { get { return index; } } this[Bool flag] => this[7]\n')
+        for body in bodies:
+            with tempfile.TemporaryDirectory() as tmp:
+                main, model = Path(tmp, 'Main.flat'), Path(tmp, 'Buffer.flat')
+                model.write_text('package probe\nclass Buffer { ' + body + ' }')
+                for key in ('true', 'null'):
+                    main.write_text('package probe\nclass Main { public static main() { let a = Buffer()[4]\n'
+                                    ' let b = Buffer()[' + key + ']\n external { console.log(#{a}, #{b}); } } }')
+                    for first, second in ((main, model), (model, main)):
+                        with self.subTest(body=body, key=key, first=first.name):
+                            out = Path(tmp, first.stem + key + '.js')
+                            result = subprocess.run(['node', PACKAGE / 'dist/es6/index.js', first, second,
+                                                     '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                                    cwd=tmp, capture_output=True, text=True, timeout=90)
+                            if key == 'null':
+                                self.assertEqual(result.returncode, 1)
+                                self.assertIn("Argument 0 of 'null'", result.stdout + result.stderr)
+                                self.assertFalse(out.exists())
+                            else:
+                                self.assertEqual(result.returncode, 0, result.stderr[-500:])
+                                self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '4 7\n')
+
     def test_generic_indexed_write_and_read(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / 'main.js'
