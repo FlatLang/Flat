@@ -1,6 +1,55 @@
 package flat/semantic/types
 
 testable class {
+    test `bare owner argument ranks below exact application and above Object on matching receivers`() {
+        let fixture = TypeSystem_TestFixture()
+        let owner = fixture.userType("Box", 2)
+        let element = GenericParameterSemanticType(owner.declarationIdentity, "T", 0)
+        let declaration = GenericDeclaration(owner.declarationIdentity, [element], owner)
+        let applied = GenericInstanceSemanticType(owner, [SemanticTypes.intType()])
+        let kind = CallableKind("instance-method")
+        let raw = CallableSignature(fixture.symbolIdentity("pick", kind.value, 3), "pick", kind,
+            [owner], SemanticTypes.intType(), owner, ownerGenericDeclaration: declaration)
+        let fallback = CallableSignature(fixture.symbolIdentity("pick", kind.value, 4), "pick", kind,
+            [NullableSemanticType(SemanticTypes.objectType())], SemanticTypes.intType(), owner,
+            ownerGenericDeclaration: declaration)
+        let exact = CallableSignature(fixture.symbolIdentity("pick", kind.value, 5), "pick", kind,
+            [applied], SemanticTypes.intType(), owner, ownerGenericDeclaration: declaration)
+        let range = fixture.range()
+        let candidates = [raw, fallback]
+        let result = OverloadResolver.resolve("pick", candidates, applied, [applied], range)
+        expect(result.selected.identity).toBe(raw.identity)
+        let checked = CallTypeChecker.check(result.selected, applied, [applied], range)
+        expect(checked.argumentConversions().first.fromType.value()).toBe(applied.value())
+        expect(checked.argumentConversions().first.toType.value()).toBe(owner.value())
+        expect(OverloadResolver.resolve("pick", candidates, applied, [owner], range).selected.identity).toBe(raw.identity)
+        expect(OverloadResolver.resolve("pick", candidates, applied, [SemanticTypes.objectType()], range).selected.identity).toBe(fallback.identity)
+        expect(OverloadResolver.resolve("pick", [fallback, raw], applied, [applied], range).selected.identity).toBe(raw.identity)
+        expect(OverloadResolver.resolve("pick", [raw, exact], applied, [applied], range).selected.identity).toBe(exact.identity)
+    }
+
+    test `bare owner call requires identical application and does not relax ordinary conversions`() {
+        let fixture = TypeSystem_TestFixture()
+        let owner = fixture.userType("Box", 2)
+        let element = GenericParameterSemanticType(owner.declarationIdentity, "T", 0)
+        let declaration = GenericDeclaration(owner.declarationIdentity, [element], owner)
+        let applied = GenericInstanceSemanticType(owner, [SemanticTypes.intType()])
+        let raw = CallableSignature(fixture.symbolIdentity("pick", "instance-method"), "pick",
+            CallableKind("instance-method"), [owner], SemanticTypes.intType(), owner, ownerGenericDeclaration: declaration)
+        let other = GenericInstanceSemanticType(owner, [SemanticTypes.stringType()])
+        let foreign = GenericInstanceSemanticType(fixture.userType("Box", 8), [SemanticTypes.intType()])
+        let range = fixture.range()
+        let SemanticType[] rejected = [other, foreign, NullableSemanticType(applied), SemanticTypes.objectType()]
+        for (argument in rejected) {
+            let result = CallTypeChecker.check(raw, applied, [argument], range)
+            expect(result.diagnostic.code).toBe("type.call-argument")
+            expect(result.diagnostic.range).toBe(range)
+        }
+        let free = fixture.signature("pick", "function", [owner], SemanticTypes.intType(), null)
+        expect(CallTypeChecker.check(free, null, [applied], range).valid).toBe(false)
+        expect(TypeConversions.classify(applied, owner).applicable).toBe(false)
+    }
+
     test `constructor labels restrict positional applicability before ranking`() {
         let fixture = TypeSystem_TestFixture()
         let owner = fixture.userType("Options", 2)

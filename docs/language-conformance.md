@@ -444,6 +444,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: sparse static inference uses supplied slots
 - bind: primitive/PrimitiveClassBinder: complete named member calls materialize declared array slots
 - ir: BoundParentEvidence: static method slots survive lowering and cannot skip required inputs
+- README: Bare owner parameters
+- type: OverloadResolver: bare owner argument ranks below exact application and above Object on matching receivers
+- type: OverloadResolver: bare owner call requires identical application and does not relax ordinary conversions
 - type: OverloadResolver: exact arity outranks otherwise identical defaulted overload
 - ir: BoundIR: selected call snapshots checked arguments and preserves widening through lowering
 - emit: Es6CallEmitter: constructor selection preserves named and default call syntax

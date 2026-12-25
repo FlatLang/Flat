@@ -600,6 +600,43 @@ class Main { public static main() {
         self.check(source.replace('visible Concrete<E> iterator', 'visible Concrete<E>? iterator'), model,
                    'binding.field-assignment-type', (25, 57, 107, 112), line=14)
 
+    def test_applied_owner_overload(self):
+        model = '''package probe
+trait Items<T> { public equals(Object? another) -> Bool }
+'''
+        source = '''package probe
+class Parent { public equals(Object? another) => false }
+class Table<K,V> extends Parent implements Items<Int> {
+    override public equals(Object? other) => other != null
+    public equals(Table other) => false
+    public pick(Object? other) => 1
+    public pick(Table other) => 2
+    public pick(Int other) => 3
+}
+class Main { public static main() {
+    let a = Table<Bool,Int>()
+    let b = Table<Bool,Int>()
+    let Object boxed = a
+    let Object? absent = null
+    let broad = a.equals(boxed)
+    let missing = a.equals(absent)
+    let same = a.equals(a)
+    let separate = a.equals(b)
+    let cast = a.equals((Table)boxed)
+    let different = a.pick(Table<Int,Bool>())
+    let typed = a.pick(b)
+    let scalar = a.pick(42)
+    external { console.log(#{broad}, #{missing}, #{same}, #{separate}, #{cast}, #{different}, #{typed}, #{scalar}); }
+} }
+'''
+        self.check(source, model, output='true false false false false 1 2 3\n')
+
+        strict = source.split('    let broad')[0].replace('    public pick(Object? other) => 1\n', '')
+        for argument in ('Table<Int,Bool>()', 'boxed', 'absent'):
+            with self.subTest(argument=argument):
+                self.check(strict + f'    let invalid = a.pick({argument})\n}} }}\n', model,
+                           'type.call-no-match', span=(19, 20, 112, 113), line=14)
+
     def test_nullable_contract_and_self_overload(self):
         model = '''package probe
 trait Items<T> { public equals(Object? another) => true { return false } }

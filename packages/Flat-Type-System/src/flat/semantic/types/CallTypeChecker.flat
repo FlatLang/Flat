@@ -83,7 +83,19 @@ class {
         let conversions = TypeConversion[]
         var Int index
         while (index < argumentTypes.count) {
-            let conversion = TypeConversions.classify(argumentTypes[index], parameterTypes[index], hierarchy: hierarchy)
+            let argument = argumentTypes[index]
+            let parameter = parameterTypes[index]
+            var TypeConversion conversion = TypeConversions.classify(argument, parameter, hierarchy: hierarchy)
+            // A bare owner parameter can view the receiver's exact application.
+            // Keep its declared slot and rank below identity, above Object.
+            if (!conversion.applicable && kind == "instance-method" && parameter.kind() == "user-class") {
+                if (let instance = target.ownerInstance) {
+                    if (parameter.value() == instance.declarationType.value() &&
+                        argument.value() == instance.value()) {
+                        conversion = TypeConversion(argument, parameter, "reference-upcast", true, true, false, 1)
+                    }
+                }
+            }
             if (!conversion.applicable) {
                 return invalid(
                     target,
