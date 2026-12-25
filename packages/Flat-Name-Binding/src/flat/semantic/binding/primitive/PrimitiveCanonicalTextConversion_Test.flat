@@ -3179,6 +3179,36 @@ testable class {
         }
     }
 
+    async test `nullable scalar addition captures once and branches before exact conversion`() {
+        let sources = textSources("Int")
+        let context = PrimitiveResolvedDeclarationContext(sources[1], sources)
+        let text = UserClassSemanticType(context.candidates("flat/String").first)
+        let owner = UserClassSemanticType(context.classIdentity(sources.last.classValues().first))
+        let range = sources.last.classValues().first.range
+        let constructor = CallableSignature(SymbolIdentity(text.declarationIdentity, "constructor"), "String",
+            CallableKind("constructor"), [SemanticTypes.stringType()], text, text)
+        let scalar = scalarTarget(owner, SemanticTypes.intType(), text)
+        let input = BoundLiteralExpression(range, NullableSemanticType(SemanticTypes.intType()), "value")
+        let prefix = BoundLiteralExpression(range, text, "prefix")
+        let added = PrimitiveStringAdapter.plus(prefix, input, context, [plusTarget(text), constructor, scalar], null)
+        let argument = added.argumentValues().first
+        BoundEvaluationExpression evaluation = (BoundEvaluationExpression)argument
+        expect(evaluation.setup().count).toBe(1)
+        let statement = evaluation.setup().first
+        BoundLocalDeclarationStatement local = (BoundLocalDeclarationStatement)statement
+        expect(local.evaluationLocal).toBe(true)
+        expect(local.initializer == input).toBe(true)
+        let branch = evaluation.value
+        BoundConditionalExpression choice = (BoundConditionalExpression)branch
+        expect(textCall(choice.whenTrue).target.identity.value).toBe(constructor.identity.value)
+        let formatted = textCall(choice.whenFalse)
+        expect(formatted.target.identity.value).toBe(scalar.identity.value)
+        let operand = formatted.argumentValues().first
+        BoundConversionExpression unwrapped = (BoundConversionExpression)operand
+        expect(unwrapped.conversion.conversionKind).toBe("nullable-unwrap")
+        expect(unwrapped.value == local.local).toBe(true)
+    }
+
     async test `unsigned nullable and unrelated values never borrow Int conversion`() {
         let sources = textSources("Int")
         let context = PrimitiveResolvedDeclarationContext(sources[1], sources)

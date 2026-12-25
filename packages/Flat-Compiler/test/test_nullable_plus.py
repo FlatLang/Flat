@@ -56,12 +56,21 @@ class Main {
         direct = source.replace('TYPE', 'String?').replace('EXPR', 'prefix.plus(value)')
         test_guard_write.GuardWrite.check(self, direct,
             ('type.call-no-match', "No overload of 'plus'", (4, 73, 4, 79), (24, 25)), support=STRING, extra=[PLUS])
-        for kind in ('Int?', 'Other?', 'native String?'):
+        missing = 'String addition requires a declared text conversion contract'
+        wrong = 'String addition requires one canonical flat/primitive/number/Int.toString scalar contract'
+        for kind, declaration, reason in (
+                ('Int?', None, missing), ('Other?', None, missing), ('native String?', None, missing),
+                ('Int?', INT[1].replace('toString(Int value)', 'toString(Long value)'), wrong),
+                ('Int?', INT[1].replace('flat/primitive/number', 'probe'), missing)):
+
             main = source.replace('TYPE', kind).replace('EXPR', 'prefix + value')
             with tempfile.TemporaryDirectory() as tmp:
                 files = [Path(tmp, name) for name in ('Main.flat', 'String.flat', PLUS[0])]
                 for path, body in zip(files, (main, STRING, PLUS[1])):
                     path.write_text(body)
+                if declaration:
+                    files.append(Path(tmp, 'Int.flat'))
+                    files[-1].write_text(declaration)
                 for order in (files, files[::-1]):
                     with self.subTest(kind=kind, first=order[0].name):
                         out = order[0].with_suffix('.js')
@@ -73,5 +82,37 @@ class Main {
                         report, = (json.loads(line) for line in (run.stdout + run.stderr).splitlines()
                                    if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
                         self.assertTrue(report['cleanupSettled'])
-                        self.assertIn('Method Main.join token 9: String addition requires a declared text conversion contract',
-                                      report['terminalFailure'])
+                        self.assertEqual(report['diagnosticCount'], 1)
+                        self.assertEqual(report['records'], [])
+                        self.assertEqual(report['terminalFailure'],
+                                         f"Failed to compile package '{out.name}': Method Main.join token 9: {reason}")
+
+
+INT = ('Int.flat', '''package flat/primitive/number
+class Int {
+    public static toString(Int value) -> String {
+        native var String raw
+        external js { console.log("format", #{value}); #{raw} = "[" + #{value} + "]"; }
+        return String(raw)
+    }
+}
+''')
+SCALAR = MAIN.replace('String? message', 'Int? message').replace('-> String?', '-> Int?').replace('report("boom")', 'report(0)')
+
+
+class NullableScalarPlus(unittest.TestCase):
+    check = test_guard_write.GuardWrite.check
+
+    def test_scalar_effects(self):
+        traced = STRING.replace('this.text = value', '''this.text = value
+        external js { if (#{value} === "null") console.log("absent"); }''')
+        self.check(SCALAR, support=traced, extra=[PLUS, INT],
+                   expected='left\nread\nformat 0\nfailure: [0]\nleft\nread\nabsent\nfailure: null\n')
+        reverse = SCALAR.replace('left() + read(message)', 'read(message) + left()')
+        self.check(reverse, support=traced, extra=[PLUS, INT],
+                   expected='read\nformat 0\nleft\n[0]failure: \nread\nabsent\nleft\nnullfailure: \n')
+
+    def test_scalar_overload(self):
+        direct = STRING.replace('    public plus', '''    public plus(Int? other) -> String { return "direct" }
+    public plus''')
+        self.check(SCALAR, support=direct, extra=[PLUS, INT], expected='left\nread\ndirect\nleft\nread\ndirect\n')

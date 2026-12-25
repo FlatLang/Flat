@@ -71,6 +71,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: trait storage distinguishes user classes from scalar defaults and keeps overloads
 - bind: primitive/PrimitiveClassPartitionBinder: inherited contract storage substitutes only complete generic type identifiers
 - bind: primitive/PrimitiveClassBinder: implicit and explicit locations retain the qualified runtime owner
+- bind: primitive/PrimitiveCanonicalTextConversion: nullable scalar addition captures once and branches before exact conversion
 - bind: primitive/PrimitiveCanonicalTextConversion: declared metadata names respect lexical shadowing
 - README: Class literals in field initializers
 - bind: primitive/PrimitiveExpressionBinder: initializer type literals retain owner and metadata identities

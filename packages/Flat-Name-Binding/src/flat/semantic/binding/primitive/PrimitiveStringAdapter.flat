@@ -506,7 +506,7 @@ class {
             candidate.ownerType.value() == ownerType.value() && candidate.name == "plus" &&
             candidate.returnType.value() == ownerType.value())
         // A declared overload accepting the nullable argument takes precedence.
-        if (nullableCanonicalText(right.semanticType, ownerType)) {
+        if (nullableCanonicalText(right.semanticType, ownerType) || nullableScalar(right.semanticType)) {
             let direct = OverloadResolver.resolve("plus", candidates, receiver.semanticType,
                 [right.semanticType], callRange ?: left.range, hierarchy)
             if (direct.applicableCandidates().isNotEmpty)
@@ -531,6 +531,32 @@ class {
     static declaredTextReference(SemanticType type) -> Bool => type.kind() == "generic-parameter" ||
         type.kind() == "user-class" || type.kind() == "generic-instance"
 
+    static nullableScalar(SemanticType type) -> Bool => type.kind() == "nullable" &&
+        scalarTextOwner(((NullableSemanticType)type).underlyingType) != null
+
+    // Capture at the operand site, not before the enclosing conditional or call.
+    // Only the present arm can unwrap and invoke the exact scalar contract.
+    static optionalScalarText(BoundExpression value, UserClassSemanticType required,
+        PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
+        TypeHierarchyComponent? hierarchy) -> BoundExpression {
+        let range = value.range
+        let type = value.semanticType
+        let scalar = ((NullableSemanticType)type).underlyingType
+        let declaration = DeclarationIdentity(SyntaxIslandIdentity(range.snapshot, "scalar-text", range.startTokenIndex),
+            "scalar-text", "operand")
+        let local = BoundReferenceExpression(range, type, "operand", SymbolIdentity(declaration, "local"))
+        let capture = BoundLocalDeclarationStatement(range, local, value, TypeConversions.classify(type, type),
+            evaluationLocal: true)
+        let missing = BoundBinaryExpression(range, SemanticTypes.boolType(), "==", local,
+            BoundLiteralExpression(range, SemanticTypes.nullType(), "null"))
+        let present = BoundConversionExpression(range, scalar, local, TypeConversions.classify(type, scalar, true))
+        let formatted = textOperand(present, required, context, callables, hierarchy)
+        let absent = wrap(BoundLiteralExpression(range, SemanticTypes.stringType(), "\"null\""),
+            required, context, callables, hierarchy)
+        return BoundEvaluationExpression(range, required, [capture],
+            BoundConditionalExpression(range, required, missing, absent, formatted))
+    }
+
     /** Primitive concatenation follows canonical source-declared scalar toString contracts. */
     static textOperand(BoundExpression value, UserClassSemanticType required,
         PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
@@ -538,6 +564,11 @@ class {
         if (value.semanticType.value() == required.value()) return value
         if (nullableCanonicalText(value.semanticType, required)) return presentText(value, required, context, callables, hierarchy)
         if (value.semanticType.kind() == "string") return wrap(value, required, context, callables, hierarchy)
+        if (nullableScalar(value.semanticType)) {
+            let underlying = ((NullableSemanticType)value.semanticType).underlyingType
+            if (context.candidates(scalarTextOwner(underlying)).isNotEmpty)
+                return optionalScalarText(value, required, context, callables, hierarchy)
+        }
         if (declaredTextReference(value.semanticType)) {
             let roots = context.candidates("flat/Object")
             if (roots.count != 1 || !hierarchy || !hierarchy.isRootClass(UserClassSemanticType(roots.first)))
