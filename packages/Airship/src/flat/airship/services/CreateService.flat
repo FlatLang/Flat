@@ -162,6 +162,7 @@ class {
 
     fixupFileNameSuffix(var String name, String? suffix = null) -> String {
         name = name.trim()
+        let fileSuffix = suffix
         var String? previous = null
 
         while (previous != name) {
@@ -170,8 +171,8 @@ class {
 
             if (lower.endsWith(".flat")) {
                 name = name.trimEnd(".flat".count)
-            } else if (suffix != null && lower.endsWith(suffix)) {
-                name = name.trimEnd(suffix.count)
+            } else if (fileSuffix != null && lower.endsWith(fileSuffix)) {
+                name = name.trimEnd(fileSuffix.count)
             }
 
             name = name.trim()
