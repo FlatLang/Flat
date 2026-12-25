@@ -375,6 +375,46 @@ testable class {
         expect(loop.bodyValues().count).toBe(1)
     }
 
+    async test `structured casts select the full member chain before checking the reference`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:control-cast"), "one")
+        let stream = Lexer().lex("(Local)holder.values.first")
+        stream.emit("start")
+        let expression = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 30)
+        let cast = (PrimitiveCastSyntax)expression
+        expect(cast.typeName).toBe("Local")
+        expect(cast.range.startTokenIndex).toBe(30)
+        expect(cast.range.endTokenIndex).toBe(38)
+        let member = (PrimitiveMemberAccessSyntax)cast.value
+        expect(member.memberName).toBe("first")
+        expect(member.receiver.expressionKind()).toBe("member-access")
+        expect(member.range.startTokenIndex).toBe(33)
+        expect(member.range.endTokenIndex).toBe(38)
+
+        let sources = ["class Statement {}", "class Local extends Statement {}",
+            "class Values { public construct(visible Statement first) {} }",
+            "class Holder { public construct(visible Values values) {} " +
+                "public read(Holder holder, Bool skip) -> Local { if (skip) return Local(); return (Local)holder.values.first; } }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        var Int offset
+        for (source in sources) {
+            let input = Lexer().lex(source)
+            input.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(input.consumeAll<Token>("data"), snapshot, offset))
+            offset += 100
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("app", snapshot, syntaxes)]).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Holder" })
+        Object statement = owner.functionUnits().firstOrNull({ _.name == "read" }).statements().last
+        let returned = (BoundReturnStatement)statement
+        let checked = (BoundConversionExpression)returned.value
+        expect(checked.conversion.conversionKind).toBe("checked-reference-cast")
+        let access = (BoundMemberAccessExpression)checked.value
+        expect(access.memberName).toBe("first")
+        expect(access.range.startTokenIndex).toBe(checked.range.startTokenIndex + 3)
+        expect(access.range.endTokenIndex).toBe(checked.range.endTokenIndex)
+    }
+
     async test `static table reads preserve canonical field ownership without an instance`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-table-control"), "one")
         let sources = ["class Long { static native_array Int[] FILE_SIZES = [1, 2]; " +
