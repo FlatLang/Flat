@@ -3525,6 +3525,19 @@ testable class {
         expect(value.name).toBe("other")
     }
 
+    async test `retains explicit private indexer visibility without moving this`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:private-index"), "one")
+        let stream = Lexer().lex("class Buffer { this[Int i] => i\n private this[Bool f] -> Int { get { return 2; } } private this[Long j] => 3\n}")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let values = parsed.arrayOverrideValues()
+        expect(values.count).toBe(3)
+        expect(values.first.privateAccessor).toBe(false)
+        expect(values[1].privateAccessor).toBe(true)
+        expect(values[1].range.startTokenIndex).toBe(11)
+        expect(values.last.privateAccessor).toBe(true)
+    }
+
     test `parses expression bodied inferred array override`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:array-override-expression"), "revision:one"

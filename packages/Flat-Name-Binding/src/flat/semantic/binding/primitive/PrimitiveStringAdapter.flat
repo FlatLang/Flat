@@ -78,20 +78,7 @@ class {
     public static indexedRead(PrimitiveArrayAccessSyntax access, BoundExpression owner,
         BoundExpression index, CallableSignature getter, PrimitiveResolvedDeclarationContext? context,
         CallableSignature[] callables, TypeHierarchyComponent? hierarchy) -> BoundCallExpression {
-        let instance = owner.semanticType.kind() == "generic-instance" ? (GenericInstanceSemanticType)owner.semanticType : null
-        var CallableSignature selected = instance && getter.ownerGenericDeclaration ? getter.instantiateReceiver(instance) : getter
-        // Preserve the lexical primary for equal keys and as the conversion fallback.
-        if (selected.parameterTypes().first.value() != index.semanticType.value()) {
-            for (candidate in callables) {
-                if (candidate.identity.symbolKind != "array-getter" || !candidate.ownerType ||
-                    candidate.ownerType.value() != getter.ownerType.value()) continue
-                let applied = instance && candidate.ownerGenericDeclaration ? candidate.instantiateReceiver(instance) : candidate
-                if (applied.parameterTypes().first.value() == index.semanticType.value()) {
-                    selected = applied
-                    break
-                }
-            }
-        }
+        let selected = indexedGetter(owner, index, getter, callables)
         var BoundExpression key = index
         if (context != null) {
             key = storageText(access.index, index, selected.parameterTypes().first, context, callables, hierarchy)
@@ -101,6 +88,41 @@ class {
         if (diagnostic != null) throw Exception(diagnostic.message)
         return BoundCallExpression(access.range, checked.semanticType, checked.target, owner,
             [key], checked.argumentConversions())
+    }
+
+    public static indexedGetter(BoundExpression owner, BoundExpression index, CallableSignature getter,
+        CallableSignature[] callables) -> CallableSignature {
+        let instance = owner.semanticType.kind() == "generic-instance" ? (GenericInstanceSemanticType)owner.semanticType : null
+        var CallableSignature selected = instance && getter.ownerGenericDeclaration ? getter.instantiateReceiver(instance) : getter
+        // Preserve the lexical primary for equal keys and as the conversion fallback.
+        if (selected.parameterTypes().first.value() != index.semanticType.value()) {
+            for (candidate in callables) {
+                let candidateOwner = candidate.ownerType
+                let getterOwner = getter.ownerType
+                if (candidate.identity.symbolKind != "array-getter" || !candidateOwner || !getterOwner ||
+                    candidateOwner.value() != getterOwner.value()) continue
+                let applied = instance && candidate.ownerGenericDeclaration ? candidate.instantiateReceiver(instance) : candidate
+                if (applied.parameterTypes().first.value() == index.semanticType.value()) {
+                    selected = applied
+                    break
+                }
+            }
+        }
+        return selected
+    }
+
+    // A conversion to a different overload must not make a read-only slot writable.
+    public static indexedSetter(CallableSignature getter, CallableSignature[] callables) -> CallableSignature {
+        let origin = getter.identity.declaration.syntaxIdentity
+        let owner = getter.ownerType
+        for (candidate in callables) {
+            let candidateOwner = candidate.ownerType
+            if (candidate.identity.symbolKind != "array-setter" || !candidateOwner || !owner ||
+                candidateOwner.value() != owner.value()) continue
+            let slot = candidate.identity.declaration.syntaxIdentity
+            if (slot.snapshot.value == origin.snapshot.value && slot.ordinal == origin.ordinal) return candidate
+        }
+        throw Exception("Indexed receiver does not declare a setter")
     }
 
     static arrayStorageType(SemanticType parameter) -> SemanticType {

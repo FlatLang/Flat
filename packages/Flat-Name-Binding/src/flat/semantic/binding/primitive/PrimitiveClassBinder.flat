@@ -3228,7 +3228,13 @@ class {
             } else {
                 let instance = selectedType.kind() == "generic-instance" ? (GenericInstanceSemanticType)selectedType : null
                 let ownerKey = instance ? instance.declarationType.value() : selectedType.value()
-                setter = constructors.firstOrNull((candidate) => candidate.identity.symbolKind == "array-setter" && candidate.ownerType.value() == ownerKey)
+                let getter = constructors.firstOrNull((candidate) => candidate.identity.symbolKind == "array-getter" &&
+                    matchesOwner(candidate, ownerKey))
+                if (getter) {
+                    let selected = PrimitiveStringAdapter.indexedGetter(owner, key, getter, constructors)
+                    setter = PrimitiveStringAdapter.indexedSetter(selected, constructors)
+                } else setter = constructors.firstOrNull((candidate) => candidate.identity.symbolKind == "array-setter" &&
+                    matchesOwner(candidate, ownerKey))
                 if (!setter) throw Exception("Indexed receiver does not declare a setter")
                 if (instance && setter.ownerGenericDeclaration) setter = setter.instantiateReceiver(instance)
                 keyType = setter.parameterTypes().first

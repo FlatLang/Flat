@@ -497,7 +497,7 @@ class {
                 if (!constructorValue) constructorValue = constructor
             } else if (tokens[index].value == "this" && index + 1 < tokens.count &&
                 tokens[index + 1].value == "[") {
-                arrayOverrides.add(parseArrayOverride())
+                arrayOverrides.add(parseArrayOverride(index > 0 && tokens[index - 1].value == "private"))
             } else if (index + 2 < tokens.count &&
                 tokens[index].type == Token.Type.IDENTIFIER &&
                 tokens[index + 1].type == Token.Type.IDENTIFIER &&
@@ -721,7 +721,7 @@ class {
         return PrimitiveExternalDeclarationSyntax(range(start, end), kind, name, nativeName, signature)
     }
 
-    parseArrayOverride() -> PrimitiveArrayOverrideSyntax {
+    parseArrayOverride(Bool privateAccessor) -> PrimitiveArrayOverrideSyntax {
         let start = index++
         require("[")
         let parameterStart = index
@@ -754,7 +754,7 @@ class {
                 ),
                 "inferred",
                 [PrimitiveReturnSyntax(range(expressionStart, end), value)],
-                setter
+                setter, privateAccessor
             )
         }
         require("->")
@@ -801,7 +801,7 @@ class {
             PrimitiveFunctionParameterSyntax(
                 range(parameterStart, parameterStart + 2), typeName, name
             ),
-            elementTypeName, getter, setter
+            elementTypeName, getter, setter, privateAccessor
         )
     }
 

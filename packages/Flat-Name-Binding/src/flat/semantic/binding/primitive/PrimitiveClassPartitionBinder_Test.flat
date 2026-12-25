@@ -3802,6 +3802,28 @@ testable class {
         }
     }
 
+    async test `secondary index write pairs with the selected getter declaration`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:secondary-set"), "one")
+        let stream = Lexer().lex("class Buffer { var Int a = 0; var Int b = 0; " +
+            "this[Int i] -> Int { get { return a; } set { a = value; } } " +
+            "private this[Bool flag] -> Int { get { return b; } set { b = value; } } " +
+            "public write() { this[4] = 1; this[true] = 2; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let functions = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first.functionUnits()
+        let method = functions.firstOrNull({ _.name == "write" })
+        if (!method) throw Exception("Missing write")
+        let statements = method.statements()
+        expect(statements.count).toBe(2)
+        for (i in 0..2) {
+            let item = statements[i]
+            let statement = (BoundExpressionStatement)item
+            let call = (BoundCallExpression)statement.expression
+            expect(call.target.identity.symbolKind).toBe("array-setter")
+            expect(call.target.identity.declaration.syntaxIdentity.ordinal).toBe(syntax.arrayOverrideValues()[i].range.startTokenIndex)
+        }
+    }
+
     async test `binds indexed generic Array setter with instantiated element`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:generic-array-set"), "one")
         let sources = [

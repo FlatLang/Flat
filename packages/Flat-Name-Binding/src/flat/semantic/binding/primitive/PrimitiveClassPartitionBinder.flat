@@ -784,6 +784,45 @@ class {
         }
         if (expression.class.isOfType(PrimitiveArrayAccessSyntax.class)) {
             let access = (PrimitiveArrayAccessSyntax)expression
+            // A typed argument needs the selected getter result, not a provisional unknown.
+            var PrimitiveExpressionSyntax origin = access.receiver
+            if (origin.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                let reference = (PrimitiveReferenceSyntax)origin
+                let local = captures.reverse().firstOrNull({ _.name == reference.name })
+                if (local && !local.mutable && local.initializer) origin = local.initializer
+            }
+            if (signatureContext && origin.class.isOfType(PrimitiveCallSyntax.class)) {
+                let construction = (PrimitiveCallSyntax)origin
+                let scope = signatureContext.scopeForSnapshot(method.range.snapshot)
+                let visible = scope.visibleCandidates(construction.name)
+                if (visible.count == 1 && !method.parameterValues().any({ _.name == construction.name }) &&
+                    !captures.any({ _.name == construction.name })) {
+                    let owner = visible.first
+                    if (owner.value != signatureContext.classIdentity(syntax).value && !boundNames.contains(owner.value) &&
+                        signatures.any((candidate) => candidate.callableKind.value == "constructor" &&
+                            candidate.ownerType && candidate.ownerType.declarationIdentity.value == owner.value)) {
+                        var CallableSignature? primary = null
+                        var SemanticType? key = null
+                        for (candidate in signatures) {
+                            let declaring = candidate.ownerType
+                            if (candidate.identity.symbolKind != "array-getter" || !declaring ||
+                                declaring.declarationIdentity.value != owner.value) continue
+                            if (!primary) {
+                                primary = candidate
+                                if (access.index.class.isOfType(PrimitiveLiteralSyntax.class)) {
+                                    let typed = PrimitiveExpressionBinder().bind(access.index, declarationContext: scope)
+                                    if (typed.expression) key = typed.expression.semanticType
+                                }
+                            }
+                            if (key && candidate.parameterTypes().first.value() == key.value()) {
+                                primary = candidate
+                                break
+                            }
+                        }
+                        if (primary && primary.returnType.kind() == "unknown") return true
+                    }
+                }
+            }
             return awaitInExpression(access.receiver, syntax, method, syntaxes, signatures, fields, boundNames, captures: captures) ||
                 awaitInExpression(access.index, syntax, method, syntaxes, signatures, fields, boundNames, captures: captures)
         }
@@ -1884,6 +1923,8 @@ class {
                 ownerIdentity, classGeneric, owner
             ) : null
             for (override in overrides) {
+                // The declaring binder adds private slots to its own local copy.
+                if (override.privateAccessor) continue
                 let indexType = signatureType(
                     override.indexParameter.typeName, syntaxes, snapshot, classGeneric,
                     implementationOwner: syntax, implementationRange: override.range,

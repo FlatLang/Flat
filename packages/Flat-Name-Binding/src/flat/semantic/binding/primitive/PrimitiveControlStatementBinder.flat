@@ -571,19 +571,7 @@ class {
                 if (target.class.isOfType(BoundCallExpression.class)) {
                     let getterCall = (BoundCallExpression)target
                     let indexedType = getterCall.receiver.semanticType
-                    let indexedOwner = indexedType.kind() == "generic-instance"
-                        ? ((GenericInstanceSemanticType)indexedType).declarationType.value()
-                        : indexedType.value()
-                    var CallableSignature setter = currentArraySetter
-                    if (!setter || setter.ownerType.value() != indexedOwner) {
-                        setter = callables.firstOrNull((candidate) =>
-                            candidate.identity.symbolKind == "array-setter" &&
-                            candidate.ownerType.value() == indexedOwner
-                        )
-                    }
-                    if (!setter || !getterCall.receiver) {
-                        throw Exception("Indexed receiver does not declare a setter")
-                    }
+                    let setter = PrimitiveStringAdapter.indexedSetter(getterCall.target, callables)
                     var BoundExpression owner = getterCall.receiver
                     var BoundExpression key = getterCall.argumentValues().first
                     var BoundExpression expression = expressionValue
