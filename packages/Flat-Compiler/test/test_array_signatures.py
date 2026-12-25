@@ -55,10 +55,15 @@ class Buffer {
 
     def test_registration(self):
         source = BINDER.read_text().split('arraySetter = null', 1)[1].split('for (method in syntax.methodValues()', 1)[0]
-        blocks = re.findall(r'((?:let )?\w+ = CallableSignature\(.*?\n                \).*?constructors.add\(\w+\))', source, re.S)
-        self.assertEqual(len(blocks), 2)
-        body = '\n'.join(re.sub(r'CallableSignature\(.*?\n                \)', f'CallableSignature({n})', block, flags=re.S)
-                         for n, block in enumerate(blocks, 1))
+        # Keep the production nullable slots and required add arguments. Reduce
+        # signature construction and the registry's duplicate check, not the reads.
+        blocks = re.findall(r'let (getter|setter) = accessorSignature\(override, typeIdentity, type, (false|true)\)\n'
+                            r'\s*(if \(!array\w+\) array\w+ = \w+)\n'
+                            r'\s*if \(!constructors\.any\([^\n]+\)\) (constructors\.add\(\w+\))', source)
+        self.assertEqual([(name, flag) for name, flag, _, _ in blocks],
+                         [('getter', 'false'), ('setter', 'true')])
+        body = '\n'.join(f'        let {name} = CallableSignature({n})\n        {store}\n        {add}'
+                         for n, (name, _, store, add) in enumerate(blocks, 1))
         test_guard_write.GuardWrite.check(self, MAIN.replace('BODY', body), support=MODEL, expected='12\n')
 
     def test_optional_storage_is_not_a_required_argument(self):
