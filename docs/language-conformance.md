@@ -410,6 +410,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassBinder: constructor label supplies array storage
 - bind: primitive/PrimitiveClassBinder: mixed native constructor rejects the invalid array element
 - bind: primitive/PrimitiveClassBinder: applied positional constructor binds heterogeneous pattern literal
+- bind: primitive/PrimitiveClassPartitionBinder: independently inferred positional arrays fail at the applied call
 - bind: primitive/PrimitiveClassBinder: mixed constructor maps positional array storage
 - bind: primitive/PrimitiveClassPartitionBinder: structured static labels use lexical locals
 - bind: primitive/PrimitiveClassPartitionBinder: delegation context checks array elements against the target constructor
