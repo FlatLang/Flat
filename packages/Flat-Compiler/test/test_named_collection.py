@@ -168,6 +168,48 @@ class Main {
         self.check(main.replace('Left(), Right()', '"text"'),
                    error=('type.array-element-conversion', 'Text adaptation cannot target a noncanonical String declaration', (12, 17, 12, 23)))
 
+    def test_implicit_mixed_array_defaults(self):
+        model = '''package probe
+class Base {}
+class Child extends Base { public construct() { external js { console.log('child'); } } }
+class Other {}
+'''
+        main = '''package probe
+class Main {
+    public static main() { Main().run() }
+    arg() -> Int { external js { console.log('body'); } return 3; }
+    mainUnit(Base[] types = Base[], Int gap = types.count, Int body = 0, Bool flag = false) -> Int {
+        return gap + body
+    }
+    run() {
+        let result = mainUnit([Child()], body: arg())
+        external js { console.log(#{result}); }
+    }
+}
+'''
+        for owner in ('', 'this.'):
+            self.check(main.replace('= mainUnit(', '= ' + owner + 'mainUnit('), model,
+                       expected='child\nbody\n4\n')
+        self.check(main.replace('[Child()]', '[Other()]'), model,
+                   error=('type.array-element-conversion', 'Array element', (9, 32, 9, 39)))
+        for bad in ('wrong: arg()', 'body: false', 'types: Base[]'):
+            self.check(main.replace('body: arg()', bad), model,
+                       error=('type.call-no-match', "'mainUnit'", (9, 22, 9, 43 + len(bad))))
+
+    def test_mixed_array_rejects_native_text_reference(self):
+        main = '''package probe
+class Main {
+    public static main() { Main().run("raw") }
+    take(String[] items, Int gap = 7, Int body = 0) -> Int { return body; }
+    run(native String raw) {
+        let n = take([raw], body: 3)
+        external js { console.log(#{n}); }
+    }
+}
+'''
+        self.check(main.replace('[raw]', '["text"]'), expected='3\n')
+        self.check(main, error=('type.call-no-match', "'take'", (6, 17, 6, 37)))
+
     def test_structured_implicit_signature(self):
         model = '''package probe
 class SemanticType {}

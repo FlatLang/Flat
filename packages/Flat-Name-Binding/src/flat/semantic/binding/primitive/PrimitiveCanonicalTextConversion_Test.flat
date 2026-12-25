@@ -136,6 +136,27 @@ testable class {
         }
     }
 
+    async test `implicit mixed array retains the supplied prefix before interior defaults`() {
+        let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
+            defaultSource("probe", "Base", "class Base {}"),
+            defaultSource("probe", "Child", "class Child extends Base {}"),
+            defaultSource("probe", "Writer", "class Writer { mainUnit(Base[] types, Int gap = 7, Int body = 0, Bool flag = false) -> Int { return body; } run() { let main = mainUnit([Child()], body: 3); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let writer = units.firstOrNull({ _.identity.name == "Writer" })
+            let method = writer.functionUnits().firstOrNull({ _.name == "run" })
+            Object initializer = textLocal(method.statements().first).initializer
+            let invocation = (BoundFunctionInvocationExpression)initializer
+            let inputs = invocation.argumentValues()
+            expect(inputs.count).toBe(3)
+            let array = textCall(inputs[1])
+            Object storage = array.argumentValues().first
+            Object item = ((BoundArrayExpression)storage).elementValues().first
+            expect(((BoundConversionExpression)item).conversion.conversionKind).toBe("reference-upcast")
+            expect(inputs.last.semanticType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
     async test `unrelated String siblings use reference storage even with canonical text present`() {
         let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
             defaultSource("flat", "String", "class String { public construct(native String text) {} }"),

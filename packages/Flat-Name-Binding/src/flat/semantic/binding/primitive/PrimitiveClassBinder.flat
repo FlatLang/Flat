@@ -4143,6 +4143,14 @@ class {
                 if (!receiver) throw Exception(
                     "Mixed call '#{value.name}' requires an instance receiver"
                 )
+                // Resolve fresh array prefixes as explicit member calls before
+                // retaining the supplied arguments for interior defaults.
+                if (value.argumentValues().any({ _.class.isOfType(PrimitiveArraySyntax.class) })) {
+                    return expression(PrimitiveMemberCallSyntax(value.range,
+                        PrimitiveReferenceSyntax(value.range, "this"), value.name,
+                        value.argumentValues(), value.namedArgumentValues(), suppressImplicitAwait: value.suppressImplicitAwait),
+                        receiver, fields, locals, requiredType)
+                }
                 let namedArguments = value.namedArgumentValues()
                 let positionalArguments = BoundExpression[]
                 for (argument in value.argumentValues()) {
@@ -5131,6 +5139,18 @@ class {
         BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
         let storage = target.kind() == "nullable" ? ((NullableSemanticType)target).underlyingType : target
         let contextual = adaptationPass == 1 && storage.kind() == "generic-instance"
+        // Call sites may wrap source text, not arbitrary native references.
+        // Keep producer syntax until materialization checks each text element.
+        if (contextual && declarationContext) {
+            let types = ((GenericInstanceSemanticType)storage).typeArguments()
+            let strings = declarationContext.candidates("flat/String")
+            if (types.count == 1 && strings.count == 1 &&
+                types.first.value() == UserClassSemanticType(strings.first).value()) {
+                let literal = expression(syntax, receiver, fields, locals)
+                return PrimitiveStringAdapter.materializeArrayLiteral(syntax, literal, storage,
+                    constructors, typeHierarchy, declarationContext, receiver ? boundType : null)
+            }
+        }
         return PrimitiveExpressionBinder().bindArray(syntax, contextual ? storage : null,
             constructors, typeHierarchy, declarationContext,
             (element, expected) => expression(element, receiver, fields, locals, expected),
