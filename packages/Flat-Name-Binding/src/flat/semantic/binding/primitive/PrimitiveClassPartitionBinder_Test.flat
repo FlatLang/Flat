@@ -3152,6 +3152,27 @@ testable class {
         }
     }
 
+    async test `independently inferred positional arrays fail at the applied call`() {
+        let sources = ["class Box<T> { public construct(T[] items) {} }",
+            "class Main { public run() { let box = Box<Bool>([1, 2]); } }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-array:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            var BindingDiagnostic diagnostic
+            try { PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()) }
+            catch (PrimitiveContextBindingException error) { diagnostic = error.diagnostic }
+            expect(diagnostic.code).toBe("type.call-no-match")
+            expect(diagnostic.range.start.column).toBe(39)
+            expect(diagnostic.range.end.column).toBe(56)
+        }
+    }
+
     async test `delegation context checks array elements against the target constructor`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:delegated-array"), "one")
         let stream = Lexer().lex("class Main { public construct(Int n) { this([n, false]); } public construct(Int[] values) {} }")
