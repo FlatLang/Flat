@@ -32,12 +32,16 @@ class CallableKind { public construct(String kind) {} }
 class SymbolIdentity { public construct(DeclarationIdentity id, String kind) {} }
 class SyntaxIslandIdentity { public construct(Int snapshot, String kind, Int ordinal) {} }
 class DeclarationIdentity { public construct(SyntaxIslandIdentity syntax, String kind, String name) {} }
-class Parameter { visible String typeName => "index" }
+class Parameter {
+    visible String typeName => "index"
+    visible SourceRange range => SourceRange()
+}
 class SourceRange {
     visible Int snapshot => 1
     visible Int startTokenIndex => 2
 }
 class PrimitiveArrayOverrideSyntax {
+    public construct(visible Parameter? setterParameter = null) {}
     visible Parameter indexParameter => Parameter()
     visible SourceRange range => SourceRange()
     visible String elementTypeName => "element"
@@ -52,7 +56,7 @@ class CallableSignature {
 }
 class Binder {
     public construct(visible GenericParameterSemanticType[] classParameters) {}
-    public typeOf(String name) -> SemanticType { return SemanticType(7) }
+    public typeOf(String name, SourceRange? memberRange = null) -> SemanticType { return SemanticType(7) }
     public METHOD
 }
 '''
