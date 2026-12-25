@@ -36,6 +36,12 @@ ship install main && ship run main
 
 `install main` builds the named source into `$app/dist/es6/index.js`; `run main` invokes the manifest script. Look for `one` from the program. If install fails, inspect the first dependency or compiler diagnostic before trying to run anything.
 
+## What an unchanged install saves
+
+An `exact-hit` means the compiler verified the inputs, configuration and existing output and reused the whole package result. After a source edit, `closure-changed` means it builds the package again. For example, a report of 65 unchanged files and one changed file describes the input comparison. The compiler still lexes and parses all 66 files.
+
+For local development, try Node 24 if you have memory headroom. In two paired runs of the Flat compiler (`2a4ffba56`) on macOS arm64, a one-line edit to an app using 65 Core files averaged 58 CPU seconds on Node 24.18.0 versus 84 on Node 20.20.2. Average peak memory rose from 186 to 286 MiB. Both runtimes emitted identical JavaScript for each source version. These are direct compiler measurements, not Airship timings or a minimum Node version. Keep the Node version fixed when comparing repeated installs: changing it invalidates the previous result.
+
 ## Optional: speed up repeated local installs
 
 On Node 22.1 or newer, you can reuse Node’s compiled JavaScript for Airship and the compiler. After the first successful build, use a private directory for this session and toolchain pair. Run this in the same shell as `ship`:
