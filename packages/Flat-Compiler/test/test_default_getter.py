@@ -981,6 +981,40 @@ class Failure {
         self.check(source, fixture=fixture, expected='first\nsecond\n')
         self.check(source.replace('let a =', 'var Failure? a ='), (10, 9, 23, 73, 79), fixture=fixture)
 
+    def test_inferred_text_nullable_lookup(self):
+        primitive = Path(__file__).resolve().parents[2] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
+        binder = (primitive / 'PrimitiveExpressionBinder.flat').read_text()
+        start = binder.index('        var UserClassSemanticType? inferredText')
+        snippet = binder[start:binder.index('                var Int prefix', start)]
+        source = '''package app
+class SemanticType {
+    public value() -> Int { return 1 }
+    public kind() -> String { return "string" }
+}
+class UserClassSemanticType extends SemanticType { public construct(Int id) {} }
+class Choices { visible Int count = 1; visible Int first = 0 }
+class Context { public candidates(String name) -> Choices { return Choices() } }
+class Bound { visible SemanticType semanticType = SemanticType() }
+class Items {
+    visible Items iterator => this
+    var Bool done = false
+    visible Bool hasNext => !done
+    visible Int stepNext => take()
+    public take() -> Int { done = true; return 1 }
+}
+class Main {
+    public static main() { Main().run(null, false, Items()); Main().run(Context(), false, Items()) }
+    bindElement(Int element, SemanticType? expected) -> Bound { return Bound() }
+    run(Context? context, Bool contextualElement, Items literalElements) {
+        var SemanticType elementType
+''' + snippet + '''            }
+        }
+        external js { console.log("ok"); }
+    }
+}
+'''
+        self.check(source, fixture={'Test': TEST}, expected='ok\nok\n')
+
     def test_nested_implicit_async_call(self):
         source = '''package app
 class Main {

@@ -558,7 +558,8 @@ testable class {
             let assertion = (BoundCallExpression)statement.expression
             let selected = (BoundCallExpression)assertion.receiver
             expect(selected.target.name).toBe("expect")
-            let nested = (BoundCallExpression)selected.argumentValues().first
+            Object operand = selected.argumentValues().first
+            let nested = (BoundCallExpression)operand
             expect(nested.target.name).toBe("launch")
             expect(nested.receiver.semanticType.value()).toBe(consumer.semanticType.value())
             expect(nested.semanticType.value()).toBe(SemanticTypes.intType().value())
