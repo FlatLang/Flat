@@ -97,6 +97,7 @@ class {
         let declaredFields = fieldUnits(effectiveSyntaxValues, snapshot)
         let result = BoundTypeUnit[]
         let boundNames = String[]
+        let owners = PrimitiveInheritanceOwner[]
         while (result.count < effectiveSyntaxValues.count) {
             var Bool progressed
             index = 0
@@ -121,24 +122,23 @@ class {
                             syntax.implementedTypeNames().isNotEmpty && syntax.implementedTypeNames().all({ _.contains("<") })
                                 ? arrayHierarchy(syntax, effectiveSyntaxValues, snapshot, false) : null)
                     ).typeUnit)
+                    owners.add(PrimitiveInheritanceOwner(result.last, syntax))
                     boundNames.add(syntax.name)
                     progressed = true
                 } else if (boundNames.contains(syntax.parentName)) {
                     let parentSyntax = effectiveSyntaxValues.firstOrNull({ _.name == syntax.parentName })
                     if (!parentSyntax) throw Exception("Missing reduced parent '#{syntax.parentName}'")
-                    let rootContract = result.firstOrNull({ _.identity.name == "Object" })
-                    let boundParent = result.firstOrNull({ _.identity.name == parentSyntax.name })
+                    let parentIndex = boundNames.indexOf(parentSyntax.name)
+                    let boundParent = result[parentIndex]
                     let inherited = PrimitiveInheritanceBinder().bind(
                         parentSyntax, syntax, snapshot, constructorSignatures,
                         interfaceSyntaxValues,
-                        rootContract ? rootContract.functionUnits() : BoundFunctionUnit[],
-                        boundParent,
-                        declaredFields, rootHierarchy ?: hierarchy
+                        boundParent: boundParent, availableFields: declaredFields,
+                        conversionHierarchy: rootHierarchy ?: hierarchy, ancestors: owners[parentIndex].parent
                     )
-                    var Int parentIndex
-                    while (result[parentIndex].identity.name != parentSyntax.name) parentIndex++
                     result[parentIndex] = inherited.parentType
                     result.add(inherited.childType)
+                    owners.add(PrimitiveInheritanceOwner(inherited.childType, syntax, owners[parentIndex]))
                     boundNames.add(syntax.name)
                     progressed = true
                 }
@@ -459,6 +459,7 @@ class {
         let instanceLookup = PrimitiveInstanceLookup(signatures)
         let units = BoundTypeUnit[]
         let completed = String[]
+        let owners = PrimitiveInheritanceOwner[]
         while (units.count < syntaxes.count) {
             var Bool progressed
             var Int ownerIndex
@@ -482,16 +483,19 @@ class {
                     }
                     if (waiting) continue
                     let parentIdentity = syntax.parentName ? scope.resolve(syntax.parentName, syntax.range) : null
-                    if (parentIdentity && !completed.contains(parentIdentity.value)) continue
+                    var PrimitiveInheritanceOwner? parentOwner = null
                     try {
                         if (parentIdentity) {
+                            let parentIndex = completed.indexOf(parentIdentity.value)
+                            if (parentIndex < 0) continue
+                            parentOwner = owners[parentIndex]
                             let parentSyntax = scope.classFor(parentIdentity)
                             if (!parentSyntax) throw Exception("Reduced inheritance requires one declared root parent and matching child")
-                            let parentUnit = units.firstOrNull({ _.identity.value == parentIdentity.value })
+                            let parentUnit = units[parentIndex]
                             let inherited = PrimitiveInheritanceBinder(instanceLookup).bind(parentSyntax, syntax,
                                 availableConstructors: signatures, interfaceSyntaxValues: contracts,
                                 boundParent: parentUnit, availableFields: fields, conversionHierarchy: contextHierarchy,
-                                rootContractFunctions: units.firstOrNull({ _.identity.name == "Object" })?.functionUnits() ?: BoundFunctionUnit[],
+                                ancestors: parentOwner.parent,
                                 parentContext: scope.scopeFor(parentIdentity), childContext: scope)
                             units.add(inherited.childType)
                         } else units.add(PrimitiveClassBinder(instanceLookup).bind(syntax, syntax.range.snapshot,
@@ -505,6 +509,7 @@ class {
                         continue
                     }
                     let justBound = units.last
+                    owners.add(PrimitiveInheritanceOwner(justBound, original, parentOwner))
                     let dispatch = PrimitiveSettledDispatch(justBound.functionUnits())
                     let ownerKey = justBound.semanticType.value()
                     var Int signatureIndex

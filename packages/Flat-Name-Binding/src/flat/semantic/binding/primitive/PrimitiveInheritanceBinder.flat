@@ -20,7 +20,8 @@ class {
         BoundFieldUnit[] availableFields = BoundFieldUnit[],
         TypeHierarchyComponent? conversionHierarchy = null,
         PrimitiveResolvedDeclarationContext? parentContext = null,
-        PrimitiveResolvedDeclarationContext? childContext = null
+        PrimitiveResolvedDeclarationContext? childContext = null,
+        PrimitiveInheritanceOwner? ancestors = null
     ) -> PrimitiveInheritanceBindingResult {
         if (!parentSyntax || !childSyntax || !availableConstructors ||
             availableConstructors.any({ !_ }) || !availableFields ||
@@ -70,6 +71,24 @@ class {
         for (candidate in parentFunctions) {
             if (!privateIndexer(parentSyntax, candidate)) parentContracts.add(candidate)
         }
+        let origins = PrimitiveClassSyntax[]
+        origins.add(parentSyntax)
+        // Follow only settled parent edges, nearest first. An unrelated overload
+        // cannot hide a more distant signature. Keep the original slot and range.
+        var PrimitiveInheritanceOwner? current = ancestors
+        while (current) {
+            let owner = current
+            current = owner.parent
+            let isRoot = owner.syntax.name == "Object"
+            if (isRoot && childContext && childContext.qualifiedName(owner.unit.identity) != "flat/Object") continue
+            origins.add(owner.syntax)
+            for (candidate in owner.unit.functionUnits()) {
+                if (candidate.constructorFunction || candidate.staticFunction) continue
+                if (!isRoot && (candidate.parameterValues().count != 1 ||
+                    !interfaceMethodNamed(candidate.name, childSyntax, interfaceSyntaxValues))) continue
+                parentContracts.add(copy(candidate, candidate.dispatchIdentity ?: candidate.identity.value))
+            }
+        }
         let rootInstanceFunctions = BoundFunctionUnit[]
         for (function in rootContractFunctions) {
             if (!function.constructorFunction && !function.staticFunction) {
@@ -82,7 +101,7 @@ class {
         let instance = child.parentInstance
         if (declaration && instance) parentSlots = GenericSubstitution(declaration.genericParameters(), instance.typeArguments())
         let childFunctions = normalizeChild(
-            child.functionUnits(), parentContracts, parentSyntax, childSyntax,
+            child.functionUnits(), parentContracts, origins, childSyntax,
             interfaceSyntaxValues, availableConstructors, child.semanticType, childContext, parentSlots
         )
         // Only a validated override shares the contract's dispatch slot. An
@@ -175,7 +194,7 @@ class {
     normalizeChild(
         BoundFunctionUnit[] functions,
         BoundFunctionUnit[] parentFunctions,
-        PrimitiveClassSyntax parentSyntax,
+        PrimitiveClassSyntax[] origins,
         PrimitiveClassSyntax childSyntax,
         PrimitiveInterfaceSyntax[] interfaceSyntaxValues,
         CallableSignature[] availableConstructors,
@@ -206,7 +225,7 @@ class {
                 )
                 if (interfaceMethod) {
                     validateInterfaceMethod(function, childSyntax, interfaceSyntaxValues,
-                        availableConstructors, childType, context, functions, parentFunctions, parentSyntax)
+                        availableConstructors, childType, context, functions, parentFunctions, origins)
                 }
                 result.add(copy(function, function.staticFunction ? null : function.dispatchIdentity ?: function.identity.value))
                 continue
@@ -233,14 +252,20 @@ class {
             if (parentReturnValue != "unknown" && functionReturnValue != "unknown") {
                 returnMismatch = parentReturnValue != functionReturnValue
             }
-            if (returnMismatch ||
+            // A private match must not bypass interface validation for an
+            // explicitly marked self overload or share its dispatch slot.
+            let hiddenSelf = function.parameterValues().count == 1 &&
+                function.parameterValues().first.semanticType.value() == childType.value() &&
+                interfaceMethodNamed(function.name, childSyntax, interfaceSyntaxValues) &&
+                !publicContract(parent, origins)
+            if (hiddenSelf || returnMismatch ||
                 !sameParameters(parent.parameterValues(), function.parameterValues())) {
                 let interfaceMethod = interfaceMethodNamed(
                     function.name, childSyntax, interfaceSyntaxValues
                 )
                 if (interfaceMethod) {
                     validateInterfaceMethod(function, childSyntax, interfaceSyntaxValues,
-                        availableConstructors, childType, context, functions, parentFunctions, parentSyntax)
+                        availableConstructors, childType, context, functions, parentFunctions, origins)
                     result.add(copy(function, function.identity.value))
                     continue
                 }
@@ -278,7 +303,7 @@ class {
         CallableSignature[] availableConstructors,
         UserClassSemanticType childType,
         PrimitiveResolvedDeclarationContext? context, BoundFunctionUnit[] functions, BoundFunctionUnit[] parents,
-        PrimitiveClassSyntax parentSyntax
+        PrimitiveClassSyntax[] origins
     ) {
         let implementedNames = childSyntax.implementedTypeNames()
         for (implementedName in implementedNames) {
@@ -362,7 +387,7 @@ class {
                     !sameSelfCallback(expected, function.parameterValues()[index].semanticType,
                         contractSelf, childSelf)) {
                     if (parameterNames.count == 1 && declaredMethod && !declaredMethod.overrideMethod &&
-                        selfOverload(function, expected, childType, functions, parents, parentSyntax, context)) return
+                        selfOverload(function, expected, childType, functions, parents, origins, context)) return
                     throw Exception("Invalid interface method '#{function.name}'")
                 }
                 index++
@@ -375,7 +400,7 @@ class {
     // A unary self overload is a separate slot only when a concrete sibling
     // already implements the exact nullable Object contract on the parent.
     selfOverload(BoundFunctionUnit method, SemanticType expected, UserClassSemanticType child,
-        BoundFunctionUnit[] functions, BoundFunctionUnit[] parents, PrimitiveClassSyntax parentSyntax,
+        BoundFunctionUnit[] functions, BoundFunctionUnit[] parents, PrimitiveClassSyntax[] origins,
         PrimitiveResolvedDeclarationContext? context) -> Bool {
         if (method.staticFunction || method.abstractFunction || method.parameterValues().first.lazyParameter ||
             method.parameterValues().first.semanticType.value() != child.value() || expected.kind() != "nullable") return false
@@ -396,11 +421,18 @@ class {
             let contract = parent
             if (contract.returnType.value() != sibling.returnType.value() ||
                 contract.asyncFunction != sibling.asyncFunction) continue
-            // Visibility belongs to the matched declaration, not another overload.
-            for (declaration in parentSyntax.methodValues()) {
-                if (declaration.publicMethod && declaration.name == contract.name &&
-                    declaration.range.snapshot == contract.range.snapshot &&
-                    declaration.range.startTokenIndex == contract.range.startTokenIndex) return true
+            return publicContract(contract, origins)
+        }
+        return false
+    }
+
+    // The nearest exact match owns visibility. Never borrow it from a same-name
+    // overload, an overridden declaration, or another source at the same offset.
+    publicContract(BoundFunctionUnit contract, PrimitiveClassSyntax[] origins) -> Bool {
+        for (origin in origins) {
+            for (declaration in origin.methodValues()) {
+                if (declaration.name == contract.name && declaration.range.snapshot == contract.range.snapshot &&
+                    declaration.range.startTokenIndex == contract.range.startTokenIndex) return declaration.publicMethod
             }
         }
         return false

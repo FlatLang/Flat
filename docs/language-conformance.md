@@ -151,6 +151,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: nested overlays require the same owner and declaration shape
 - parse: PrimitiveClassParser: selected target children retain their declaration source under the base owner
 - bind: primitive/PrimitiveClassPartitionBinder: target child identity and lexical membership survive context binding
+- bind: primitive/PrimitiveInheritanceBinder: self overload inherits only the exact ancestor slot past an unrelated overload
 - bind: primitive/PrimitiveInheritanceBinder: self overload rejects unmatched override and private parent evidence
 - bind: primitive/PrimitiveInheritanceBinder: self overload stays separate from implemented nullable parent slot
 - bind: primitive/PrimitiveInheritanceBinder: checks applied callback owners

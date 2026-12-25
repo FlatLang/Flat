@@ -698,6 +698,52 @@ class Table extends Parent implements Items<Int> {{
             self.check(source.replace(parent, matching).replace('    ' + overload, '    override ' + overload)
                        + main, model, output='true false false\n')
 
+    def test_self_overload_uses_declaring_ancestor(self):
+        model = "package probe\ntrait Items<T> { public check(Object? other) -> Bool }\n"
+        ancestor = 'class Ancestor { public check(Object? another) => false }'
+        parent = 'class Parent extends Ancestor {}'
+        child = """class Table extends Parent implements Items<Int> {
+    override public check(Object? other) => other != null
+    public check(Table other) => false
+}
+class Main { public static main() {
+    let a = Table()
+    let Object boxed = a
+    let Object? absent = null
+    let x = a.check(boxed)
+    let y = a.check(absent)
+    let z = a.check(a)
+    external { console.log(#{x}, #{y}, #{z}); }
+} }
+"""
+        def program(base, middle):
+            return f'package probe\n{base}\n{middle}\n{child}'
+
+        unrelated = parent.replace('{}', '{ public check(Int n) => false }')
+        for middle in (parent, unrelated, parent.replace('{}', '{ override public check(Object? n) => false }')):
+            self.check(program(ancestor, middle), model, output='true false false\n')
+        self.check(program('', unrelated), model + ancestor + '\n', output='true false false\n')
+        for bad in (program(ancestor.replace('public', 'private'), parent),
+                    program(ancestor.replace('public', 'private'), unrelated),
+                    program(ancestor, 'class Parent {}'),
+                    program(ancestor, parent.replace('{}', '{ private check(Object? n) => false }')),
+                    program(ancestor.replace('public', 'async public'), parent),
+                    program(ancestor, parent).replace('public check(Table', 'override public check(Table')):
+            self.check(bad, model, 'Invalid interface method check')
+
+        explicit = program(ancestor, parent).replace('public check(Table', 'override public check(Table')
+        for visibility in ('public', 'private'):
+            inherited = ancestor[:-1] + f'\n {visibility} check(Table other) => true }}'
+            self.check(explicit.replace(ancestor, inherited), model,
+                       None if visibility == 'public' else 'Invalid interface method check', output='true false false\n')
+
+        root = 'package flat\n' + ancestor.replace('Ancestor', 'Object') + '\n'
+        source = model + 'class Parent {}\n' + child
+        self.check(source, root, output='true false false\n')
+        self.check(source.replace('check', 'equals'), root.replace('check', 'equals'), output='true false false\n')
+        self.check(source, root.replace('public', 'private'), 'Invalid interface method check')
+        self.check(source, root.replace('package flat', 'package probe'), 'Invalid interface method check')
+
     def test_nullable_parent_lookup_self_host(self):
         binder = (CLI.parents[3] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
                   / 'PrimitiveInheritanceBinder.flat').read_text()
@@ -740,8 +786,8 @@ class Main { public static main() {
  let p = Probe()
  let c = UserClassSemanticType(1)
  let n = NullableSemanticType(r)
- let x = p.selfOverload(a,n,c,[a],[a],PrimitiveClassSyntax(a),null)
- let y = p.selfOverload(a,n,c,[a],BoundFunctionUnit[],PrimitiveClassSyntax(a),null)
+ let x = p.selfOverload(a,n,c,[a],[a],[PrimitiveClassSyntax(a)],null)
+ let y = p.selfOverload(a,n,c,[a],BoundFunctionUnit[],[PrimitiveClassSyntax(a)],null)
  let hit = p.normalize([a],a)
  let miss = p.normalize(BoundFunctionUnit[],a)
  external { console.log(#{x},#{y},#{hit},#{miss}); }

@@ -1119,6 +1119,27 @@ testable class {
         expect(rejected).toBe(2)
     }
 
+    async test `self overload inherits only the exact ancestor slot past an unrelated overload`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:ancestor-slot"), "one")
+        let input = Lexer().lex("trait Items<T> { public check(Object? other) -> Bool }")
+        input.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(input.consumeAll<Token>("data"), snapshot)
+        let sources = ["class Base { public check(Object? other) => false }",
+            "class Parent extends Base { public check(Int n) => false }",
+            "class Table extends Parent implements Items<Int> { public check(Table other) => false\n override public check(Object? other) => true }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 100 + syntaxes.count * 100))
+        }
+        let units = PrimitiveClassPartitionBinder().bind(syntaxes.reverse(), snapshot, interfaceSyntaxValues: [contract]).typeUnits()
+        let base = units.firstOrNull({ _.identity.name == "Base" }).functionUnits().firstOrNull({ _.name == "check" })
+        let methods = units.firstOrNull({ _.identity.name == "Table" }).functionUnits().filter({ _.name == "check" })
+        expect(methods.last.dispatchIdentity).toBe(base.dispatchIdentity)
+        expect(methods.first.dispatchIdentity == base.dispatchIdentity).toBe(false)
+    }
+
     async bindOverloads(PrimitiveInterfaceSyntax contract, SourceSnapshotIdentity snapshot,
         String parentModifier, String selfModifier) -> BoundTypeUnit {
         let sources = ["class Base { #{parentModifier} check(Object? other) => false }", "class Table<K,V> extends Base implements Items<K> { #{selfModifier} check(Table other) => false\n public check(Object? other) => true }"]

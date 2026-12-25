@@ -1,0 +1,11 @@
+package flat/semantic/binding/primitive
+
+import flat/bound
+import flat/parser/flat
+
+/** One settled declaration and its already-resolved parent edge. Shared tails
+ * keep provenance local to the component without copying inherited members. */
+class {
+    public construct(visible BoundTypeUnit unit, visible PrimitiveClassSyntax syntax,
+        visible PrimitiveInheritanceOwner? parent = null) {}
+}
