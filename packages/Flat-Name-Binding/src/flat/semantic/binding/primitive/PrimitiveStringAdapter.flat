@@ -54,7 +54,10 @@ class {
             if (source.operator != "+" || binary.operator != "+") return value
             let left = storageText(source.left, binary.left, target, context, callables, hierarchy)
             let right = storageText(source.right, binary.right, target, context, callables, hierarchy)
-            if (left.semanticType.value() != target.value() || right.semanticType.value() != target.value()) return value
+            // A source string anchors the addition. Let plus prove the exact
+            // scalar toString contract, but never promote a native String reference.
+            if (left.semanticType.value() != target.value() && !scalarTextOwner(left.semanticType)) return value
+            if (right.semanticType.value() != target.value() && !scalarTextOwner(right.semanticType)) return value
             let joined = plus(left, right, context, callables, hierarchy, value.range)
             if (joined) return joined
             return value

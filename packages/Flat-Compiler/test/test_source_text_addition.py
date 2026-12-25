@@ -45,3 +45,52 @@ class SourceTextAddition(unittest.TestCase):
         source = MAIN.replace('Info token)', 'Info token, native String raw)').replace('6, info)', '6, info, "raw")')
         for argument in ('"a" + raw', 'raw + "a"'):
             self.check(source.replace('ARG', argument), self.deps, error=('type.call-no-match', 5, 9, 26, 41, 47))
+
+
+TIMED = '''package probe
+import flat/io/Console
+import flat/time/Timer
+class Main {
+    public static main() {
+        Timer timer = Timer().start()
+        timer.stop()
+        Console.writeLine("Took " + timer.duration + "ms")
+    }
+}
+'''
+TIMER = '''package flat/time
+class Timer {
+    visible var Long startTime
+    visible var Long endTime
+    visible Long duration => endTime - startTime
+    public start() => this { startTime = 1 }
+    public stop() => this { endTime = 8 }
+}
+'''
+CONSOLE = '''package flat/io
+class Console {
+    public static writeLine(String text) { external js { console.log(#{text.text}); } }
+    public static writeLine(Long num) { external js { console.log("long"); } }
+}
+'''
+LONG = '''package flat/primitive/number
+class Long {
+    public static toString(var Long value) -> String {
+        native var String raw
+        external js { #{raw} = "[" + #{value} + "]"; }
+        return String(raw)
+    }
+}
+'''
+
+
+class TimedTextAddition(unittest.TestCase):
+    check = test_structured_returns.StructuredReturns.check
+    deps = dict(Timer=TIMER, Console=CONSOLE, String=STRING, PlusOperator=PLUS[1])
+
+    def test_overloaded_write(self):
+        self.check(TIMED, dict(self.deps, Long=LONG), 'Took [7]ms\n')
+
+    def test_requires_exact_scalar_contract(self):
+        for deps in (self.deps, dict(self.deps, Long=LONG.replace('Long value', 'Int value'))):
+            self.check(TIMED, deps, error=('type.call-no-match', 8, 9, 59, 38, 50))

@@ -590,6 +590,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: typed empty field arrays resolve the declared element and preserve native storage
 - bind: primitive/PrimitiveCanonicalTextConversion: declared String addition coalesces nullable canonical operands only
 - bind: primitive/PrimitiveCanonicalTextConversion: implicit call constructs both source operands before declared text addition
+- bind: primitive/PrimitiveCanonicalTextConversion: source addition in an overloaded call converts a Long getter through its canonical method
 - bind: primitive/PrimitiveCanonicalTextConversion: nullable canonical interpolation coalesces before Exception argument lift
 - bind: primitive/PrimitiveCanonicalTextConversion: structured qualified static calls construct source text after a local argument
 - README: Member reads in structured array arguments

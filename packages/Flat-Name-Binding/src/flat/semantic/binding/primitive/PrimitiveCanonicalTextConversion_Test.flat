@@ -266,6 +266,29 @@ testable class {
         expect(reference.symbolIdentity.value).toBe(defaults.fieldUnits().first.identity.value)
     }
 
+    async test `source addition in an overloaded call converts a Long getter through its canonical method`() {
+        let sources = textSources("Long")
+        sources.add(textSource("flat", "Clock",
+            "class Clock { visible var Long elapsed; visible Long duration => elapsed\npublic static writeLine(String text) {} " +
+            "public static writeLine(Long value) {} public run() { Clock.writeLine(\"Took \" + duration + \"ms\"); } }"))
+        for (order in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(order == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Clock" })
+            Object source = owner.functionUnits().firstOrNull({ _.name == "run" }).statements().first
+            BoundExpressionStatement statement = (BoundExpressionStatement)source
+            let write = textCall(statement.expression)
+            let outer = textCall(write.argumentValues().first)
+            let inner = textCall(outer.receiver)
+            let conversion = textCall(inner.argumentValues().first)
+            expect(write.target.parameterTypes().first.value()).toBe(outer.semanticType.value())
+            expect(outer.target.name).toBe("plus")
+            expect(inner.target.name).toBe("plus")
+            expect(conversion.target.ownerType.declarationIdentity.name).toBe("Long")
+            expect(conversion.target.name).toBe("toString")
+            expect(conversion.argumentValues().first.semanticType.value()).toBe(SemanticTypes.longType().value())
+        }
+    }
+
     async test `implicit call constructs both source operands before declared text addition`() {
         let sources = textSources("Int")
         sources.add(textSource("flat", "Scanner",
