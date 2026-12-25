@@ -1528,12 +1528,20 @@ class {
             statements.add(BoundReturnStatement(returned.range, returnType, value, conversion))
             }
         }
-        if (syntax.returnTypeName == "this" && statements.isNotEmpty) {
-            statements.add(BoundReturnStatement(
-                syntax.range, returnType,
-                BoundReferenceExpression(syntax.range, selfType(type), receiver.name, receiver.symbolIdentity),
-                TypeConversions.classify(selfType(type), returnType, hierarchy: typeHierarchy)
-            ))
+        if (syntax.returnTypeName == "this") {
+            if (let instance = receiver) {
+                if (statements.isNotEmpty) {
+                    statements.add(BoundReturnStatement(
+                        syntax.range, returnType,
+                        BoundReferenceExpression(syntax.range, selfType(type), instance.name, instance.symbolIdentity),
+                        TypeConversions.classify(selfType(type), returnType, hierarchy: typeHierarchy)
+                    ))
+                }
+            } else {
+                throw PrimitiveContextBindingException(BindingDiagnostic(
+                    "binding.missing-receiver", "Returning 'this' requires an instance receiver",
+                    SyntaxIslandIdentity(syntax.range.snapshot, "method-return", syntax.range.startTokenIndex), syntax.range))
+            }
         }
         // Match method parameters by their declaring identity and ordinal, not spelling.
         var String? traitSlot = null
