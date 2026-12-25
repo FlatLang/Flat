@@ -838,6 +838,55 @@ class Main {
         self.check(unsafe, ('binding.constructor-before-base', 'uninitialized receiver',
                             (4, 31, 4, 38), (20, 21)), support=item)
 
+    def test_virtual_data_copy_async_cascade(self):
+        array = '''package flat/datastruct/list
+class Array<E> {
+    public construct(visible E first) {}
+    public async filterParallel(async predicate(E x, Int i, Array<E> array) -> Bool) -> E[] {
+        predicate(first, 0, this)
+        return this
+    }
+    public forEach(func(E x, Int i, Array<E> array)) => this { func(first, 0, this) }
+    public map<Out>(func(E x, Int i, Array<E> array) -> Out) -> Out[] { return Array<Out>(func(first, 0, this)) }
+    public async forEachAsync(async func(E x, Int i, Array<E> array)) => this { func(first, 0, this) }
+}
+'''
+        item = 'package probe\nabstract data class Item { public abstract id() -> Int }'
+        remote = '''package probe
+data class Remote extends Item {
+    visible Bool flag
+    visible Int key
+    public construct(Int value, private Bool enabled = true) {
+        external { console.log("parse"); }
+        flag = enabled
+        key = value
+    }
+    override public id() -> Int => key
+}
+'''
+        main = '''package probe
+class Main {
+    public async update(Item x) -> Bool { external { console.log("update"); } return true }
+    public clear(Item x) { external { console.log("clear"); } }
+    public async install(Item x) { external { await Promise.resolve(); globalThis.installed = #{x}; } }
+    public async run(Item[] items) -> Item[] {
+        return items.filterParallel({ update(_) }):forEach({ clear(_) }).map({ _.copy() }):forEachAsync({ install(_) })
+    }
+    public static async main() {
+        let original = Remote(7)
+        let next = Main().run(Array<Item>(original)).first
+        let key = next.id()
+        external { console.log(#{key}, #{next} !== #{original}, #{next} === globalThis.installed); }
+    }
+}
+'''
+        extra = [('Remote.flat', remote), ('Array.flat', array)]
+        for call in ('.map(', '.map<Item>('):
+            self.check(main.replace('.map(', call), support=item, extra=extra,
+                       expected='parse\nupdate\nclear\n7 true true\n')
+        self.check(main.replace('copy()', 'copy(1)'),
+                   ('type.call-no-match', "No overload of 'map'", (7, 16, 7, 92), (62, 95)), item, extra=extra)
+
     def test_core_version_visibility(self):
         app = (CLI.parents[3] / 'Flat-Core/src/flat/App.flat').read_text()
         main = '''package probe

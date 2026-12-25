@@ -2466,7 +2466,18 @@ class {
                 chain.argumentValues(), chain.namedArgumentValues(), chain.typeArgumentNames(),
                 chain.safeAccess, chain.suppressImplicitAwait)
             let invocation = expression(invocationSyntax, receiver, fields, scoped)
-            let functionType = FunctionSemanticType([owner.semanticType], owner.semanticType)
+            // The cascade returns its retained receiver only after the selected call settles.
+            var Bool awaitsCall
+            if (invocation.class.isOfType(BoundCallExpression.class)) {
+                let call = (BoundCallExpression)invocation
+                awaitsCall = call.target.asyncFunction && !call.suppressAwait
+            } else if (invocation.class.isOfType(BoundFunctionInvocationExpression.class)) {
+                let call = (BoundFunctionInvocationExpression)invocation
+                let calleeType = call.functionValue.semanticType
+                let invoked = (FunctionSemanticType)calleeType
+                awaitsCall = invoked.asyncFunction && !call.suppressAwait
+            }
+            let functionType = FunctionSemanticType([owner.semanticType], owner.semanticType, awaitsCall)
             let lambda = BoundLambdaExpression(chain.range, functionType,
                 [BoundFunctionParameter("chainReceiver", identity, owner.semanticType)],
                 BoundReferenceExpression[], retained, [BoundExpressionStatement(chain.range, invocation),

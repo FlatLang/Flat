@@ -1,0 +1,91 @@
+package flat/semantic/binding/primitive
+
+import flat/parser/flat
+
+/** Publish the zero-input virtual copy contract only for a storage-free
+ * abstract data root and a complete, directly constructible set of leaves.
+ * Ordinary method binding owns dispatch and checks every generated call. */
+class {
+    static storage(PrimitiveClassSyntax leaf) -> PrimitiveConstructorSyntax? => null {
+        if (!leaf.dataClass || leaf.abstractClass || leaf.genericParameters().isNotEmpty ||
+            leaf.constructorValues().count != 1 || leaf.methodValues().any({ _.name == "copy" })) return null
+        let entry = leaf.constructorValue
+        let parameters = entry.parameterValues()
+        let fields = leaf.fieldValues().filter((field) => field.visibleField && !field.staticField && !field.dataIgnoreRange)
+        if (parameters.any((input) => input.nativeArrayStorage || input.nativeScalarStorage || input.requiresName)) return null
+        if (entry.implicitData || (fields.isEmpty && parameters.all({ _.visibleParameter }))) return entry
+        // A parsing constructor may promote private state. It isn't a copy
+        // constructor: use only visible storage, never replay the parser.
+        if (fields.isEmpty || parameters.any({ _.visibleParameter }) ||
+            parameters.all((input) => fields.any({ _.name == input.name }))) return null
+        let inputs = PrimitiveFunctionParameterSyntax[]
+        for (field in fields) {
+            if (field.nativeArrayStorage || field.nativeScalarStorage || field.initializer) return null
+            inputs.add(PrimitiveFunctionParameterSyntax(field.range, field.typeName, field.name,
+                initializesExistingField: true))
+        }
+        // Require a distinct first slot even with omitted trailing inputs.
+        if (parameters.first.defaultValue || parameters.first.typeName == inputs.first.typeName) return null
+        // Full arity only: these stores must not introduce a default constructor.
+        return PrimitiveConstructorSyntax(leaf.range, inputs, PrimitiveStatementSyntax[])
+    }
+
+    public static publish(PrimitiveClassSyntax owner, PrimitiveClassSyntax[] admitted,
+        PrimitiveResolvedDeclarationContext context, String[] supported, String[] excluded) -> PrimitiveClassSyntax {
+        if (!owner.dataClass || owner.genericParameters().isNotEmpty) return owner
+        var PrimitiveClassSyntax root = owner
+        if (owner.parentName) root = context.classFor(context.resolve(owner.parentName, owner.range))
+        if (!root || !root.dataClass || !root.abstractClass || root.parentName || root.genericParameters().isNotEmpty ||
+            !root.constructorValue.implicitData || root.constructorValue.parameterValues().isNotEmpty ||
+            root.methodValues().any({ _.name == "copy" })) return owner
+        let rootId = context.classIdentity(root).value
+        // Decide once per canonical root in the existing finite signature partition.
+        if (excluded.contains(rootId)) return owner
+        if (!supported.contains(rootId)) {
+            if (!supportsFamily(rootId, admitted, context)) {
+                excluded.add(rootId)
+                return owner
+            }
+            supported.add(rootId)
+        }
+        let entries = owner.constructorValues()
+        let body = PrimitiveStatementSyntax[]
+        if (!owner.abstractClass) {
+            let target = storage(owner)
+            if (!target) return owner
+            if (target != owner.constructorValue) entries.add(target)
+            let values = PrimitiveExpressionSyntax[]
+            for (input in target.parameterValues()) {
+                values.add(PrimitiveMemberAccessSyntax(input.range, PrimitiveReferenceSyntax(input.range, "this"), input.name))
+            }
+            body.add(PrimitiveReturnSyntax(owner.range, PrimitiveCallSyntax(owner.range, owner.name, values)))
+        }
+        let methods = owner.methodValues()
+        methods.add(PrimitiveFunctionSyntax(owner.range, "copy", PrimitiveFunctionParameterSyntax[], owner.parentName ?: root.name,
+            body, abstractMethod: owner.abstractClass, publicMethod: true))
+        return PrimitiveClassSyntax(owner.range, owner.name, owner.genericParameterName, owner.parentName,
+            owner.fieldValues(), owner.constructorValue, methods, owner.implementedTypeNames(), owner.abstractClass,
+            owner.arrayOverrideValues(), entries, owner.parentType, owner.extensionModifierRange,
+            owner.genericParameters(), owner.enclosingPath, owner.nestedClasses(), owner.nestedPublicRange,
+            owner.nestedStaticRange, owner.testableRange, owner.tests(), owner.suiteMembers(),
+            owner.externalDeclarations(), owner.nestedPrivateRange, dataClass: true)
+    }
+
+    static supportsFamily(String rootId, PrimitiveClassSyntax[] admitted,
+        PrimitiveResolvedDeclarationContext context) -> Bool {
+        var Bool found
+        for (child in admitted) {
+            if (!child.parentName) continue
+            let scope = context.scopeFor(context.classIdentity(child))
+            if (scope.resolve(child.parentName, child.range).value != rootId) continue
+            if (!storage(child)) return false
+            let childId = context.classIdentity(child).value
+            for (other in admitted) {
+                if (other.parentName && context.scopeFor(context.classIdentity(other))
+                    .resolve(other.parentName, other.range).value == childId) return false
+            }
+            found = true
+        }
+        return found
+    }
+}

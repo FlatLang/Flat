@@ -61,6 +61,24 @@ testable class {
         }
     }
 
+    async test `dispatches data copies through concrete storage`() {
+        let base = defaultSource("probe", "Entry", "abstract data class Entry { public abstract id() -> Int }")
+        let local = defaultSource("probe", "Path", "data class Path extends Entry { public construct(visible Int key) {} override public id() -> Int => key }")
+        let remote = defaultSource("probe", "Remote", "data class Remote extends Entry { visible Bool flag; visible Int key; public construct(Int value, private Bool enabled = true) { flag = enabled; key = value; } override public id() -> Int => key }")
+        let reader = defaultSource("probe", "Reader", "class Reader { public read(Entry input) -> Entry => input.copy() }")
+        let sources = [base, local, remote, reader]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let root = units.firstOrNull({ _.identity.name == "Entry" }).functionUnits().firstOrNull({ _.name == "copy" })
+            expect(root.abstractFunction).toBe(true)
+            for (unit in units.filter((item) => item.identity.name == "Remote" || item.identity.name == "Path")) {
+                let method = unit.functionUnits().firstOrNull({ _.name == "copy" })
+                expect(method.dispatchIdentity).toBe(root.identity.value)
+                expect(method.statements().count).toBe(1)
+            }
+        }
+    }
+
     async test `named data copy retains receiver fields through the storage constructor`() {
         let sources = [defaultSource("probe", "Entry", "data class Entry { public construct(visible Int key, visible Int value) {} }"),
             defaultSource("probe", "Reader", "class Reader { public read(Entry input) -> Entry => input.copy(value: 7) }")]

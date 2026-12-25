@@ -248,6 +248,8 @@ class {
         let signatures = CallableSignature[]
         let fields = BoundFieldUnit[]
         let effectiveSyntaxes = PrimitiveClassSyntax[]
+        let copyRoots = String[]
+        let excludedCopyRoots = String[]
         // One dependency slot per admitted owner, aligned with effectiveSyntaxes.
         let pendingImports = Array<DeclarationIdentity?>()
         try {
@@ -263,7 +265,8 @@ class {
                     signatureContext = component.scopeForSource(source, original)
                     let expanded = PrimitiveExtensionCall.publish(PrimitiveTestRunnerBinder().expand(original, signatureContext))
                     let dataOwner = PrimitiveDataConstructor.expand(expanded, syntaxes, signatureContext)
-                    let syntax = withTraitImplementations(withImplicitRootParent(dataOwner, syntaxes), syntaxes)
+                    let copyOwner = PrimitiveDataCopy.publish(dataOwner, syntaxes, signatureContext, copyRoots, excludedCopyRoots)
+                    let syntax = withTraitImplementations(withImplicitRootParent(copyOwner, syntaxes), syntaxes)
                     effectiveSyntaxes.add(syntax)
                     pendingImports.add(null)
                     signatureLookupRange = syntax.range

@@ -272,6 +272,13 @@ selects Char by source identity, checks space, tab and non-whitespace, and reads
 `repeat` through the declared String field and ES6 backing field. Only the test
 sink reserves one artifact up to 32 MiB, matching the other Core probes.
 
+## Data copy and cascade coverage
+
+| Contract | Executable coverage |
+| --- | --- |
+| Virtual `copy()` on a storage-free abstract data root | `test_virtual_data_copy_async_cascade` checks a fresh concrete instance, visible storage without replaying the parsing constructor, and rejection of unsupported copy arguments. Publication requires direct, non-generic data leaves with known storage and no declared copy collision. The result is typed as the root. |
+| Receiver-returning async calls | The same generated Node test checks inferred and explicit map results and that the installed copy is returned only after the async callback completes. |
+
 ## Contextual async callback defaults
 
 `Compiler_Test` links a bounded Core fixture and executes `Value.read()` under
