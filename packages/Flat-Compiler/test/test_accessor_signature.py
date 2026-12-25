@@ -44,7 +44,11 @@ class PrimitiveArrayOverrideSyntax {
 }
 class CallableSignature {
     visible Int count
-    public construct(SLOTS) { count = parameterTypes.count }
+    visible Int lastTag
+    public construct(SLOTS) {
+        count = parameterTypes.count
+        lastTag = parameterTypes[parameterTypes.count - 1].tag
+    }
 }
 class Binder {
     public construct(visible GenericParameterSemanticType[] classParameters) {}
@@ -61,7 +65,7 @@ class Main { public static main() {
     let setter = Binder([GenericParameterSemanticType()]).accessorSignature(syntax, id, owner, true, SemanticType(9))
     let plain = getter.ownerGenericDeclaration == null
     let generic = setter.ownerGenericDeclaration != null
-    external { console.log(#{getter.count}, #{getter.returnType.tag}, #{plain}, #{setter.count}, #{setter.returnType.tag}, #{generic}); }
+    external { console.log(#{getter.name.text}, #{getter.count}, #{getter.returnType.tag}, #{plain}, #{setter.name.text}, #{setter.count}, #{setter.lastTag}, #{setter.returnType.tag}, #{generic}); }
 } }
 '''
 
@@ -76,10 +80,20 @@ def model():
 
 class AccessorSignature(unittest.TestCase):
     def test_build(self):
+        self.check(model())
+
+    def test_strict_slots(self):
+        for original, invalid in [('let String name = setter', 'let name = setter'),
+                                  ('ownerGenericDeclaration: ownerGenerics', 'ownerGenericDeclaration: type')]:
+            with self.subTest(slot=invalid):
+                self.assertIn(original, model())
+                self.check(model().replace(original, invalid), reject=True)
+
+    def check(self, source, reject=False):
         with tempfile.TemporaryDirectory() as tmp:
             main, support, text = [Path(tmp, name + '.flat') for name in ('Main', 'Scope', 'String')]
             main.write_text(MAIN)
-            support.write_text(model())
+            support.write_text(source)
             text.write_text(STRING)
             for files in ((main, support, text), (text, support, main)):
                 with self.subTest(first=files[0].name):
@@ -87,5 +101,12 @@ class AccessorSignature(unittest.TestCase):
                     run = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main', '-o', out],
                                          cwd=tmp, capture_output=True, text=True, timeout=90)
                     log = run.stdout + run.stderr
+                    if reject:
+                        self.assertNotEqual(run.returncode, 0)
+                        self.assertIn("type.call-no-match: No overload of 'CallableSignature'", log)
+                        self.assertIn('Scope.flat:', log)
+                        self.assertFalse(out.exists())
+                        continue
                     self.assertEqual(run.returncode, 0, log[-1000:])
-                    self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '1 7 true 2 0 true\n')
+                    self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
+                                     'getAt 1 7 true setAt 2 9 0 true\n')

@@ -1125,7 +1125,7 @@ class {
             ? SemanticTypes.unknownType() : typeOf(override.elementTypeName))
         let ownerGenerics = classParameters.isNotEmpty ? GenericDeclaration(typeIdentity, classParameters, type) : null
         let kind = setter ? "array-setter" : "array-getter"
-        let name = setter ? "setAt" : "getAt"
+        let String name = setter ? "setAt" : "getAt"
         let identity = DeclarationIdentity(SyntaxIslandIdentity(override.range.snapshot, kind,
             override.range.startTokenIndex), kind, name)
         let parameters = SemanticType[]
