@@ -124,8 +124,8 @@ jobs:
           test_named_delegation.py test_native_scope.py test_nullable_plus.py
           test_parent_fields.py test_required_code.py test_safe_applied_field.py
           test_scan_guards.py test_scoped_default.py test_self_type.py test_stack_context.py
-          test_source_text_addition.py test_statement_consumers.py test_structured_returns.py
-          test_unit_delegation.py test_writer_results.py
+          test_source_text_addition.py test_statement_consumers.py test_static_property_default.py
+          test_structured_returns.py test_unit_delegation.py test_writer_results.py
           """.split()
           if not modules or len(modules) != len(set(modules)):
               raise SystemExit('Empty or duplicate compiler test selection')
