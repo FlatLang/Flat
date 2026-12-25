@@ -94,6 +94,33 @@ BLOCK        return read.statements().first
                 check(self, unsafe, ('type.call-no-match', f"No overload of '{method}'", span, tokens),
                       support=FIXTURE)
 
+    def test_mixed_array_fixture(self):
+        source = PARTITION.with_name('PrimitiveCanonicalTextConversion_Test.flat').read_text()
+        fixture = source.split('`implicit mixed array retains the supplied prefix before interior defaults`', 1)[1]
+        block = fixture.split('.typeUnits()\n', 1)[1].split('            Object initializer', 1)[0]
+        main = '''package probe
+class Main {
+    public static scan(Units units) -> Int {
+BLOCK        return method.statements().first
+    }
+    public static main() {
+        let result = scan(Units(BoundType(Identity("Writer"), Methods(Method("run")))))
+        external js { console.log(#{result}); }
+    }
+}
+'''.replace('BLOCK', block)
+        check = test_guard_write.GuardWrite.check
+        check(self, main, support=FIXTURE, expected='7\n')
+        for name, method, span, tokens in (
+            ('writer', 'functionUnits', (5, 26, 5, 32), (35, 36)),
+            ('method', 'statements', (7, 16, 7, 22), (62, 63)),
+        ):
+            with self.subTest(unguarded=name):
+                unsafe = re.sub(rf'^ +if \(!{name}\) throw .*\n', '', main, flags=re.M)
+                self.assertNotEqual(unsafe, main)
+                check(self, unsafe, ('type.call-no-match', f"No overload of '{method}'", span, tokens),
+                      support=FIXTURE)
+
 
 FIXTURE = '''package probe
 class Exception { public construct(String message) {} }
