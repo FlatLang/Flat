@@ -375,6 +375,28 @@ testable class {
         expect(loop.bodyValues().count).toBe(1)
     }
 
+    async test `cast around a constructor retains implicit receiver and argument cast scope`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:cast-call"), "one")
+        let sources = ["class Expr {}", "class Access extends Expr {}",
+            "class Write extends Expr { public construct(visible Int position, visible Access target) {} }",
+            "class Parser { position(Int index) -> Int => index\n" +
+                "public parse(Expr input, Bool active) -> Expr { var Expr result = input; " +
+                "if (active) { result = (Expr)Write(position(1), (Access)result); } return result; } }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        var Int offset
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, offset))
+            offset += 100
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("app", snapshot, syntaxes)]).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Parser" })
+        let parse = owner.functionUnits().firstOrNull({ _.name == "parse" })
+        expect(parse.statements().count).toBe(3)
+    }
+
     async test `structured casts select the full member chain before checking the reference`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:control-cast"), "one")
         let stream = Lexer().lex("(Local)holder.values.first")
