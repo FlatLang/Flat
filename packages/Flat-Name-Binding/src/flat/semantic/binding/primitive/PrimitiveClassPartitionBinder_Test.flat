@@ -7187,6 +7187,19 @@ testable class {
             interfaceSyntaxValues: [contract], arrayDeclaration: arraySyntax)
         expect(result.typeUnits().firstOrNull({ _.identity.name == "Factory" })
             .functionUnits().any({ _.name == "read" })).toBe(true)
+        // Put a foreign same-name slot and an unrelated member ahead of the contract implementation.
+        let peerStream = Lexer().lex("class Peer { size() -> Int { return 7; } other() -> Int { return 2; } }")
+        peerStream.emit("start")
+        let peer = PrimitiveClassParser().parse(peerStream.consumeAll<Token>("data"),
+            SourceSnapshotIdentity(SourceIdentity("memory:buffer-peer"), "one"))
+        for (order in 0..2) {
+            let inputs = [peer, arraySyntax, syntax]
+            let bound = PrimitiveClassPartitionBinder().bind(order == 0 ? inputs : inputs.reverse(),
+                interfaceSyntaxValues: [contract], arrayDeclaration: arraySyntax)
+            let buffer = bound.typeUnits().firstOrNull({ _.identity.name == "Buffer" })
+            if (!buffer) throw Exception("Missing Buffer")
+            expect(buffer.functionUnits().filter({ _.name == "size" }).count).toBe(1)
+        }
         let invalidSources = ["trait Sequence<E> implements Missing<E> {}",
             "trait Sequence<E> implements Sequence<E> {}"]
         for (source in invalidSources) {

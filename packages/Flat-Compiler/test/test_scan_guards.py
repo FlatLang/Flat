@@ -116,3 +116,90 @@ class Units {
     public firstOrNull(test(BoundType item) -> Bool) -> BoundType? => test(entry) ? entry : null
 }
 '''
+
+# Replay the two production scans with a nullable owner. A wrong-name owner
+# throws if rendered; the second slot with the same origin must not win.
+ARRAY_MODEL = '''package probe
+class UserClassSemanticType {
+    public construct(visible Int key) {}
+    public value() -> Int {
+        if (key == 9) { external js { throw new Error("unrelated owner rendered"); } }
+        return key
+    }
+}
+class Origin {
+    public construct(visible Int snapshot, visible Int ordinal, visible Int startTokenIndex) {}
+}
+class Declaration { public construct(visible Int value, visible Origin syntaxIdentity) {} }
+class Identity { public construct(visible Declaration declaration) {} }
+class Member { public construct(visible Int name, visible Origin range) {} }
+class Edge { public construct(visible UserClassSemanticType declarationType) {} }
+class CallableSignature {
+    public construct(visible UserClassSemanticType? ownerType, visible Int name, visible Identity identity) {}
+}
+class PrimitiveClassBinder {
+    public static overrideSubstitution(CallableSignature inherited, CallableSignature candidate) -> Identity? => null
+}
+class Matches { public construct(visible Int count) {} }
+class Signatures {
+    public construct(visible CallableSignature[] entries) {}
+    public firstOrNull(test(CallableSignature candidate) -> Bool) -> CallableSignature? => null {
+        for (entry in entries) {
+            if (test(entry)) return entry
+        }
+    }
+    public filter(test(CallableSignature candidate) -> Bool) -> Matches {
+        var Int hits = 0
+        for (entry in entries) {
+            if (test(entry)) hits++
+        }
+        return Matches(hits)
+    }
+}
+'''
+ARRAY_MAIN = '''package probe
+class Main {
+    HELPER
+    public scan(Signatures signatures, Member member, Edge edge, UserClassSemanticType owner) -> Bool {
+        let slot = SLOT
+        if (!slot) return false
+        let inherited = slot
+        let matches = MATCHES
+        STRICT
+        return true
+    }
+    public static main() {
+        let origin = Origin(1, 2, 2)
+        let key = Identity(Declaration(1, origin))
+        let parent = UserClassSemanticType(1)
+        let owner = UserClassSemanticType(2)
+        let absent = CallableSignature(null, 1, key)
+        let other = CallableSignature(UserClassSemanticType(9), 2, key)
+        let stale = CallableSignature(parent, 1, Identity(Declaration(3, Origin(1, 3, 3))))
+        let first = CallableSignature(parent, 1, key)
+        let later = CallableSignature(parent, 1, Identity(Declaration(2, origin)))
+        let hit = CallableSignature(owner, 1, key)
+        let member = Member(1, origin)
+        let edge = Edge(parent)
+        let binder = Main()
+        let ok = binder.scan(Signatures([absent, other, stale, first, later, hit]), member, edge, owner)
+        let noSlot = binder.scan(Signatures([other, hit]), member, edge, owner)
+        let missing = binder.scan(Signatures([first, other]), member, edge, owner)
+        let ambiguous = binder.scan(Signatures([hit, first, other, hit]), member, edge, owner)
+        external js { console.log(#{ok}, #{noSlot}, #{missing}, #{ambiguous}); }
+    }
+}
+'''
+
+
+class ArrayContractGuards(unittest.TestCase):
+    def test_array_member_scans(self):
+        source = PARTITION.read_text()
+        body = source.split('    arrayImplements(', 1)[1]
+        slot = body.split('let slot = ', 1)[1].split('\n            if (!slot', 1)[0]
+        matches = body.split('let matches = ', 1)[1].split('\n            if (matches.count', 1)[0]
+        strict = body.split('let matches = ', 1)[1].split('\n            let implementation', 1)[0].splitlines()[-1].strip()
+        helper = re.search(r'^    (matchesArrayOwner\(.*?\n    })', source, re.M | re.S)
+        main = ARRAY_MAIN.replace('HELPER', helper[1] if helper else '').replace('SLOT', slot).replace('MATCHES', matches)
+        main = main.replace('STRICT', strict)
+        test_guard_write.GuardWrite.check(self, main, support=ARRAY_MODEL, expected='true false false false\n')

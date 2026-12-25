@@ -1122,6 +1122,11 @@ class {
         return true
     }
 
+    matchesArrayOwner(CallableSignature candidate, UserClassSemanticType expected) -> Bool {
+        let owner = candidate.ownerType
+        return owner && owner.value() == expected.value()
+    }
+
     /** Check the effective class (including copied defaults) against each
      * substituted parent. An implements clause alone supplies no runtime slots. */
     arrayImplements(PrimitiveClassSyntax array, String applied, PrimitiveInterfaceSyntax contract,
@@ -1133,14 +1138,14 @@ class {
         for (member in contract.methodValues()) {
             if (member.storageProperty && array.fieldValues().any((field) =>
                 !field.staticField && field.name == member.name && field.typeName == member.returnTypeName)) continue
-            let slot = signatures.firstOrNull((candidate) => candidate.ownerType &&
-                candidate.ownerType.value() == edge.declarationType.value() && candidate.name == member.name &&
+            let slot = signatures.firstOrNull((candidate) => candidate.name == member.name &&
+                matchesArrayOwner(candidate, edge.declarationType) &&
                 candidate.identity.declaration.syntaxIdentity.snapshot == member.range.snapshot &&
                 candidate.identity.declaration.syntaxIdentity.ordinal == member.range.startTokenIndex)
             if (!slot || !slot.ownerGenericDeclaration) return false
             let inherited = slot.instantiateReceiver(edge)
-            let matches = signatures.filter((candidate) => candidate.ownerType &&
-                candidate.ownerType.value() == owner.value() && candidate.name == member.name &&
+            let matches = signatures.filter((candidate) => candidate.name == member.name &&
+                matchesArrayOwner(candidate, owner) &&
                 (candidate.identity.declaration.value == inherited.identity.declaration.value ||
                     PrimitiveClassBinder.overrideSubstitution(inherited, candidate) != null))
             if (matches.count != 1) return false
