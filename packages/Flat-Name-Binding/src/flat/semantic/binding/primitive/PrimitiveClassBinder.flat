@@ -1483,14 +1483,14 @@ class {
             )
             statements.addAll(retypeReturns(bound, returnType))
         } else {
-            let allFields = BoundFieldUnit[]
-            allFields.addAll(fields)
-            allFields.addAll(inheritedFields)
+            let reducedFields = BoundFieldUnit[]
+            reducedFields.addAll(fields)
+            reducedFields.addAll(inheritedFields)
             for (statement in syntaxStatements) {
             if (statement.class.isOfType(PrimitiveExternalStatementSyntax.class)) {
                 statements.add(PrimitiveOpaqueCodeBinder().bind(
                     (PrimitiveExternalStatementSyntax)statement, opaqueLocals,
-                    receiver, allFields, constructors, publishedFields,
+                    receiver, reducedFields, constructors, publishedFields,
                     methodTypeResolver(syntax), typeHierarchy
                 ))
                 continue
@@ -1499,7 +1499,7 @@ class {
             let returnSource = returned.value
             if (returnSource == null) throw Exception("Reduced method requires return value")
             var BoundExpression value = expression(
-                returnSource, receiver, allFields, opaqueLocals,
+                returnSource, receiver, reducedFields, opaqueLocals,
                 syntax.inferredReturnType && !publishedInferredReturn ? null : returnType
             )
             if (syntax.inferredReturnType && !publishedInferredReturn) {
