@@ -3164,12 +3164,15 @@ testable class {
             contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
         }
         for (index in 0..2) {
-            var BindingDiagnostic diagnostic
+            var BindingDiagnostic? diagnostic = null
             try { PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()) }
             catch (PrimitiveContextBindingException error) { diagnostic = error.diagnostic }
-            expect(diagnostic.code).toBe("type.call-no-match")
-            expect(diagnostic.range.start.column).toBe(39)
-            expect(diagnostic.range.end.column).toBe(56)
+            let failure = diagnostic
+            if (!failure) throw Exception("Expected an applied constructor mismatch")
+            let range = failure.range
+            expect(failure.code).toBe("type.call-no-match")
+            expect(range.start.column).toBe(39)
+            expect(range.end.column).toBe(56)
         }
     }
 

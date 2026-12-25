@@ -3860,8 +3860,12 @@ class {
                 if (value.namedArgumentValues().isEmpty && typeArguments.isNotEmpty &&
                     argument.class.isOfType(PrimitiveArraySyntax.class)) {
                     let slot = PrimitiveNamedConstruction.argumentContext(value, candidates, argument, arguments.count)
-                    if (slot) {
-                        arguments.add(appliedArrayArgument((PrimitiveArraySyntax)argument, slot, receiver, fields, locals))
+                    let target = slot ? appliedArrayElement(slot) : null
+                    if (target) {
+                        arguments.add(PrimitiveExpressionBinder().bindArray((PrimitiveArraySyntax)argument, null,
+                            constructors, typeHierarchy, declarationContext,
+                            (element, expected) => expression(element, receiver, fields, locals, expected),
+                            fallbackElement: target))
                         continue
                     }
                 }
@@ -5060,30 +5064,21 @@ class {
         throw Exception("Unsupported member assignment value operator '#assignmentOperator'")
     }
 
-    // Try native storage first. Only literals can acquire declared storage on the
-    // adaptation pass; the call or retained parameter owns any nullable lift.
-    // An independently typed literal belongs to ordinary call checking, even
-    // when its storage is incompatible. Only an agreed applied slot may supply
-    // missing element context or widen fresh elements before allocation.
-    appliedArrayArgument(PrimitiveArraySyntax syntax, SemanticType slot,
-        BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
-        var BoundExpression inferred
-        try {
-            inferred = expression(syntax, receiver, fields, locals)
-        } catch (PrimitiveContextBindingException error) {
-            let code = error.diagnostic.code
-            if (code != "type.array-element-context" && code != "type.array-element-conversion") throw error
-            return expression(syntax, receiver, fields, locals, slot)
-        }
+    // Shape agreement alone is not evidence that a declaration owns array storage.
+    appliedArrayElement(SemanticType slot) -> SemanticType? => null {
         let storage = slot.kind() == "nullable" ? ((NullableSemanticType)slot).underlyingType : slot
-        let target = storage.kind() == "array" ? ((ArraySemanticType)storage).elementType :
-            ((GenericInstanceSemanticType)storage).typeArguments().first
-        let source = ((ArraySemanticType)inferred.semanticType).elementType
-        if (source.value() != target.value() && TypeConversions.classify(source, target, hierarchy: typeHierarchy).implicit)
-            return expression(syntax, receiver, fields, locals, slot)
-        return inferred
+        if (storage.kind() == "array") return ((ArraySemanticType)storage).elementType
+        let context = declarationContext
+        if (!context || storage.kind() != "generic-instance") return null
+        let instance = (GenericInstanceSemanticType)storage
+        if (!context.isArrayDeclaration(instance.declarationType.declarationIdentity)) return null
+        let arguments = instance.typeArguments()
+        if (arguments.count != 1) return null
+        return arguments[0]
     }
 
+    // Try native storage first. Only literals can acquire declared storage on the
+    // adaptation pass; the call or retained parameter owns any nullable lift.
     namedArrayInput(PrimitiveArraySyntax syntax, SemanticType target, Int adaptationPass,
         BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
         let storage = target.kind() == "nullable" ? ((NullableSemanticType)target).underlyingType : target

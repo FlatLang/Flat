@@ -269,7 +269,7 @@ class {
     public bindArray(PrimitiveArraySyntax value, SemanticType? requiredType, CallableSignature[] callables,
         TypeHierarchyComponent? hierarchy, PrimitiveResolvedDeclarationContext? context,
         bindElement(PrimitiveExpressionSyntax element, SemanticType? expected) -> BoundExpression,
-        UserClassSemanticType? receiver = null) -> BoundExpression {
+        UserClassSemanticType? receiver = null, SemanticType? fallbackElement = null) -> BoundExpression {
         currentHierarchy = hierarchy
         currentDeclarationContext = context
         // Context fixes storage representation before overload selection. Never
@@ -303,12 +303,7 @@ class {
             // when source text came first. Reuse the bound prefix, never rebind it.
             if (text && elementType.kind() == "string" && bound.semanticType.value() == text.value()) {
                 elementType = text
-                var Int prefix
-                while (prefix < elements.count) {
-                    elements[prefix] = adaptArrayElement(literalElements[prefix], elements[prefix],
-                        elementType, callables, false)
-                    prefix++
-                }
+                widenArrayPrefix(literalElements, elements, text, callables)
             }
             // Preserve an exact descriptor element until a distinct application
             // needs the common bare view. Never widen an explicit storage target.
@@ -320,18 +315,30 @@ class {
                     (bound.semanticType.kind() == "generic-instance" &&
                         hierarchy.isMetadataView((GenericInstanceSemanticType)bound.semanticType, descriptor)))) {
                     elementType = descriptor
-                    var Int previous
-                    while (previous < elements.count) {
-                        elements[previous] = adaptArrayElement(literalElements[previous], elements[previous],
-                            descriptor, callables, false)
-                        previous++
-                    }
+                    widenArrayPrefix(literalElements, elements, descriptor, callables)
                 }
+            }
+            // A mixed positional literal may need its agreed constructor slot.
+            // Convert the bound prefix in place: never replay a producer or its
+            // local declarations. Keep inferred text on the strict storage path.
+            let fallback = fallbackElement
+            if (fallback && elementType.value() != fallback.value() &&
+                !TypeConversions.classify(bound.semanticType, elementType, hierarchy: hierarchy).applicable) {
+                elementType = fallback
+                widenArrayPrefix(literalElements, elements, fallback, callables)
             }
             elements.add(adaptArrayElement(element, bound, elementType, callables, contextualElement))
         }
         if (!elementType) throw arrayDiagnostic(
             "type.array-element-context", "Empty array literal requires an element type", value.range)
+        // A homogeneous subtype can initialize fresh wider storage. Otherwise
+        // leave its independent type for ordinary call rejection and ranking.
+        let destination = fallbackElement
+        if (destination && elementType.value() != destination.value() &&
+            TypeConversions.classify(elementType, destination, hierarchy: hierarchy).implicit) {
+            widenArrayPrefix(literalElements, elements, destination, callables)
+            elementType = destination
+        }
         let storage = BoundArrayExpression(
             value.range, ArraySemanticType(elementType), elements
         )
@@ -339,6 +346,15 @@ class {
             return PrimitiveStringAdapter.materializeArrayLiteral(value, storage, storageType, callables, hierarchy, context, receiver)
         }
         return storage
+    }
+
+    widenArrayPrefix(PrimitiveExpressionSyntax[] sources, BoundExpression[] elements,
+        SemanticType destination, CallableSignature[] callables) {
+        var Int index
+        while (index < elements.count) {
+            elements[index] = adaptArrayElement(sources[index], elements[index], destination, callables, false)
+            index++
+        }
     }
 
     /** Each element remains one expression, in source order, with a truthful storage type. */
