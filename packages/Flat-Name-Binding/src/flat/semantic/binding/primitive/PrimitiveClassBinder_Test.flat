@@ -379,6 +379,31 @@ testable class {
         expect(code).toBe("type.array-element-conversion")
     }
 
+    async test `applied positional constructor binds heterogeneous pattern literal`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Array<E> { public construct(native_array E[] data, Int count) {} }",
+            "class Node {}",
+            "class Pattern<reified T extends Node> {}",
+            "class Single<reified T extends Node> extends Pattern<T> {}",
+            "class Group<reified T extends Node> extends Pattern<T> { public construct(Pattern[] items, Bool repeat = false) {} }",
+            "class Reader { public static run() -> Group<Node> { return Group<Node>([Single<Node>(), Group<Node>([Single<Node>()], repeat: true)]); } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-pattern:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext(contexts.count == 0 ? "flat/datastruct/list" : "flat", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = reader.functionUnits().firstOrNull({ _.name == "run" })
+            expect(method.returnType.kind()).toBe("generic-instance")
+        }
+    }
+
     async test `mixed constructor maps positional array storage`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [
