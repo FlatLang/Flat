@@ -2421,6 +2421,10 @@ class {
                         parts[1] == "class" && parts[2] == "name") {
                         if (!receiver) throw Exception("Static method cannot interpolate 'this'")
                         boundValue = BoundClassNameExpression(path.range, receiver)
+                    } else if (parts.count == 1 && implicitCallbackReceiver(parts.first)) {
+                        // Member-bearing callbacks retry here. Use normal lexical
+                        // precedence and consume each positional input exactly once.
+                        boundValue = expression(PrimitiveReferenceSyntax(path.range, parts.first), receiver, fields, locals)
                     } else if (parts.count == 1) {
                         let local = locals.firstOrNull({ _.name == parts.first })
                         if (local) {

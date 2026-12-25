@@ -156,6 +156,27 @@ BLOCK    }
                    support=model)
         self.check(main.replace('BLOCK', visit), support=model, expected='visit\n')
 
+    def test_class_callback_interpolation(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let result = Item().run()
+        external { console.log(#{result}); }
+    }
+}
+'''
+        item = '''package probe
+class Item {
+    visible Int prefix = 3
+    public run() -> String => this.map({ "#{this.prefix}/#_:#_" })
+    public map<Out>(fn(Int x, Int i) -> Out) -> Out { return fn(7, 8) }
+}
+'''
+        self.check(source, support=item, expected='3/7:8\n')
+        for inputs, end in [('#_:#_:#_', 70), ('#_:#missing', 73)]:
+            self.check(source, ('type.call-no-match', "No overload of 'map'", (4, 31, 4, end), (17, 25)),
+                       support=item.replace('#_:#_', inputs), error_file='Item.flat')
+
     def test_hashmap_stream_receiver(self):
         # Bind the consumer before the map body, as in CleanService.
         path = CLI.parents[3] / 'Datastruct/src/flat/datastruct/HashMap.flat'

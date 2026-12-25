@@ -391,6 +391,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitivePartitionCallbackBinder: infers method output from declared array returned by block callback
 - bind: primitive/PrimitivePartitionCallbackBinder: callback static factory with nested arguments
 - bind: primitive/PrimitiveExpressionBinder: callback interpolation consumes implicit inputs in order
+- bind: primitive/PrimitiveCanonicalTextConversion: class callback interpolation consumes implicit inputs in order
 - bind: primitive/PrimitivePartitionCallbackBinder: callback reads captured interval property
 - bind: primitive/PrimitivePartitionCallbackBinder: callback nested named constructor
 - bind: primitive/PrimitiveClassBinder: mixed constructor prefix binds literal to the viable declared array slot

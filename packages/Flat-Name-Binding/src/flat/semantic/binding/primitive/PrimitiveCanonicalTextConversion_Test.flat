@@ -1094,6 +1094,17 @@ testable class {
         }
     }
 
+    async test `class callback interpolation consumes implicit inputs in order`() {
+        let sources = objectArraySources()
+        sources.add(defaultSource("flat", "Formatter", "class Formatter { visible Int prefix = 3; public map<R>(fn(Int x, Int i) -> R) -> R { return fn(7, 8); } " +
+            "public run() -> String { return this.map({ \"" + '#' + "{this.prefix}/" + '#' + "_:" + '#' + "_\" }); } }"))
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Formatter" })
+        let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+        let call = textCall(textReturn(method.statements().first).value)
+        expect(call.semanticType.value()).toBe(units.firstOrNull({ _.identity.name == "String" }).semanticType.value())
+    }
+
     async test `generic block callback joins early interpolation with declared String`() {
         let sources = objectArraySources()
         sources.add(defaultSource("flat", "Formatter", "class Formatter { public map<R>(fn(Int x) -> R) -> R { return fn(7); } " +
