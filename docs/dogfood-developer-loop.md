@@ -36,6 +36,17 @@ ship install main && ship run main
 
 `install main` builds the named source into `$app/dist/es6/index.js`; `run main` invokes the manifest script. Look for `one` from the program. If install fails, inspect the first dependency or compiler diagnostic before trying to run anything.
 
+## Optional: speed up repeated local installs
+
+On Node 22.1 or newer, you can reuse Node’s compiled JavaScript for Airship and the compiler. After the first successful build, use a private directory for this session and toolchain pair. Run this in the same shell as `ship`:
+
+```sh
+cache=$(mktemp -d "${TMPDIR:-/tmp}/flat-node.XXXXXX") &&
+    NODE_COMPILE_CACHE="$cache" ship install main && ship run main
+```
+
+For subsequent edits, repeat only the second line. The first cached launch can be slower. This cache reduces startup work; it does not replace Flat’s source checks or make a changed build an exact hit. Use only trusted tools and projects, never share the directory, and discard it when finished. Use the original uncached commands on Node 20 and for cold or acceptance runs.
+
 ## Edit, break, fix
 
 1. Edit `$app/src/Main.flat`: change `'one'` to `'two'`. Repeat `ship install main && ship run main`; expect `two`.
