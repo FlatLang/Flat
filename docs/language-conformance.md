@@ -214,6 +214,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: array argument conditions resolve members in the caller scope
 - bind: primitive/PrimitiveClassPartitionBinder: declared local supplies omitted constructor arguments without element evidence
 - bind: primitive/PrimitiveClassPartitionBinder: declared applied return supplies nested constructor context
+- bind: primitive/PrimitiveInheritanceBinder: named storage applies its generic type through receiver preserving calls
 - bind: primitive/PrimitiveClassPartitionBinder: nullable applied left supplies fallback constructor context
 - bind: primitive/PrimitivePartitionCallbackBinder: map callback sees guarded fallback result from a promoted field
 - bind: primitive/PrimitiveClassPartitionBinder: explicit generic construction keeps a hole before the last label
