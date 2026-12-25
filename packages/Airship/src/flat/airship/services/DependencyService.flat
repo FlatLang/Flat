@@ -360,7 +360,7 @@ class {
             depth: 1,
             branch,
             outputDirectory: flatPackageDir.normalizedLocation,
-            silent: cliArgs.quietArg.enabled || log.loggingLevel < Logger.DEBUG
+            silent: cliArgs.quietArg.enabled || belowDebug(log.loggingLevel)
         )
 
         if (clone.exitCode != 0) {
@@ -374,7 +374,7 @@ class {
 
         let lsRemote = Git.lsRemoteTags(
             remote: url,
-            silent: cliArgs.quietArg.enabled || log.loggingLevel < Logger.DEBUG
+            silent: cliArgs.quietArg.enabled || belowDebug(log.loggingLevel)
         )
 
         if (!lsRemote.success) {
@@ -395,7 +395,7 @@ class {
             ref: "refs/tags/#{branch}",
             depth: 1,
             workingDirectory: flatPackageDir.normalizedLocation,
-            silent: cliArgs.quietArg.enabled || log.loggingLevel < Logger.DEBUG
+            silent: cliArgs.quietArg.enabled || belowDebug(log.loggingLevel)
         )
 
         if (fetch.exitCode != 0) {
@@ -410,7 +410,7 @@ class {
         let checkout = Git.checkout(
             ref: "refs/tags/#{branch}",
             workingDirectory: flatPackageDir.normalizedLocation,
-            silent: cliArgs.quietArg.enabled || log.loggingLevel < Logger.DEBUG
+            silent: cliArgs.quietArg.enabled || belowDebug(log.loggingLevel)
         )
 
         if (checkout.exitCode != 0) {
@@ -443,7 +443,7 @@ class {
         let response = Npm.uninstall(
             dependency.packageName,
             workingDirectory: airship.packageLocation.location,
-            silent: cliArgs.quietArg.enabled || log.loggingLevel < Logger.DEBUG
+            silent: cliArgs.quietArg.enabled || belowDebug(log.loggingLevel)
         )
 
         if (response.exitCode != 0) {

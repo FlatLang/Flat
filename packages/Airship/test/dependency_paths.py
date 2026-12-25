@@ -165,6 +165,53 @@ class Npm {
                   ('type.call-no-match', "No overload of 'install'", 13, 76, 60, 74, 13))]
         self.check_cases(program, support, cases, 'pkg cwd true\n@scope/pkg@1.2 cwd false\npkg cwd true\n')
 
+    def test_clone_arguments(self):
+        service = SERVICE.read_text()
+        start = service.index('        let clone = Git.clone(')
+        actual = service[start:service.index('        if (clone.exitCode', start)]
+        helper = next(line for line in service.splitlines() if 'static belowDebug(' in line)
+        program = '''package probe
+class Main {
+    public static async run(String url, String branch, File flatPackageDir, Cli cliArgs, Logger log) {
+BODY    }
+HELPER
+    public static async main() {
+        let dir = File("out dir")
+        let cli = Cli(Flag(false))
+        run("repo", "main", dir, cli, Logger(null))
+        run("repo", "tag", dir, cli, Logger(5))
+        run("repo", "dev", dir, Cli(Flag(true)), Logger(6))
+    }
+}
+'''.replace('HELPER', helper)
+        support = {
+            'File': 'package probe\nclass File { public construct(visible String normalizedLocation) {} }',
+            'Cli': 'package probe\nclass Cli { public construct(visible Flag quietArg) {} }',
+            'Flag': 'package probe\nclass Flag { public construct(visible Bool enabled) {} }',
+            'Logger': '''package probe
+class Logger {
+    visible static Int DEBUG = 5
+    public construct(visible Int? level) {}
+    visible Int? loggingLevel => read()
+    public read() -> Int? { external { console.log("read"); } return level }
+}
+''',
+            'Git': '''package probe
+class Git {
+    public static async clone(String url, Int: depth = 0, String? : outputDirectory = null,
+        String? : branch = null, String: workingDirectory = "cwd", Bool: silent = false) -> Int {
+        external { console.log(#{url}, #{depth}, #{outputDirectory}, #{branch}, #{workingDirectory}, #{silent}); }
+        return 0
+    }
+}
+''',
+        }
+        cases = [(actual, None),
+                 (actual.replace('depth: 1', 'depth: true'),
+                  ('type.call-no-match', "No overload of 'clone'", 6, 24, 37, 38, 20))]
+        self.check_cases(program, support, cases,
+                         'read\nrepo 1 out dir main cwd true\nread\nrepo 1 out dir tag cwd false\nrepo 1 out dir dev cwd true\n')
+
     def test_clone_parent(self):
         service = SERVICE.read_text().split('public async cloneGitDependency(', 1)[1]
         setup = service.split('let flatPackageDir = File(dependency.getLocation())', 1)[1].split(
