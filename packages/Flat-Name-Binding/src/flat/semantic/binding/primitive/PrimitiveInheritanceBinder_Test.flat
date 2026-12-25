@@ -50,6 +50,36 @@ testable class {
         }
     }
 
+    async test `derived storage follows explicit constructors without changing their identities`() {
+        let sources = ["data class Token extends Lexeme { visible Int type; public construct(Bool flag) { super(1); } public construct(String text) { super(2); } }",
+            "data class Lexeme { visible Int id; public construct(Int id) { this.id = id; } }",
+            "class Reader { public read() -> Token { return Token(type: 7, id: 3); } }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:island:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("model", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let child = units.firstOrNull({ _.identity.name == "Token" })
+            let entries = child.functionUnits().filter({ _.constructorFunction })
+            expect(entries.count).toBe(3)
+            let original = contexts.first.allClassValues().first.constructorValues()
+            expect(entries.first.range).toBe(original.first.range)
+            expect(entries[1].range).toBe(original[1].range)
+            expect(entries.first.constructorPlan.entry.parameterNames()).toBe(["flag"])
+            expect(entries[1].constructorPlan.entry.parameterNames()).toBe(["text"])
+            let plan = entries.last.constructorPlan
+            expect(plan.entry.parameterNames()).toBe(["id", "type"])
+            expect(plan.entry.optionalParameterCount).toBe(2)
+            expect(plan.parentCall.target.parameterNames()).toBe(["id"])
+            expect(child.fieldUnits().map({ _.name })).toBe(["type"])
+        }
+    }
+
     async test `implicit data child forwards matching storage to an explicit data parent`() {
         let sources = ["data class Token extends Lexeme { visible Int type; }",
             "data class Lexeme { visible String value; visible Location location; public construct(String value, Location location) { this.value = value; this.location = location; } }",
@@ -73,6 +103,37 @@ testable class {
             expect(plan.entry.parameterTypes()[1].value()).toBe(units.firstOrNull({ _.identity.name == "Location" }).semanticType.value())
             expect(plan.parentCall.target.ownerType.value()).toBe(child.parentType.value())
             expect(plan.parentCall.target.optionalParameterCount).toBe(0)
+            expect(plan.parentCall.argumentValues().count).toBe(2)
+            expect(child.fieldUnits().map({ _.name })).toBe(["type"])
+        }
+    }
+
+    async test `implicit data child forwards to nonprimary synthesized parent storage`() {
+        let sources = ["data class Token extends Lexeme { visible Int type; }",
+            "data class Lexeme { visible String value; visible Location location; public construct(Bool flag) {} }",
+            "data class Location { visible Int line; }",
+            "class Reader { public read() -> Token { return Token(value: \"x\", type: 7, location: Location(3)); } }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:token:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("model", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let child = units.firstOrNull({ _.identity.name == "Token" })
+            let ctor = child.functionUnits().firstOrNull({ _.constructorFunction })
+            let plan = ctor.constructorPlan
+            expect(plan.entry.parameterNames()).toBe(["value", "location", "type"])
+            expect(plan.entry.optionalParameterCount).toBe(3)
+            expect(plan.entry.parameterTypes()[1].value()).toBe(units.firstOrNull({ _.identity.name == "Location" }).semanticType.value())
+            expect(plan.parentCall.target.ownerType.value()).toBe(child.parentType.value())
+            let parent = units.firstOrNull({ _.identity.name == "Lexeme" })
+            let entries = parent.functionUnits().filter({ _.constructorFunction })
+            expect(entries.first.constructorPlan.entry.parameterNames()).toBe(["flag"])
+            expect(plan.parentCall.target.identity.value).toBe(entries[1].constructorPlan.entry.identity.value)
             expect(plan.parentCall.argumentValues().count).toBe(2)
             expect(child.fieldUnits().map({ _.name })).toBe(["type"])
         }

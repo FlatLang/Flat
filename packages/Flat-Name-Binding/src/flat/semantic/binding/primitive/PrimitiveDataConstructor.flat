@@ -25,31 +25,47 @@ class {
         return index > 0 && index == parameters.count
     }
 
+    // The parser preserves the primary explicit entry and appends storage.
+    // Use its provenance, not overload order or an unrelated parameter list.
+    static storageEntry(PrimitiveClassSyntax owner) -> PrimitiveConstructorSyntax {
+        if (owner.constructorValue.implicitData) return owner.constructorValue
+        let storage = owner.constructorValues().firstOrNull({ _.implicitData })
+        if (storage && !owner.fieldValues().any((field) =>
+            field.visibleField && !field.staticField && !field.dataIgnoreRange && field.initializer)) return storage
+        return forwardsStorage(owner) ? owner.constructorValue : null
+    }
+
     public static expand(PrimitiveClassSyntax child, PrimitiveClassSyntax[] admitted,
         PrimitiveResolvedDeclarationContext? context = null) -> PrimitiveClassSyntax {
         let entry = child.constructorValue
-        if (!entry.implicitData || !child.parentName || entry.parentArgumentValues().isNotEmpty) return child
+        if (!child.parentName || !child.dataClass) return child
+        if (entry.implicitData && entry.parentArgumentValues().isNotEmpty) return child
+        if (!entry.implicitData && (child.abstractClass || child.constructorValues().any({ _.implicitData }))) return child
         var PrimitiveClassSyntax current = child
         var PrimitiveResolvedDeclarationContext scope = context
         let ancestors = PrimitiveClassSyntax[]
         while (current.parentName) {
             let name = current.parentName
             let parent = scope ? scope.classFor(scope.resolve(name, current.range)) : admitted.firstOrNull({ _.name == name })
-            if (!parent || (!parent.constructorValue.implicitData && !forwardsStorage(parent))) break
+            if (!parent) break
+            let storage = storageEntry(parent)
+            if (!storage) break
             // Applied parents need substituted input types, never the free names
             // from the generic declaration. Preserve their existing parent edge.
             if (parent.genericParameters().isNotEmpty) break
             if (ancestors.contains(parent) || parent == child) throw Exception("Cyclic data constructor inheritance")
+            if (!entry.implicitData && parent.fieldValues().any((field) =>
+                field.visibleField && !field.staticField && !field.dataIgnoreRange && field.initializer)) return child
             ancestors.add(parent)
-            if (!parent.constructorValue.implicitData || parent.constructorValue.parentArgumentValues().isNotEmpty) break
+            if (!storage.implicitData || storage.parentArgumentValues().isNotEmpty) break
             if (scope) scope = scope.scopeFor(scope.classIdentity(parent))
             current = parent
         }
         let inputs = PrimitiveFunctionParameterSyntax[]
         let arguments = PrimitiveExpressionSyntax[]
         for (owner in ancestors.reverse()) {
-            for (parameter in owner.constructorValue.parameterValues()) {
-                if (entry.parameterValues().any({ _.name == parameter.name }) || inputs.any({ _.name == parameter.name }))
+            for (parameter in storageEntry(owner).parameterValues()) {
+                if ((entry.implicitData && entry.parameterValues().any({ _.name == parameter.name })) || inputs.any({ _.name == parameter.name }))
                     throw Exception("Duplicate inherited data input '#{parameter.name}'")
                 inputs.add(PrimitiveFunctionParameterSyntax(parameter.range, parameter.typeName, parameter.name,
                     nativeArrayStorage: parameter.nativeArrayStorage, nativeScalarStorage: parameter.nativeScalarStorage))
@@ -57,13 +73,38 @@ class {
             }
         }
         if (inputs.isEmpty) return child
-        inputs.addAll(entry.parameterValues())
-        let expanded = PrimitiveConstructorSyntax(entry.range, inputs, entry.statements(), arguments,
-            implicitDefault: true, implicitData: true)
         let constructors = child.constructorValues()
-        constructors[0] = expanded
+        var PrimitiveConstructorSyntax primary = entry
+        if (entry.implicitData) {
+            inputs.addAll(entry.parameterValues())
+            primary = PrimitiveConstructorSyntax(entry.range, inputs, entry.statements(), arguments,
+                implicitDefault: true, implicitData: true)
+            constructors[0] = primary
+        } else {
+            // Only now is the inherited prefix known. Never repurpose an explicit
+            // signature, body or super call as the synthesized storage entry.
+            for (field in child.fieldValues()) {
+                if (field.visibleField && !field.staticField && !field.dataIgnoreRange) {
+                    if (field.initializer || inputs.any({ _.name == field.name })) return child
+                    inputs.add(PrimitiveFunctionParameterSyntax(field.range, field.typeName, field.name,
+                        nativeArrayStorage: field.nativeArrayStorage, nativeScalarStorage: field.nativeScalarStorage,
+                        initializesExistingField: true))
+                }
+            }
+            let names = inputs.map({ _.name })
+            let types = inputs.map({ _.typeName })
+            for (candidate in constructors) {
+                let parameters = candidate.parameterValues()
+                if (parameters.all({ names.contains(_.name) }) ||
+                    parameters.any((value) => value.visibleParameter || value.privateParameter)) return child
+                let required = parameters.filter({ !_.defaultValue })
+                if (required.count <= inputs.count && required.map({ _.typeName }) == types.take(required.count)) return child
+            }
+            constructors.add(PrimitiveConstructorSyntax(child.range, inputs, PrimitiveStatementSyntax[], arguments,
+                implicitDefault: true, implicitData: true))
+        }
         return PrimitiveClassSyntax(child.range, child.name, child.genericParameterName, child.parentName,
-            child.fieldValues(), expanded, child.methodValues(), child.implementedTypeNames(), child.abstractClass,
+            child.fieldValues(), primary, child.methodValues(), child.implementedTypeNames(), child.abstractClass,
             child.arrayOverrideValues(), constructors, child.parentType, child.extensionModifierRange,
             child.genericParameters(), child.enclosingPath, child.nestedClasses(), child.nestedPublicRange,
             child.nestedStaticRange, child.testableRange, child.tests(), child.suiteMembers(),

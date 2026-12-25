@@ -208,3 +208,91 @@ class Main {
         invalid = dict(sources, Derived='package probe\nclass Derived {}',
                        Main=sources['Main'].replace('let supplied = Derived()', 'let supplied = Base()'))
         self.check(invalid, 'type.primitive-conversion')
+
+    def test_derived_storage_after_explicit_overloads(self):
+        sources = {
+            'Parent': '''package model
+data class Parent {
+    visible Int id
+    public construct(Int id) { this.id = id }
+}
+''',
+            'Child': '''package model
+data class Child extends Parent {
+    visible Int code
+    public construct(Bool flag) {
+        super(10)
+        this.code = 11
+    }
+    public construct(String text) {
+        super(20)
+        this.code = 21
+    }
+}
+''',
+            'Main': '''package probe
+import model/Child
+class Main {
+    public static main(String[] args) {
+        let item = Child(code: 4, id: 3)
+        let pair = Child(5, 6)
+        let first = Child(flag: true)
+        let second = Child(text: "hi")
+        let a = item.id
+        let b = item.code
+        let c = pair.id
+        let d = pair.code
+        let e = first.id
+        let f = first.code
+        let g = second.id
+        let h = second.code
+        external js { console.log(#{a}, #{b}, #{c}, #{d}, #{e}, #{f}, #{g}, #{h}); }
+    }
+}
+''',
+        }
+        self.check(sources, expected='3 4 5 6 10 11 20 21\n')
+        for args, column, token in [('code: 4, ix: 3', 41, 32), ('code: true, id: 3', 44, 32),
+                                    ('1, false', 35, 28), ('1, 2, 3', 34, 30), ('flag: true, id: 3', 44, 32)]:
+            with self.subTest(args=args):
+                main = sources['Main'].replace('code: 4, id: 3', args)
+                self.check(dict(sources, Main=main), dict(startLine=5, startColumn=20, endLine=5,
+                                                          endColumn=column, startTokenIndex=22, endTokenIndex=token))
+
+        # An explicit subset of storage names or a positional prefix already
+        # occupies this entry. Check only the storage call, not the renamed flag.
+        main = sources['Main'].split('        let pair')[0] + '    }\n}\n'
+        for form in ('Bool id', 'Bool code', 'Int other', 'visible Bool flag'):
+            with self.subTest(form=form):
+                child = sources['Child'].replace('Bool flag', form)
+                self.check(dict(sources, Child=child, Main=main), dict(startLine=5, startColumn=20, endLine=5,
+                                                                       endColumn=41, startTokenIndex=22, endTokenIndex=32))
+
+    def test_parent_storage_is_not_the_first_constructor(self):
+        sources = {
+            'Parent': '''package model
+data class Parent {
+    visible Int id
+    public construct(Bool other) { this.id = 9 }
+}
+''',
+            'Child': 'package model\ndata class Child extends Parent { visible Int code }',
+            'Main': '''package probe
+import model/Child
+import model/Parent
+class Main {
+    public static main() {
+        let item = Child(code: 4, id: 3)
+        let pair = Child(5, 6)
+        let direct = Parent(other: true)
+        let a = item.id
+        let b = item.code
+        let c = pair.id
+        let d = pair.code
+        let e = direct.id
+        external js { console.log(#{a}, #{b}, #{c}, #{d}, #{e}); }
+    }
+}
+''',
+        }
+        self.check(sources, expected='3 4 5 6 9\n')
