@@ -140,11 +140,16 @@ class {
         )
     }
 
+    // Constructor stages remain in the bound type for allocation, but their
+    // display names never introduce or satisfy a source dispatch contract.
+    constructorStage(BoundFunctionUnit function) -> Bool =>
+        function.identity.declarationKind == "constructor-fields" ||
+        function.identity.declarationKind == "constructor-body"
+
     normalizeParent(BoundFunctionUnit[] functions) -> BoundFunctionUnit[] {
         let result = BoundFunctionUnit[]
         for (function in functions) {
-            if (function.identity.declarationKind == "constructor-fields" ||
-                function.identity.declarationKind == "constructor-body") {
+            if (constructorStage(function)) {
                 result.add(function)
                 continue
             }
@@ -168,8 +173,7 @@ class {
     ) -> BoundFunctionUnit[] {
         let result = BoundFunctionUnit[]
         for (function in functions) {
-            if (function.constructorFunction || function.identity.declarationKind == "constructor-fields" ||
-                function.identity.declarationKind == "constructor-body") {
+            if (function.constructorFunction || constructorStage(function)) {
                 result.add(copy(function, null))
                 continue
             }
@@ -376,6 +380,7 @@ class {
         BoundFunctionUnit target
     ) -> BoundFunctionUnit {
         for (function in functions) {
+            if (function.constructorFunction || constructorStage(function)) continue
             if (function.name == target.name &&
                 function.staticFunction == target.staticFunction &&
                 sameParameters(function.parameterValues(), target.parameterValues())) {
