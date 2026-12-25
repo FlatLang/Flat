@@ -196,6 +196,21 @@ class Main {
             self.check(main.replace('body: arg()', bad), model,
                        error=('type.call-no-match', "'mainUnit'", (9, 22, 9, 43 + len(bad))))
 
+    def test_mixed_array_preserves_promise(self):
+        main = '''package probe
+class Main {
+    public static main() { Main().run() }
+    async take(String[] items, Int gap = items.count, Int body = 0) -> Int { return gap + body; }
+    arg() -> Int { external js { console.log('body'); } return 3; }
+    run() {
+        let result = take(["text"], body: arg())$
+        external js { #{result}.then(n => console.log(n)); }
+    }
+}
+'''
+        for args, result in [('body: arg()', 4), ('gap: 7, body: arg()', 10), ('body: arg(), gap: 7', 10)]:
+            self.check(main.replace('body: arg()', args), expected=f'body\n{result}\n')
+
     def test_mixed_array_rejects_native_text_reference(self):
         main = '''package probe
 class Main {

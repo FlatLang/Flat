@@ -2794,18 +2794,21 @@ class {
                             checks.add(checked)
                             if (reordered || candidate.lazyParameters().isNotEmpty) {
                                 calls.add(namedLazyCall(value.range, checked, adaptText(owner, candidateReceiverType),
-                                    supplied, value.argumentValues().count, value.namedArgumentValues()))
+                                    supplied, value.argumentValues().count, value.namedArgumentValues(),
+                                    suppressAwait: value.suppressImplicitAwait))
                                 continue
                             }
                             let invocation = BoundCallExpression(value.range, checked.semanticType, checked.target,
-                                copyTarget ? null : (omitted ? retained : adaptText(owner, candidateReceiverType)), supplied, checked.argumentConversions())
+                                copyTarget ? null : (omitted ? retained : adaptText(owner, candidateReceiverType)),
+                                supplied, checked.argumentConversions(), suppressAwait: value.suppressImplicitAwait)
                             if (omitted) {
                                 statements.add(BoundReturnStatement(value.range, checked.semanticType, invocation,
                                     TypeConversions.classify(checked.semanticType, checked.semanticType)))
                                 let functionType = FunctionSemanticType(inputTypes, checked.semanticType, checked.target.asyncFunction)
                                 let lambda = BoundLambdaExpression(value.range, functionType, parameters,
                                     BoundReferenceExpression[], invocation, statements)
-                                calls.add(BoundFunctionInvocationExpression(value.range, lambda, functionType, inputs))
+                                calls.add(BoundFunctionInvocationExpression(value.range, lambda, functionType, inputs,
+                                    suppressAwait: value.suppressImplicitAwait))
                             } else calls.add(invocation)
                         }
                     }
