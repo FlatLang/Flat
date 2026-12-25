@@ -13,6 +13,65 @@ import flat/future
 
 /** Evidence is a report of observations, never a substitute for acceptance. */
 testable class {
+    async test `binding publication owns both identity paths and ordered candidate strings`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("Main.flat"), "revision")
+        let range = SourceRange(snapshot, 14, 15, Location(2, 51), Location(2, 58))
+        let firstCandidate = "Zed"
+        let candidates = [firstCandidate, "Alpha", "Zed"]
+        let original = BindingDiagnostic("binding.ambiguous", "missing",
+            SyntaxIslandIdentity(snapshot, "reference", 9), range, candidates)
+        let session = CompilerSession()
+        session.recordBindingDiagnostic(original)
+        session.finish()
+        let published = session.completion.get().bindingDiagnostic
+        expect(published.range).toBe(range)
+        expect(published.workIdentity).toBe(original.workIdentity)
+        original.code.chars[0] = 'x'
+        original.workIdentity.kind.chars[0] = 'x'
+        snapshot.revision.chars[0] = 'x'
+        firstCandidate.chars[0] = 'x'
+        candidates.add("extra")
+        expect(published.code).toBe("binding.ambiguous")
+        expect(published.workIdentity.value).toBe("Main.flat@revision:reference:9")
+        expect(published.range.snapshot.revision).toBe("revision")
+        expect(published.candidateValues.join(",")).toBe("Zed,Alpha,Zed")
+        published.name.chars[0] = 'x'
+        let publishedCandidate = published.candidateValues[1]
+        publishedCandidate.chars[0] = 'x'
+        published.range.snapshot.source.value.chars[0] = 'x'
+        expect(original.name).toBe("missing")
+        expect(candidates[1]).toBe("Alpha")
+        expect(snapshot.source.value).toBe("Main.flat")
+    }
+
+    async test `parser publication owns messages and snapshots with or without a range`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("Invalid.flat"), "revision")
+        let range = SourceRange(snapshot, 3, 7, Location(2, 4), Location(3, 9))
+        let original = ParserDiagnostic("syntax", "unexpected token", snapshot, range)
+        let session = CompilerSession()
+        session.recordParserDiagnostic(original)
+        session.finish()
+        let published = session.completion.get().parserDiagnostic
+        expect(published.range).toBe(range)
+        original.message.chars[0] = 'x'
+        snapshot.source.value.chars[0] = 'x'
+        expect(published.message).toBe("unexpected token")
+        expect(published.range.snapshot.source.value).toBe("Invalid.flat")
+        expect(published.snapshot.source.value).toBe("Invalid.flat")
+        published.code.chars[0] = 'x'
+        published.range.snapshot.revision.chars[0] = 'x'
+        expect(original.code).toBe("syntax")
+        expect(snapshot.revision).toBe("revision")
+
+        let other = CompilerSession()
+        other.recordParserDiagnostic(ParserDiagnostic("syntax", "no range", snapshot))
+        other.finish()
+        let unranged = other.completion.get().parserDiagnostic
+        expect(unranged.range == null).toBe(true)
+        unranged.snapshot.revision.chars[0] = 'x'
+        expect(snapshot.revision).toBe("revision")
+    }
+
     test `bounded workload failure preview cannot replace oversized canonical evidence`() {
         var String message = ""
         for (index in 0..5000) message += "x"

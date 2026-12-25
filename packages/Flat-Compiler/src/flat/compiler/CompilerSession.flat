@@ -1,5 +1,6 @@
 package flat/compiler
 
+import flat/compiler/models
 import flat/parser/ParserDiagnostic
 import flat/semantic/binding/BindingDiagnostic
 import flat/eventstream
@@ -34,9 +35,30 @@ class {
     var Int artifactCount
     var Int diagnosticCount
     var ParserDiagnostic? parserDiagnostic
-    protected recordParserDiagnostic(ParserDiagnostic diagnostic) { parserDiagnostic = diagnostic }
     var BindingDiagnostic? bindingDiagnostic
-    protected recordBindingDiagnostic(BindingDiagnostic diagnostic) { bindingDiagnostic = diagnostic }
+
+    // Session results must not expose syntax-owned String character storage.
+    static diagnosticSnapshot(SourceSnapshotIdentity snapshot) -> SourceSnapshotIdentity =>
+        SourceSnapshotIdentity(SourceIdentity(snapshot.source.value.concat("")), snapshot.revision.concat(""))
+
+    static diagnosticRange(SourceRange range, SourceSnapshotIdentity snapshot) -> SourceRange =>
+        SourceRange(snapshot, range.startTokenIndex, range.endTokenIndex,
+            Location(range.start.lineNumber, range.start.column), Location(range.end.lineNumber, range.end.column))
+
+    protected recordParserDiagnostic(ParserDiagnostic diagnostic) {
+        let snapshot = diagnosticSnapshot(diagnostic.snapshot)
+        parserDiagnostic = ParserDiagnostic(diagnostic.code.concat(""), diagnostic.message.concat(""), snapshot,
+            diagnostic.range ? diagnosticRange(diagnostic.range, snapshot) : null)
+    }
+
+    protected recordBindingDiagnostic(BindingDiagnostic diagnostic) {
+        let snapshot = diagnosticSnapshot(diagnostic.range.snapshot)
+        let work = diagnostic.workIdentity
+        bindingDiagnostic = BindingDiagnostic(diagnostic.code.concat(""), diagnostic.name.concat(""),
+            SyntaxIslandIdentity(snapshot, work.kind.concat(""), work.ordinal), diagnosticRange(diagnostic.range, snapshot),
+            diagnostic.candidateValues.map({ _.concat("") }))
+    }
+
     var String? terminalDiagnostic
     var Int packagePeakActiveReads
     var Int packagePeakRetainedReads
