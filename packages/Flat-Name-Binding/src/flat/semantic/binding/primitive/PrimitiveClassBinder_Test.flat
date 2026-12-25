@@ -1048,6 +1048,29 @@ testable class {
         }
     }
 
+    async test `implicit this result retains the instance receiver and rejects static methods`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:receiver-result"), "one")
+        let stream = Lexer().lex("class Box { step() -> this { let seen = 1; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let owner = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let method = owner.functionUnits().firstOrNull((unit) => unit.name == "step")
+        let body = method.statements()
+        Object statement = body.last
+        Object result = ((BoundReturnStatement)statement).value
+        let reference = (BoundReferenceExpression)result
+        expect(reference.name).toBe("this")
+        expect(reference.symbolIdentity.symbolKind).toBe("receiver")
+        expect(reference.symbolIdentity.declaration.value).toBe(owner.identity.value)
+        let invalid = Lexer().lex("class Box { static step() -> this { let seen = 1; } }")
+        invalid.emit("start")
+        let bad = PrimitiveClassParser().parse(invalid.consumeAll<Token>("data"), snapshot)
+        var String code = null
+        try { PrimitiveClassBinder().bind(bad, snapshot) }
+        catch (PrimitiveContextBindingException error) { code = error.diagnostic.code }
+        expect(code).toBe("binding.missing-receiver")
+    }
+
     async test `static initializers bind separate local scopes without an instance receiver`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:blocks"), "one")
         let stream = Lexer().lex("class Box { static { Int n = 1; } static { Int n = 2; } }")
