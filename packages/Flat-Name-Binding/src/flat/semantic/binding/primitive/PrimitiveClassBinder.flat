@@ -4822,12 +4822,21 @@ class {
         let strings = context.candidates("flat/String")
         if (strings.count != 1) return null
         let type = UserClassSemanticType(strings.first)
-        let nativeLeft = left.semanticType.value() == SemanticTypes.stringType().value() &&
-            right.semanticType.value() == type.value()
-        let nativeRight = right.semanticType.value() == SemanticTypes.stringType().value() &&
-            left.semanticType.value() == type.value()
+        let nullable = NullableSemanticType(type).value()
+        let nullableLeft = left.semanticType.value() == nullable
+        let nullableRight = right.semanticType.value() == nullable
+        let nativeLeft = left.semanticType.kind() == "string" &&
+            (right.semanticType.value() == type.value() || nullableRight)
+        let nativeRight = right.semanticType.kind() == "string" &&
+            (left.semanticType.value() == type.value() || nullableLeft)
         let declaredPair = left.semanticType.value() == type.value() && right.semanticType.value() == type.value()
         if (!nativeLeft && !nativeRight && !declaredPair) return null
+        let guarded = nullableLeft || nullableRight
+        if (guarded) {
+            let text = nativeLeft ? left : right
+            if (!text.class.isOfType(BoundLiteralExpression.class) &&
+                !text.class.isOfType(BoundInterpolatedStringExpression.class)) return null
+        }
         let candidates = callables.filter((candidate) => candidate.callableKind.value == "instance-method" &&
             candidate.name == "equals" && candidate.ownerType && candidate.ownerType.value() == type.value() &&
             candidate.parameterTypes().count == 1 && candidate.optionalParameterCount == 0 &&
@@ -4837,20 +4846,26 @@ class {
         let setup = BoundStatement[]
         var BoundExpression receiver = left
         var BoundExpression argument
-        if (nativeLeft) {
+        if (nativeLeft || guarded) {
+            // Safe calls skip arguments on absence. Equality must still evaluate
+            // both operands once, in source order, before testing the receiver.
             let owner = DeclarationIdentity(SyntaxIslandIdentity(range.snapshot, "text-equality", range.startTokenIndex),
                 "text-equality", "operands")
-            let wrapped = PrimitiveStringAdapter.wrap(left, type, context, callables, hierarchy)
-            let first = BoundReferenceExpression(range, type, "textLeft", SymbolIdentity(owner, "left"))
-            let second = BoundReferenceExpression(range, type, "textRight", SymbolIdentity(owner, "right"))
-            setup.add(BoundLocalDeclarationStatement(range, first, wrapped, TypeConversions.classify(type, type)))
-            setup.add(BoundLocalDeclarationStatement(range, second, right, TypeConversions.classify(type, type)))
-            receiver = second
-            argument = first
+            let a = nativeLeft ? PrimitiveStringAdapter.wrap(left, type, context, callables, hierarchy) : left
+            let b = nativeRight ? PrimitiveStringAdapter.wrap(right, type, context, callables, hierarchy) : right
+            let first = BoundReferenceExpression(range, a.semanticType, "textLeft", SymbolIdentity(owner, "left"))
+            let second = BoundReferenceExpression(range, b.semanticType, "textRight", SymbolIdentity(owner, "right"))
+            setup.add(BoundLocalDeclarationStatement(range, first, a, TypeConversions.classify(a.semanticType, a.semanticType)))
+            setup.add(BoundLocalDeclarationStatement(range, second, b, TypeConversions.classify(b.semanticType, b.semanticType)))
+            receiver = nativeLeft ? second : first
+            argument = nativeLeft ? first : second
         } else argument = nativeRight ? PrimitiveStringAdapter.wrap(right, type, context, callables, hierarchy) : right
         let call = PrimitiveStringAdapter.call("equals", candidates, receiver, [argument], context,
-            callables, hierarchy, callRange: range)
-        let result = operator == "!=" ? BoundUnaryExpression(range, SemanticTypes.boolType(), "!", call) : call
+            callables, hierarchy, safeAccess: guarded, callRange: range)
+        var BoundExpression equal = call
+        if (guarded) equal = BoundBinaryExpression(range, SemanticTypes.boolType(), "?:", call,
+            BoundLiteralExpression(range, SemanticTypes.boolType(), "false"))
+        let result = operator == "!=" ? BoundUnaryExpression(range, SemanticTypes.boolType(), "!", equal) : equal
         return setup.isEmpty ? result : BoundEvaluationExpression(range, result.semanticType, setup, result)
     }
 

@@ -1796,6 +1796,21 @@ testable class {
         expect(textReturn(differs.statements().first).value.expressionKind()).toBe("unary")
     }
 
+    async test `nullable canonical equality uses a safe call after both operands`() {
+        let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} public equals(String? other) -> Bool { return true; } }")]
+        sources.add(defaultSource("app", "Compare", "class Compare { public static check(String? input) -> Bool { return input == \"FlatLang\"; } }"))
+        let units = PrimitiveClassPartitionBinder().bindContexts(sources).typeUnits()
+        let owner = units.firstOrNull({ _.identity.name == "Compare" })
+        let method = owner.functionUnits().firstOrNull({ _.name == "check" })
+        let evaluation = (BoundEvaluationExpression)textReturn(method.statements().first).value
+        let fallback = (BoundBinaryExpression)evaluation.value
+        expect(fallback.operator).toBe("?:")
+        let call = textCall(fallback.left)
+        expect(call.safeAccess).toBe(true)
+        expect(call.target.name).toBe("equals")
+        expect(call.target.parameterTypes().first.kind()).toBe("nullable")
+    }
+
     async test `nullable text equality contract does not admit nullable receivers native references or wrong overloads`() {
         String[] declarations = [
             "public equals(String? other) -> Bool { return true; }",

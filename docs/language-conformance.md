@@ -579,6 +579,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: competing exact constructor cannot impose its array slot on a defaulted candidate
 - bind: primitive/PrimitiveCanonicalTextConversion: explicit unrelated Array cannot materialize a constructor literal
 - bind: primitive/PrimitiveCanonicalTextConversion: fresh text array arguments construct canonical elements in source order
+- bind: primitive/PrimitiveCanonicalTextConversion: nullable canonical equality uses a safe call after both operands
 - bind: primitive/PrimitiveCanonicalTextConversion: canonical String match saves its selector and dispatches equality for each label
 - bind: primitive/PrimitiveCanonicalTextConversion: named data constructor adapts text by inherited slot across an omitted default
 - bind: primitive/PrimitiveCanonicalTextConversion: generic block callback joins early interpolation with declared String

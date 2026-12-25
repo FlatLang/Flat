@@ -157,6 +157,61 @@ BLOCK    }
                    support=model)
         self.check(main.replace('BLOCK', visit), support=model, expected='visit\n')
 
+    def test_nullable_text_equality(self):
+        text = """package flat
+class String {
+    visible native String data
+    public construct(native String value) { data = value }
+    public equals(String other) -> Bool {
+        var Bool same = false
+        external { #{same} = #{data} === #{other.data}; }
+        return same
+    }
+    public equals(String? other) -> Bool => false
+}
+"""
+        main = """package probe
+class Main {
+    public static read(String? input) -> String? {
+        external { console.log('read'); }
+        return input
+    }
+    public static mark() -> Int {
+        external { console.log('mark'); }
+        return 7
+    }
+    public static compare(String? input) {
+        let a = input == "7"
+        let b = "7" != input
+        let c = read(input) != "#{mark()}"
+        let d = "#{mark()}" == read(input)
+        external { console.log(#{a}, #{b}, #{c}, #{d}); }
+    }
+    public static main() {
+        compare(null)
+        compare("7")
+        compare("other")
+    }
+}
+"""
+        trace = 'read\nmark\nmark\nread\n'
+        miss = trace + 'false true true false\n'
+        self.check(main, support=text, expected=miss + trace + 'true false false true\n' + miss)
+
+        invalid = """package probe
+class Main {
+    public static check(String? input, native String raw) -> Bool {
+        if (EXPR) return true
+        return false
+    }
+    public static main() {}
+}
+"""
+        for expr in ['input == raw', 'raw != input', 'input == "7"', '"7" != input']:
+            library = text if 'raw' in expr else text.replace('package flat', 'package probe')
+            self.check(invalid.replace('EXPR', expr), ('type.binary', 'nullable:class:', (4, 13, 4, 25), (22, 25)),
+                       support=library)
+
     def test_named_extension_direction(self):
         main = """package probe
 import lib/Scan
