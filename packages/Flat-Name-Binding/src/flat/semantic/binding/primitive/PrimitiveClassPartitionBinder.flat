@@ -1405,7 +1405,7 @@ class {
         let open = implementedName.indexOf("<", defaultReturnValue: -1)
         let name = open < 0 ? implementedName : implementedName.substring(0, open)
         let identity = context ? context.resolve(name, syntax.range) : null
-        let contract = context ? context.interfaceFor(identity) : interfaces.firstOrNull({ _.name == name })
+        let contract = context && identity ? context.interfaceFor(identity) : interfaces.firstOrNull({ _.name == name })
         if (!contract) return
         let contractIdentity = identity ?: DeclarationIdentity(
             SyntaxIslandIdentity(contract.range.snapshot, "interface", contract.range.startTokenIndex), "interface", contract.name)
@@ -1418,7 +1418,7 @@ class {
         }
         let parameters = contract.genericParameterNames()
         if (parameters.count != arguments.count) throw Exception("Trait storage generic arity mismatch")
-        let application = contractIdentity.value + "<" + arguments.join(",") + ">"
+        var String application = ""
         for (member in contract.methodValues()) {
             // Only a property without a declaration body or method signature
             // supplies implicit storage. Explicit implementations take priority.
@@ -1429,6 +1429,14 @@ class {
                         (slot.visibleParameter || slot.privateParameter)))) continue
             if (!member.storageProperty && (member.defaultValue || member.parameterTypeNames().isNotEmpty ||
                 member.declaration() != null)) continue
+            // Resolve only storage-bearing edges. Compare the original semantic application,
+            // not the transported argument spellings or the widened field type.
+            if (application.isEmpty) {
+                let declaration = UserClassSemanticType(contractIdentity)
+                let types = SemanticType[]
+                for (argument in arguments) types.add(resolver.resolveAt(argument, syntax.range))
+                application = types.isEmpty ? declaration.value() : GenericInstanceSemanticType(declaration, types).value()
+            }
             let existing = fields.firstOrNull({ _.name == member.name })
             if (existing) {
                 if (existing.range.snapshot.value == member.range.snapshot.value &&

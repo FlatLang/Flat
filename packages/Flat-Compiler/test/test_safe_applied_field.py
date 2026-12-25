@@ -37,15 +37,21 @@ class Main { public static main() {
 
 
 class SafeAppliedField(unittest.TestCase):
-    def check(self, main, pair=PAIR, error=None, span=(39, 58, 36, 42), line=4, output='42 true\n'):
+    def check(self, main, pair=PAIR, error=None, span=(39, 58, 36, 42), line=4, output='42 true\n', extra=(), message=None):
         with tempfile.TemporaryDirectory() as tmp:
             src, model = Path(tmp, 'Main.flat'), Path(tmp, 'Pair.flat')
             src.write_text(main)
             model.write_text(pair)
-            for first, second in ((src, model), (model, src)):
+            files = [src, model]
+            for name, contents in extra:
+                path = Path(tmp, name)
+                path.write_text(contents)
+                files.append(path)
+            for order in (files, files[::-1]):
+                first = order[0]
                 with self.subTest(first=first.name, error=error):
                     out = first.with_suffix('.js')
-                    run = subprocess.run(['node', CLI, first, second, '-target', 'es6', '-main',
+                    run = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main',
                                           'probe/Main', '-o', out], cwd=tmp, text=True, capture_output=True, timeout=90)
                     log = run.stdout + run.stderr
                     if not error:
@@ -58,6 +64,8 @@ class SafeAppliedField(unittest.TestCase):
                     self.assertTrue(report['complete'])
                     record, = report['records']
                     self.assertEqual(record['code'], error)
+                    if message is not None:
+                        self.assertEqual(record['message'], message)
                     self.assertEqual(Path(record['source']).resolve(), src.resolve())
                     start, end, i, j = span
                     self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=start,
@@ -314,3 +322,30 @@ class Main { public static main() {
 '''
         for parents in ('Slots, Other', 'Other, Slots'):
             self.check(main.replace('Slots, Other', parents), contract, output='0 0 7 9\n')
+
+    def test_trait_storage_application_identity(self):
+        base = 'package common\nimport left/Array\ntrait Base<E> { visible E first }\n'
+        main = '''package probe
+import a/L
+import b/R
+import left/Array
+class C implements L, R {}
+class Main { public static main() {
+    let v = C().first
+    external { console.log(#{v}); }
+} }
+'''
+        models = [('Entry.flat', 'package left\nclass Entry {}\n'),
+                  ('Right.flat', 'package right\nclass Entry {}\n'),
+                  ('Array.flat', 'package left\nclass Array<E> {}\n')]
+        left = 'package a\nimport common/Base\nimport left/Entry\nimport left/Array\ntrait L implements Base<Entry> {}\n'
+        right = 'package b\nimport common/Base\nimport left\ntrait R implements Base<Entry> {}\n'
+        for parents in ('L, R', 'R, L'):
+            source = main.replace('L, R', parents)
+            self.check(source, base, output='null\n', extra=models + [('L.flat', left), ('R.flat', right)])
+            self.check(source, base, output='null\n', extra=models + [
+                ('L.flat', left.replace('Base<Entry>', 'Base<Entry[]>')),
+                ('R.flat', right.replace('Base<Entry>', 'Base<Array<Entry>>'))])
+            self.check(source, base, error='binding.ambiguous-member', message="Ambiguous trait storage 'first'",
+                       line=5, span=(1, 27, 14, 22), extra=models + [
+                           ('L.flat', left), ('R.flat', right.replace('import left', 'import right/Entry'))])

@@ -2167,6 +2167,44 @@ testable class {
         }
     }
 
+    async test `trait storage deduplicates imported and qualified applications`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:storage-diamond"), "one")
+        let stream = Lexer().lex("trait Base<E> { visible E first }")
+        stream.emit("start")
+        let base = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let leftStream = Lexer().lex("trait Left implements Base<Entry> {}")
+        leftStream.emit("start")
+        let left = PrimitiveInterfaceParser().parse(leftStream.consumeAll<Token>("data"), snapshot, 100)
+        let rightStream = Lexer().lex("trait Right implements Base<Entry> {}")
+        rightStream.emit("start")
+        let parsed = PrimitiveInterfaceParser().parse(rightStream.consumeAll<Token>("data"), snapshot, 150)
+        let right = PrimitiveInterfaceSyntax(parsed.range, parsed.name, parsed.genericParameterName,
+            parsed.methodValues(), parentTypes: ["probe/Base<model/Entry>"])
+        let entrySnapshot = SourceSnapshotIdentity(SourceIdentity("memory:storage-entry"), "one")
+        let entryStream = Lexer().lex("class Entry {}")
+        entryStream.emit("start")
+        let entry = PrimitiveClassParser().parse(entryStream.consumeAll<Token>("data"), entrySnapshot)
+        let model = PrimitiveSourceBindingContext("model", entrySnapshot, [entry])
+        let sources = ["class Bag implements Left, Right {}", "class Bag implements Right, Left {}"]
+        for (source in sources) {
+            let tokens = Lexer().lex(source)
+            tokens.emit("start")
+            let bag = PrimitiveClassParser().parse(tokens.consumeAll<Token>("data"), snapshot, 200)
+            let consumer = PrimitiveSourceBindingContext("probe", snapshot, [bag], [base, left, right],
+                [PrimitiveBindingImport("model/Entry", bag.range)])
+            let contexts = [consumer, model]
+            for (mode in 0..2) {
+                let inputs = mode == 0 ? contexts : contexts.reverse()
+                let units = PrimitiveClassPartitionBinder().bindContexts(inputs).typeUnits()
+                let owner = units.firstOrNull({ _.identity.name == "Bag" })
+                if (!owner) throw Exception("Missing storage owner")
+                expect(owner.fieldUnits().count).toBe(1)
+                expect(owner.fieldUnits().first.name).toBe("first")
+                expect(owner.fieldUnits().first.semanticType.kind()).toBe("nullable")
+            }
+        }
+    }
+
     async test `trait storage distinguishes user classes from scalar defaults and keeps overloads`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-storage-types"), "one")
         let stream = Lexer().lex("trait Storage<E> { visible E value visible Int count visible var Int item }")
@@ -2181,8 +2219,12 @@ testable class {
         }
         let result = PrimitiveClassPartitionBinder().bindContexts([
             PrimitiveSourceBindingContext("flat", snapshot, syntaxes, [contract])]).typeUnits().last
-        expect(result.fieldUnits().firstOrNull({ _.name == "value" }).semanticType.kind()).toBe("nullable")
-        expect(result.fieldUnits().firstOrNull({ _.name == "count" }).semanticType.value()).toBe(SemanticTypes.intType().value())
+        let valueField = result.fieldUnits().firstOrNull({ _.name == "value" })
+        if (!valueField) throw Exception("Missing reference storage")
+        let countField = result.fieldUnits().firstOrNull({ _.name == "count" })
+        if (!countField) throw Exception("Missing scalar storage")
+        expect(valueField.semanticType.kind()).toBe("nullable")
+        expect(countField.semanticType.value()).toBe(SemanticTypes.intType().value())
         expect(result.fieldUnits().any((field) => field.name == "item" && field.mutableField)).toBe(true)
     }
 
