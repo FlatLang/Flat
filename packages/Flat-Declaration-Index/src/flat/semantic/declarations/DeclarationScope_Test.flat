@@ -177,6 +177,30 @@ testable class {
         expect(((FoundDeclaration)result).symbol).toBe(defaultSymbol)
     }
 
+    async test `cache hits preserve package source and pending lookup ownership`() {
+        let index = DeclarationIndex()
+        let owner = index.package("flat/test")
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:first"), "revision:1")
+        let source = owner.source(snapshot)
+        expect(Object.referenceEquals(index.package("flat/test"), owner)).toBe(true)
+        expect(Object.referenceEquals(owner.source(snapshot), source)).toBe(true)
+        expect(index.packageCount).toBe(1)
+        expect(owner.sourceCount).toBe(1)
+        let other = index.package("flat/other")
+        expect(Object.referenceEquals(other.source(snapshot), source)).toBe(false)
+        expect(index.packageCount).toBe(2)
+
+        let first = index.lookup("flat/test", "Missing")
+        let second = index.lookup("flat/test", "Missing")
+        expect(owner.scope.pendingLookupCount).toBe(2)
+        expect(first.completed).toBe(false)
+        expect(second.completed).toBe(false)
+        owner.seal()
+        expect(first.completed).toBe(true)
+        expect(second.completed).toBe(true)
+        expect(owner.scope.pendingLookupCount).toBe(0)
+    }
+
     async test `package and source partitions progress independently`() {
         let index = DeclarationIndex()
         let firstSnapshot = SourceSnapshotIdentity(SourceIdentity("memory:first"), "revision:1")
