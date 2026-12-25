@@ -55,6 +55,60 @@ class StaticPropertyDefault(unittest.TestCase):
                     self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
                                      error[2])
 
+    def test_reference_default_dispatch(self):
+        model = '''package probe
+class Base { public value() -> Int => 1 }
+class Child extends Base { override public value() -> Int => 2 }
+class Other {}
+class Factory {
+    public static make() -> Child { external js { console.log('make'); } return Child(); }
+    public static other() => Other()
+    public static base() => Base()
+    public static missing() -> Child? => null
+}
+'''
+        main = '''package probe
+class Main {
+    read(Base item = Factory.make()) -> Int { return item.value(); }
+    public static main() {
+        let owner = Main()
+        let a = owner.read()
+        let b = owner.read(Base())
+        external js { console.log(#{a}, #{b}); }
+    }
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            src, ext = Path(tmp) / 'Main.flat', Path(tmp) / 'Factory.flat'
+            ext.write_text(model)
+            for case, parameter, factory in [('upcast', 'Base', 'make'), ('unrelated', 'Base', 'other'),
+                                             ('downcast', 'Child', 'base'), ('nullable', 'Base', 'missing')]:
+                source = main.replace('Base item', parameter + ' item').replace('Factory.make', 'Factory.' + factory)
+                src.write_text(source.replace('owner.read(Base())', f'owner.read({parameter}())'))
+                for i, files in enumerate(((src, ext), (ext, src))):
+                    with self.subTest(case=case, first=files[0].name):
+                        out = Path(tmp) / f'{case}{i}.js'
+                        run = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main',
+                                              '-o', out], cwd=tmp, text=True, capture_output=True, timeout=60)
+                        log = run.stdout + run.stderr
+                        if case == 'upcast':
+                            self.assertEqual(run.returncode, 0, log[-900:])
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
+                                             'make\n2 1\n')
+                        else:
+                            self.assertNotEqual(run.returncode, 0)
+                            self.assertFalse(out.exists())
+                            report, = (json.loads(row) for row in log.splitlines()
+                                       if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                            self.assertEqual(report['diagnosticCount'], 1)
+                            failure = report['terminalFailure']
+                            self.assertIn('Method Main.read token 5:', failure)
+                            actual = {'unrelated': 'Other', 'downcast': 'Base', 'nullable': 'Child'}[case]
+                            self.assertIn(f":class:{actual}' cannot convert to '", failure)
+                            self.assertIn(f":class:{parameter}'", failure)
+                            if case == 'nullable':
+                                self.assertIn("'nullable:class:", failure)
+
     def test_default(self):
         self.check()
 

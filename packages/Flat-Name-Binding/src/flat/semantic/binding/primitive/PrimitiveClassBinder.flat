@@ -1834,6 +1834,10 @@ class {
                     defaultValue.semanticType, type,
                     explicit: defaultValue.semanticType.kind() != "nullable" || type.kind() == "nullable"
                 )
+                // A default is not a cast. Preserve existing scalar conversions,
+                // but only consult inheritance for implicit assignment evidence.
+                if (!conversion.applicable && typeHierarchy) conversion = TypeConversions.classify(
+                    defaultValue.semanticType, type, false, typeHierarchy)
                 if (!conversion.applicable) throw Exception(
                     "Primitive expression '#{defaultValue.semanticType.value()}' cannot convert to '#{type.value()}'"
                 )

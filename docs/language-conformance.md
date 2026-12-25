@@ -586,6 +586,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: structured qualified static calls construct source text after a local argument
 - README: Member reads in structured array arguments
 - bind: primitive/PrimitiveCanonicalTextConversion: Object text default uses checked canonical upcast
+- bind: primitive/PrimitiveCanonicalTextConversion: qualified factory default retains a proven reference upcast
 - bind: primitive/PrimitiveCanonicalTextConversion: constructor default retains qualified static storage
 - bind: primitive/PrimitiveClassPartitionBinder: inferred forwarder selects typed optional overload
 - bind: primitive/PrimitiveCanonicalTextConversion: implicit instance calls construct source text

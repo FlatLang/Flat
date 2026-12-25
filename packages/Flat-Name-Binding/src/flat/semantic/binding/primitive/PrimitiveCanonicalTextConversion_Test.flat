@@ -202,6 +202,24 @@ testable class {
         }
     }
 
+    async test `qualified factory default retains a proven reference upcast`() {
+        let sources = [defaultSource("probe", "Base", "class Base { public value() -> Int => 1 }"),
+            defaultSource("probe", "Child", "class Child extends Base { override public value() -> Int => 2 }"),
+            defaultSource("probe", "Factory", "class Factory { public static make() => Child() }"),
+            defaultSource("probe", "Owner", "class Owner { read(Base item = Factory.make()) -> Int { return item.value(); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Owner" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "read" })
+            Object source = method.parameterValues().first.defaultValue
+            BoundConversionExpression converted = (BoundConversionExpression)source
+            expect(converted.conversion.conversionKind).toBe("reference-upcast")
+            expect(converted.conversion.implicit).toBe(true)
+            expect(converted.semanticType.value()).toBe(method.parameterValues().first.semanticType.value())
+            expect(converted.value.semanticType.value()).toBe(units.firstOrNull({ _.identity.name == "Child" }).semanticType.value())
+        }
+    }
+
     async test `constructor default retains qualified static storage`() {
         let sources = [defaultSource("flat", "Defaults", "class Defaults { public static Int width = 80 }"),
             defaultSource("flat", "Stream", "class Stream { public construct(public Int width = Defaults.width) {} }")]
