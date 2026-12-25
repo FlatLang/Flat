@@ -1157,6 +1157,8 @@ testable class {
             "public class Item<T> extends Base<List<T[]>>",
             "static class Item<T> extends Base<List<T[]>>",
             "public static class Item<T> extends Base<List<T>>",
+            "public static class Item<T> extends Base<List<U[]>>",
+            "public static class Item<T> extends Base<List<T[], T>>",
             "public static class Item<T> extends Different<List<T[]>>",
             "public static class Item<T> extends Base<List<T[]>> implements Extra"]
         for (header in headers) {

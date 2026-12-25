@@ -104,12 +104,14 @@ data class {
     }
 
     sameType(PrimitiveTypeReferenceSyntax? left, PrimitiveTypeReferenceSyntax? right) -> Bool {
-        if (left == null) return right == null
-        if (right == null) return false
-        if (left.name != right.name || left.arrayDimensions != right.arrayDimensions ||
-            left.nullableType != right.nullableType) return false
-        let first = left.typeArguments()
-        let second = right.typeArguments()
+        let lhs = left
+        let rhs = right
+        if (lhs == null) return rhs == null
+        if (rhs == null) return false
+        if (lhs.name != rhs.name || lhs.arrayDimensions != rhs.arrayDimensions ||
+            lhs.nullableType != rhs.nullableType) return false
+        let first = lhs.typeArguments()
+        let second = rhs.typeArguments()
         if (first.count != second.count) return false
         var Int index
         while (index < first.count) {
