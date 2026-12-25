@@ -42,9 +42,14 @@ class GroupContext(unittest.TestCase):
     def test_invalid_elements(self):
         for item, code, end, stop in [('Other()', 'type.array-element-conversion', 57, 30),
                                       ('null', 'type.array-element-conversion', 54, 28),
+                                      ('Single()', 'binding.reified-argument', 58, 30),
                                       ('Single<Other>()', 'binding.class-bound', 65, 33)]:
             source = MAIN.replace('Group<Node>([Single<Node>()], repeat: true)', item)
             self.check(source, self.deps, error=(code, 4, 50, end, 27, stop))
+
+    def test_other_slot_must_still_match(self):
+        source = MAIN.replace('])\n        let n', '], 1)\n        let n')
+        self.check(source, self.deps, error=('type.call-no-match', 4, 21, 98, 14, 49))
 
     def test_existing_array_is_invariant(self):
         source = MAIN.replace('let group', 'let items = [Single<Node>()]\n        let group')
