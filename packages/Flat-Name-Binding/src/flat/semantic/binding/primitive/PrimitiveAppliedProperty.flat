@@ -26,8 +26,9 @@ class {
                     candidate.name == access.memberName &&
                     candidate.canonicalOwner().value == owner.declarationType.declarationIdentity.value)
                 let identity = owner.declarationType.declarationIdentity
-                var PrimitiveClassSyntax? syntax = null
-                if (access.safeAccess && context && !field) syntax = context.classFor(identity)
+                var PrimitiveClassSyntax? resolvedSyntax = null
+                if (access.safeAccess && context && !field) resolvedSyntax = context.classFor(identity)
+                let syntax = resolvedSyntax
                 let externalRead = !lexicalOwner || lexicalOwner.declarationIdentity.value != identity.value
                 var Bool inaccessible
                 var Bool ordinary

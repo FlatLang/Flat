@@ -14,7 +14,7 @@ class Owner { public construct(visible Type declarationType) {} }
 class Origin { visible Int ordinal => 0 visible Int startTokenIndex => 0 visible Kind snapshot => Kind() }
 class Declaration { visible Origin syntaxIdentity => Origin() }
 class Method { visible Origin range => Origin() visible Bool publicMethod => true visible Bool propertyGetter => true }
-class Syntax { public methodValues() -> Method[] => [Method()] }
+class PrimitiveClassSyntax { public methodValues() -> Method[] => [Method()] }
 class Kind { visible Declaration declaration => Declaration() visible String value => "instance-method" }
 class Access { visible String memberName => "ready" }
 class Inputs { visible Bool isEmpty => true }
@@ -39,7 +39,7 @@ class Main {
         let externalRead = true
         var Bool inaccessible = false
         var Bool ordinary = false
-        let syntax = Syntax()
+        let syntax = PrimitiveClassSyntax()
         PREDICATE
         return getter != null
     }
@@ -55,6 +55,26 @@ class Main {
 
 
 class AppliedProperty(unittest.TestCase):
+    def test_optional_syntax(self):
+        import test_guard_write
+
+        text = PROPERTY.read_text()
+        setup = text.split('let identity = owner.declarationType.declarationIdentity', 1)[1].split('let externalRead', 1)[0]
+        predicate = text[text.index('var CallableSignature? property'):text.index('if (selected &&')].strip()
+        model = MODEL.replace('class Access {', 'class Access { visible Bool safeAccess => true') + '''
+class Context {
+    public classFor(Int identity) -> PrimitiveClassSyntax? {
+        external js { console.log("lookup"); }
+        return PrimitiveClassSyntax()
+    }
+}
+'''
+        main = MAIN.replace('Access access)', 'Access access, Context? context = null)')
+        main = main.replace('let syntax = PrimitiveClassSyntax()', 'let identity = 7' + setup).replace('PREDICATE', predicate)
+        main = main.replace('let hit =', '''let checked = matches([CallableSignature(Type(7))], owner, Access(), Context())
+        let hit =''').replace('console.log(#{hit}', 'console.log(#{checked}, #{hit}')
+        test_guard_write.GuardWrite.check(self, main, support=model, expected='lookup\ntrue true false false\n')
+
     def test_owner(self):
         text = PROPERTY.read_text()
         predicate = text[text.index('var CallableSignature? property'):text.index('if (selected &&')].strip()
