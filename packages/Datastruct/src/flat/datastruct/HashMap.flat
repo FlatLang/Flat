@@ -9,19 +9,17 @@ class HashMap<K, V> implements List<Pair<K, V>> {
 
     visible var Int count
 
-    this[K key] -> V {
+    this[K key] -> V? {
         get {
             return key ? getPair(key)?.value : null
         }
 
-        set {
-            if (!key) return null
-
-            remove(key)
-
-            getBucket(key).add(Pair<K, V>(key, value))
-
-            count++
+        set(V value) {
+            if (key) {
+                remove(key)
+                getBucket(key).add(Pair<K, V>(key, value))
+                count++
+            }
         }
     }
 
@@ -61,17 +59,14 @@ class HashMap<K, V> implements List<Pair<K, V>> {
     public addAll(List<Pair<K, V>> pairs) => pairs.forEach({ add(_) })
     public addAll(HashMap<K, V> map) => map.entries.forEach({ add(_) })
 
-    public getOrDefault(K key, defaultValue() -> V) -> V => containsKey(key) ? this[key] : add(key, defaultValue())
-    public getAndRemove(K key) -> V {
-        if (containsKey(key)) {
-            let value = this[key]
-            remove(key)
-
-            return value
-        } else {
-            return null
+    public getOrDefault(K key, defaultValue() -> V) -> V {
+        if (key) {
+            let pair = getPair(key)
+            if (pair) return pair.value
         }
+        return add(key, defaultValue())
     }
+    public getAndRemove(K key) -> V? => remove(key)
 
     override public toArray() -> Pair<K, V>[] => map({ _ })
 

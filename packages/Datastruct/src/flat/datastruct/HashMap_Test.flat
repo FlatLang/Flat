@@ -25,6 +25,22 @@ testable class {
         expect(map["absent"] == null).toBe(true)
     }
 
+    test `checked lookup and removal distinguish absence from a stored zero`() {
+        let map = HashMap<String, Int>()
+        map["a"] = 0
+        let Int? hit = map["a"]
+        let Int? miss = map["b"]
+        expect(hit).toBe(0)
+        expect(miss == null).toBe(true)
+        expect(map.getOrDefault("a", { 9 })).toBe(0)
+        expect(map.getOrDefault("b", { 7 })).toBe(7)
+        expect(map["b"]).toBe(7)
+        let Int? removed = map.getAndRemove("a")
+        let Int? absent = map.getAndRemove("a")
+        expect(removed).toBe(0)
+        expect(absent == null).toBe(true)
+    }
+
     test `array snapshot retains both applied pair arguments`() {
         let map = HashMap<String, Int>()
         map.add("first", 7)
