@@ -59,6 +59,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Classes, inheritance, traits and interfaces
 
+- parse: PrimitiveClassParser: class syntax rejects mismatched array and nullable parent references
 - parse: PrimitiveClassParser: nullable indexed result retains suffix
 - parse: PrimitiveClassParser: consecutive getters retain array headers and separate defaults
 - parse: PrimitiveClassParser: missing getter value reports the next array header
