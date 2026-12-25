@@ -14,11 +14,10 @@ class {
     }
 
     public package(String name) -> PackageDeclarationPartition {
-        var partition = packages[name]
-        if (!partition) {
-            partition = PackageDeclarationPartition(PackageIdentity(projectValue, name))
-            packages[name] = partition
-        }
+        let existing = packages[name]
+        if (existing) return existing
+        let partition = PackageDeclarationPartition(PackageIdentity(projectValue, name))
+        packages[name] = partition
         return partition
     }
 

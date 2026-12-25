@@ -15,11 +15,11 @@ class {
     }
 
     public source(SourceSnapshotIdentity snapshot) -> SourceDeclarationPartition {
-        var partition = sources[snapshot.value]
-        if (!partition) {
-            partition = SourceDeclarationPartition(snapshot)
-            sources[snapshot.value] = partition
-        }
+        let key = snapshot.value
+        let existing = sources[key]
+        if (existing) return existing
+        let partition = SourceDeclarationPartition(snapshot)
+        sources[key] = partition
         return partition
     }
 

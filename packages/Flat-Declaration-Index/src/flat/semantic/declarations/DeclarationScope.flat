@@ -64,12 +64,14 @@ class {
         PendingDeclarationLookup completion
     ) {
         if (!sealed) {
-            var waiters = pending[name]
-            if (!waiters) {
-                waiters = PendingDeclarationLookups()
+            let existing = pending[name]
+            if (existing) {
+                existing.add(completion)
+            } else {
+                let waiters = PendingDeclarationLookups()
                 pending[name] = waiters
+                waiters.add(completion)
             }
-            waiters.add(completion)
             pendingCount++
         } else if (let symbol = symbols[name]) {
             completion.complete(FoundDeclaration(symbol))
