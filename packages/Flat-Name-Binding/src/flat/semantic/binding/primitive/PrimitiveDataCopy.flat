@@ -34,8 +34,12 @@ class {
         PrimitiveResolvedDeclarationContext context, String[] supported, String[] excluded) -> PrimitiveClassSyntax {
         if (!owner.dataClass || owner.genericParameters().isNotEmpty) return owner
         var PrimitiveClassSyntax root = owner
-        if (owner.parentName) root = context.classFor(context.resolve(owner.parentName, owner.range))
-        if (!root || !root.dataClass || !root.abstractClass || root.parentName || root.genericParameters().isNotEmpty ||
+        if (owner.parentName) {
+            let parent = context.classFor(context.resolve(owner.parentName, owner.range))
+            if (!parent) return owner
+            root = parent
+        }
+        if (!root.dataClass || !root.abstractClass || root.parentName || root.genericParameters().isNotEmpty ||
             !root.constructorValue.implicitData || root.constructorValue.parameterValues().isNotEmpty ||
             root.methodValues().any({ _.name == "copy" })) return owner
         let rootId = context.classIdentity(root).value

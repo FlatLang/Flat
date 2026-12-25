@@ -71,6 +71,9 @@ testable class {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
             let root = units.firstOrNull({ _.identity.name == "Entry" }).functionUnits().firstOrNull({ _.name == "copy" })
             expect(root.abstractFunction).toBe(true)
+            let parsed = units.firstOrNull({ _.identity.name == "Remote" })
+            let hidden = parsed.fieldUnits().firstOrNull({ _.name == "enabled" })
+            expect(hidden.initializer != null).toBe(true)
             for (unit in units.filter((item) => item.identity.name == "Remote" || item.identity.name == "Path")) {
                 let method = unit.functionUnits().firstOrNull({ _.name == "copy" })
                 expect(method.dispatchIdentity).toBe(root.identity.value)

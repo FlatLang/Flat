@@ -389,10 +389,17 @@ class {
         }
         for (parameter in fieldParameters) {
             if (fieldSyntaxValues.none({ _.name == parameter.name })) {
+                let promotedType = nullableConstructorFieldType(parameter)
+                // A data storage entry skips private promotion. Initialize the
+                // slot to its storage default, not the parser argument default.
+                var BoundExpression initial
+                if (syntax.dataClass && parameter.privateParameter && promotedType.kind() == "primitive" &&
+                    syntax.constructorValues().any((entry) => entry.parameterValues().none({ _.name == parameter.name }))) {
+                    initial = storageDefault(parameter.range, promotedType)
+                }
                 fields.add(BoundFieldUnit(
                     parameter.name, PrimitiveFieldIdentity.create(typeIdentity, parameter.name, parameter.range),
-                    nullableConstructorFieldType(parameter),
-                    parameter.range, parameter.visibleParameter, mutableField: parameter.mutablePromotedField,
+                    promotedType, parameter.range, parameter.visibleParameter, initial, mutableField: parameter.mutablePromotedField,
                     nativeArrayStorage: parameter.nativeArrayStorage, ownerIdentity: typeIdentity))
                 fieldIndex++
             }

@@ -838,6 +838,51 @@ class Main {
         self.check(unsafe, ('binding.constructor-before-base', 'uninitialized receiver',
                             (4, 31, 4, 38), (20, 21)), support=item)
 
+    def test_virtual_copy_storage_and_private_defaults(self):
+        main = '''package probe
+class Main {
+    public static duplicate(Item value) -> Item => value.copy()
+    public static main(String[] args) {
+        let box = Box()
+        let original = Remote(box)
+        let next = duplicate(original)
+        let key = next.id()
+        let old = original.state()
+        let fresh = next.state()
+        let cache = next.cache()
+        let stored = next.ref()
+        external js { console.log(#{key}, #{old}, #{fresh}, #{cache}, #{stored} === #{box}, #{next} !== #{original}); }
+    }
+}
+'''
+        item = '''package probe
+abstract data class Item {
+    public abstract id() -> Int
+    public abstract state() -> Bool
+    public abstract cache() -> Int
+    public abstract ref() -> Box
+}
+'''
+        remote = '''package probe
+data class Remote extends Item {
+    visible Bool flag
+    visible Box box
+    public data_ignore var Int cached = 0
+    public construct(Box value, private Bool enabled = true) {
+        external js { console.log("parse"); }
+        flag = enabled
+        box = value
+        cached = 42
+    }
+    override public id() -> Int => flag ? 7 : 0
+    override public state() -> Bool => enabled
+    override public cache() -> Int => cached
+    override public ref() -> Box => box
+}
+'''
+        extra = [('Box.flat', 'package probe\nclass Box {}'), ('Remote.flat', remote)]
+        self.check(main, support=item, extra=extra, expected='parse\n7 true false 0 true true\n')
+
     def test_virtual_data_copy_async_cascade(self):
         array = '''package flat/datastruct/list
 class Array<E> {
