@@ -768,21 +768,28 @@ class {
         let getter = PrimitiveStatementSyntax[]
         let setter = PrimitiveStatementSyntax[]
         var PrimitiveFunctionParameterSyntax? setterParameter = null
+        var Bool seenGetter = false
+        var Bool seenSetter = false
         while (index < tokens.count && tokens[index].value != "}") {
             let kind = tokens[index++].value
             if (kind != "get" && kind != "set") syntax("Expected get or set accessor", index - 1)
-            if (kind == "set" && index < tokens.count && tokens[index].value == "(") {
-                index++
-                let inputStart = index
-                var String inputType = identifier("Expected setter input type")
-                if (index < tokens.count && tokens[index].value == "?") {
-                    inputType += "?"
+            if (kind == "get") {
+                if (seenGetter) syntax("Duplicate array getter", index - 1)
+                seenGetter = true
+            } else {
+                if (seenSetter) syntax("Duplicate array setter", index - 1)
+                seenSetter = true
+                if (index < tokens.count && tokens[index].value == "(") {
                     index++
+                    let inputStart = index
+                    let inputType = parameterType()
+                    let inputName = identifier("Expected setter input name")
+                    if (inputName == name) syntax("Setter input duplicates index name", index - 1)
+                    let inputRange = SourceRange(snapshot, sourceTokenIndexes[inputStart], sourceTokenIndexes[index - 1] + 1,
+                        tokens[inputStart].location, parameterNameRange(index - 1).end)
+                    setterParameter = PrimitiveFunctionParameterSyntax(inputRange, inputType, inputName)
+                    require(")")
                 }
-                let inputName = identifier("Expected setter input name")
-                if (inputName == name) syntax("Setter input duplicates index name", index - 1)
-                setterParameter = PrimitiveFunctionParameterSyntax(range(inputStart, index), inputType, inputName)
-                require(")")
             }
             require("{")
             let bodyStart = index
@@ -911,6 +918,16 @@ class {
         ).statements()
     }
 
+    parameterType() -> String {
+        let start = index
+        let end = fieldTypeEnd(start)
+        if (end <= start) syntax("Expected parameter type", start)
+        let result = PrimitiveFunctionParser().parseTypeTokens(tokens.skip(start).take(end - start),
+            snapshot, tokenIndexOffset + start)
+        index = end
+        return result
+    }
+
     parameters() -> PrimitiveFunctionParameterSyntax[] {
         let result = PrimitiveFunctionParameterSyntax[]
         if (index < tokens.count && tokens[index].value == ")") return result
@@ -954,11 +971,7 @@ class {
                 result.add(callback)
                 index = callback.range.endTokenIndex - tokenIndexOffset
             } else {
-                let typeStart = index
-                let typeEnd = fieldTypeEnd(typeStart)
-                if (typeEnd <= typeStart) syntax("Expected parameter type", typeStart)
-                var String typeName = PrimitiveFunctionParser().parseTypeTokens(tokens.skip(typeStart).take(typeEnd - typeStart), snapshot, tokenIndexOffset + typeStart)
-                index = typeEnd
+                var String typeName = parameterType()
                 // The lexer keeps ?: intact for fallback expressions. At this boundary
                 // it denotes both a nullable suffix and a required argument label.
                 let compactLabel = index < tokens.count && tokens[index].value == "?:"

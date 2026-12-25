@@ -240,7 +240,9 @@ class {
             if (accessorParenthesisDepth < 0) rejectSyntax("Accessor header contains an unmatched closing parenthesis")
         } else if (isSymbol(token, "{") && accessorParenthesisDepth == 0) {
             let validationTokens = accessorHeaderTokens.skipLast(1)
-            if (!FlatAccessorMatcher().matches(validationTokens)) rejectSyntax("Invalid Flat accessor header")
+            if (!FlatAccessorMatcher().matches(validationTokens) && !qualifiedIndexerSetter(validationTokens)) {
+                rejectSyntax("Invalid Flat accessor header")
+            }
 
             let kind = accessorHeaderTokens.first.value
             let accessorIdentity = identity("accessor-signature")
@@ -458,6 +460,17 @@ class {
     requiredKind(String? kind) -> String {
         if (kind != null) return kind
         throw Exception("Missing braced member or accessor kind")
+    }
+
+    // The legacy field matcher only recognizes unqualified names. Validate a
+    // dotted indexer input against the same type grammar as the class parser.
+    qualifiedIndexerSetter(Token[] header) -> Bool {
+        if (activeKind != "array-override" || header.count < 7 || header.first.value != "set" ||
+            header[1].value != "(" || header.last.value != ")" || header[header.count - 2].type != Token.Type.IDENTIFIER ||
+            !header.any({ _.value == "." })) return false
+        try { PrimitiveFunctionParser().parseTypeTokens(header.skip(2).take(header.count - 4), snapshot) }
+        catch (ParseFailure error) { return false }
+        return true
     }
 
     supportsAccessors() -> Bool {

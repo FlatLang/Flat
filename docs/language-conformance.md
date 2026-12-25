@@ -629,6 +629,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: cast indexed arguments retain canonical key context in constructors
 - bind: primitive/PrimitiveClassPartitionBinder: indexed source text constructs the canonical key after substitution
 - bind: primitive/PrimitiveClassPartitionBinder: generic indexer retains owner slots for key and value
+- parse: PrimitiveClassParser: indexer setter retains structural input ranges and rejects duplicate accessors
 - parse: PrimitiveClassParser: indexer retains its explicit setter input separately from the read type
 - bind: primitive/PrimitiveClassPartitionBinder: nullable indexer keeps the explicit setter input required
 - README: Braced indexer following stored fields

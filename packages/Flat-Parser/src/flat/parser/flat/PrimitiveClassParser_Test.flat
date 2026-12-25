@@ -3680,6 +3680,32 @@ testable class {
         expect(parsed.arrayOverrideValues().first.elementTypeName).toBe("Root?")
     }
 
+    async test `indexer setter retains structural input ranges and rejects duplicate accessors`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:structural-input"), "one")
+        let prefix = "class C { this[Int i] -> Int { "
+        let stream = Lexer().lex(prefix + "set(probe.Box<Pair<Int, String?>>[]? next) { store(next) } } }")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        let parsed = PrimitiveClassParser().parse(tokens, snapshot, 17)
+        let input = parsed.arrayOverrideValues().first.setterParameter
+        if (!input) throw Exception("Missing setter input")
+        expect(input.typeName).toBe("probe.Box<Pair<Int,String?>>[]?")
+        expect(input.name).toBe("next")
+        expect(input.range.startTokenIndex).toBe(17 + tokens.indexOf(tokens.firstOrNull({ _.value == "probe" })))
+        expect(input.range.endTokenIndex).toBe(18 + tokens.indexOf(tokens.firstOrNull({ _.value == "next" })))
+        let accessors = ["get", "set"]
+        for (accessor in accessors) {
+            let before = prefix + accessor + " {} "
+            let bad = Lexer().lex(before + accessor + " {} } }")
+            bad.emit("start")
+            var ParseFailure failure
+            try { PrimitiveClassParser().parse(bad.consumeAll<Token>("data"), snapshot) }
+            catch (ParseFailure error) { failure = error }
+            expect(failure.diagnostic.range.start.column).toBe(before.count + 1)
+            expect(failure.diagnostic.range.end.column).toBe(before.count + 4)
+        }
+    }
+
     async test `indexer retains its explicit setter input separately from the read type`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:set-input"), "one")
         let stream = Lexer().lex("class Table<V> { this[Int i] -> V? { get { return null } set(V next) { store(next) } } }")

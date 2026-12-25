@@ -374,3 +374,39 @@ class Main { public static main() {
                    line=14, span=(5, 30, 110, 118))
         self.check(source.replace('key, next)', 'key, value)'), error='binding.unresolved-reference',
                    line=6, span=(47, 52, 59, 60))
+
+    def test_structural_setter(self):
+        source = '''package probe
+class Table {
+    visible var Int result = 0
+    this[Int i] -> Int {
+        get { return result; }
+        set(INPUT next) { result = READ; }
+    }
+}
+class Main { public static main() {
+    let t = Table()
+    t[0] = VALUE
+    let hit = t[0]
+    external { console.log(#{hit}); }
+} }
+'''
+        nested = source.replace('INPUT', 'Pair<Int, Pair<Int, Int>>').replace('READ', 'next.value.value')
+        self.check(nested.replace('VALUE', 'Pair<Int, Pair<Int, Int>>(1, Pair<Int, Int>(2, 42))'), output='42\n')
+        nullable = source.replace('READ', 'next == null ? 42 : 0').replace('VALUE', 'null')
+        self.check(nullable.replace('INPUT', 'Outer.Child?'), 'package probe\nclass Outer { class Child {} }\n',
+                   output='42\n')
+        self.check(nullable.replace('INPUT', 'Int[]?'), output='42\n')
+
+    def test_invalid_setter(self):
+        source = ('package probe\nclass C { this[Int i] -> Int {\nHEADER\n} }\n'
+                  'class Main { public static main() {} }\n')
+        for header, span in [('get {} get {}', (8, 11, 16, 17)),
+                             ('set {} set(Int next) {}', (8, 11, 16, 17)),
+                             ('set(Int i) {}', (9, 10, 16, 17))]:
+            self.check(source.replace('HEADER', header), error='invalid-class-syntax', line=3, span=span)
+        for header, span in [('set(Int a, Int b) {}', (1, 20, 13, 22)),
+                             ('set(Box<> next) {}', (1, 18, 13, 21)),
+                             ('set() {}', (1, 8, 13, 17)),
+                             ('set(Int) {}', (1, 11, 13, 18))]:
+            self.check(source.replace('HEADER', header), error='invalid-braced-member', line=3, span=span)
