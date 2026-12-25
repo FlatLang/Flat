@@ -159,6 +159,17 @@ testable class {
         }
     }
 
+    async test `mixed array cannot bypass a local or discard named callback inputs`() {
+        let signatures = ["Int take", "take(Int[] items) -> Int"]
+        for (signature in signatures) {
+            let source = defaultSource("probe", "Writer", "class Writer { take(Int[] items, Int body = 0) -> Int { return body; } run(#{signature}) { let n = take([1], body: 3); } }")
+            var Bool rejected = false
+            try { PrimitiveClassPartitionBinder().bindContexts([source]) }
+            catch (Exception error) { rejected = error.message.contains("Local 'take'") }
+            expect(rejected).toBe(true)
+        }
+    }
+
     async test `implicit mixed array preserves await suppression through interior defaults`() {
         let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
             defaultSource("probe", "Base", "class Base {}"),

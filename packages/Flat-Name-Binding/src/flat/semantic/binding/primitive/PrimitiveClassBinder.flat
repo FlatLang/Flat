@@ -3945,6 +3945,13 @@ class {
         }
         if (syntax.class.isOfType(PrimitiveCallSyntax.class)) {
             let value = (PrimitiveCallSyntax)syntax
+            // A local shadows the member. Callback binding only consumes positional
+            // inputs, so falling through would silently discard the named suffix.
+            if (value.namedArgumentValues().isNotEmpty && locals.any({ _.name == value.name })) {
+                throw PrimitiveContextBindingException(BindingDiagnostic(
+                    "type.call-no-match", "Local '#{value.name}' cannot accept named arguments",
+                    SyntaxIslandIdentity(value.range.snapshot, "named-call", value.range.startTokenIndex), value.range))
+            }
             if (declarationContext && !locals.any({ _.name == value.name }) &&
                 !constructors.any((candidate) => candidate.name == value.name &&
                     candidate.ownerType && boundType && candidate.ownerType.value() == boundType.value() &&

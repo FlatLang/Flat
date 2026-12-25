@@ -196,6 +196,23 @@ class Main {
             self.check(main.replace('body: arg()', bad), model,
                        error=('type.call-no-match', "'mainUnit'", (9, 22, 9, 43 + len(bad))))
 
+    def test_mixed_array_local_shadows_method(self):
+        main = '''package probe
+class Main {
+    public static main() { Main().run(5) }
+    take(Int[] items, Int body = 0) -> Int { return body; }
+    run(Int take) {
+        let n = take([1], body: 3)
+        external js { console.log(#{n}); }
+    }
+}
+'''
+        self.check(main.replace('= take(', '= this.take('), expected='3\n')
+        callback = main.replace('run(5)', 'run((items) => 99)').replace('Int take', 'take(Int[] items) -> Int')
+        for source, declared in [(main, True), (callback, False)]:
+            self.check(source, declared=declared,
+                       error=('type.call-no-match', "Local 'take'", (6, 17, 6, 35)))
+
     def test_mixed_array_preserves_promise(self):
         main = '''package probe
 class Main {
