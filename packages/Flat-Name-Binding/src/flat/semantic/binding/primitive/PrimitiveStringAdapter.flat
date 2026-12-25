@@ -311,14 +311,16 @@ class {
         return BoundArrayExpression(argument.range, ArraySemanticType(element), values)
     }
 
-    /** Ordinary overloads win before any representation-changing candidate. */
+    /** Ordinary overloads win before any representation-changing candidate.
+     * Standalone binders can check calls without a declaration scope. */
     public static call(String name, CallableSignature[] candidates, BoundExpression? receiver,
-        BoundExpression[] arguments, PrimitiveResolvedDeclarationContext context,
+        BoundExpression[] arguments, PrimitiveResolvedDeclarationContext? context,
         CallableSignature[] callables, TypeHierarchyComponent? hierarchy,
         Bool safeAccess = false, SourceRange? callRange = null,
         PrimitiveExpressionSyntax[]? sourceArguments = null,
         Bool sourceTextOnly = false, UserClassSemanticType? enclosingReceiver = null,
         PrimitiveMemberCallSyntax? memberCall = null) -> BoundCallExpression {
+        let scope = context
         let range = callRange ?: receiver?.range
         if (!range) throw Exception("A receiverless call requires a source range")
         let receiverType = safeAccess && receiver && receiver.semanticType.kind() == "nullable" ?
@@ -362,7 +364,7 @@ class {
                         let input = candidate.callableKind.value == "constructor" ?
                             constructorStorage(argument, (GenericInstanceSemanticType)destination, hierarchy, context) : argument
                         adapted.add(materializeArrayLiteral(sourceArguments[index], input,
-                            destination, callables, hierarchy, context, enclosingReceiver))
+                            destination, callables, hierarchy, scope, enclosingReceiver))
                     } catch (Exception error) {
                         // A different overload may still accept the literal without this construction.
                         if (!arrayFailure && error.class.isOfType(PrimitiveContextBindingException.class)) {
@@ -386,17 +388,19 @@ class {
                             let numeric = PrimitiveConstructorLiteral.adapt(sourceArguments[index], argument, required)
                             if (numeric) adapted.add(numeric)
                             else rejected = true
+                        } else if (!scope) {
+                            rejected = true
                         } else if (sourceArguments && index < sourceArguments.count && hierarchy &&
                             required.kind() == "user-class" && hierarchy.isRootClass((UserClassSemanticType)required)) {
                             adapted.add(conditionalText(sourceArguments[index], argument, required,
-                                context, callables, hierarchy))
+                                scope, callables, hierarchy))
                         } else {
                             // Source text constructs canonical storage before the
                             // ordinary nullable lift; native references stay native.
                             adapted.add((sourceTextOnly || required.kind() == "nullable") &&
                                 sourceArguments && index < sourceArguments.count ?
-                                storageText(sourceArguments[index], argument, required, context, callables, hierarchy) :
-                                sourceTextOnly ? argument : wrap(argument, required, context, callables, hierarchy))
+                                storageText(sourceArguments[index], argument, required, scope, callables, hierarchy) :
+                                sourceTextOnly ? argument : wrap(argument, required, scope, callables, hierarchy))
                         }
                     } catch (Exception error) {
                         rejected = true
@@ -436,8 +440,8 @@ class {
         }
         // An applicable member (including adapted arguments) or ambiguity wins.
         // Only reuse the already bound operands when every member was rejected.
-        if (memberCall && receiver && checks.isEmpty && exact.applicableCandidates().isEmpty) {
-            let extension = PrimitiveExtensionCall.bind(memberCall, receiver, arguments, context, callables, hierarchy)
+        if (scope && memberCall && receiver && checks.isEmpty && exact.applicableCandidates().isEmpty) {
+            let extension = PrimitiveExtensionCall.bind(memberCall, receiver, arguments, scope, callables, hierarchy)
             if (extension) return extension
         }
         let selected = OverloadResolver.resolveChecked(name, candidates, checks, range)

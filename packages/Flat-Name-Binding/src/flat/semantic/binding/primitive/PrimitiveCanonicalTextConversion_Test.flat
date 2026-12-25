@@ -8,6 +8,28 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `unscoped adapter checks ordinary calls without inventing text storage`() {
+        let sources = textSources("Int")
+        let context = PrimitiveResolvedDeclarationContext(sources[1], sources)
+        let text = UserClassSemanticType(context.candidates("flat/String").first)
+        let range = sources.last.classValues().first.range
+        let target = plusTarget(text)
+        let receiver = BoundLiteralExpression(range, text, "prefix")
+        let call = PrimitiveStringAdapter.call("plus", [target], receiver, [receiver], null, [target], null)
+        expect(call.target.identity).toBe(target.identity)
+        expect(call.receiver).toBe(receiver)
+        expect(call.argumentValues().first).toBe(receiver)
+        let nativeText = BoundLiteralExpression(range, SemanticTypes.stringType(), "raw")
+        var Bool rejected
+        try { PrimitiveStringAdapter.call("plus", [target], receiver, [nativeText], null, [target], null) }
+        catch (PrimitiveContextBindingException error) {
+            expect(error.diagnostic.code).toBe("type.call-no-match")
+            expect(error.diagnostic.range).toBe(range)
+            rejected = true
+        }
+        expect(rejected).toBe(true)
+    }
+
     async test `explicit root Bool cast reads the checked canonical payload`() {
         let sources = [defaultSource("flat", "Object", "class Object {}"),
             defaultSource("flat/primitive", "Bool", "class Bool extends Object { public construct(public Bool value) {} }"),

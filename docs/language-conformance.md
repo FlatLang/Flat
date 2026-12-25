@@ -650,6 +650,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassBinder: constructor literal fallback preserves signed operands and exact Int priority
 - README: Numeric-family unboxing to Double
 - Java: BinaryOperation.decodeStatement
+- bind: primitive/PrimitiveCanonicalTextConversion: unscoped adapter checks ordinary calls without inventing text storage
 - bind: primitive/PrimitiveCanonicalTextConversion: explicit root Bool cast reads the checked canonical payload
 - Java: Cast.decodeStatement
 - type: TypeOperations: bit mask requires compatible integral operands and preserves width
