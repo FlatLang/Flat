@@ -865,10 +865,11 @@ class {
         // Synthesized forwarding uses the inherited parameter prefix in order.
         // Only replace defaults after overload selection; references retain their identities.
         let parent = boundParent
-        if (syntax.implicitData && parent && parentCall && syntax.parentArgumentValues().isNotEmpty) {
-            let selected = PrimitiveInheritanceBinder.selectedParentEntry(parent, parentCall.target)
+        let resolvedCall = parentCall
+        if (syntax.implicitData && parent && resolvedCall && syntax.parentArgumentValues().isNotEmpty) {
+            let selected = PrimitiveInheritanceBinder.selectedParentEntry(parent, resolvedCall.target)
             let inputs = selected.parameterValues()
-            let slots = parentCall.parameterSlots()
+            let slots = resolvedCall.parameterSlots()
             let forwarded = syntax.parameterValues()
             for (index in 0..slots.count) {
                 let slot = slots[index]

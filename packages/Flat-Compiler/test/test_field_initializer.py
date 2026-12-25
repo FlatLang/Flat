@@ -124,6 +124,76 @@ class PrimitiveClassSyntax {
         test_guard_write.GuardWrite.check(self, main.replace('ENTRY', entry), support=support,
                                          expected='lookup\nlookup\n0 7 7\n')
 
+    def test_parent_call_snapshot(self):
+        source = BINDER.read_text()
+        declaration = source[source.index('        var BoundParentConstructorCall? parentCall'):].splitlines()[0]
+        start = source.index('        let parent = boundParent')
+        branch = source[start:source.index('        return BoundFunctionUnit(', start)]
+        main = '''package probe
+class Main {
+    public static bind(Parent? boundParent, BoundParentConstructorCall? call, Syntax syntax, Inputs parameters) {
+DECLARATION
+        parentCall = call
+BRANCH
+    }
+    public static main() {
+        let parent = Parent()
+        let call = BoundParentConstructorCall(7)
+        let syntax = Syntax()
+        let parameters = Inputs()
+        bind(null, call, syntax, parameters)
+        bind(parent, null, syntax, parameters)
+        bind(parent, call, syntax, parameters)
+    }
+}
+'''
+        support = '''package probe
+class Parent {}
+class Syntax {
+    visible Bool implicitData => true
+    visible Bool isNotEmpty => true
+    public parentArgumentValues() -> Syntax {
+        external js { console.log('arguments'); }
+        return this
+    }
+    public parameterValues() -> Inputs => Inputs()
+}
+class BoundParentConstructorCall {
+    public construct(visible Int target) {}
+    public parameterSlots() -> Slots {
+        external js { console.log('slots'); }
+        return Slots()
+    }
+}
+class Slots {
+    visible Int count => 1
+    this[Int key] -> Int { get { return 1 } }
+}
+class PrimitiveInheritanceBinder {
+    public static selectedParentEntry(Parent parent, Int target) -> Syntax {
+        external js { console.log(#{target}); }
+        return Syntax()
+    }
+}
+class BoundOmittedInputExpression { public construct(visible Int range, Int type) {} }
+class BoundFunctionParameter {
+    public construct(visible Int name, visible Int identity, visible Int semanticType,
+        visible BoundOmittedInputExpression? defaultValue, visible Bool externalParameterName, visible Bool lazyParameter) {}
+    visible Int range => 11
+}
+class Inputs {
+    this[Int key] -> BoundFunctionParameter {
+        get { return BoundFunctionParameter(key, 2, 3, key == 1 ? BoundOmittedInputExpression(9, 3) : null, false, false) }
+        set { external js { console.log(#{key}, #{value.identity}); } }
+    }
+}
+'''
+        source = main.replace('DECLARATION', declaration).replace('BRANCH', branch)
+        test_guard_write.GuardWrite.check(self, source, support=support, expected='arguments\n7\nslots\n0 2\n')
+        mutable = source.replace('let resolvedCall = parentCall', 'var resolvedCall = parentCall')
+        test_guard_write.GuardWrite.check(self, mutable, ('binding.unresolved-member', "Unknown member 'target'",
+                                                        (9, 83, 9, 102), (67, 70)), support=support)
+
     def test_parent_entry(self):
         source = BINDER.with_name('PrimitiveInheritanceBinder.flat').read_text()
         lookup = source[source.index('        let parentEntry ='):source.index('        let parentConstructor =')]
