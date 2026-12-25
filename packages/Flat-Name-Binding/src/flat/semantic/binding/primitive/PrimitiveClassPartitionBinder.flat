@@ -1377,7 +1377,9 @@ class {
         let fields = syntax.fieldValues()
         for (name in syntax.implementedTypeNames()) {
             publishTraitDefaults(syntax, name, methods, String[])
-            publishTraitStorage(syntax, name, fields, String[])
+        }
+        for (name in syntax.implementedTypeNames()) {
+            publishTraitStorage(syntax, name, fields, methods, String[])
         }
         if (methods.count == syntax.methodValues().count && fields.count == syntax.fieldValues().count) return syntax
         return PrimitiveClassSyntax(syntax.range, syntax.name, syntax.genericParameterName,
@@ -1388,7 +1390,7 @@ class {
     }
 
     publishTraitStorage(PrimitiveClassSyntax syntax, String implementedName,
-        PrimitiveFieldSyntax[] fields, String[] path,
+        PrimitiveFieldSyntax[] fields, PrimitiveFunctionSyntax[] methods, String[] path,
         PrimitiveResolvedDeclarationContext? edgeContext = null) {
         let context = edgeContext ?: signatureContext
         let open = implementedName.indexOf("<", defaultReturnValue: -1)
@@ -1407,13 +1409,34 @@ class {
         }
         let parameters = contract.genericParameterNames()
         if (parameters.count != arguments.count) throw Exception("Trait storage generic arity mismatch")
+        let scalars = ["Bool", "Byte", "Short", "Int", "Long", "Float", "Double", "Char", "UInt", "ULong", "UShort", "UByte"]
         for (member in contract.methodValues()) {
-            if (!member.storageProperty || fields.any({ _.name == member.name }) ||
-                syntax.methodValues().any({ _.name == member.name })) continue
-            let typeName = substituteTraitTypeNames(qualifyTraitEdge(member.returnTypeName, parameters,
+            // Only a property without a declaration body or method signature
+            // supplies implicit storage. Explicit implementations take priority.
+            if (syntax.fieldValues().any({ _.name == member.name }) ||
+                methods.any({ _.name == member.name }) || syntax.constructorValues().any((ctor) =>
+                    ctor.parameterValues().any((slot) => slot.name == member.name &&
+                        (slot.visibleParameter || slot.privateParameter)))) continue
+            if (!member.storageProperty && (member.defaultValue || member.parameterTypeNames().isNotEmpty ||
+                member.declaration() != null)) continue
+            let existing = fields.firstOrNull({ _.name == member.name })
+            var String typeName = substituteTraitTypeNames(qualifyTraitEdge(member.returnTypeName, parameters,
                 context ? context.scopeFor(contractIdentity) : null, member.range), parameters, arguments)
+            var PrimitiveExpressionSyntax initial = member.defaultValue
+            if (!member.storageProperty && !member.nativeArrayReturnModifierRange &&
+                !member.nativeReturnModifierRange && !scalars.contains(typeName)) {
+                if (!typeName.endsWith("?")) typeName += "?"
+                initial = PrimitiveLiteralSyntax(member.range, Token.Type.NULL, "null")
+            }
+            if (existing) {
+                if (existing.range.snapshot.value == member.range.snapshot.value &&
+                    existing.range.startTokenIndex == member.range.startTokenIndex && existing.typeName == typeName) continue
+                throw PrimitiveContextBindingException(BindingDiagnostic("binding.ambiguous-member",
+                    "Ambiguous trait storage '#{member.name}'", SyntaxIslandIdentity(syntax.range.snapshot,
+                        "trait-storage", syntax.range.startTokenIndex), syntax.range))
+            }
             fields.add(PrimitiveFieldSyntax(member.range, typeName, member.name, true,
-                member.defaultValue, mutableField: true,
+                initial, mutableField: member.storageProperty,
                 nativeArrayStorage: member.nativeArrayReturnModifierRange != null,
                 nativeScalarStorage: member.nativeReturnModifierRange != null &&
                     member.nativeArrayReturnModifierRange == null))
@@ -1423,7 +1446,7 @@ class {
         for (parent in contract.parentTypeNames()) {
             let instantiated = substituteTraitTypeNames(qualifyTraitEdge(parent, parameters,
                 context ? context.scopeFor(contractIdentity) : null, contract.range), parameters, arguments)
-            publishTraitStorage(syntax, instantiated, fields, visited,
+            publishTraitStorage(syntax, instantiated, fields, methods, visited,
                 context ? context.scopeFor(contractIdentity) : null)
         }
     }

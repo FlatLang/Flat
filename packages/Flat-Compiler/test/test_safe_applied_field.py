@@ -230,3 +230,33 @@ class Main {
                    error='binding.unresolved-reference', line=3, span=(39, 46, 13, 14))
         self.check(static.replace('static label() -> String', 'label() -> Int'),
                    error='type.return', line=3, span=(36, 50, 13, 16))
+
+    def test_trait_storage_interpolation(self):
+        contract = '''package probe
+trait Items<E> {
+    visible E first
+    public show(Int first) -> String => "#first"
+    public toEnglish() -> String => "#first"
+}
+'''
+        source = '''package probe
+class Pair<K,V> { public construct(public K key, public V value) {} }
+class Bag<K,V> implements Items<Pair<K,V>> {}
+class Main { public static main() {
+    let b = Bag<Bool,Int>()
+    let text = b.toEnglish()
+    let shadow = b.show(77)
+    external { console.log(#{text}, #{shadow}); }
+} }
+'''
+        self.check(source, contract, output='null 77\n')
+        self.check(source, contract.replace('visible E first', 'visible E? first'), output='null 77\n')
+        getter = source.replace('Items<Pair<K,V>> {}', '''Items<Int> { visible var Int calls = 0
+    visible Int first => read()
+    public read() -> Int { calls++; return 42; } }''').replace('#{shadow}', '#{shadow}, #{b.calls}')
+        self.check(getter, contract, output='42 77 1\n')
+        self.check(source.replace('Items<Pair<K,V>> {}', 'Items<Pair<K,V>> { public bad() -> Pair<K,V> { return first; } }'),
+                   contract, error='type.return', line=3, span=(81, 86, 55, 56))
+        self.check(source.replace('Items<Pair<K,V>> {}', 'Items<Pair<K,V>>, Other {}'),
+                   contract + 'trait Other { visible Int first }\n', error='binding.ambiguous-member',
+                   line=3, span=(1, 53, 24, 45))

@@ -2185,7 +2185,7 @@ testable class {
 
     async test `inherited contract storage substitutes only complete generic type identifiers`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-storage-identifiers"), "one")
-        let traitStream = Lexer().lex("trait Storage<E> { visible var Entry entry visible var E item }")
+        let traitStream = Lexer().lex("trait Storage<E> { visible var Entry entry visible var E item visible Entry first }")
         traitStream.emit("start")
         let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
         let sources = ["class Entry { construct() {} }", "class Buffer implements Storage<Int> {}"]
@@ -2199,6 +2199,12 @@ testable class {
         }
         let result = PrimitiveClassPartitionBinder().bindContexts([
             PrimitiveSourceBindingContext("flat", snapshot, syntaxes, [contract])]).typeUnits().last
+        let inherited = result.fieldUnits().firstOrNull({ _.name == "first" })
+        if (!inherited) throw Exception("Missing trait storage")
+        expect(inherited.mutableField).toBe(false)
+        expect(inherited.semanticType.kind()).toBe("nullable")
+        expect(inherited.canonicalOwner().value).toBe(result.identity.value)
+        expect(syntaxes.last.fieldValues().count).toBe(0)
         let entry = result.fieldUnits().firstOrNull({ _.name == "entry" })
         expect(entry.semanticType.kind()).toBe("user-class")
         let entryTypeObject = (Object)entry.semanticType

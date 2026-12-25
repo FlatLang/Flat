@@ -2469,46 +2469,9 @@ class {
                         parts[1] == "class" && parts[2] == "name") {
                         if (!receiver) throw Exception("Static method cannot interpolate 'this'")
                         boundValue = BoundClassNameExpression(path.range, receiver)
-                    } else if (parts.count == 1 && implicitCallbackReceiver(parts.first)) {
-                        // Member-bearing callbacks retry here. Use normal lexical
-                        // precedence and consume each positional input exactly once.
-                        boundValue = expression(PrimitiveReferenceSyntax(path.range, parts.first), receiver, fields, locals)
                     } else if (parts.count == 1) {
-                        let local = locals.firstOrNull({ _.name == parts.first })
-                        if (local) {
-                            boundValue = BoundReferenceExpression(
-                                path.range, local.semanticType, local.name, local.identity
-                            )
-                        } else {
-                            let field = fields.firstOrNull({ _.name == parts.first })
-                            if (field && field.staticField) {
-                                boundValue = BoundReferenceExpression(path.range, field.semanticType,
-                                    field.name, field.identity, staticOwner: field.canonicalOwner(),
-                                    fieldOwnerIdentity: field.canonicalOwner())
-                            } else if (field) {
-                                if (!receiver) throw Exception("Static method cannot interpolate instance fields")
-                                boundValue = BoundMemberAccessExpression(
-                                    path.range, field.semanticType, receiver, field.name, field.identity
-                                )
-                            } else {
-                                let property = constructors.firstOrNull((candidate) =>
-                                    candidate.callableKind.value == "instance-method" &&
-                                    candidate.name == parts.first && receiver && candidate.ownerType &&
-                                    candidate.ownerType.value() == receiver.semanticType.value() &&
-                                    candidate.parameterTypes().isEmpty
-                                )
-                                if (!property) throw Exception("Unknown interpolation root '#{parts.first}'")
-                                if (!receiver) throw Exception("Static method cannot interpolate instance properties")
-                                let checked = CallTypeChecker.check(
-                                    property, receiver.semanticType, SemanticType[], path.range
-                                )
-                                if (!checked.valid) throw Exception(checked.diagnostic.message)
-                                boundValue = BoundCallExpression(
-                                    path.range, checked.semanticType, checked.target, receiver,
-                                    BoundExpression[], checked.argumentConversions()
-                                )
-                            }
-                        }
+                        // Reuse lexical reads, including applied getter resolution and ambiguity.
+                        boundValue = expression(PrimitiveReferenceSyntax(path.range, parts.first), receiver, fields, locals)
                     } else {
                         var PrimitiveExpressionSyntax projected = PrimitiveReferenceSyntax(path.range, parts.first)
                         var Int index = 1
