@@ -148,6 +148,26 @@ class Array<E> { public construct(native_array E[] data, Int size) { external js
             'let Child[] items = [Child()]\n        let x = Call(Expr(), items)')
         self.check(existing, other, error=('type.call-no-match', "'Call'", (12, 17, 12, 36)))
 
+    def test_user_string_array_is_not_text_storage(self):
+        main = '''package probe
+class String {}
+class Left extends String {}
+class Right extends String {}
+class Main {
+    public static main() { Main().run() }
+    accept(String[] items) {
+        let n = items.count
+        external js { console.log(#{n}); }
+    }
+    run() {
+        accept([Left(), Right()])
+    }
+}
+'''
+        self.check(main, expected='2\n')
+        self.check(main.replace('Left(), Right()', '"text"'),
+                   error=('type.array-element-conversion', 'Text adaptation cannot target a noncanonical String declaration', (12, 17, 12, 23)))
+
     def test_structured_implicit_signature(self):
         model = '''package probe
 class SemanticType {}
@@ -272,7 +292,7 @@ class String {
         for value, expected in [('[token]', 'token\n1\n'), ('["parent"]', 'token\nparent\n1\n'),
                                 ('["first", "last"]', 'token\nfirst\nlast\n2\n')]:
             self.check(main.replace('VALUE', value), string, expected=expected)
-        for value in ('[raw]', '["first", raw]', '[42]', '[null]'):
+        for value in ('[raw]', '["first", raw]', '[raw, "last"]', '[42]', '[null]'):
             self.check(main.replace('VALUE', value), string,
                        error=('type.call-no-match', "'addStages'", (9, 9, 9, 25 + len(value))))
 

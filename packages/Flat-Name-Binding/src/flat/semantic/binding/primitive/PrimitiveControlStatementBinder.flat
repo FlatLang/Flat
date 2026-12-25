@@ -2063,7 +2063,7 @@ class {
             let candidates = callables.filter((candidate) =>
                 candidate.name == value.name &&
                 candidate.callableKind.value == "instance-method" && receiver &&
-                candidate.ownerType.value() == receiver.semanticType.value()
+                candidate.ownerType?.value() == receiver?.semanticType?.value()
             )
             // Positional construction evaluates operands left to right. A later
             // call cannot invalidate an earlier read; a getter or call already
@@ -2087,8 +2087,11 @@ class {
                             // String storage has a separate source-text-only call adapter;
                             // declaration binding would also wrap native references.
                             if (scope.isArrayDeclaration(array.declarationType.declarationIdentity) &&
-                                types.count == 1 && types.first.kind() == "user-class" &&
-                                ((UserClassSemanticType)types.first).declarationIdentity.name != "String") expected = slot
+                                types.count == 1 && types.first.kind() == "user-class") {
+                                let canonical = scope.candidates("flat/String")
+                                if (canonical.count != 1 || types.first.value() != UserClassSemanticType(canonical.first).value())
+                                    expected = slot
+                            }
                         }
                     }
                 }
