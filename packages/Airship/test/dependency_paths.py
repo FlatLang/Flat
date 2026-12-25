@@ -55,7 +55,7 @@ class DependencyPaths(unittest.TestCase):
             ('let result = paths.map({ baseLocation.data })\n        return result',
              ('type.return', 'Array<builtin:String>', 6, 22, 44, 45)),
         ]
-        self.check_maps(MAIN, SUPPORT, cases)
+        self.check_cases(MAIN, SUPPORT, cases)
 
     def test_exclusion_result(self):
         actual = next(line.strip() for line in SERVICE.read_text().splitlines()
@@ -75,9 +75,46 @@ class ExcludedSource { public construct(visible String location) {} }
             ('let result = source.excludedSources.map({ _.location.data })\n        return result',
              ('type.return', 'Array<builtin:String>', 6, 22, 46, 47)),
         ]
-        self.check_maps(program, support, cases)
+        self.check_cases(program, support, cases)
 
-    def check_maps(self, program, support, cases):
+    def test_nullable_source_trace(self):
+        actual = next(line.strip() for line in SERVICE.read_text().splitlines()
+                      if 'log.trace("Found source for' in line)
+        program = '''package probe
+class Main {
+    public static run(Log log, Child childship, PackageSource? packageSource) {
+        BODY
+    }
+    public static main() {
+        let child = Child(File("base"))
+        run(Log(), child, PackageSource())
+        run(Log(), child, null)
+    }
+}
+'''
+        support = {
+            'String': SUPPORT['String'], 'Plus': SUPPORT['Plus'],
+            'Object': '''package flat
+class Object { public toString() -> String { external { console.log("read"); } return "source" } }
+''',
+            'PackageSource': 'package probe\nclass PackageSource extends Object { public construct() {} }',
+            'Child': 'package probe\nclass Child { public construct(visible File packageLocation) {} }',
+            'File': 'package probe\nclass File { public construct(visible String normalizedLocation) {} }',
+            'Log': '''package probe
+class Log {
+    public trace(lazy Object value, Bool: newLine = true) {
+        let s = (String)value
+        external { console.log(#{s.data}); }
+    }
+}
+''',
+        }
+        unsafe = 'log.trace("Found source for #{childship.packageLocation.normalizedLocation} with source #{packageSource.toString()}")'
+        cases = [(actual, None), (unsafe, ('semantic.primitive-expression', "No overload of 'toString'", 4, 123, 24, 25, 99))]
+        self.check_cases(program, support, cases,
+                         'read\nFound source for base with source source\nFound source for base with source null\n')
+
+    def check_cases(self, program, support, cases, expected='base/main base/tests\n'):
         for body, error in cases:
             for reverse in (False, True):
                 with self.subTest(body=body, reverse=reverse), tempfile.TemporaryDirectory() as tmp:
@@ -97,7 +134,7 @@ class ExcludedSource { public construct(visible String location) {} }
                     if not error:
                         self.assertEqual(result.returncode, 0, log[-800:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
-                                         'base/main base/tests\n')
+                                         expected)
                         continue
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(out.exists())
@@ -106,11 +143,11 @@ class ExcludedSource { public construct(visible String location) {} }
                                   if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
                     self.assertTrue(report['complete'] and report['cleanupSettled'])
                     record, = report['records']
-                    code, message, line, end, first, last = error
+                    code, message, line, end, first, last, *start = error
                     self.assertEqual(record['code'], code)
                     self.assertIn(message, record['message'])
                     self.assertEqual(Path(record['source']).resolve(), main.resolve())
-                    self.assertEqual(record['range'], dict(startLine=line, startColumn=16, endLine=line,
+                    self.assertEqual(record['range'], dict(startLine=line, startColumn=start[0] if start else 16, endLine=line,
                                                            endColumn=end, startTokenIndex=first, endTokenIndex=last))
 
 
