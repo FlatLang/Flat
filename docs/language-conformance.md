@@ -694,6 +694,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Numeric-family unboxing to Double
 - Java: BinaryOperation.decodeStatement
 - bind: primitive/PrimitiveCanonicalTextConversion: unscoped adapter checks ordinary calls without inventing text storage
+- bind: primitive/PrimitiveControlStatementBinder: cast around a constructor retains implicit receiver and argument cast scope
 - bind: primitive/PrimitiveControlStatementBinder: structured casts select the full member chain before checking the reference
 - bind: primitive/PrimitiveCanonicalTextConversion: explicit root Bool cast reads the checked canonical payload
 - Java: Cast.decodeStatement

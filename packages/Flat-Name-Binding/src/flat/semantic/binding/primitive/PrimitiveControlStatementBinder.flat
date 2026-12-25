@@ -1201,11 +1201,12 @@ class {
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
         }
-        // A cast wraps the entire selection. Keep its receiver and checked
-        // conversion together in the same class scope as an uncast read.
+        // A cast wraps the whole selection or call. Its arguments still need
+        // lexical self and declared types before checking the outer conversion.
         if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
             (syntax.class.isOfType(PrimitiveCastSyntax.class) &&
-                ((PrimitiveCastSyntax)syntax).value.class.isOfType(PrimitiveMemberAccessSyntax.class)) ||
+                (((PrimitiveCastSyntax)syntax).value.class.isOfType(PrimitiveMemberAccessSyntax.class) ||
+                 ((PrimitiveCastSyntax)syntax).value.class.isOfType(PrimitiveCallSyntax.class))) ||
             (syntax.class.isOfType(PrimitivePostfixUpdateSyntax.class) &&
                 ((PrimitivePostfixUpdateSyntax)syntax).operand.class.isOfType(PrimitiveMemberAccessSyntax.class)) ||
             syntax.class.isOfType(PrimitiveMemberCallSyntax.class) &&
