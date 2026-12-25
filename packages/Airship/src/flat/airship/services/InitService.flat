@@ -80,8 +80,9 @@ class {
             .trim().orElse(defaultLicense)
         let defaultTarget = question("#{cyan("Default compilation target")} (default: #{underscore(defaultDefaultTarget)}): ")
             .trim().orElse(defaultDefaultTarget)
-        let mainClass = question("#{cyan("Main class")} (e.g.: #{underscore("example/ClassName")}) [optional - press enter to skip]: ")
-            .trim().orElse(null)
+        let answer = question("#{cyan("Main class")} (e.g.: #{underscore("example/ClassName")}) [optional - press enter to skip]: ")
+            .trim()
+        let mainClass = answer.count == 0 ? null : answer
 
         writeFlatJson(
             flatJson,
@@ -97,24 +98,24 @@ class {
         Airship.clearCache(flatJson.normalizedLocation)
         let createService = CreateService(Airship(flatJson, airship))
 
-        writeSources(directory, mainClass)
+        writeSources(directory)
 
-        if (mainClass) {
-            createService.writeMainClassFile(directory, mainClass)
-        }
+        if (mainClass == null) return
 
-        if (mainClass && boolQuestion(cyan("Create a testing suite") + " (#{mainClass}_TestSuite)? (Y/n): ")) {
+        createService.writeMainClassFile(directory, mainClass)
+
+        if (boolQuestion(cyan("Create a testing suite") + " (#{mainClass}_TestSuite)? (Y/n): ")) {
             createService.createTest(mainClass)
             createService.createTestingSuite(mainClass)
             createService.addTestToTestSuite(mainClass, mainClass)
         }
 
-        if (mainClass && boolQuestion(cyan("Create a testing pipeline") + "? (Y/n): ")) {
+        if (boolQuestion(cyan("Create a testing pipeline") + "? (Y/n): ")) {
             createService.createPipeline()
         }
     }
 
-    async writeSources(File directory, String mainClass) {
+    async writeSources(File directory) {
         let sourceRoot = File("#{directory.normalizedLocation}/src")
 
         if (!sourceRoot.exists) {
@@ -132,10 +133,10 @@ class {
         String: author,
         String: license,
         String: defaultTarget,
-        String: mainClass
+        String? : mainClass
     ) {
-        let mainClassProperty = mainClass ? "\"mainClass\": \"#{mainClass}\",\n            " : ""
-        let testMainClassProperty = mainClass ? "\"mainClass\": \"#{mainClass}_TestSuite\",\n            " : ""
+        let mainClassProperty = mainClass != null ? "\"mainClass\": \"#{mainClass}\",\n            " : ""
+        let testMainClassProperty = mainClass != null ? "\"mainClass\": \"#{mainClass}_TestSuite\",\n            " : ""
 
         let jsonContents = "|
             {

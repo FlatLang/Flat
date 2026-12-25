@@ -460,6 +460,38 @@ class Main {
         self.check_cases(program, {'String': string, 'Plus': SUPPORT['Plus']}, [(expansion, None)],
                          'git@github.com:A/B false\ngit@github.com:A/B true\n')
 
+    def test_optional_main_class(self):
+        service = SERVICE.with_name('InitService.flat').read_text()
+        start = service.index('        let ', service.index('.orElse(defaultDefaultTarget)'))
+        answer = service[start:service.index('        writeFlatJson(', start)]
+        program = '''package probe
+class Main {
+    public static async run(String input) {
+BODY        if (mainClass != null) create(mainClass)
+        else { external { console.log("skip"); } }
+    }
+    public static create(String name) { external { console.log(#{name.data}); } }
+    public static async main() { run(""); run("   "); run("  app/Main  ") }
+}
+'''
+        # Substitute only the interactive read, leaving normalization and the optional result intact.
+        prompt = answer[answer.index('question('):answer.index('.trim()')].rstrip()
+        answer = answer.replace(prompt, 'input')
+        string = SUPPORT['String'].replace('    public plus', '''    visible Int count => size()
+    public size() -> Int { external { return #{data}.length; } return 0 }
+    public trim() -> String {
+        native var String result
+        external { console.log("trim"); #{result} = #{data}.trim(); }
+        return String(result)
+    }
+    public orElse(String value) -> String { return count == 0 ? value : this }
+    public plus''')
+        cases = [(answer, None),
+                 ('        let mainClass = input.trim().orElse(null)\n',
+                  ('type.call-no-match', "No overload of 'orElse'", 4, 30, 17, 18, 25))]
+        self.check_cases(program, {'String': string, 'Plus': SUPPORT['Plus']}, cases,
+                         'trim\nskip\ntrim\nskip\ntrim\napp/Main\n')
+
     def check_cases(self, program, support, cases, expected='base/main base/tests\n', failures=()):
         for body, error in cases:
             for reverse in (False, True):
