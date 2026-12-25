@@ -24,6 +24,7 @@ testable class {
         session.recordBindingDiagnostic(original)
         session.finish()
         let published = session.completion.get().bindingDiagnostic
+        if (published == null) throw Exception("Expected a published binding diagnostic")
         expect(published.range).toBe(range)
         expect(published.workIdentity).toBe(original.workIdentity)
         original.code.chars[0] = 'x'
@@ -52,14 +53,17 @@ testable class {
         session.recordParserDiagnostic(original)
         session.finish()
         let published = session.completion.get().parserDiagnostic
-        expect(published.range).toBe(range)
+        if (published == null) throw Exception("Expected a published parser diagnostic")
+        let publishedRange = published.range
+        if (publishedRange == null) throw Exception("Expected a published parser range")
+        expect(publishedRange).toBe(range)
         original.message.chars[0] = 'x'
         snapshot.source.value.chars[0] = 'x'
         expect(published.message).toBe("unexpected token")
-        expect(published.range.snapshot.source.value).toBe("Invalid.flat")
+        expect(publishedRange.snapshot.source.value).toBe("Invalid.flat")
         expect(published.snapshot.source.value).toBe("Invalid.flat")
         published.code.chars[0] = 'x'
-        published.range.snapshot.revision.chars[0] = 'x'
+        publishedRange.snapshot.revision.chars[0] = 'x'
         expect(original.code).toBe("syntax")
         expect(snapshot.revision).toBe("revision")
 
@@ -67,6 +71,7 @@ testable class {
         other.recordParserDiagnostic(ParserDiagnostic("syntax", "no range", snapshot))
         other.finish()
         let unranged = other.completion.get().parserDiagnostic
+        if (unranged == null) throw Exception("Expected a parser diagnostic without a range")
         expect(unranged.range == null).toBe(true)
         unranged.snapshot.revision.chars[0] = 'x'
         expect(snapshot.revision).toBe("revision")

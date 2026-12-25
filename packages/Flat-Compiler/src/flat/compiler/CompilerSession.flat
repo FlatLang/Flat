@@ -38,8 +38,9 @@ class {
     var BindingDiagnostic? bindingDiagnostic
 
     // Session results must not expose syntax-owned String character storage.
+    // Adding an empty string copies character storage through Core concatenation.
     static diagnosticSnapshot(SourceSnapshotIdentity snapshot) -> SourceSnapshotIdentity =>
-        SourceSnapshotIdentity(SourceIdentity(snapshot.source.value.concat("")), snapshot.revision.concat(""))
+        SourceSnapshotIdentity(SourceIdentity(snapshot.source.value + ""), snapshot.revision + "")
 
     static diagnosticRange(SourceRange range, SourceSnapshotIdentity snapshot) -> SourceRange =>
         SourceRange(snapshot, range.startTokenIndex, range.endTokenIndex,
@@ -47,16 +48,27 @@ class {
 
     protected recordParserDiagnostic(ParserDiagnostic diagnostic) {
         let snapshot = diagnosticSnapshot(diagnostic.snapshot)
-        parserDiagnostic = ParserDiagnostic(diagnostic.code.concat(""), diagnostic.message.concat(""), snapshot,
-            diagnostic.range ? diagnosticRange(diagnostic.range, snapshot) : null)
+        let range = diagnostic.range
+        let code = diagnostic.code + ""
+        let message = diagnostic.message + ""
+        if (range != null) {
+            parserDiagnostic = ParserDiagnostic(code, message, snapshot, diagnosticRange(range, snapshot))
+        } else {
+            parserDiagnostic = ParserDiagnostic(code, message, snapshot)
+        }
     }
 
     protected recordBindingDiagnostic(BindingDiagnostic diagnostic) {
-        let snapshot = diagnosticSnapshot(diagnostic.range.snapshot)
+        let range = diagnostic.range
+        let snapshot = diagnosticSnapshot(range.snapshot)
+        let copiedRange = diagnosticRange(range, snapshot)
         let work = diagnostic.workIdentity
-        bindingDiagnostic = BindingDiagnostic(diagnostic.code.concat(""), diagnostic.name.concat(""),
-            SyntaxIslandIdentity(snapshot, work.kind.concat(""), work.ordinal), diagnosticRange(diagnostic.range, snapshot),
-            diagnostic.candidateValues.map({ _.concat("") }))
+        let candidates = String[]
+        for (candidate in diagnostic.candidateValues) {
+            candidates.add(candidate + "")
+        }
+        bindingDiagnostic = BindingDiagnostic(diagnostic.code + "", diagnostic.name + "",
+            SyntaxIslandIdentity(snapshot, work.kind + "", work.ordinal), copiedRange, candidates)
     }
 
     var String? terminalDiagnostic
