@@ -288,21 +288,22 @@ class {
         let contextualElement = elementType != null
         let elements = BoundExpression[]
         let literalElements = value.elementValues()
+        // An inferred String is not an explicit request to wrap native references.
+        // Let storageText check each producer, including those after the first field.
+        let strings = !contextualElement && context ? context.candidates("flat/String") : null
+        let text = strings && strings.count == 1 ? UserClassSemanticType(strings.first) : null
         for (element in literalElements) {
-            let bound = bindElement(element, elementType)
+            let bound = bindElement(element, text && elementType && elementType.value() == text.value() ? null : elementType)
             if (!elementType) elementType = bound.semanticType
             // A declared String fixes the representation of a fresh literal even
             // when source text came first. Reuse the bound prefix, never rebind it.
-            if (!contextualElement && elementType.kind() == "string" && bound.semanticType.kind() == "user-class" && context) {
-                let strings = context.candidates("flat/String")
-                if (strings.count == 1 && bound.semanticType.value() == UserClassSemanticType(strings.first).value()) {
-                    elementType = bound.semanticType
-                    var Int prefix
-                    while (prefix < elements.count) {
-                        elements[prefix] = adaptArrayElement(literalElements[prefix], elements[prefix],
-                            elementType, callables, false)
-                        prefix++
-                    }
+            if (text && elementType.kind() == "string" && bound.semanticType.value() == text.value()) {
+                elementType = text
+                var Int prefix
+                while (prefix < elements.count) {
+                    elements[prefix] = adaptArrayElement(literalElements[prefix], elements[prefix],
+                        elementType, callables, false)
+                    prefix++
                 }
             }
             // Preserve an exact descriptor element until a distinct application
