@@ -191,7 +191,42 @@ class ExecutionFailureException { public construct(String message) {} }
         }
         self.check_cases(program, support, [(setup, None)], 'parent\nmkdir\n')
 
-    def check_cases(self, program, support, cases, expected='base/main base/tests\n'):
+    def test_link_parent(self):
+        service = SERVICE.with_name('InstallService.flat').read_text()
+        body = service.split('async installAndLink(', 1)[1].split(
+            'let flatPackageDir = File(dependency.getLocation())', 1)[1].split('\n    }', 1)[0]
+        program = '''package probe
+class Main {
+    public static async link(File flatPackageDir, Args cliArgs) {BODY
+    }
+    public static postInstallPackage(File dir, Bool: install = true) { external { console.log("post", #{install}); } }
+    public static async main() { link(File("pkg"), Args(Arg("local"))) }
+}
+'''
+        support = {
+            'System': 'package probe\nclass System { visible static String workingDirectory = "cwd" }',
+            'Args': 'package probe\nclass Args { public construct(visible Arg installLinkArg) {} }',
+            'Arg': 'package probe\nclass Arg { public construct(visible String value) {} }',
+            'File': '''package probe
+class File {
+    public construct(visible String location) {}
+    public getParent() -> File? {
+        external { console.log("parent"); if (process.argv[2] === "missing") return null; }
+        return File("parent")
+    }
+    public async mkdirs() { external { if (process.argv[2] === "mkdir") throw Error("mkdir failed"); console.log("mkdir"); } }
+    public async symbolicLinkTo(File target) { external { if (process.argv[2] === "link") throw Error("link failed"); console.log("link", #{target.location}); } }
+}
+''',
+            'ExecutionFailureException': 'package probe\nclass ExecutionFailureException { public construct(String msg) { external { console.log(#{msg}); } } }',
+        }
+        cases = [(body, None), ('\n        flatPackageDir.getParent().mkdirs()',
+                 ('semantic.primitive-expression', "No overload of 'mkdirs'", 4, 44, 17, 26, 9))]
+        failures = [('missing', 'parent\nGit dependency directory has no parent: pkg\n', ''),
+                    ('mkdir', 'parent\n', 'mkdir failed'), ('link', 'parent\nmkdir\n', 'link failed')]
+        self.check_cases(program, support, cases, 'parent\nmkdir\nlink cwd/local\npost false\n', failures)
+
+    def check_cases(self, program, support, cases, expected='base/main base/tests\n', failures=()):
         for body, error in cases:
             for reverse in (False, True):
                 with self.subTest(body=body, reverse=reverse), tempfile.TemporaryDirectory() as tmp:
@@ -212,6 +247,11 @@ class ExecutionFailureException { public construct(String message) {} }
                         self.assertEqual(result.returncode, 0, log[-800:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
                                          expected)
+                        for mode, stdout, stderr in failures:
+                            failed = subprocess.run(['node', out, mode], capture_output=True, text=True, timeout=10)
+                            self.assertNotEqual(failed.returncode, 0, mode)
+                            self.assertEqual(failed.stdout, stdout, mode)
+                            self.assertIn(stderr, failed.stderr, mode)
                         continue
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(out.exists())

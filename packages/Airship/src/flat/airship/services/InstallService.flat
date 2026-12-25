@@ -598,7 +598,11 @@ class {
     async installAndLink(String url) {
         let dependency = GitDependency(url, "[link]")
         let flatPackageDir = File(dependency.getLocation())
-        flatPackageDir.getParent().mkdirs()
+        let parent = flatPackageDir.getParent()
+        if (parent == null) {
+            throw ExecutionFailureException("Git dependency directory has no parent: #{flatPackageDir.location}")
+        }
+        parent.mkdirs()
 
         flatPackageDir.symbolicLinkTo(File("#{System.workingDirectory}/#{cliArgs.installLinkArg.value}"))
 
