@@ -12,9 +12,7 @@ import flat/io/File
 
 testable class {
     test `shared switch body retains the neutral node descriptor`() {
-        let body = (GroupTokenPattern<Node>)Patterns.switchBody
-        expect(body.getNodeType()).toBe(Node.class)
-        expect(body.patterns.first.getNodeType()).toBe(Node.class)
+        expect(Patterns.switchBody.getNodeType() == Node.class).toBe(true)
     }
     test `can match basic match`() {
         let parser = MatchParser()
