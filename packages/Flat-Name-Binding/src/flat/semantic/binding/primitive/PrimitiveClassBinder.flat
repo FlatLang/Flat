@@ -504,7 +504,8 @@ class {
                         signatureIndex++
                     }
                 } catch (Exception error) {
-                    if (error.class.isOfType(PrimitiveContextBindingException.class)) throw error
+                    if (error.class.isOfType(PrimitiveContextBindingException.class) ||
+                        error.class.isOfType(PrimitivePendingImport.class)) throw error
                     throw Exception("Method #{syntax.name}.#{method.name} token #{method.range.startTokenIndex}: #{error.message}")
                 }
                 methodIndex++
@@ -3953,6 +3954,7 @@ class {
                                     arguments, checked.argumentConversions()))
                             }
                         } catch (Exception error) {
+                            if (error.class.isOfType(PrimitivePendingImport.class)) throw error
                             // A failed contextual candidate does not admit unrelated owners.
                         }
                     }
@@ -3966,6 +3968,10 @@ class {
                             candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })
                         ))
                     }
+                    // Only the winning export creates a dependency. In particular, an
+                    // inferred optional overload must not block a ready exact match.
+                    if (imported && resolution.selected.returnType.kind() == "unknown")
+                        throw PrimitivePendingImport(imported)
                     return calls.firstOrNull({ _.target.identity.value == resolution.selected.identity.value })
                 }
             }

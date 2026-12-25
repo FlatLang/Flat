@@ -4911,6 +4911,33 @@ testable class {
         }
     }
 
+    async test `static import waits for the inferred async result of an inferred conversion`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Consumer { static async run(String value) { if (!boolQuestion(value)) return; } }",
+            "class Tools { public static async boolQuestion(String value, String? message = null) => Answer.fromString(question(value))\n public static async question(String value) -> String { return value; } }",
+            "class Answer { public static fromString(String value) => value == \"yes\" ? true : false }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-inference:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let imports = PrimitiveBindingImport[]
+            if (contexts.isEmpty) imports.add(PrimitiveBindingImport("flat/Tools", syntax.range, staticImport: true))
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax], importValues: imports))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let tools = units.firstOrNull({ _.identity.name == "Tools" })
+            let answer = units.firstOrNull({ _.identity.name == "Answer" })
+            expect(tools.functionUnits().firstOrNull({ _.name == "boolQuestion" }).returnType.value())
+                .toBe(SemanticTypes.boolType().value())
+            expect(answer.functionUnits().firstOrNull({ _.name == "fromString" }).returnType.value())
+                .toBe(SemanticTypes.boolType().value())
+        }
+    }
+
     async test `static imports construct declared String arguments from source text`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

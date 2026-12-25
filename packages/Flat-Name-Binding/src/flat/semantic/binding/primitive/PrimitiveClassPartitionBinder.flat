@@ -248,6 +248,8 @@ class {
         let signatures = CallableSignature[]
         let fields = BoundFieldUnit[]
         let effectiveSyntaxes = PrimitiveClassSyntax[]
+        // One dependency slot per admitted owner, aligned with effectiveSyntaxes.
+        let pendingImports = Array<DeclarationIdentity?>()
         try {
             for (source in ordered) {
                 signatureContext = component.scopeForSource(source)
@@ -263,6 +265,7 @@ class {
                     let dataOwner = PrimitiveDataConstructor.expand(expanded, syntaxes, signatureContext)
                     let syntax = withTraitImplementations(withImplicitRootParent(dataOwner, syntaxes))
                     effectiveSyntaxes.add(syntax)
+                    pendingImports.add(null)
                     signatureLookupRange = syntax.range
                     signatures.addAll(constructorSignatures([syntax], null))
                     signatures.addAll(methodSignatures([syntax], null))
@@ -458,11 +461,15 @@ class {
         let completed = String[]
         while (units.count < syntaxes.count) {
             var Bool progressed
+            var Int ownerIndex
             for (source in ordered) {
                 for (original in source.allClassValues()) {
+                    let slot = ownerIndex++
+                    let pending = pendingImports[slot]
+                    if (pending && !completed.contains(pending.value)) continue
                     let scope = component.scopeForSource(source, original)
                     let identity = scope.classIdentity(original)
-                    let syntax = effectiveSyntaxes.firstOrNull({ scope.classIdentity(_).value == identity.value })
+                    let syntax = effectiveSyntaxes[slot]
                     if (completed.contains(identity.value)) continue
                     var Bool waiting
                     try {
@@ -476,19 +483,27 @@ class {
                     if (waiting) continue
                     let parentIdentity = syntax.parentName ? scope.resolve(syntax.parentName, syntax.range) : null
                     if (parentIdentity && !completed.contains(parentIdentity.value)) continue
-                    if (parentIdentity) {
-                        let parentSyntax = scope.classFor(parentIdentity)
-                        if (!parentSyntax) throw Exception("Reduced inheritance requires one declared root parent and matching child")
-                        let parentUnit = units.firstOrNull({ _.identity.value == parentIdentity.value })
-                        let inherited = PrimitiveInheritanceBinder(instanceLookup).bind(parentSyntax, syntax,
-                            availableConstructors: signatures, interfaceSyntaxValues: contracts,
-                            boundParent: parentUnit, availableFields: fields, conversionHierarchy: contextHierarchy,
-                            rootContractFunctions: units.firstOrNull({ _.identity.name == "Object" })?.functionUnits() ?: BoundFunctionUnit[],
-                            parentContext: scope.scopeFor(parentIdentity), childContext: scope)
-                        units.add(inherited.childType)
-                    } else units.add(PrimitiveClassBinder(instanceLookup).bind(syntax, syntax.range.snapshot,
-                        availableConstructors: signatures, availableFields: fields,
-                        interfaceSyntaxValues: contracts, hierarchy: contextHierarchy, resolvedContext: scope).typeUnit)
+                    try {
+                        if (parentIdentity) {
+                            let parentSyntax = scope.classFor(parentIdentity)
+                            if (!parentSyntax) throw Exception("Reduced inheritance requires one declared root parent and matching child")
+                            let parentUnit = units.firstOrNull({ _.identity.value == parentIdentity.value })
+                            let inherited = PrimitiveInheritanceBinder(instanceLookup).bind(parentSyntax, syntax,
+                                availableConstructors: signatures, interfaceSyntaxValues: contracts,
+                                boundParent: parentUnit, availableFields: fields, conversionHierarchy: contextHierarchy,
+                                rootContractFunctions: units.firstOrNull({ _.identity.name == "Object" })?.functionUnits() ?: BoundFunctionUnit[],
+                                parentContext: scope.scopeFor(parentIdentity), childContext: scope)
+                            units.add(inherited.childType)
+                        } else units.add(PrimitiveClassBinder(instanceLookup).bind(syntax, syntax.range.snapshot,
+                            availableConstructors: signatures, availableFields: fields,
+                            interfaceSyntaxValues: contracts, hierarchy: contextHierarchy, resolvedContext: scope).typeUnit)
+                    } catch (Exception error) {
+                        if (!error.class.isOfType(PrimitivePendingImport.class)) throw error
+                        let dependency = (PrimitivePendingImport)error
+                        if (completed.contains(dependency.owner.value)) throw dependency
+                        pendingImports[slot] = dependency.owner
+                        continue
+                    }
                     let justBound = units.last
                     let dispatch = PrimitiveSettledDispatch(justBound.functionUnits())
                     let ownerKey = justBound.semanticType.value()

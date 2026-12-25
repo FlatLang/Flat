@@ -1,0 +1,10 @@
+package flat/semantic/binding/primitive
+
+import flat/compiler/models/DeclarationIdentity
+
+/** Suspend only the consumer of the selected provisional static signature. */
+class extends Exception {
+    public construct(visible DeclarationIdentity owner) {
+        super("Unsettled inferred static result in '#{owner.name}'")
+    }
+}

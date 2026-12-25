@@ -30,6 +30,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: public var retains visibility and modifier range
 - parse: PrimitiveClassParser: static import visibility distinguishes exported and private members
 - bind: primitive/PrimitiveClassPartitionBinder: namespace imports select distinct Widget identities without renaming syntax
+- bind: primitive/PrimitiveClassPartitionBinder: static import waits for the inferred async result of an inferred conversion
 - bind: primitive/PrimitiveClassPartitionBinder: namespace missing imports retain canonical diagnostics
 - bind: primitive/PrimitiveClassPartitionBinder: infers owner generic constructor through a source-owned array receiver
 - bind: primitive/PrimitiveClassPartitionBinder: forwarded receiver retains generic owner identity
