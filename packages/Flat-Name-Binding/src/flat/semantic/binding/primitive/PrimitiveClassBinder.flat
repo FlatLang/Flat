@@ -1231,9 +1231,9 @@ class {
             return awaitSameOwnerExpression(((PrimitiveAssignmentConditionSyntax)value).assignment.value, type, shadowed)
         if (value.class.isOfType(PrimitiveCallSyntax.class)) {
             let call = (PrimitiveCallSyntax)value
-            let candidates = constructors.filter((candidate) => matchesOwner(candidate, type.value()) &&
+            let candidates = constructors.filter((candidate) => candidate.name == call.name &&
                 (candidate.callableKind.value == "instance-method" ||
-                    candidate.callableKind.value == "static-method") && candidate.name == call.name &&
+                    candidate.callableKind.value == "static-method") && matchesOwner(candidate, type.value()) &&
                 call.argumentValues().count + call.namedArgumentValues().count >=
                     candidate.parameterTypes().count - candidate.optionalParameterCount &&
                 call.argumentValues().count + call.namedArgumentValues().count <=

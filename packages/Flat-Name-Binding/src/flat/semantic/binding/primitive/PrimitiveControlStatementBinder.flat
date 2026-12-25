@@ -2254,9 +2254,8 @@ class {
         let declaration = owner.semanticType.kind() == "generic-instance"
             ? ((GenericInstanceSemanticType)owner.semanticType).declarationType : owner.semanticType
         let candidates = callables.filter((candidate) =>
-            candidate.callableKind.value == "instance-method" &&
-            candidate.ownerType.value() == declaration.value() &&
-            candidate.name == name && candidate.parameterTypes().isEmpty
+            candidate.name == name && candidate.callableKind.value == "instance-method" &&
+            candidate.parameterTypes().isEmpty && candidate.ownerType?.value() == declaration.value()
         ).map((candidate) => owner.semanticType.kind() == "generic-instance" &&
             candidate.ownerGenericDeclaration ? candidate.instantiateReceiver(
                 (GenericInstanceSemanticType)owner.semanticType) : candidate)
