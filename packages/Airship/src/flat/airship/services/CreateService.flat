@@ -199,10 +199,18 @@ class {
     public async createTestingSuite(String suiteName) =>
         createTestingSuite(airship.packageLocation, suiteName)
 
+    requirePackageDirectory(File file) -> File {
+        let parent = file.getParent()
+        if (!parent) {
+            throw ExecutionFailureException("File has no parent directory: #{file.normalizedLocation}")
+        }
+        return parent
+    }
+
     async createTestingSuite(File directory, String suiteName) {
         let srcDirectory = File("#{directory.normalizedLocation}/src")
         let testSuiteFile = File("#{srcDirectory.normalizedLocation}/#{suiteName}_TestSuite.flat")
-        let packageDirectory = testSuiteFile.getParent()
+        let packageDirectory = requirePackageDirectory(testSuiteFile)
         let packageEndLocation = suiteName.lastIndexOf("/")
         let packageLocation = packageEndLocation == -1 ? null : suiteName.substring(0, packageEndLocation)
         let packageStatement = packageLocation ? "package #{packageLocation}" : ""
@@ -297,7 +305,7 @@ class {
         let srcDirectory = File("#{directory.normalizedLocation}/src")
         let classFile = File("#{srcDirectory.normalizedLocation}/#{classLocation}")
         let classTestFile = File("#{srcDirectory.normalizedLocation}/#{classLocation}_Test.flat")
-        let packageDirectory = classTestFile.getParent()
+        let packageDirectory = requirePackageDirectory(classTestFile)
         let packageEndLocation = classLocation.lastIndexOf("/")
         let packageLocation = packageEndLocation == -1 ? null : classLocation.substring(0, packageEndLocation)
         let packageStatement = packageLocation ? "package #{packageLocation}" : ""
@@ -404,7 +412,7 @@ class {
         let mainClassFile = File("#{directory.normalizedLocation}/src/#{mainClass}.flat")
 
         if (!mainClassFile.exists) {
-            let packageDirectory = mainClassFile.getParent()
+            let packageDirectory = requirePackageDirectory(mainClassFile)
 
             if (!packageDirectory.exists) {
                 packageDirectory.mkdirs()
