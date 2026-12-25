@@ -7,6 +7,7 @@ import flat/io/FancyOutputStream
 
 [TestSuite [
     HashMap_Test,
+    HashSet_Test,
     ListNode_Test
 ]]
 class {

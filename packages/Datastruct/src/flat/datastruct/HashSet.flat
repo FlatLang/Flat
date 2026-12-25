@@ -181,13 +181,12 @@ class HashSet<T> implements List<T> {
 
     public toString() => "HashSet [#{join(", ")}]"
 
-    override public equals(Object other) => (other || !this) && other.class.isOfType(HashSet.class) && equals((HashSet)other)
+    override public equals(Object? other) => other && other.class.isOfType(HashSet.class) && equals((HashSet)other)
     public equals(HashSet other) => true {
         if (count != other.count) return false
 
         for (element in this) {
-            Object obj = element
-            if (!other.contains(obj)) return false
+            if (!other.contains(element)) return false
         }
     }
 

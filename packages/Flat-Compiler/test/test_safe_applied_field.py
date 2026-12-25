@@ -993,3 +993,31 @@ class Main { public static main() {} }
         twin = foreign.replace('class Box {', 'class Box { class Left {').replace(' {} }', ' {} } }')
         namesake = other.replace('class Right', 'class Left').replace('Box peer', 'Box.Left peer')
         self.check(namesake, twin, 'binding.inaccessible-field', line=4, span=(55, 64, 23, 26))
+
+    def test_set_membership_keeps_element(self):
+        model = '''package probe
+class Key { public construct(visible Int id) {} }
+'''
+        source = '''package probe
+class Bag<T> {
+    public construct(visible T item) {}
+    public contains(T value) -> Bool => item == value
+    public same(Bag<T> other) -> Bool {
+        let element = item
+        return other.contains(element)
+    }
+}
+class Main { public static main() {
+    let key = Key(1)
+    let left = Bag<Key>(key)
+    let hit = left.same(Bag<Key>(key))
+    let miss = left.same(Bag<Key>(Key(2)))
+    external { console.log(#{hit}, #{miss}); }
+} }
+'''
+        self.check(source, model, output='true false\n')
+        self.check(source.replace('let element', 'Object element'), model,
+                   'type.call-no-match', line=7, span=(16, 21, 46, 47))
+        # The bare self parameter must also reject the original erased argument.
+        raw = source.replace('Bag<T> other', 'Bag other').replace('let element', 'Object element')
+        self.check(raw, model, 'type.call-no-match', line=7, span=(16, 21, 43, 44))

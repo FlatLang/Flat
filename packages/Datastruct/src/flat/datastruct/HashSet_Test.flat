@@ -1,0 +1,23 @@
+package flat/datastruct
+
+testable class {
+    test `typed and boxed equality preserve membership`() {
+        let left = HashSet<String>()
+        let right = HashSet<String>()
+        expect(left.equals(right)).toBe(true)
+        left.add("one")
+        expect(left.equals(right)).toBe(false)
+        right.add("one")
+        let Object boxed = right
+        let Object unrelated = "one"
+        let Object? absent = null
+        expect(left.equals(right)).toBe(true)
+        expect(left.equals(boxed)).toBe(true)
+        expect(left.equals(unrelated)).toBe(false)
+        expect(left.equals(absent)).toBe(false)
+        left.add("two")
+        right.add("three")
+        expect(left.equals(right)).toBe(false)
+        expect(left.equals(boxed)).toBe(false)
+    }
+}
