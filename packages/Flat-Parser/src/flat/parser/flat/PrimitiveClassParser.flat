@@ -879,11 +879,12 @@ class {
             beforeParent = body.indexOf(statement)
             parentCall = call
         }
-        if (parentCall) {
+        let parent = parentCall
+        if (parent) {
             let trailing = beforeParent > 0 && beforeParent == body.count - 1
             let effects = trailing ? body.take(beforeParent) : body.skip(beforeParent + 1)
             return PrimitiveConstructorSyntax(range(start, index), parameters, effects,
-                parentCall.argumentValues(), parentNamed: parentCall.namedArgumentValues(),
+                parent.argumentValues(), parentNamed: parent.namedArgumentValues(),
                 parentAfterBody: trailing, beforeParentValues: body.take(trailing ? 0 : beforeParent))
         }
         return PrimitiveConstructorSyntax(range(start, index), parameters, body)

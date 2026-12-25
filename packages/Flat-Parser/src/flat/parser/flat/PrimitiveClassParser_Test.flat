@@ -129,6 +129,46 @@ testable class {
         expect(constructor.statements().first.range.start.lineNumber).toBe(3)
     }
 
+    async test `middle and terminal super retain each effect exactly once`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-position"), "one")
+        let suffixes = ["", "\n this.y = n"]
+        for (suffix in suffixes) {
+            let stream = Lexer().lex("class Child extends Parent { construct(Int n) {\n this.x = n\n super(n, flag: true)" + suffix + "\n } }")
+            stream.emit("start")
+            let entry = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).constructorValue
+            expect(entry.parentAfterBody).toBe(suffix.isEmpty)
+            expect(entry.parentArgumentValues().first.range.start.lineNumber).toBe(3)
+            expect(entry.parentNamedArgumentValues().first.name).toBe("flag")
+            expect(entry.statements().count).toBe(1)
+            if (suffix.isEmpty) {
+                expect(entry.beforeParentStatements().count).toBe(0)
+                expect(entry.statements().first.range.start.lineNumber).toBe(2)
+            } else {
+                expect(entry.beforeParentStatements().count).toBe(1)
+                expect(entry.beforeParentStatements().first.range.start.lineNumber).toBe(2)
+                expect(entry.statements().first.range.start.lineNumber).toBe(4)
+            }
+        }
+    }
+
+    async test `conflicting constructor edges reject the second statement`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-conflict"), "one")
+        let bodies = ["super()\n super()", "this(1)\n super()", "super()\n this(1)"]
+        for (body in bodies) {
+            let stream = Lexer().lex("class Child extends Parent { construct() {\n " + body + "\n } }")
+            stream.emit("start")
+            var ParseFailure? failure = null
+            try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 20) }
+            catch (ParseFailure error) { failure = error }
+            let rejected = failure
+            if (!rejected) throw Exception("Conflicting constructor edges were accepted")
+            expect(rejected.diagnostic.code).toBe("invalid-class-syntax")
+            let location = requiredRange(rejected.diagnostic.range)
+            expect(location.start.lineNumber).toBe(3)
+            expect(location.start.column).toBe(2)
+        }
+    }
+
     async test `root constructor rejects an empty super statement at the call`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:root-super"), "one")
         let stream = Lexer().lex("class Root { construct() {\n super()\n } }")
@@ -138,8 +178,9 @@ testable class {
         catch (ParseFailure error) { failure = error }
         expect(failure != null).toBe(true)
         expect(failure.diagnostic.code).toBe("invalid-class-syntax")
-        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
-        expect(failure.diagnostic.range.start.column).toBe(2)
+        let location = requiredRange(failure.diagnostic.range)
+        expect(location.start.lineNumber).toBe(2)
+        expect(location.start.column).toBe(2)
     }
 
     async test `parent delegation owns its nested body but not the next method`() {
@@ -1052,7 +1093,7 @@ testable class {
             let rejected = failure
             if (rejected == null) throw Exception("Invalid data modifier was accepted")
             expect(rejected.diagnostic.code).toBe("invalid-class-syntax")
-            expect(rejected.diagnostic.range.start.lineNumber).toBe(2)
+            expect(requiredRange(rejected.diagnostic.range).start.lineNumber).toBe(2)
         }
     }
 
