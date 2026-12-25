@@ -818,7 +818,7 @@ class {
         if (owner.value == signatureContext.classIdentity(syntax).value || boundNames.contains(owner.value) ||
             !scope.classFor(owner)) return false
         let key = readinessKey(access.index, method, captures, scope)
-        return lookup.pendingGetter(UserClassSemanticType(owner), key, signatures)
+        return lookup.pendingGetter(UserClassSemanticType(owner), key, signatures, scope)
     }
 
     readinessKey(

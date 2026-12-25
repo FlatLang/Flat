@@ -10,6 +10,39 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `inherited indexers await the declaring getter and retain setter identity`() {
+        let sources = [
+            "class Caller { public read(Bool key) -> Int { return Child()[key]; } public write(Child x) { x[1] = 8; } public assign(Child x) -> Int { let Int z = x[1] = 8; return z; } }",
+            "class Child extends ZBase {}",
+            "class ZBase { var Int n = 3; this[Int i] -> Int { get { return n; } set(Int next) { n = next; } } this[Bool f] => this[8]\n }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inherited-index:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let unit = units.firstOrNull({ _.identity.name == "Caller" })
+            let peer = units.firstOrNull({ _.identity.name == "ZBase" })
+            let setter = peer.functionUnits().firstOrNull({ _.name == "setAt" })
+            let write = unit.functionUnits().firstOrNull({ _.name == "write" })
+            Object store = write.statements().first
+            Object expression = ((BoundExpressionStatement)store).expression
+            expect(((BoundCallExpression)expression).target.identity.declaration.value).toBe(setter.identity.value)
+            let getter = peer.functionUnits().filter({ _.name == "getAt" }).last
+            let read = unit.functionUnits().firstOrNull({ _.name == "read" })
+            Object statement = read.statements().last
+            Object result = ((BoundReturnStatement)statement).value
+            let call = (BoundCallExpression)result
+            expect(call.target.identity.declaration.value).toBe(getter.identity.value)
+            expect(call.semanticType.value()).toBe("primitive:Int")
+        }
+    }
+
     async test `indexed readiness waits only for the selected nonliteral key`() {
         let sources = [
             "class Caller { this[Int i] => i\n this[Bool f] -> Int { get { return 7; } } public read(Bool key) -> Int { let alias = key; return Later()[alias]; } }",

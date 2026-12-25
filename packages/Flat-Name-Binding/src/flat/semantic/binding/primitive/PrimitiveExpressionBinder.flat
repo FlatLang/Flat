@@ -1570,13 +1570,7 @@ class {
             let receiver = bindSyntax(value.receiver, locals, callables)
             if (receiver.semanticType.kind() == "user-class" ||
                 receiver.semanticType.kind() == "generic-instance") {
-                let indexedOwner = receiver.semanticType.kind() == "generic-instance"
-                    ? ((GenericInstanceSemanticType)receiver.semanticType).declarationType.value()
-                    : receiver.semanticType.value()
-                let getter = callables.firstOrNull((candidate) =>
-                    candidate.identity.symbolKind == "array-getter" &&
-                    candidate.ownerType.value() == indexedOwner
-                )
+                let getter = PrimitiveIndexLookup.primary(receiver.semanticType, callables, currentDeclarationContext)
                 if (getter) {
                     let index = bindSyntax(value.index, locals, callables)
                     return PrimitiveStringAdapter.indexedRead(value, receiver, index, getter,

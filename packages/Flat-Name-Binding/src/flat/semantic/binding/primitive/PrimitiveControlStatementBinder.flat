@@ -582,24 +582,22 @@ class {
                         owner = retainIndexOperand(result, value.range, owner, "indexedOwner")
                         key = retainIndexOperand(result, value.range, key, "indexedKey")
                         let read = BoundCallExpression(getterCall.range, getterCall.semanticType,
-                            getterCall.target, owner, [key], getterCall.argumentConversions())
+                            getterCall.target, owner, [key], getterCall.argumentConversions(),
+                            receiverConversion: getterCall.receiverConversion)
                         expression = BoundBinaryExpression(value.range, operation.semanticType, operator, read, expression)
                     }
                     let checked = CallTypeChecker.check(
                         setter, indexedType,
                         [key.semanticType, expression.semanticType],
-                        value.range
+                        value.range, currentHierarchy
                     )
                     if (!checked.valid) throw Exception(checked.diagnostic.message)
-                    let selected = indexedType.kind() == "generic-instance" &&
-                        setter.ownerGenericDeclaration ? setter.instantiateReceiver(
-                            (GenericInstanceSemanticType)indexedType
-                        ) : setter
+                    let selected = checked.target
                     result.add(BoundExpressionStatement(
                         value.range, BoundCallExpression(
                             value.range, checked.semanticType, selected,
-                            owner, [key, expression],
-                            checked.argumentConversions()
+                            owner, [key, expression], checked.argumentConversions(),
+                            receiverConversion: TypeConversions.classifyReceiver(indexedType, selected.receiverType(), currentHierarchy)
                         )
                     ))
                     continue
@@ -1505,14 +1503,8 @@ class {
             )
             if (target.semanticType.kind() == "user-class" ||
                 target.semanticType.kind() == "generic-instance") {
-                let indexedType = target.semanticType
-                let indexedOwner = indexedType.kind() == "generic-instance"
-                    ? ((GenericInstanceSemanticType)indexedType).declarationType.value()
-                    : indexedType.value()
-                let getter = callables.firstOrNull((candidate) =>
-                    candidate.identity.symbolKind == "array-getter" &&
-                    candidate.ownerType.value() == indexedOwner
-                )
+                let getter = PrimitiveIndexLookup.primary(target.semanticType, callables,
+                    currentTypeResolver ? currentTypeResolver.declarationContext : null)
                 if (getter) {
                     return PrimitiveStringAdapter.indexedRead(value, target, index, getter,
                         currentTypeResolver ? currentTypeResolver.declarationContext : null, callables, currentHierarchy)

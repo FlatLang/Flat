@@ -3344,15 +3344,14 @@ class {
             } else {
                 let instance = selectedType.kind() == "generic-instance" ? (GenericInstanceSemanticType)selectedType : null
                 let ownerKey = instance ? instance.declarationType.value() : selectedType.value()
-                let getter = constructors.firstOrNull((candidate) => candidate.identity.symbolKind == "array-getter" &&
-                    matchesOwner(candidate, ownerKey))
+                let getter = PrimitiveIndexLookup.primary(selectedType, constructors, declarationContext, arrayGetter)
                 if (getter) {
                     let selected = PrimitiveStringAdapter.indexedGetter(owner, key, getter, constructors)
                     setter = PrimitiveStringAdapter.indexedSetter(selected, constructors)
                 } else setter = constructors.firstOrNull((candidate) => candidate.identity.symbolKind == "array-setter" &&
                     matchesOwner(candidate, ownerKey))
                 if (!setter) throw Exception("Indexed receiver does not declare a setter")
-                if (instance && setter.ownerGenericDeclaration) setter = setter.instantiateReceiver(instance)
+                if (instance && !setter.ownerInstance && setter.ownerGenericDeclaration) setter = setter.instantiateReceiver(instance)
                 keyType = setter.parameterTypes().first
                 key = PrimitiveStringAdapter.storageText(write.target.index, key, keyType,
                     declarationContext, constructors, typeHierarchy)
@@ -3384,16 +3383,7 @@ class {
             let index = expression(value.index, receiver, fields, locals)
             if (indexedReceiver.semanticType.kind() == "user-class" ||
                 indexedReceiver.semanticType.kind() == "generic-instance") {
-                let indexedType = indexedReceiver.semanticType
-                let indexedOwner = indexedType.kind() == "generic-instance"
-                    ? ((GenericInstanceSemanticType)indexedType).declarationType.value()
-                    : indexedType.value()
-                let localGetter = arrayGetter
-                let getter = localGetter && matchesOwner(localGetter, indexedOwner)
-                    ? localGetter : constructors.firstOrNull((candidate) =>
-                        candidate.identity.symbolKind == "array-getter" &&
-                        matchesOwner(candidate, indexedOwner)
-                    )
+                let getter = PrimitiveIndexLookup.primary(indexedReceiver.semanticType, constructors, declarationContext, arrayGetter)
                 if (getter) {
                     return PrimitiveStringAdapter.indexedRead(value, indexedReceiver, index, getter,
                         declarationContext, constructors, typeHierarchy)

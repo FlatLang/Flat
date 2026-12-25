@@ -62,7 +62,8 @@ class {
     }
 
     /** Component readiness reads live slots only; no candidate array or local appendix. */
-    public pendingGetter(UserClassSemanticType owner, SemanticType? key, CallableSignature[] current) -> Bool {
+    public pendingGetter(UserClassSemanticType owner, SemanticType? key, CallableSignature[] current,
+        PrimitiveResolvedDeclarationContext context, GenericInstanceSemanticType? instance = null) -> Bool {
         let identity = owner.value()
         var Int low = firstSlot(identity, "getAt")
         var CallableSignature? primary = null
@@ -71,10 +72,18 @@ class {
             let candidate = current[slot.position]
             if (candidate.identity.symbolKind != "array-getter") continue
             if (!primary) primary = candidate
-            if (key && candidate.parameterTypes().first.value() == key.value())
+            let applied = instance && candidate.ownerGenericDeclaration ? candidate.instantiateReceiver(instance) : candidate
+            if (key && applied.parameterTypes().first.value() == key.value())
                 return candidate.returnType.kind() == "unknown"
         }
-        return primary && primary.returnType.kind() == "unknown"
+        if (primary) return primary.returnType.kind() == "unknown"
+        let parent = PrimitiveIndexLookup.parentType(owner, instance, context, current)
+        if (!parent) return false
+        if (parent.kind() == "generic-instance") {
+            let appliedParent = (GenericInstanceSemanticType)parent
+            return pendingGetter(appliedParent.declarationType, key, current, context, appliedParent)
+        }
+        return pendingGetter((UserClassSemanticType)parent, key, current, context)
     }
 
     /** Read the caller's current signatures in publication order. Never retain

@@ -90,13 +90,14 @@ class {
         let diagnostic = checked.diagnostic
         if (diagnostic != null) throw Exception(diagnostic.message)
         return BoundCallExpression(access.range, checked.semanticType, checked.target, owner,
-            [key], checked.argumentConversions())
+            [key], checked.argumentConversions(), receiverConversion: TypeConversions.classifyReceiver(
+                owner.semanticType, checked.target.receiverType(), hierarchy))
     }
 
     public static indexedGetter(BoundExpression owner, BoundExpression index, CallableSignature getter,
         CallableSignature[] callables) -> CallableSignature {
-        let instance = owner.semanticType.kind() == "generic-instance" ? (GenericInstanceSemanticType)owner.semanticType : null
-        var CallableSignature selected = instance && getter.ownerGenericDeclaration ? getter.instantiateReceiver(instance) : getter
+        let instance = getter.ownerInstance ?: (owner.semanticType.kind() == "generic-instance" ? (GenericInstanceSemanticType)owner.semanticType : null)
+        var CallableSignature selected = instance && !getter.ownerInstance && getter.ownerGenericDeclaration ? getter.instantiateReceiver(instance) : getter
         // Preserve the lexical primary for equal keys and as the conversion fallback.
         if (selected.parameterTypes().first.value() != index.semanticType.value()) {
             for (candidate in callables) {
@@ -123,7 +124,10 @@ class {
             if (candidate.identity.symbolKind != "array-setter" || !candidateOwner || !owner ||
                 candidateOwner.value() != owner.value()) continue
             let slot = candidate.identity.declaration.syntaxIdentity
-            if (slot.snapshot.value == origin.snapshot.value && slot.ordinal == origin.ordinal) return candidate
+            if (slot.snapshot.value == origin.snapshot.value && slot.ordinal == origin.ordinal) {
+                let instance = getter.ownerInstance
+                return instance && candidate.ownerGenericDeclaration ? candidate.instantiateReceiver(instance) : candidate
+            }
         }
         throw Exception("Indexed receiver does not declare a setter")
     }

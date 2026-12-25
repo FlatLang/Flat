@@ -24,15 +24,22 @@ ARG = 'let x = Main.take(Buffer()[true])\n external { console.log(#{x}); }'
 
 
 class IndexerSelection(unittest.TestCase):
-    def check_sources(self, source, model, expected=None, error=None):
+    def check_sources(self, source, model, expected=None, error=None, derived=None):
         with tempfile.TemporaryDirectory() as tmp:
-            main, other = Path(tmp, 'Main.flat'), Path(tmp, 'ZBuffer.flat' if 'class ZBuffer' in model else 'Buffer.flat')
+            model_name = 'ZBase' if derived else 'ZBuffer' if 'class ZBuffer' in model else 'Buffer'
+            main, other = Path(tmp, 'Main.flat'), Path(tmp, model_name + '.flat')
             main.write_text(source)
             other.write_text(model)
-            for first, second in ((main, other), (other, main)):
+            files = [main, other]
+            if derived:
+                child = Path(tmp, 'Child.flat')
+                child.write_text(derived)
+                files.insert(1, child)
+            for order in (files, files[::-1]):
+                first = order[0]
                 with self.subTest(first=first.name, error=error, expected=expected):
                     out = first.with_suffix('.js')
-                    run = subprocess.run(['node', PACKAGE / 'dist/es6/index.js', first, second,
+                    run = subprocess.run(['node', PACKAGE / 'dist/es6/index.js', *order,
                                           '-target', 'es6', '-main', 'probe/Main', '-o', out],
                                          cwd=tmp, text=True, capture_output=True, timeout=90)
                     log = run.stdout + run.stderr
@@ -43,10 +50,96 @@ class IndexerSelection(unittest.TestCase):
                                    if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
                         self.assertTrue(report['cleanupSettled'])
                         self.assertEqual(report['diagnosticCount'], 1)
-                        self.assertIn(error, str(report))
+                        self.assertFalse(report['cancelled'])
+                        if derived and error.startswith('binding.'):
+                            self.assertTrue(report['complete'])
+                            record, = report['records']
+                            self.assertEqual(record['code'], error)
+                            self.assertEqual(Path(record['source']).resolve(), main.resolve())
+                            self.assertEqual(record['range'], dict(startLine=6, startColumn=2, endLine=6,
+                                                                   endColumn=18, startTokenIndex=17, endTokenIndex=25))
+                            self.assertIn('nullable:primitive:Int -> primitive:Int', record['message'])
+                        elif derived:
+                            self.assertFalse(report['complete'])
+                            self.assertEqual(report['records'], [])
+                            self.assertTrue(report['terminalFailure'].endswith(': ' + error), report)
+                        else:
+                            self.assertIn(error, str(report))
                     else:
                         self.assertEqual(run.returncode, 0, log[-1000:])
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), expected)
+
+    def inherited(self, body, expected=None, error=None, child='', slots=None, extra='', parent='ZBase'):
+        if slots is None:
+            slots = '''var Int n = 3
+    this[Int i] -> Int? {
+        get { return n == 3 ? null : n; }
+        set(Int v) { n = v + 1; }
+    }'''
+        main = 'package probe\nclass Main {\n' + extra + '\n public static main() {\n let x = Child()\n ' + body + '\n }\n}'
+        base = 'package probe\nclass ' + parent.split('<')[0] + ('<T>' if '<' in parent else '') + ' {\n ' + slots + '\n}'
+        derived = 'package probe\nclass Child extends ' + parent + ' {\n ' + child + '\n}'
+        self.check_sources(main, base, expected, error, derived)
+
+    def test_inherited_storage(self):
+        self.inherited('''let miss = x[0] == null
+        x[0] = 4
+        let Int? first = x[0]
+        let Int z = x[0] = 8
+        let Int? y = x[0]
+        external { console.log(#{miss}, #{first}, #{z}, #{y}); }''', 'true 5 8 9\n')
+        self.inherited('let Int y = x[0]', error='binding.local-initializer-type')
+        self.inherited('x[0] = null', error="Argument 1 of 'null' is incompatible with 'primitive:Int'")
+        self.inherited('let z = x[0] = null', error="Indexed assignment cannot convert 'null' to 'primitive:Int'")
+
+    def test_inherited_effects(self):
+        slots = '''var Int n = 3
+    this[Int i] -> Int {
+        get { external { console.log("G"); }
+            return n; }
+        set(Int v) { external { console.log("S"); }
+            n = v + 1; }
+    }'''
+        extra = '''public static recv(Child x) -> Child { external { console.log("R"); }
+        return x; }
+    public static key() -> Int { external { console.log("K"); }
+        return 0; }
+    public static rhs() -> Int { external { console.log("V"); }
+        return 8; }'''
+        self.inherited('''Main.recv(x)[Main.key()] = Main.rhs()
+        let Int z = Main.recv(x)[Main.key()] = Main.rhs()
+        Main.recv(x)[Main.key()] += Main.rhs()
+        let y = x[0]
+        external { console.log(#{z}, #{y}); }''',
+                       'R\nK\nV\nS\n' * 2 + 'R\nK\nG\nV\nS\nG\n8 18\n', slots=slots, extra=extra)
+
+    def test_inherited_selection(self):
+        writable = 'var Int n = 3\n this[Long i] -> Int { get { return n; } set { n = value; } }\n'
+        readonly = 'this[Int i] => 55\n'
+        read = 'let y = x[0]\n external { console.log(#{y}); }'
+        for slots, child, expected in [(writable + readonly, '', '55\n'),
+                                       (writable.replace('Long', 'Int'), 'this[Long i] => 78\n', '78\n')]:
+            self.inherited(read, expected, slots=slots, child=child)
+            for prefix in ('', 'let z = '):
+                self.inherited(prefix + 'x[0] = 8', error='Indexed receiver does not declare a setter',
+                               slots=slots, child=child)
+        self.inherited(read, '3\n', slots=writable + 'private ' + readonly)
+        self.inherited(read, error="Argument 0 of 'primitive:Int' is incompatible with 'primitive:Bool'",
+                       child='this[Bool b] -> Int { get { return 7; } }')
+        self.inherited('''let key = true
+        let y = Main.take(x[key])
+        external { console.log(#{y}); }''', '3\n', slots=writable.replace('Long', 'Int') + 'this[Bool f] => this[7]\n',
+                       extra='public static take(Int v) -> Int => v')
+
+    def test_inherited_application(self):
+        slots = '''var T n
+    this[T i] -> T? { get { return n; } set(T v) { n = v; } }'''
+        self.inherited('''x[1] = 4
+        let Int z = x[2] = 8
+        let Int? y = x[0]
+        external { console.log(#{z}, #{y}); }''', '8 8\n', slots=slots, parent='ZBase<Int>')
+        self.inherited('x[1] = null', error="Argument 1 of 'null' is incompatible with 'primitive:Int'",
+                       slots=slots, parent='ZBase<Int>')
 
     def caller(self, body, statement, **checks):
         self.check_sources('package probe\nclass Main { public static take(Int n) -> Int => n\n'

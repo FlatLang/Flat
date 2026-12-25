@@ -35,7 +35,8 @@ class {
             let checked = CallTypeChecker.check(setter, receiver.semanticType, [keyType, storage], range, hierarchy)
             if (!checked.valid) throw Exception(checked.diagnostic.message)
             write = BoundExpressionStatement(range, BoundCallExpression(range, checked.semanticType, checked.target,
-                references[0], [references[1], stored], checked.argumentConversions()))
+                references[0], [references[1], stored], checked.argumentConversions(),
+                receiverConversion: TypeConversions.classifyReceiver(receiver.semanticType, checked.target.receiverType(), hierarchy)))
         } else {
             let element = BoundArrayAccessExpression(range, storage, references[0], references[1])
             write = BoundArrayAssignmentStatement(range, element, stored, identityConversion)

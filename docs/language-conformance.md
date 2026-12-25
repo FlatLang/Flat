@@ -637,6 +637,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: indexer setter retains structural input ranges and rejects duplicate accessors
 - parse: PrimitiveClassParser: indexer retains its explicit setter input separately from the read type
 - bind: primitive/PrimitiveClassPartitionBinder: nullable indexer keeps the explicit setter input required
+- bind: primitive/PrimitiveClassPartitionBinder: inherited indexers await the declaring getter and retain setter identity
 - README: Braced indexer following stored fields
 - README: Expression-bodied indexed assignment
 - README: Indexed receiver writes

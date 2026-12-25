@@ -406,13 +406,8 @@ class PrimitiveOpaqueCodeBinder {
             )
             if (projectedReceiver.semanticType.kind() == "user-class" ||
                 projectedReceiver.semanticType.kind() == "generic-instance") {
-                let indexedOwner = projectedReceiver.semanticType.kind() == "generic-instance"
-                    ? ((GenericInstanceSemanticType)projectedReceiver.semanticType).declarationType.value()
-                    : projectedReceiver.semanticType.value()
-                let getter = callables.firstOrNull((candidate) =>
-                    candidate.identity.symbolKind == "array-getter" &&
-                    candidate.ownerType.value() == indexedOwner
-                )
+                let getter = PrimitiveIndexLookup.primary(projectedReceiver.semanticType, callables,
+                    currentTypeResolver ? currentTypeResolver.declarationContext : null)
                 if (getter) {
                     return PrimitiveStringAdapter.indexedRead(access, projectedReceiver, index, getter,
                         currentTypeResolver ? currentTypeResolver.declarationContext : null, callables, currentHierarchy)
