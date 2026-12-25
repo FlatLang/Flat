@@ -51,6 +51,7 @@ data class {
         visible SourceRange? nestedPrivateRange = null,
         visible Bool dataClass = false
     ) {
+        let parent = parentType
         if (!range || !name || name.trim().count == 0 ||
             (genericParameterName && genericParameterName.trim().count == 0) ||
             (parentName && parentName.trim().count == 0) || !fieldValues ||
@@ -60,8 +61,8 @@ data class {
                 !implementedType || implementedType.trim().count == 0
             ) || !arrayOverrideValues || arrayOverrideValues.any({ !_ }) ||
             !constructorValues || constructorValues.any({ !_ }) ||
-            (parentType && (parentType.name != parentName || parentType.arrayDimensions != 0 ||
-                parentType.nullableType))) {
+            (parent && (parent.name != parentName || parent.arrayDimensions != 0 ||
+                parent.nullableType))) {
             throw Exception("Primitive class syntax requires range name fields constructor and methods")
         }
         foreignDeclarations = PrimitiveExternalDeclarationSyntax[]:addAll(externalValues)
