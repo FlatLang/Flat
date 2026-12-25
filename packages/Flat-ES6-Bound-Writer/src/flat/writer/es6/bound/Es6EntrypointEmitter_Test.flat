@@ -42,6 +42,12 @@ testable class {
         return BoundTypeUnit(identity, UserClassSemanticType(identity), [main], fixture.range())
     }
 
+    requireDiagnostic(Es6CodeResult result) -> Es6BackendDiagnostic {
+        let diagnostic = result.diagnostic
+        if (diagnostic) return diagnostic
+        throw Exception("Expected entrypoint rejection, got emitted code")
+    }
+
     test `validates selected concrete static main without resolving overloads`() {
         let emitter = Es6EntrypointEmitter()
         let main = mainUnit()
@@ -50,22 +56,22 @@ testable class {
         expect(emitter.emit(owner(args), args).emitted).toBe(true)
         let explicitVoid = mainUnit(returnType: SemanticTypes.voidType())
         expect(emitter.emit(owner(explicitVoid), explicitVoid).emitted).toBe(true)
-        expect(emitter.emit(owner(main), args).diagnostic.code).toBe("es6.entrypoint-owner")
+        expect(requireDiagnostic(emitter.emit(owner(main), args)).code).toBe("es6.entrypoint-owner")
         let instance = mainUnit(staticFunction: false)
-        expect(emitter.emit(owner(instance), instance).diagnostic.code).toBe("es6.entrypoint-kind")
+        expect(requireDiagnostic(emitter.emit(owner(instance), instance)).code).toBe("es6.entrypoint-kind")
         let otherName = mainUnit(name: "run")
-        expect(emitter.emit(owner(otherName), otherName).diagnostic.code).toBe("es6.entrypoint-kind")
+        expect(requireDiagnostic(emitter.emit(owner(otherName), otherName)).code).toBe("es6.entrypoint-kind")
         let fixture = Es6BoundWriter_TestFixture()
         let abstractMain = BoundFunctionUnit(
             fixture.declaration("instance-method", "main", 2), "main", SemanticTypes.unitType(),
             BoundStatement[], fixture.range(), abstractFunction: true
         )
-        expect(emitter.emit(owner(abstractMain), abstractMain).diagnostic.code).toBe("es6.entrypoint-kind")
+        expect(requireDiagnostic(emitter.emit(owner(abstractMain), abstractMain)).code).toBe("es6.entrypoint-kind")
     }
 
     invalidSignature(SemanticType[] signature) {
         let main = mainUnit(signature)
-        expect(Es6EntrypointEmitter().emit(owner(main), main).diagnostic.code).toBe("es6.entrypoint-signature")
+        expect(requireDiagnostic(Es6EntrypointEmitter().emit(owner(main), main)).code).toBe("es6.entrypoint-signature")
     }
 
     test `rejects incompatible signatures and wrapper representations`() {
@@ -79,7 +85,7 @@ testable class {
         invalidSignature([ArraySemanticType(wrapper)])
         invalidSignature([ArraySemanticType(SemanticTypes.stringType()), SemanticTypes.intType()])
         let returnsValue = mainUnit(returnType: SemanticTypes.intType())
-        expect(emitter.emit(owner(returnsValue), returnsValue).diagnostic.code).toBe("es6.entrypoint-signature")
+        expect(requireDiagnostic(emitter.emit(owner(returnsValue), returnsValue)).code).toBe("es6.entrypoint-signature")
     }
 
     test `wrapper entrypoint requires selected element factory and rejects mismatched evidence`() {
@@ -97,12 +103,12 @@ testable class {
             Es6NameMangler.mangle(wrapper.declarationIdentity.value) + "(__flatArgument))")).toBe(true)
         let mismatch = CallableSignature(fixture.symbol("constructor", "Other", 43), "Other",
             CallableKind("constructor"), [SemanticTypes.stringType()], other, other)
-        expect(emitter.emit(owner(main), main, mismatch).diagnostic.code).toBe("es6.entrypoint-signature")
+        expect(requireDiagnostic(emitter.emit(owner(main), main, mismatch)).code).toBe("es6.entrypoint-signature")
         let wrongInput = CallableSignature(fixture.symbol("constructor", "String", 44), "String",
             CallableKind("constructor"), [SemanticTypes.intType()], wrapper, wrapper)
-        expect(emitter.emit(owner(main), main, wrongInput).diagnostic.code).toBe("es6.entrypoint-signature")
+        expect(requireDiagnostic(emitter.emit(owner(main), main, wrongInput)).code).toBe("es6.entrypoint-signature")
         let nativeMain = mainUnit([ArraySemanticType(SemanticTypes.stringType())])
-        expect(emitter.emit(owner(nativeMain), nativeMain, constructor).diagnostic.code).toBe("es6.entrypoint-adapter")
+        expect(requireDiagnostic(emitter.emit(owner(nativeMain), nativeMain, constructor)).code).toBe("es6.entrypoint-adapter")
     }
 
     test `declared array argv requires matching storage constructor evidence`() {
