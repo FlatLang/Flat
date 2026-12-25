@@ -1898,6 +1898,28 @@ testable class {
         expect(requiredParent(implicitSyntax).typeArguments().first.name).toBe("Short")
     }
 
+    async test `class syntax rejects mismatched array and nullable parent references`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:parent-contract"), "one")
+        let stream = Lexer().lex("class Child extends Parent {}")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let range = requiredParent(syntax).range
+        let invalid = [PrimitiveTypeReferenceSyntax(range, "Other"),
+            PrimitiveTypeReferenceSyntax(range, "Parent", arrayDimensions: 1),
+            PrimitiveTypeReferenceSyntax(range, "Parent", nullableType: true)]
+        for (reference in invalid) {
+            var Bool rejected
+            try {
+                PrimitiveClassSyntax(syntax.range, syntax.name, syntax.genericParameterName, syntax.parentName,
+                    syntax.fieldValues(), syntax.constructorValue, syntax.methodValues(), parentType: reference)
+            } catch (Exception error) {
+                expect(error.message).toBe("Primitive class syntax requires range name fields constructor and methods")
+                rejected = true
+            }
+            expect(rejected).toBe(true)
+        }
+    }
+
     async test `malformed parent arguments reject at original source tokens`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-parent"), "one")
         let sources = ["class Child extends Parent<> {}", "class Child extends Parent<Int,> {}",
