@@ -33,7 +33,7 @@ class HashMap<K, V> implements List<Pair<K, V>> {
         Int bucketCount = 5,
         private Int bucketSize = 5
     ) {
-        buckets = Array<Array<Pair<K, V>>>(bucketCount).map({ Array<Pair<K, V>>(bucketSize) })
+        buckets = Array<Array<Pair<K, V>>>(bucketCount).map({ Array<Pair<K, V>>(0, bucketSize) })
     }
 
     public construct(
@@ -305,10 +305,13 @@ class HashMap<K, V> implements List<Pair<K, V>> {
                 if (valueIterator?.hasNext) {
                     position++
                     return valueIterator.stepNext
-                } else if (bucketIterator.hasNext) {
-                    position++
+                }
+                while (bucketIterator.hasNext) {
                     valueIterator = bucketIterator.stepNext.iterator
-                    return valueIterator.stepNext
+                    if (valueIterator.hasNext) {
+                        position++
+                        return valueIterator.stepNext
+                    }
                 }
 
                 throw NoSuchElementException()

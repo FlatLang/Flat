@@ -75,6 +75,25 @@ testable class {
         expect(left.equals(different)).toBe(false)
     }
 
+    test `iteration skips empty buckets and visits collisions once`() {
+        let map = HashMap<Int, Int>(8, 2)
+        expect(map.iterator.hasNext).toBe(false)
+        map.add(100003, 30)
+        let single = map.iterator
+        expect(single.hasNext).toBe(true)
+        expect(single.stepNext.value).toBe(30)
+        expect(single.hasNext).toBe(false)
+        map.add(100011, 110)
+        map.add(100006, 60)
+        let cursor = map.iterator
+        expect(cursor.stepNext.key).toBe(100003)
+        expect(cursor.stepNext.key).toBe(100011)
+        expect(cursor.stepNext.key).toBe(100006)
+        expect(cursor.hasNext).toBe(false)
+        cursor.reset()
+        expect(cursor.stepNext.key).toBe(100003)
+    }
+
     test `can create`() {
         let value = HashMap()
 
