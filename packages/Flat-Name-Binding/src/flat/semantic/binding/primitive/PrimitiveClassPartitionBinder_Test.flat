@@ -191,6 +191,35 @@ testable class {
         }
     }
 
+    async test `positional extension array literals use the slot after the receiver`() {
+        let sources = ["class Engine { public scan(String contents, Int index) -> Int { return contents.skip([' ', ':'], index + 3); } }",
+            "extension class Scan { public skip(String this, Char[] chars, Int start = 0, Int direction = 1) -> Int => start }",
+            "class Array<E> { public construct(native_array E[] data, visible Int count) {} }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:extension-array:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            if (contexts.isEmpty) contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax],
+                importValues: [PrimitiveBindingImport("lib/Scan", syntax.range)]))
+            else if (contexts.count == 1) contexts.add(PrimitiveSourceBindingContext("lib", snapshot, [syntax],
+                importValues: [PrimitiveBindingImport("flat/datastruct/list/Array", syntax.range)]))
+            else contexts.add(PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [syntax]))
+        }
+        let array = DeclarationIdentity(SyntaxIslandIdentity(contexts.last.snapshot, "class", 0), "class", "Array")
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse(), arrayDeclaration: array).typeUnits()
+            let engine = units.firstOrNull({ _.identity.name == "Engine" })
+            Object statement = engine.functionUnits().firstOrNull({ _.name == "scan" }).statements().first
+            let returned = (BoundReturnStatement)statement
+            let call = (BoundCallExpression)returned.value
+            expect(call.argumentValues().count).toBe(3)
+            expect(call.argumentValues()[1].semanticType.kind()).toBe("generic-instance")
+            expect(call.argumentValues()[1].semanticType.value()).toBe(call.target.parameterTypes()[1].value())
+        }
+    }
+
     async test `switch assignment waits for the inferred positional extension overload`() {
         let sources = ["class Engine { public scan(String contents, Char c) -> Int { var Int index = 2; switch c { '(' => index = contents.findEndingMatch(index, '(', ')') } return index; } }",
             "extension class Quotes { public findEndingMatch(String this, Int index, Char start, Char end, Int direction = 1) => ZHelper().finish(index, direction)\n public findEndingMatch(String this, Int index, String start, String end) -> Int { return 99; } }",

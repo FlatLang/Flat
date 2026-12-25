@@ -212,6 +212,57 @@ class Main {
             self.check(invalid.replace('EXPR', expr), ('type.binary', 'nullable:class:', (4, 13, 4, 25), (22, 25)),
                        support=library)
 
+    def test_extension_array_literal(self):
+        main = r'''package probe
+import lib/Scan
+import flat/datastruct/list/Array
+class Main { visible Int count = 2
+    public static main() {
+        let contents = "abc"
+        var Int index = 2
+        let lastPathValue = Main()
+        let startIndex = contents.nextIndexThatDoesntContain([' ', '\t', '\n', '\r', ':'], index + lastPathValue.count + 3)
+        external { console.log(#{startIndex}); }
+    }
+}'''
+        array = '''package flat/datastruct/list
+class Array<E> { public construct(visible native_array E[] data, visible Int count) {
+    external { console.log('allocate', JSON.stringify(#{data})); }
+} }'''
+        scan = '''package lib
+import flat/datastruct/list/Array
+extension class Scan {
+    public nextIndexThatDoesntContain(String this, Char[] searchChars, Int start = 0, Int direction = 1, Int defaultReturnValue = -1) -> Int {
+        return searchChars.count + start + direction + defaultReturnValue
+    }
+}'''
+        files = [('Array.flat', array)]
+        literal = r"[' ', '\t', '\n', '\r', ':']"
+        expected = r'allocate [" ","\t","\n","\r",":"]' + '\n12\n'
+        self.check(main, support=scan, extra=files, expected=expected)
+        typed = main.replace(literal, 'chars').replace('let startIndex', f'let Char[] chars = {literal}; let startIndex')
+        self.check(typed, support=scan, extra=files, expected=expected)
+        effects = main.replace('contents.next', 'read().next').replace(literal, '[mark(), mark()]').replace(
+            'index + lastPathValue.count + 3', 'offset()').replace('    public static main', '''    public static read() -> String { external { console.log('receiver'); } return "abc" }
+    public static mark() -> Char { external { console.log('element'); } return ':' }
+    public static offset() -> Int { external { console.log('index'); } return 7 }
+    public static main''')
+        self.check(effects, support=scan, extra=files,
+                   expected='receiver\nelement\nelement\nallocate [":",":"]\nindex\n9\n')
+        native = scan.replace('extension class Scan {', '''extension class Scan {
+    public nextIndexThatDoesntContain(String this, native_array Char[] chars, Int start) -> Int => 99''')
+        self.check(main, support=native, extra=files, expected='99\n')
+        other = scan.replace('flat/datastruct/list', 'other').replace('Char[]', 'Array<Char>')
+        for source, library, extra, span, tokens in [
+            (main.replace(literal, '[1]'), scan, files, (9, 26, 9, 34), (46, 47)),
+            (main.replace('index + lastPathValue.count + 3', 'true'), scan, files, (9, 26, 9, 34), (46, 47)),
+            (typed.replace('let Char[]', 'let native_array Char[]'), scan, files, (9, 88, 9, 96), (65, 66)),
+            (main, other, files + [('Other.flat', array.replace('flat/datastruct/list', 'other'))],
+             (9, 26, 9, 34), (46, 47)),
+        ]:
+            self.check(source, ('type.call-no-match', "No overload of 'nextIndexThatDoesntContain'", span, tokens),
+                       support=library, extra=extra)
+
     def test_named_extension_direction(self):
         main = """package probe
 import lib/Scan

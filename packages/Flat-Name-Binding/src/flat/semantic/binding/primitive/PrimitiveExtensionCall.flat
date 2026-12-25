@@ -114,6 +114,36 @@ class {
                 if (checked.valid) checks.add(checked)
             }
         }
+        // Only fresh literals may acquire declared storage. Keep direct (including
+        // native) and projected matches ahead of this fallback, even on ambiguity.
+        let sources = source.argumentValues()
+        let adaptedCalls = BoundCallExpression[]
+        if (checks.isEmpty && sources.any({ _.class.isOfType(PrimitiveArraySyntax.class) })) {
+            for (candidate in candidates) {
+                let parameters = candidate.parameterTypes()
+                if (operands.count > parameters.count ||
+                    operands.count < parameters.count - candidate.optionalParameterCount) continue
+                let inputs = BoundExpression[]:addAll(operands)
+                var Int slot = 1
+                try {
+                    for (argument in sources) {
+                        if (argument.class.isOfType(PrimitiveArraySyntax.class)) {
+                            inputs[slot] = PrimitiveStringAdapter.materializeArrayLiteral(argument, inputs[slot],
+                                parameters[slot], callables, hierarchy, context)
+                        }
+                        slot++
+                    }
+                } catch (PrimitiveContextBindingException error) {
+                    // A different candidate may have a valid storage constructor.
+                    continue
+                }
+                let adapted = CallTypeChecker.check(candidate, null, inputs.map({ _.semanticType }), source.range, hierarchy)
+                if (!adapted.valid) continue
+                checks.add(adapted)
+                adaptedCalls.add(BoundCallExpression(source.range, adapted.semanticType, adapted.target, inputs,
+                    adapted.argumentConversions()))
+            }
+        }
         let selected = OverloadResolver.resolveChecked(source.memberName, candidates, checks, source.range)
         if (!selected.resolved) {
             let diagnostic = selected.diagnostic
@@ -121,6 +151,7 @@ class {
                 SyntaxIslandIdentity(source.range.snapshot, "extension-call", source.range.startTokenIndex),
                 source.receiver.range, candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
         }
+        if (adaptedCalls.isNotEmpty) return adaptedCalls.firstOrNull({ _.target.identity.value == selected.selected.identity.value })
         let checked = CallTypeChecker.check(selected.selected, null, actuals, source.range, hierarchy)
         return BoundCallExpression(source.range, checked.semanticType, checked.target, operands, checked.argumentConversions())
     }
