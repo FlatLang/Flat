@@ -219,6 +219,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitivePartitionCallbackBinder: map callback sees guarded fallback result from a promoted field
 - bind: primitive/PrimitiveClassPartitionBinder: explicit generic construction keeps a hole before the last label
 - node: Es6GenericExecution: named generic construction evaluates supplied arguments in source order
+- type: GenericSemantics: owner fallback lifts concrete results without changing open signatures
+- type: GenericSemantics: nullable substitution preserves an already nullable argument
 - type: GenericSemantics: owner evidence retention
 - type: GenericSemantics: lookup misses preserve the original parameter only when applied
 - bind: primitive/PrimitiveClassBinder: sparse named construction leaves lazy inputs out of setup
@@ -441,6 +443,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: extension property calls imported method on lexical receiver
 - bind: primitive/PrimitiveClassBinder: implicit getter receives positional call around named call
 - bind: primitive/PrimitiveClassBinder: omits matching default for applied callback implementation
+- bind: primitive/PrimitiveClassBinder: trait null fallback survives applied pair substitution
 - bind: primitive/PrimitiveClassBinder: scoped callback binds applied pair and captured generic destination
 - bind: primitive/PrimitiveClassBinder: inferred getter settles before setter reads without mutating caller signatures
 - parse: PrimitiveClassParser: retains explicit private indexer visibility without moving this

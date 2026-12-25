@@ -27,7 +27,8 @@ data class {
         visible Bool staticLazyProperty = false,
         visible Int positionalLimit = -1,
         visible Bool staticGetter = false,
-        Bool[] lazySlots = Bool[]
+        Bool[] lazySlots = Bool[],
+        visible Bool ownerNullFallback = false
     ) {
         if ((staticLazyProperty || staticGetter) && (!callableKind || callableKind.value != "static-method" || !parameterTypes || parameterTypes.isNotEmpty)) {
             throw Exception("Static getters require a zero-parameter static signature")
@@ -164,8 +165,16 @@ data class {
                 throw Exception("Receiver instantiation requires matching owner arguments")
             }
             let substitution = GenericSubstitution(formals, receiver.typeArguments())
+            // Keep the open result T for generic bodies. Only an applied
+            // value acquires the explicit miss, including a specialized scalar.
+            let applied = substitution.apply(returnType)
+            let lift = ownerNullFallback && returnType.kind() == "generic-parameter" &&
+                (applied.kind() == "primitive" || applied.kind() == "generic-instance" || applied.kind() == "user-class" ||
+                 applied.kind() == "array" || applied.kind() == "string" ||
+                 applied.kind() == "object" || applied.kind() == "function")
+            let SemanticType result = lift ? NullableSemanticType(applied) : applied
             return CallableSignature(identity, name, callableKind, parameters.map({ substitution.apply(_) }),
-                substitution.apply(returnType), owner, optionalParameterCount, parameterNames(),
+                result, owner, optionalParameterCount, parameterNames(),
                 genericParameters(), declaration, receiver, asyncFunction, externalName, dispatchIdentity, staticLazyProperty,
                 positionalLimit: positionalLimit, staticGetter: staticGetter, lazySlots: lazyParameters())
         } else {

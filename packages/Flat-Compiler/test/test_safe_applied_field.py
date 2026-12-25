@@ -152,3 +152,50 @@ class Main { public static apply(Table<Bool,Int> src, f(Pair<Bool,Int> x, Int i,
                    (29, 35, 299, 302), line=17)
         self.check(main.replace('_x.value + _i', 'null'), model, 'type.callback-return',
                    (29, 33, 299, 300), line=17)
+
+    def test_trait_null_fallback(self):
+        model = """package probe
+class Pair<K,V> { public construct(public K key, public V value) {} }
+trait Items<T> {
+    public firstWhere(func(T x, Int i, Items<T> list) -> Bool) -> T => null { }
+}
+"""
+        main = """package probe
+class Table<K,V> implements Items<Pair<K,V>> {
+    public construct(public Pair<K,V> pair) {}
+    override public firstWhere(func(Pair<K,V> x, Int i, Table<K,V> map) -> Bool) -> Pair<K,V> => null {
+        if (func(pair, 0, this)) return pair
+    }
+}
+class Main {
+    public static read(Items<Pair<Bool,Int>> source, Bool yes) -> Pair<Bool,Int>? { return source.firstWhere({ yes }); }
+    public static main() {
+        let table = Table<Bool,Int>(Pair<Bool,Int>(true,42))
+        let hit = read(table, true)?.value
+        let miss = read(table, false) == null
+        external { console.log(#{hit}, #{miss}); }
+    }
+}
+"""
+        self.check(main, model)
+        self.check(main.replace('Int>? { return source', 'Int> { return source'), model,
+                   'type.return', (91, 117, 117, 125), line=9)
+        self.check(main.replace('{ yes }', '{ 1 }'), model,
+                   'type.call-no-match', (92, 116, 118, 126), line=9)
+        generic = """package probe
+class Bag<E> implements Items<E> {
+    public construct(public E item) {}
+    override public firstWhere(func(E x, Int i, Bag<E> bag) -> Bool) -> E => null {
+        if (func(item, 0, this)) return item
+    }
+}
+class Main {
+    public static main() {
+        let bag = Bag<Int>(42)
+        let hit = bag.firstWhere({ true })
+        let miss = bag.firstWhere({ false }) == null
+        external { console.log(#{hit}, #{miss}); }
+    }
+}
+"""
+        self.check(generic, model)

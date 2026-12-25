@@ -1,6 +1,31 @@
 package flat/semantic/types
 
 testable class {
+    test `owner fallback lifts concrete results without changing open signatures`() {
+        let fixture = TypeSystem_TestFixture()
+        let owner = fixture.userType("Items", 31)
+        let parameter = GenericParameterSemanticType(owner.declarationIdentity, "E", 0)
+        let signature = CallableSignature(fixture.symbolIdentity("find", "instance-method", 32),
+            "find", CallableKind("instance-method"), [parameter], parameter, owner,
+            ownerGenericDeclaration: GenericDeclaration(owner.declarationIdentity, [parameter], owner),
+            ownerNullFallback: true)
+        let scalar = SemanticTypes.intType()
+        let selected = signature.instantiateReceiver(GenericInstanceSemanticType(owner, [scalar]))
+        expect(selected.returnType.value()).toBe("nullable:primitive:Int")
+        expect(selected.parameterTypes().first.value()).toBe(scalar.value())
+        expect(signature.returnType.value()).toBe(parameter.value())
+        let optional = GenericInstanceSemanticType(owner, [NullableSemanticType(scalar)])
+        expect(signature.instantiateReceiver(optional).returnType.value()).toBe("nullable:primitive:Int")
+    }
+
+    test `nullable substitution preserves an already nullable argument`() {
+        let owner = TypeSystem_TestFixture().userType("Items", 31)
+        let parameter = GenericParameterSemanticType(owner.declarationIdentity, "T", 0)
+        let argument = NullableSemanticType(SemanticTypes.intType())
+        let result = GenericSubstitution([parameter], [argument]).apply(NullableSemanticType(parameter))
+        expect(result.value()).toBe(argument.value())
+    }
+
     test `reification preserves owner and ordinal identity`() {
         let owner = TypeSystem_TestFixture().userType("Pattern", 31)
         let erased = GenericParameterSemanticType(owner.declarationIdentity, "T", 0)

@@ -38,7 +38,9 @@ data class {
             return ArraySemanticType(apply(array.elementType), array.dimensions)
         }
         if (type.kind() == "nullable") {
-            return NullableSemanticType(apply(((NullableSemanticType)type).underlyingType))
+            // T? with a nullable argument still has a single absence case.
+            let applied = apply(((NullableSemanticType)type).underlyingType)
+            return applied.kind() == "nullable" ? applied : NullableSemanticType(applied)
         }
         if (type.kind() == "function") {
             let functionType = (FunctionSemanticType)type

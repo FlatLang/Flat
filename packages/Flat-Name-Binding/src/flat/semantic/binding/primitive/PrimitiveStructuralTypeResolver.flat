@@ -140,6 +140,15 @@ class {
         return false
     }
 
+    public hasNullFallback(PrimitiveFunctionSyntax method) -> Bool {
+        return method.statements().any((statement) =>
+            statement.class.isOfType(PrimitiveReturnSyntax.class) &&
+            ((PrimitiveReturnSyntax)statement).arrowFallback &&
+            ((PrimitiveReturnSyntax)statement).value &&
+            ((PrimitiveReturnSyntax)statement).value.class.isOfType(PrimitiveLiteralSyntax.class) &&
+            ((PrimitiveLiteralSyntax)((PrimitiveReturnSyntax)statement).value).sourceValue == "null")
+    }
+
     /** Null return evidence belongs to the generic declaration, not to arbitrary primitive bodies. */
     public fallbackResultType(PrimitiveFunctionSyntax method, SemanticType declaredType) -> SemanticType {
         if (declaredType.kind() == "generic-parameter" || declaredType.kind() == "unknown" || declaredType.kind() == "nullable" ||
@@ -147,12 +156,7 @@ class {
         let reference = declaredType.kind() == "string" || declaredType.kind() == "object" ||
             declaredType.kind() == "array" || declaredType.kind() == "user-class" ||
             declaredType.kind() == "generic-instance" || declaredType.kind() == "function"
-        if (reference && method.statements().any((statement) =>
-            statement.class.isOfType(PrimitiveReturnSyntax.class) &&
-            ((PrimitiveReturnSyntax)statement).arrowFallback &&
-            ((PrimitiveReturnSyntax)statement).value &&
-            ((PrimitiveReturnSyntax)statement).value.class.isOfType(PrimitiveLiteralSyntax.class) &&
-            ((PrimitiveLiteralSyntax)((PrimitiveReturnSyntax)statement).value).sourceValue == "null")) {
+        if (reference && hasNullFallback(method)) {
             return NullableSemanticType(declaredType)
         }
         if (!originalGenericReturn(method) || (!hasNullReturn(method.statements()) && !genericForwardedReturn(method, declaredType))) return declaredType

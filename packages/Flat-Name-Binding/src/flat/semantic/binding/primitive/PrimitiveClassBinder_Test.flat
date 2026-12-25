@@ -154,6 +154,34 @@ testable class {
         }
     }
 
+    async test `trait null fallback survives applied pair substitution`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Pair<A,B> { public construct(public A key, public B value) {} }",
+            "trait Items<T> {\n    public firstWhere(func(T x, Int i, Items<T> list) -> Bool) -> T => null { }\n}",
+            "class Table<K,V> implements Items<Pair<K,V>> {\n    public construct(public Pair<K,V> pair) {}\n    override public firstWhere(func(Pair<K,V> x, Int i, Table<K,V> map) -> Bool) -> Pair<K,V> => null {\n        if (func(pair, 0, this)) return pair\n    }\n}"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-fallback:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let classes = PrimitiveClassSyntax[]
+            let traits = PrimitiveInterfaceSyntax[]
+            if (source.startsWith("trait")) traits.add(PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot))
+            else classes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot))
+            contexts.add(PrimitiveSourceBindingContext("probe", snapshot, classes, traits))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let table = units.firstOrNull({ _.identity.name == "Table" })
+            if (!table) throw Exception("Missing callback override owner")
+            let method = table.functionUnits().firstOrNull({ _.name == "firstWhere" })
+            if (!method) throw Exception("Missing predicate method")
+            expect(method.returnType.kind()).toBe("nullable")
+            expect(method.dispatchIdentity.contains("memory:trait-fallback:1@")).toBe(true)
+        }
+    }
+
     async test `mixed indexer bodies publish in declaration order after inference`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mixed-index"), "one")
         let source = "class Buffer { this[Int index] => index\n this[Int key] -> Int { get { return read(key); } } read(Int key) => this[key]\n}"
