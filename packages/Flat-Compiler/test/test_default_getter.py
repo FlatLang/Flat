@@ -1059,8 +1059,9 @@ class Failure {
         primitive = Path(__file__).resolve().parents[2] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
         binder = (primitive / 'PrimitiveExpressionBinder.flat').read_text()
         start = binder.index('        var UserClassSemanticType? inferredText')
-        snippet = binder[start:binder.index('                var Int prefix', start)]
+        snippet = binder[start:binder.index('                widenArrayPrefix(', start)]
         source = '''package app
+class PrimitiveCallSyntax {}
 class SemanticType {
     public value() -> Int { return 1 }
     public kind() -> String { return "string" }
@@ -1073,13 +1074,13 @@ class Items {
     visible Items iterator => this
     var Bool done = false
     visible Bool hasNext => !done
-    visible Int stepNext => take()
-    public take() -> Int { done = true; return 1 }
+    visible PrimitiveCallSyntax stepNext => take()
+    public take() -> PrimitiveCallSyntax { done = true; return PrimitiveCallSyntax() }
 }
 class Main {
     public static main() { Main().run(null, false, Items()); Main().run(Context(), false, Items()) }
-    bindElement(Int element, SemanticType? expected) -> Bound { return Bound() }
-    run(Context? context, Bool contextualElement, Items literalElements) {
+    bindElement(PrimitiveCallSyntax element, SemanticType? expected) -> Bound { return Bound() }
+    run(Context? context, Bool contextualElement, Items literalElements, SemanticType? fallbackElement = null) {
         var SemanticType elementType
 ''' + snippet + '''            }
         }
