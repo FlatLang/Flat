@@ -565,7 +565,8 @@ class {
             return bindConstructorBody(owner, syntax, ordinal, typeIdentity, type, fields,
                 parentConstructor, inheritedFields)
         } catch (Exception error) {
-            if (error.class.isOfType(PrimitiveContextBindingException.class)) throw error
+            if (error.class.isOfType(PrimitiveContextBindingException.class) ||
+                error.class.isOfType(PrimitivePendingImport.class)) throw error
             throw Exception("Constructor binding failed; type=" + typeIdentity.value +
                 "; constructorOrdinal=" + ordinal + "; source=" + syntax.range.snapshot.source.value +
                 "; tokens=[" + syntax.range.startTokenIndex + "," + syntax.range.endTokenIndex + ")" +
@@ -765,7 +766,8 @@ class {
                 publishedFields, resolver, typeHierarchy, initializingOwner: typeIdentity
             )
         } catch (Exception error) {
-            if (error.class.isOfType(PrimitiveContextBindingException.class)) throw error
+            if (error.class.isOfType(PrimitiveContextBindingException.class) ||
+                error.class.isOfType(PrimitivePendingImport.class)) throw error
             throw Exception("Constructor #{owner.name} token #{syntax.range.startTokenIndex}: #{error.message}")
         }
         locals = bodyBinding.locals()
@@ -2216,6 +2218,7 @@ class {
                 resultBoxingConstructor: PrimitiveExpressionBinder.callbackBoxingConstructor(
                     body.semanticType, originalContract ?: context, declarationContext, callables)))
         } catch (Exception error) {
+            if (error.class.isOfType(PrimitivePendingImport.class)) throw error
             if (error.class.isOfType(PrimitiveContextBindingException.class)) {
                 let diagnostic = ((PrimitiveContextBindingException)error).diagnostic
                 return PrimitiveExpressionBindingResult(diagnostic: PrimitiveExpressionDiagnostic(
@@ -2900,6 +2903,7 @@ class {
                                     arguments, checked.argumentConversions()))
                             }
                             } catch (Exception error) {
+                                if (error.class.isOfType(PrimitivePendingImport.class)) throw error
                                 // Invalid contextual bodies reject only their owning candidate.
                                 // Keep one source-ordered cause without retaining a candidate backlog.
                                 if (!contextualFailure) contextualFailure = error.message
@@ -3900,7 +3904,7 @@ class {
                             method.range.startTokenIndex == candidate.identity.declaration.syntaxIdentity.ordinal))
                     }
                     if (value.namedArgumentValues().isNotEmpty) {
-                        return bindNamedStaticDefault(value, candidates, receiver, fields, locals)
+                        return bindNamedStaticDefault(value, candidates, receiver, fields, locals, imported: imported)
                     }
                     let checks = CallCheckResult[]
                     let calls = BoundCallExpression[]
@@ -3968,11 +3972,11 @@ class {
                             candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })
                         ))
                     }
-                    // Only the winning export creates a dependency. In particular, an
-                    // inferred optional overload must not block a ready exact match.
-                    if (imported && resolution.selected.returnType.kind() == "unknown")
-                        throw PrimitivePendingImport(imported)
-                    return calls.firstOrNull({ _.target.identity.value == resolution.selected.identity.value })
+                    let selected = selectedStatic(resolution, imported)
+                    let identity = selected.identity.value
+                    let invocation = calls.firstOrNull({ _.target.identity.value == identity })
+                    if (!invocation) throw Exception("Resolved static call has no bound invocation")
+                    return invocation
                 }
             }
             // A sibling extension is published as a static method. Bind its leading
@@ -4218,6 +4222,7 @@ class {
                             originalCallbackContract: scopedTypeResolver && contextualInstanceCandidates.count == 1 ?
                                 scopedTypeResolver.defaultCallbackContract(contextualInstanceCandidates.first, suppliedIndex) : null)
                     } catch (Exception error) {
+                        if (error.class.isOfType(PrimitivePendingImport.class)) throw error
                         if (!error.class.isOfType(PrimitiveContextBindingException.class)) {
                             if (!constructorCall) throw error
                             throw PrimitiveContextBindingException(BindingDiagnostic(
@@ -5302,9 +5307,18 @@ class {
             source.range.startTokenIndex == origin.ordinal)
     }
 
+    // Only the winning export creates a dependency, after ordinary overload ranking.
+    selectedStatic(OverloadResolution resolution, DeclarationIdentity? imported) -> CallableSignature {
+        let selected = resolution.selected
+        if (!selected) throw Exception("Static call has no selected signature")
+        let owner = imported
+        if (owner && selected.returnType.kind() == "unknown") throw PrimitivePendingImport(owner)
+        return selected
+    }
+
     bindNamedStaticDefault(PrimitiveCallSyntax value, CallableSignature[] candidates,
         BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals,
-        BoundExpression? extensionReceiver = null) -> BoundExpression {
+        BoundExpression? extensionReceiver = null, DeclarationIdentity? imported = null) -> BoundExpression {
         let checks = CallCheckResult[]
         let calls = BoundExpression[]
         let positional = value.argumentValues()
@@ -5364,6 +5378,7 @@ class {
                     inputs.add(expression(argument, receiver, fields, scoped, formal))
                 }
             } catch (Exception error) {
+                if (error.class.isOfType(PrimitivePendingImport.class)) throw error
                 if (candidates.count == 1 && error.class.isOfType(PrimitiveContextBindingException.class)) throw error
                 continue
             }
@@ -5429,9 +5444,10 @@ class {
                 candidates.count == 1 ? failureRange : diagnostic.range,
                 candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
         }
+        let selected = selectedStatic(resolution, imported)
         var Int index
         while (index < checks.count) {
-            if (checks[index].target.identity.value == resolution.selected.identity.value) {
+            if (checks[index].target.identity.value == selected.identity.value) {
                 callbackParameterIndex = cursors[index]
                 return calls[index]
             }
@@ -5485,7 +5501,10 @@ class {
                         receiverConversion: TypeConversions.classifyReceiver(receiver.semanticType, check.target.receiverType(), typeHierarchy)))
                     checks.add(check)
                 }
-            } catch (Exception error) { if (!failure) failure = error.message }
+            } catch (Exception error) {
+                if (error.class.isOfType(PrimitivePendingImport.class)) throw error
+                if (!failure) failure = error.message
+            }
         }
         let resolution = OverloadResolver.resolveChecked(value.typeName, candidates, checks, value.range)
         if (!resolution.resolved) throw Exception(resolution.diagnostic.message + (failure ? ": " + failure : ""))
@@ -5780,6 +5799,7 @@ class {
                     checks.add(checked)
                 }
             } catch (Exception error) {
+                if (error.class.isOfType(PrimitivePendingImport.class)) throw error
                 // Contextual failure rejects this candidate, not unrelated overloads.
             }
         }

@@ -4930,11 +4930,15 @@ testable class {
         for (index in 0..2) {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
             let tools = units.firstOrNull({ _.identity.name == "Tools" })
+            if (!tools) throw Exception("Missing Tools owner")
             let answer = units.firstOrNull({ _.identity.name == "Answer" })
-            expect(tools.functionUnits().firstOrNull({ _.name == "boolQuestion" }).returnType.value())
-                .toBe(SemanticTypes.boolType().value())
-            expect(answer.functionUnits().firstOrNull({ _.name == "fromString" }).returnType.value())
-                .toBe(SemanticTypes.boolType().value())
+            if (!answer) throw Exception("Missing Answer owner")
+            let question = tools.functionUnits().firstOrNull({ _.name == "boolQuestion" })
+            if (!question) throw Exception("Missing boolQuestion method")
+            let conversion = answer.functionUnits().firstOrNull({ _.name == "fromString" })
+            if (!conversion) throw Exception("Missing fromString method")
+            expect(question.returnType.value()).toBe(SemanticTypes.boolType().value())
+            expect(conversion.returnType.value()).toBe(SemanticTypes.boolType().value())
         }
     }
 

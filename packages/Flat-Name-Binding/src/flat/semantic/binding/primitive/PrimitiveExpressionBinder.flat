@@ -459,6 +459,7 @@ class {
             return PrimitiveExpressionBindingResult(expression: bindSyntax(syntax, locals, callables, context,
                 fields, availableFields, typeResolver))
         } catch (Exception error) {
+            if (error.class.isOfType(PrimitivePendingImport.class)) throw error
             if (error.class.isOfType(PrimitiveContextBindingException.class)) {
                 let diagnostic = ((PrimitiveContextBindingException)error).diagnostic
                 return PrimitiveExpressionBindingResult(diagnostic: PrimitiveExpressionDiagnostic(
@@ -529,6 +530,7 @@ class {
                 expression, (FunctionSemanticType)requiredType, currentDeclarationContext, callables)
             return convertBound(expression, requiredType, explicitConversion, currentHierarchy)
         } catch (Exception error) {
+            if (error.class.isOfType(PrimitivePendingImport.class)) throw error
             if (error.class.isOfType(PrimitiveContextBindingException.class)) {
                 let diagnostic = ((PrimitiveContextBindingException)error).diagnostic
                 return PrimitiveExpressionBindingResult(diagnostic: PrimitiveExpressionDiagnostic(
@@ -729,6 +731,7 @@ class {
                 calls.add(BoundCallExpression(syntax.range, checked.semanticType, checked.target,
                     arguments, checked.argumentConversions()))
             } catch (Exception error) {
+                if (error.class.isOfType(PrimitivePendingImport.class)) throw error
                 // A candidate owns its contextual failure; other overloads remain independent.
             }
         }
