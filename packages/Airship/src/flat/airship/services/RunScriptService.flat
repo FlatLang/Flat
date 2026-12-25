@@ -77,9 +77,16 @@ class {
             for (obj in array) {
                 if (!obj) throw InvalidScriptException("Script command '#script' contains an empty command")
                 if (obj.class.isOfType(Array.class)) {
-                    let String[] c = (Array)obj
-                    if (c.isEmpty) throw InvalidScriptException("Script command '#script' contains an empty argv command")
-                    let fullCmd = Array<String>():addAll(c):addAll(airship.cliArgs.propagationArgs.values)
+                    let Object[] elements = (Object[])obj
+                    if (elements.isEmpty) throw InvalidScriptException("Script command '#script' contains an empty argv command")
+                    let fullCmd = Array<String>()
+                    for (argument in elements) {
+                        if (!argument || !argument.class.isOfType(String.class)) {
+                            throw InvalidScriptException("Script command '#script' contains a non-string argv element")
+                        }
+                        fullCmd.add((String)argument)
+                    }
+                    fullCmd.addAll(airship.cliArgs.propagationArgs.values)
 
                     if (airship.debug) {
                         Console.writeLine(fullCmd.map({ System.sanitizeCliArgument(_) }).join(" "))
