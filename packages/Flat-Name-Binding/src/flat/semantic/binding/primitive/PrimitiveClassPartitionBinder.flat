@@ -488,14 +488,15 @@ class {
                         if (parentIdentity) {
                             let parentIndex = completed.indexOf(parentIdentity.value)
                             if (parentIndex < 0) continue
-                            parentOwner = owners[parentIndex]
+                            let selectedOwner = owners[parentIndex]
+                            parentOwner = selectedOwner
                             let parentSyntax = scope.classFor(parentIdentity)
                             if (!parentSyntax) throw Exception("Reduced inheritance requires one declared root parent and matching child")
                             let parentUnit = units[parentIndex]
                             let inherited = PrimitiveInheritanceBinder(instanceLookup).bind(parentSyntax, syntax,
                                 availableConstructors: signatures, interfaceSyntaxValues: contracts,
                                 boundParent: parentUnit, availableFields: fields, conversionHierarchy: contextHierarchy,
-                                ancestors: parentOwner.parent,
+                                ancestors: selectedOwner.parent,
                                 parentContext: scope.scopeFor(parentIdentity), childContext: scope)
                             units.add(inherited.childType)
                         } else units.add(PrimitiveClassBinder(instanceLookup).bind(syntax, syntax.range.snapshot,

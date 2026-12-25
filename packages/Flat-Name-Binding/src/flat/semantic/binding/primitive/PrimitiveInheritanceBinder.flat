@@ -77,7 +77,7 @@ class {
         // cannot hide a more distant signature. Keep the original slot and range.
         var PrimitiveInheritanceOwner? current = ancestors
         while (current) {
-            let owner = current
+            let owner = (PrimitiveInheritanceOwner)current
             current = owner.parent
             let isRoot = owner.syntax.name == "Object"
             if (isRoot && childContext && childContext.qualifiedName(owner.unit.identity) != "flat/Object") continue

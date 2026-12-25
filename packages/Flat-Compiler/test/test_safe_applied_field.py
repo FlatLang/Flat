@@ -744,10 +744,62 @@ class Main { public static main() {
         self.check(source, root.replace('public', 'private'), 'Invalid interface method check')
         self.check(source, root.replace('package flat', 'package probe'), 'Invalid interface method check')
 
+    def test_ancestor_owner_guards_self_host(self):
+        primitive = CLI.parents[3] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
+        binder = (primitive / 'PrimitiveInheritanceBinder.flat').read_text()
+        partition = (primitive / 'PrimitiveClassPartitionBinder.flat').read_text()
+        walk = binder[binder.index('        var PrimitiveInheritanceOwner? current'):
+                      binder.index('            for (candidate in owner.unit')]
+        start = partition.index('                    var PrimitiveInheritanceOwner? parentOwner')
+        local = partition[start:partition.index('                    try {', start)]
+        select = partition[partition.index('                        if (parentIdentity) {', start):
+                           partition.index('                            let parentSyntax = scope.classFor', start)]
+        argument = partition[partition.index('                                ancestors:', start):
+                             partition.index('                                parentContext:', start)].rstrip().rstrip(',')
+        model = """package probe
+class PrimitiveInheritanceOwner { public construct(visible BoundTypeUnit unit, visible Syntax syntax, visible PrimitiveInheritanceOwner? parent = null) {} }
+class Syntax { public construct(visible String name) {} }
+class BoundTypeUnit { public construct(visible Int identity) {} }
+class Scope { public qualifiedName(Int identity) => "flat/Object" }
+class Identity { public construct(visible String value) {} }
+class Keys { public indexOf(String key) -> Int { if (key == "A") return 0; return 1 } }
+"""
+        source = """package probe
+class Probe {
+ public count(PrimitiveInheritanceOwner? ancestors, Scope? childContext) -> Int {
+ let origins = Syntax[]
+""" + walk + """        }
+ return origins.count
+ }
+ public read(PrimitiveInheritanceOwner? ancestors) -> Bool => ancestors != null
+ public check(PrimitiveInheritanceOwner[] owners, Keys completed, Identity parentIdentity) -> Bool {
+""" + local + """ for (unit in owners) {
+""" + select + """                            return read(
+""" + argument + """
+                            )
+                        }
+ }
+ return false
+ }
+}
+class Main { public static main() {
+ let a = PrimitiveInheritanceOwner(BoundTypeUnit(1),Syntax("Object"),null)
+ let b = PrimitiveInheritanceOwner(BoundTypeUnit(2),Syntax("Parent"),a)
+ let p = Probe()
+ let x = p.check([a,b],Keys(),Identity("B"))
+ let y = p.check([a,b],Keys(),Identity("A"))
+ let n = p.count(b,Scope())
+ let z = p.count(null,null)
+ external { console.log(#{x},#{y},#{n},#{z}); }
+} }
+"""
+        self.check(source, model, output='true false 2 0\n')
+
     def test_nullable_parent_lookup_self_host(self):
         binder = (CLI.parents[3] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
                   / 'PrimitiveInheritanceBinder.flat').read_text()
         overload = binder[binder.index('    selfOverload(BoundFunctionUnit'):binder.index('    sameSelfCallback(')]
+        stage = binder[binder.index('    constructorStage(BoundFunctionUnit'):binder.index('    normalizeParent(BoundFunctionUnit')]
         lookup = binder[binder.index('    parentFunctionMatching('):binder.index('    returnsConvertTo(BoundStatement')]
         # Keep the narrowing and first dereference from normalizeChild, replacing
         # only the unrelated interface-validation path with a miss sentinel.
@@ -765,15 +817,17 @@ class Params { public construct(visible Param first, visible Int count) {} }
 class Param { public construct(visible Bool lazyParameter, visible SemanticType semanticType) {}
 }
 class BoundFunctionUnit { public construct(visible String name, visible Bool staticFunction, visible Bool abstractFunction,
- visible Bool asyncFunction, visible SemanticType returnType, visible Param param, visible Range range, visible Bool publicMethod) {}
+ visible Bool asyncFunction, visible SemanticType returnType, visible Param param, visible Range range, visible Bool publicMethod,
+ visible Bool constructorFunction, visible Declaration identity) {}
  public parameterValues() -> Params => Params(param,1) }
+class Declaration { public construct(visible String declarationKind) {} }
 class Range { public construct(visible Int snapshot, visible Int startTokenIndex) {} }
 class PrimitiveClassSyntax { public construct(visible BoundFunctionUnit unit) {}
  public methodValues() -> BoundFunctionUnit[] => [unit] }
 '''
         source = 'package probe\nclass Probe {\n    public ' + overload.strip() + '''
     sameParameters(Params left, Params right) => true
-''' + lookup + '''
+''' + stage + lookup + '''
     public normalize(BoundFunctionUnit[] parentFunctions, BoundFunctionUnit function) -> Int {
 ''' + guard + '''                return 0
             }
@@ -782,7 +836,7 @@ class PrimitiveClassSyntax { public construct(visible BoundFunctionUnit unit) {}
 }
 class Main { public static main() {
  let r = SemanticType()
- let a = BoundFunctionUnit("check",false,false,false,r,Param(false,r),Range(1,3),true)
+ let a = BoundFunctionUnit("check",false,false,false,r,Param(false,r),Range(1,3),true,false,Declaration("instance-method"))
  let p = Probe()
  let c = UserClassSemanticType(1)
  let n = NullableSemanticType(r)
