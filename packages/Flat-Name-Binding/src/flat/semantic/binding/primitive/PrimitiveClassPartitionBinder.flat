@@ -350,11 +350,19 @@ class {
                     }
                     let identity = DeclarationIdentity(SyntaxIslandIdentity(member.range.snapshot,
                         "instance-method", member.range.startTokenIndex), "instance-method", member.name)
+                    // Only implicit storage carries the property's own source range.
+                    // Join absence across the admitted implementations, never borrow
+                    // a particular implementation's concrete result or type arguments.
+                    let absent = !member.storageProperty && fields.any((field) =>
+                        field.name == member.name && field.range.snapshot.value == member.range.snapshot.value &&
+                        field.range.startTokenIndex == member.range.startTokenIndex && field.semanticType.kind() == "nullable")
+                    let declared = member.nativeArrayReturnModifierRange ? resolver.resolveNativeArrayStorage(member.returnTypeName) :
+                        member.nativeReturnModifierRange && member.returnTypeName == "String" ? SemanticTypes.stringType() :
+                        resolver.resolve(member.returnTypeName)
+                    let SemanticType result = absent && TypeConversions.isReference(declared) ?
+                        NullableSemanticType(declared) : declared
                     signatures.add(CallableSignature(SymbolIdentity(identity, "instance-method"),
-                        member.name, CallableKind("instance-method"), SemanticType[],
-                        member.nativeArrayReturnModifierRange ? resolver.resolveNativeArrayStorage(member.returnTypeName) :
-                            member.nativeReturnModifierRange && member.returnTypeName == "String" ? SemanticTypes.stringType() :
-                            resolver.resolve(member.returnTypeName), owner,
+                        member.name, CallableKind("instance-method"), SemanticType[], result, owner,
                         ownerGenericDeclaration: parameters.isEmpty ? null :
                             GenericDeclaration(owner.declarationIdentity, parameters, owner)))
                 }

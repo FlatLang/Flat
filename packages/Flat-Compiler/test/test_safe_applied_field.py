@@ -239,6 +239,43 @@ class Main {
         self.check(static.replace('static label() -> String', 'label() -> Int'),
                    error='type.return', line=3, span=(36, 50, 13, 16))
 
+    def test_trait_read(self):
+        for edge, declaration, span in (('T', 'T { visible Entry first }', (56, 63, 26, 29)),
+                                        ('T<Entry>', 'T<E> { visible E first }', (63, 70, 32, 35))):
+            contract = 'package probe\ntrait ' + declaration + '\n'
+            required = '''package probe
+class Entry {}
+class C implements EDGE {}
+class Main { public static read(EDGE x) -> Entry { return x.first; }
+public static main() { let v = read(C()) }
+}
+'''.replace('EDGE', edge)
+            self.check(required, contract, 'type.return', span)
+            source = '''package probe
+class Entry { public construct(visible Int value) {} }
+class Empty implements EDGE {}
+class Stored implements EDGE { public construct(visible Entry first) {} }
+class Computed implements EDGE {
+    visible var Int calls = 0
+    visible Entry first => getEntry()
+    public getEntry() -> Entry { calls++; return Entry(42); }
+}
+class Reader {
+    visible var Int calls = 0
+    public once(EDGE x) -> EDGE { calls++; return x; }
+    public read(EDGE x) -> Entry? { return once(x).first; }
+}
+class Main { public static main() {
+    let r = Reader()
+    let computed = Computed()
+    let empty = r.read(Empty()) == null
+    let stored = r.read(Stored(Entry(17)))?.value
+    let hit = r.read(computed)?.value
+    external { console.log(#{empty}, #{stored}, #{hit}, #{r.calls}, #{computed.calls}); }
+} }
+'''.replace('EDGE', edge)
+            self.check(source, contract, output='true 17 42 3 1\n')
+
     def test_trait_storage_interpolation(self):
         contract = '''package probe
 trait Items<E> {

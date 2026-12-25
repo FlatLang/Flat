@@ -2244,6 +2244,39 @@ testable class {
         expect(result.functionUnits().firstOrNull({ _.name == "read" }).returnType.value()).toBe(field.semanticType.value())
     }
 
+    async test `trait reads publish nullable results and dispatch to concrete storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-property-read"), "one")
+        for (edge in ["Storage", "Storage<Entry>"]) {
+            let traitStream = Lexer().lex(edge == "Storage" ? "trait Storage { visible Entry first }" :
+                "trait Storage<E> { visible E first }")
+            traitStream.emit("start")
+            let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
+            let syntaxes = PrimitiveClassSyntax[]
+            var Int offset = 100
+            for (source in ["class Entry {}", "class Buffer implements #edge {}",
+                "class Reader { read(#edge x) -> Entry? { return x.first; } }"]) {
+                let stream = Lexer().lex(source)
+                stream.emit("start")
+                syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, offset))
+                offset += 100
+            }
+            let units = PrimitiveClassPartitionBinder().bindContexts([
+                PrimitiveSourceBindingContext("flat", snapshot, syntaxes, [contract])]).typeUnits()
+            let read = units.last.functionUnits().firstOrNull({ _.name == "read" })
+            let returned = read.statements().first
+            let statement = (BoundReturnStatement)returned
+            let expression = statement.value
+            let call = (BoundCallExpression)expression
+            expect(call.semanticType.kind()).toBe("nullable")
+            let bridge = units[1].functionUnits().firstOrNull({ _.dispatchIdentity == call.target.identity.declaration.value })
+            if (!bridge) throw Exception("Missing field accessor for #edge")
+            let first = bridge.statements().first
+            let body = (BoundReturnStatement)first
+            expect(body.value.expressionKind()).toBe("member-access")
+            expect(body.value.semanticType.value()).toBe(call.semanticType.value())
+        }
+    }
+
     async test `inherited contract storage substitutes only complete generic type identifiers`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-storage-identifiers"), "one")
         let traitStream = Lexer().lex("trait Storage<E> { visible var Entry entry visible var E item visible Entry first }")
