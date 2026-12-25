@@ -7907,15 +7907,19 @@ testable class {
         let context = PrimitiveSourceBindingContext("probe", snapshot, [syntax], [contract])
         let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
         let unit = units.firstOrNull({ _.identity.name == "Source" })
+        if (!unit) throw Exception("Missing Source unit")
         let store = unit.functionUnits().firstOrNull({ _.name == "store" })
+        if (!store) throw Exception("Missing Source.store method")
         expect(store.statements().count).toBe(2)
         for (write in store.statements()) {
             let assignment = (BoundMemberAssignmentStatement)write
             expect(assignment.conversion.conversionKind).toBe("reference-upcast")
         }
         let getter = unit.functionUnits().firstOrNull({ _.name == "next" })
+        if (!getter) throw Exception("Missing Source.next getter")
         expect(getter.dispatchIdentity).toNotBe(null)
         let method = unit.functionUnits().firstOrNull({ _.name == "view" })
+        if (!method) throw Exception("Missing Source.view method")
         let statement = method.statements().first
         let returned = (BoundReturnStatement)statement
         expect(returned.conversion.applicable).toBe(true)
