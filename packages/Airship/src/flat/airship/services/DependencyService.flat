@@ -110,7 +110,7 @@ class {
             return Array<String>()
         }
 
-        return source.excludedSources.map({ "#{baseLocation}/#{_.location}" })
+        return source.excludedSources.map<String>({ "#{baseLocation}/#{_.location}" })
     }
 
     public async addDependencyToSource(PackageSource source, Dependency dependency) {

@@ -55,14 +55,37 @@ class DependencyPaths(unittest.TestCase):
             ('let result = paths.map({ baseLocation.data })\n        return result',
              ('type.return', 'Array<builtin:String>', 6, 22, 44, 45)),
         ]
+        self.check_maps(MAIN, SUPPORT, cases)
+
+    def test_exclusion_result(self):
+        actual = next(line.strip() for line in SERVICE.read_text().splitlines()
+                      if 'return source.excludedSources.map' in line)
+        program = MAIN.replace('String[] paths', 'Source source').replace(
+            'Array<String>("main", "tests")',
+            'Source(Array<ExcludedSource>(ExcludedSource("main"), ExcludedSource("tests")))')
+        support = dict(SUPPORT, Source='''package probe
+class Source { public construct(visible ExcludedSource[] excludedSources) {} }
+''', ExcludedSource='''package probe
+class ExcludedSource { public construct(visible String location) {} }
+''')
+        cases = [
+            (actual, None),
+            ('return source.excludedSources.map<String>({ _.location.data })',
+             ('type.call-no-match', "No overload of 'map'", 5, 71, 29, 46)),
+            ('let result = source.excludedSources.map({ _.location.data })\n        return result',
+             ('type.return', 'Array<builtin:String>', 6, 22, 46, 47)),
+        ]
+        self.check_maps(program, support, cases)
+
+    def check_maps(self, program, support, cases):
         for body, error in cases:
             for reverse in (False, True):
                 with self.subTest(body=body, reverse=reverse), tempfile.TemporaryDirectory() as tmp:
                     root = Path(tmp)
                     main = root / 'Main.flat'
-                    main.write_text(MAIN.replace('BODY', body))
+                    main.write_text(program.replace('BODY', body))
                     files = [main]
-                    for name, source in SUPPORT.items():
+                    for name, source in support.items():
                         files.append(root / (name + '.flat'))
                         files[-1].write_text(source)
                     if reverse:
