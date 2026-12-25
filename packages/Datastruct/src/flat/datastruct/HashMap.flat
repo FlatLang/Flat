@@ -294,51 +294,53 @@ class HashMap<K, V> implements List<Pair<K, V>> {
     class HashMapIterator<K, V> implements Iterator<Pair<K, V>> {
         visible var Int position
 
-        var Iterator<Array<Pair<K, V>>> bucketIterator
-        var Iterator<Pair<K, V>> valueIterator
+        var Int bucketIndex
+        var Int offset
 
-        visible Bool hasNext => position < map.count && (bucketIterator.hasNext || valueIterator?.hasNext)
-        visible Bool hasPrevious => bucketIterator.hasPrevious || valueIterator?.hasPrevious
+        visible Bool hasNext => position < map.count
+        visible Bool hasPrevious => position > 1
 
         visible Pair<K, V> stepNext {
             get {
-                if (valueIterator?.hasNext) {
-                    position++
-                    return valueIterator.stepNext
-                }
-                while (bucketIterator.hasNext) {
-                    valueIterator = bucketIterator.stepNext.iterator
-                    if (valueIterator.hasNext) {
-                        position++
-                        return valueIterator.stepNext
+                if (hasNext) {
+                    while (bucketIndex < map.buckets.count) {
+                        let bucket = map.buckets[bucketIndex]
+                        if (offset < bucket.count) {
+                            position++
+                            return bucket[offset++]
+                        }
+                        bucketIndex++
+                        offset = 0
                     }
                 }
-
                 throw NoSuchElementException()
             }
         }
 
-        visible Pair<K, V> current => valueIterator?.current
-        visible Pair<K, V> previous {
+        visible Pair<K, V>? current => position > 0 ? map.buckets[bucketIndex][offset - 1] : null
+        visible Pair<K, V>? previous {
             get {
-                if (valueIterator?.hasPrevious) {
-                    return valueIterator.previous
-                } else if (bucketIterator.hasPrevious) {
-                    return bucketIterator.previous.last
-                } else {
-                    return null
+                if (offset > 1) return map.buckets[bucketIndex][offset - 2]
+                var Int index = bucketIndex - 1
+                while (index >= 0) {
+                    let bucket = map.buckets[index]
+                    if (bucket.count > 0) return bucket[bucket.count - 1]
+                    index--
                 }
+                return null
             }
         }
-        visible Pair<K, V> next {
+        visible Pair<K, V>? next {
             get {
-                if (valueIterator?.hasNext) {
-                    return valueIterator.next
-                } else if (bucketIterator.hasNext) {
-                    return bucketIterator.next.first
-                } else {
-                    return null
+                var Int index = bucketIndex
+                var Int start = offset
+                while (index < map.buckets.count) {
+                    let bucket = map.buckets[index]
+                    if (start < bucket.count) return bucket[start]
+                    index++
+                    start = 0
                 }
+                return null
             }
         }
 
@@ -348,8 +350,8 @@ class HashMap<K, V> implements List<Pair<K, V>> {
 
         public reset() => this {
             position = 0
-            bucketIterator = map.buckets.iterator
-            valueIterator = bucketIterator.hasNext ? bucketIterator.stepNext.iterator : null
+            bucketIndex = 0
+            offset = 0
         }
     }
 }

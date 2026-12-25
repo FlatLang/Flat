@@ -1,5 +1,7 @@
 package flat/datastruct
 
+import flat/datastruct/list/NoSuchElementException
+
 testable class {
     test `entry construction preserves replacement order and add results`() {
         let entries = Array<Pair<String, Int>>()
@@ -73,6 +75,54 @@ testable class {
         different.add("a", 1)
         different.add("c", 2)
         expect(left.equals(different)).toBe(false)
+    }
+
+    checkKey(Pair<Int, Int>? entry, Int key) {
+        expect(entry != null).toBe(true)
+        if (entry != null) expect(entry.key).toBe(key)
+    }
+
+    test `bucket observations cross gaps without consuming entries`() {
+        let map = HashMap<Int, Int>(8, 2)
+        let empty = map.iterator
+        expect(empty.current == null).toBe(true)
+        expect(empty.previous == null).toBe(true)
+        expect(empty.next == null).toBe(true)
+        map.add(100003, 30)
+        let single = map.iterator
+        expect(single.current == null).toBe(true)
+        checkKey(single.next, 100003)
+        expect(single.stepNext.key).toBe(100003)
+        checkKey(single.current, 100003)
+        expect(single.previous == null).toBe(true)
+        expect(single.next == null).toBe(true)
+        map.add(100011, 110)
+        map.add(100006, 60)
+        let cursor = map.iterator
+        checkKey(cursor.next, 100003)
+        checkKey(cursor.next, 100003)
+        expect(cursor.position).toBe(0)
+        expect(cursor.stepNext.key).toBe(100003)
+        expect(cursor.hasPrevious).toBe(false)
+        checkKey(cursor.next, 100011)
+        expect(cursor.stepNext.key).toBe(100011)
+        checkKey(cursor.previous, 100003)
+        checkKey(cursor.next, 100006)
+        checkKey(cursor.current, 100011)
+        expect(cursor.stepNext.key).toBe(100006)
+        checkKey(cursor.previous, 100011)
+        checkKey(cursor.previous, 100011)
+        expect(cursor.next == null).toBe(true)
+        var Bool exhausted = false
+        try { cursor.stepNext }
+        catch (NoSuchElementException error) { exhausted = true }
+        expect(exhausted).toBe(true)
+        checkKey(cursor.current, 100006)
+        expect(cursor.position).toBe(3)
+        cursor.reset()
+        expect(cursor.previous == null).toBe(true)
+        expect(cursor.current == null).toBe(true)
+        checkKey(cursor.next, 100003)
     }
 
     test `iteration skips empty buckets and visits collisions once`() {
