@@ -524,8 +524,9 @@ class {
             functions.add(boundMethod)
         }
         let metadata = BoundMetadataUnit[]
-        if (resolvedContext) {
-            metadata.add(BoundMetadataUnit("location", syntax.name, resolvedContext.qualifiedName(typeIdentity)))
+        let locationContext = resolvedContext
+        if (locationContext) {
+            metadata.add(BoundMetadataUnit("location", syntax.name, locationContext.qualifiedName(typeIdentity)))
         }
         for (parameter in classParameters) {
             metadata.add(BoundMetadataUnit("generic", parameter.name, parameter.value()))
