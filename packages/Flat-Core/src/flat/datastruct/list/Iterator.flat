@@ -1,9 +1,10 @@
 package flat/datastruct/list
 
 trait<E> {
+    // Advance returns an element or throws. Only observations can be absent.
+    visible E stepNext
     visible Bool hasNext => false
     visible Bool hasPrevious => false
-    visible E stepNext => null
     visible E current => null
     visible E previous => null
     visible E next => null

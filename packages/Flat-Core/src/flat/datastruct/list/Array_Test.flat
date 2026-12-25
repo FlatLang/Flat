@@ -9,6 +9,25 @@ testable class {
         }
     }
 
+    test `iterator observations distinguish missing values from zero`() {
+        let values = Array<Int>()
+        values.add(0)
+        let Iterator<Int> cursor = values.iterator
+        let Int? before = cursor.current
+        expect(before == null).toBe(true)
+        let Int? previous = cursor.previous
+        expect(previous == null).toBe(true)
+        let Int? upcoming = cursor.next
+        expect(upcoming).toBe(0)
+        let Int item = cursor.stepNext
+        expect(item).toBe(0)
+        let Int? current = cursor.current
+        expect(current).toBe(0)
+        let Int? after = cursor.next
+        expect(after == null).toBe(true)
+        expect(cursor.hasNext).toBe(false)
+    }
+
     test `mixed display mapping retains the nontext element identity`() {
         let marker = DisplayValue()
         Object[] values = ["hello", marker]
