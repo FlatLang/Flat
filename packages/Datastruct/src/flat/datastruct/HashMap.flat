@@ -73,7 +73,7 @@ class HashMap<K, V> implements List<Pair<K, V>> {
         }
     }
 
-    override public toArray() => map({ _ })
+    override public toArray() -> Pair<K, V>[] => map({ _ })
 
     public copy() => HashMap<K, V>(toArray())
 

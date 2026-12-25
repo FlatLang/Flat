@@ -156,6 +156,51 @@ BLOCK    }
                    support=model)
         self.check(main.replace('BLOCK', visit), support=model, expected='visit\n')
 
+    def test_hashmap_stream_receiver(self):
+        # Bind the consumer before the map body, as in CleanService.
+        path = CLI.parents[3] / 'Datastruct/src/flat/datastruct/HashMap.flat'
+        override = next(line for line in path.read_text().splitlines() if 'override public toArray(' in line)
+        source = '''package probe
+import flat/datastruct
+import flat/stream/StreamListExtensions
+class Main {
+    public static main() {
+        let map = HashMap<Int, Bool>(Pair<Int, Bool>(7, true))
+        let result = map.toArray().stream().key
+        external { console.log(#{result}); }
+    }
+}
+'''
+        table = '''package flat/datastruct
+import flat/datastruct/list/List
+import flat/datastruct/list/Array
+class HashMap<K,V> implements List<Pair<K,V>> {
+    override public firstValue() -> Pair<K,V> => entry
+    public construct(visible Pair<K,V> entry) {}
+    public map<Out>(func(Pair<K,V> x) -> Out) -> Out[] { return [func(entry)] }
+OVERRIDE
+}
+'''.replace('OVERRIDE', override)
+        extra = [('ZHashMap.flat', table),
+                 ('Array.flat', '''package flat/datastruct/list
+class Array<E> implements List<E> { public construct(visible native_array E[] data, Int n) {} override public firstValue() -> E => data[0]
+override public toArray() -> E[] => this }
+'''),
+                 ('List.flat', '''package flat/datastruct/list
+interface List<E> { public firstValue() -> E
+public toArray() -> E[] }
+'''),
+                 ('StreamListExtensions.flat', '''package flat/stream
+import flat/datastruct/list/List
+extension class StreamListExtensions { public stream<Out>(List<Out> this) -> Out => this.firstValue() }
+'''),
+        ]
+        pair = 'package flat/datastruct\nclass Pair<K,V> { public construct(visible K key, visible V value) {} }\n'
+        self.check(source, support=pair, extra=extra, expected='7\n')
+        self.check(source.replace('let result', 'let Bool result'),
+                   ('binding.local-initializer-type', 'primitive:Int -> primitive:Bool', (7, 9, 7, 53), (43, 58)),
+                   support=pair, extra=extra)
+
     def test_implicit_async_array_overload(self):
         source = '''package probe
 class Main {

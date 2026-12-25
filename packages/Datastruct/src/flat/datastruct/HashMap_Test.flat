@@ -25,6 +25,16 @@ testable class {
         expect(map["absent"] == null).toBe(true)
     }
 
+    test `array snapshot retains both applied pair arguments`() {
+        let map = HashMap<String, Int>()
+        map.add("first", 7)
+        let Pair<String, Int>[] snapshot = map.toArray()
+        map.add("second", 8)
+        expect(snapshot.count).toBe(1)
+        expect(snapshot.first.key).toBe("first")
+        expect(snapshot.first.value).toBe(7)
+    }
+
     test `can create`() {
         let value = HashMap()
 
