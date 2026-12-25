@@ -115,6 +115,11 @@ jobs:
           LOGGING_DEFAULT_LOGGING_LEVEL: INFO
         run: python3 -IB packages/Airship/test/asset_filter.py -v
 
+      - name: Test Airship dependency path mapping
+        env:
+          LOGGING_DEFAULT_LOGGING_LEVEL: INFO
+        run: python3 -IB packages/Airship/test/dependency_paths.py -v
+
       - name: Test offline toolchain with production artifacts
         run: FLAT_LOCAL_WORKSPACE="${GITHUB_WORKSPACE:?}" python3 -IB -m unittest discover -s tools -p test_offline_toolchain.py -v
 
