@@ -3857,10 +3857,15 @@ class {
                         }
                     }
                 }
-                // Applied positional constructors have already substituted their
-                // owner. Use only an agreed slot, before inferring element zero.
-                let expected = value.namedArgumentValues().isNotEmpty ||
-                    (typeArguments.isNotEmpty && argument.class.isOfType(PrimitiveArraySyntax.class)) ?
+                if (value.namedArgumentValues().isEmpty && typeArguments.isNotEmpty &&
+                    argument.class.isOfType(PrimitiveArraySyntax.class)) {
+                    let slot = PrimitiveNamedConstruction.argumentContext(value, candidates, argument, arguments.count)
+                    if (slot) {
+                        arguments.add(appliedArrayArgument((PrimitiveArraySyntax)argument, slot, receiver, fields, locals))
+                        continue
+                    }
+                }
+                let expected = value.namedArgumentValues().isNotEmpty ?
                     PrimitiveNamedConstruction.argumentContext(value, candidates, argument, arguments.count) : null
                 arguments.add(expression(argument, receiver, fields, locals, expected))
             }
@@ -5057,6 +5062,28 @@ class {
 
     // Try native storage first. Only literals can acquire declared storage on the
     // adaptation pass; the call or retained parameter owns any nullable lift.
+    // An independently typed literal belongs to ordinary call checking, even
+    // when its storage is incompatible. Only an agreed applied slot may supply
+    // missing element context or widen fresh elements before allocation.
+    appliedArrayArgument(PrimitiveArraySyntax syntax, SemanticType slot,
+        BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
+        var BoundExpression inferred
+        try {
+            inferred = expression(syntax, receiver, fields, locals)
+        } catch (PrimitiveContextBindingException error) {
+            let code = error.diagnostic.code
+            if (code != "type.array-element-context" && code != "type.array-element-conversion") throw error
+            return expression(syntax, receiver, fields, locals, slot)
+        }
+        let storage = slot.kind() == "nullable" ? ((NullableSemanticType)slot).underlyingType : slot
+        let target = storage.kind() == "array" ? ((ArraySemanticType)storage).elementType :
+            ((GenericInstanceSemanticType)storage).typeArguments().first
+        let source = ((ArraySemanticType)inferred.semanticType).elementType
+        if (source.value() != target.value() && TypeConversions.classify(source, target, hierarchy: typeHierarchy).implicit)
+            return expression(syntax, receiver, fields, locals, slot)
+        return inferred
+    }
+
     namedArrayInput(PrimitiveArraySyntax syntax, SemanticType target, Int adaptationPass,
         BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
         let storage = target.kind() == "nullable" ? ((NullableSemanticType)target).underlyingType : target
