@@ -99,7 +99,7 @@ testable class {
         expect(emitter.emit(owner(main), main).emitted).toBe(false)
         let valid = emitter.emit(owner(main), main, constructor)
         expect(valid.emitted).toBe(true)
-        expect(valid.code.contains("process.argv.slice(2).map(__flatArgument => new " +
+        expect(valid.requireCode().contains("process.argv.slice(2).map(__flatArgument => new " +
             Es6NameMangler.mangle(wrapper.declarationIdentity.value) + "(__flatArgument))")).toBe(true)
         let mismatch = CallableSignature(fixture.symbol("constructor", "Other", 43), "Other",
             CallableKind("constructor"), [SemanticTypes.stringType()], other, other)
@@ -129,7 +129,7 @@ testable class {
         expect(emitter.emit(owner(nativeMain), nativeMain, arrayConstructor: strings).emitted).toBe(false)
         let valid = emitter.emit(owner(main), main, arrayConstructor: strings)
         expect(valid.emitted).toBe(true)
-        expect(valid.code.contains("new " + Es6NameMangler.mangle(array.declarationIdentity.value) +
+        expect(valid.requireCode().contains("new " + Es6NameMangler.mangle(array.declarationIdentity.value) +
             "(__flatArgs, __flatArgs.length)")).toBe(true)
     }
 
