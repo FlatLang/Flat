@@ -998,10 +998,13 @@ class {
                 }
                 if (slots.contains(slot)) break
                 var BoundExpression operand = argument
-                if (scope && sources && argument.semanticType.kind() == "string") {
-                    let source = i < positional ? sources[i] : named[i - positional].value
-                    operand = PrimitiveStringAdapter.storageText(source, argument, edgeTypes[slot],
-                        scope, constructors, typeHierarchy)
+                if (let available = sources) {
+                    if (scope && argument.semanticType.kind() == "string") {
+                        let positionalSources = available
+                        let source = i < positional ? positionalSources[i] : named[i - positional].value
+                        operand = PrimitiveStringAdapter.storageText(source, argument, edgeTypes[slot],
+                            scope, constructors, typeHierarchy)
+                    }
                 }
                 let conversion = TypeConversions.classify(operand.semanticType, edgeTypes[slot], hierarchy: typeHierarchy)
                 if (!conversion.applicable) break
