@@ -157,6 +157,48 @@ BLOCK    }
                    support=model)
         self.check(main.replace('BLOCK', visit), support=model, expected='visit\n')
 
+    def test_named_extension_direction(self):
+        main = """package probe
+import lib/Scan
+class Main {
+    public static mark(Int n) -> Int {
+        external { console.log(#{n}); }
+        return n
+    }
+    public static main() {
+        let a = Item(mark(10)).scan(mark(4) - 1, direction: -1)
+        let b = Item(mark(20)).scan(direction: mark(-1), start: mark(5))
+        let c = Item(30).scan(direction: -1)
+        let d = Item(40).scan(2)
+        external { console.log(#{a}, #{b}, #{c}, #{d}); }
+    }
+}
+"""
+        item = 'package probe\nclass Item { public construct(visible Int offset) {} }\n'
+        scan = """package lib
+import probe/Item
+extension class Scan {
+    public scan(Item this, Int start = 0, Int direction = 1, Int fallback = -1) -> Int {
+        return this.offset + start + direction + fallback
+    }
+    public scan(Item this, Bool start, Bool direction) -> Int => 99
+}
+"""
+        self.check(main, support=item, extra=[('Scan.flat', scan)], expected='10\n4\n20\n-1\n5\n11 23 28 42\n')
+
+        member = item.replace('class Item {', 'class Item { public scan(Int start, Int direction) -> Int { return 88 } ')
+        self.check(main, support=member, extra=[('Scan.flat', scan)], expected='10\n4\n20\n-1\n5\n88 88 28 42\n')
+        shorter = scan.replace('Bool start, Bool direction', 'Int start, Int direction')
+        self.check(main, support=item, extra=[('Scan.flat', shorter)], expected='10\n4\n20\n-1\n5\n99 99 28 42\n')
+        for source, library, span, tokens in [
+            (main.replace('direction: -1', 'direction: true', 1), scan, (9, 17, 9, 66), (35, 56)),
+            (main.replace('direction: -1', 'side: -1', 1), scan, (9, 17, 9, 59), (35, 57)),
+            (main, scan.replace('public scan(Item this, Int', 'scan(Item this, Int'), (9, 37, 9, 48), (45, 51)),
+            (main.replace('import lib/Scan', ''), scan, (9, 17, 9, 64), (31, 53)),
+        ]:
+            self.check(source, ('type.call-no-match', "No overload of 'scan'", span, tokens),
+                       support=item, extra=[('Scan.flat', library)])
+
     def test_named_receiver_mapper(self):
         main = """package probe
 import static probe/Item

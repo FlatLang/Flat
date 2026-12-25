@@ -471,6 +471,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitivePartitionCallbackBinder: static callback default selects a matching owner method
 - bind: primitive/PrimitiveClassPartitionBinder: extension getter supplies this before omitted sibling defaults
 - bind: primitive/PrimitiveClassPartitionBinder: qualified extension property publishes one lexical receiver
+- bind: primitive/PrimitiveClassPartitionBinder: named extension keeps receiver first and omits the trailing default
 - bind: primitive/PrimitiveClassPartitionBinder: ordinary owner import exposes public extensions with receiver and trailing defaults
 - node: Es6ReceiverOverloadExecution: ordinary extension import executes default and explicit arguments
 - bind: primitive/PrimitiveClassPartitionBinder: imported extension receives the guarded generic local as a static argument

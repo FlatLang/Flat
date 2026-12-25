@@ -2728,6 +2728,16 @@ class {
                 }
                 adaptationPass++
                 }
+                // Ordinary overloads and data copies have priority. An imported
+                // extension consumes the already bound receiver in static slot zero.
+                if (checks.isEmpty && !copyTarget && !arrayFailure) {
+                    let extensions = PrimitiveExtensionCall.candidatesFor(value, declarationContext, constructors)
+                    if (extensions.isNotEmpty) {
+                        let operands = PrimitiveExpressionSyntax[]:add(value.receiver):addAll(value.argumentValues())
+                        return bindNamedStaticDefault(PrimitiveCallSyntax(value.range, value.memberName, operands,
+                            value.namedArgumentValues(), value.suppressImplicitAwait), extensions, receiver, fields, locals, owner)
+                    }
+                }
                 if (checks.isEmpty && arrayFailure) throw arrayFailure
                 let direct = instance ? directCallbackChecks(checks, instance.declarationType.value()) : CallCheckResult[]
                 let resolution = OverloadResolver.resolveChecked(
@@ -5247,7 +5257,8 @@ class {
     }
 
     bindNamedStaticDefault(PrimitiveCallSyntax value, CallableSignature[] candidates,
-        BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
+        BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals,
+        BoundExpression? extensionReceiver = null) -> BoundExpression {
         let checks = CallCheckResult[]
         let calls = BoundExpression[]
         let positional = value.argumentValues()
@@ -5287,6 +5298,10 @@ class {
                 let scoped = LocalBinding[]:addAll(locals)
                 for (argument in syntaxes) {
                     let slot = slots[inputs.count]
+                    if (extensionReceiver && slot == 0) {
+                        inputs.add(extensionReceiver)
+                        continue
+                    }
                     let formal = types[slot]
                     if (receiver && formal.kind() == "function" && argument.class.isOfType(PrimitiveReferenceSyntax.class)) {
                         let reference = (PrimitiveReferenceSyntax)argument
