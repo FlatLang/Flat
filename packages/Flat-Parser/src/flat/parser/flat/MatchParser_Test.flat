@@ -2,6 +2,7 @@ package flat/parser/flat
 
 import flat/parser
 import flat/parser/matchers
+import flat/ast/Node
 import flat/ast/FileNode
 import flat/ast/AnnotationNode
 import flat/annotations/PublicModifier
@@ -10,6 +11,11 @@ import flat/compiler/models/Token
 import flat/io/File
 
 testable class {
+    test `shared switch body retains the neutral node descriptor`() {
+        let body = (GroupTokenPattern<Node>)Patterns.switchBody
+        expect(body.getNodeType()).toBe(Node.class)
+        expect(body.patterns.first.getNodeType()).toBe(Node.class)
+    }
     test `can match basic match`() {
         let parser = MatchParser()
 
