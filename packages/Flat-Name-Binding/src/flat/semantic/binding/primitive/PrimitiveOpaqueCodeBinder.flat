@@ -274,6 +274,14 @@ class PrimitiveOpaqueCodeBinder {
             typeResolver: currentTypeResolver, hierarchy: currentHierarchy).statements().first
     }
 
+    // A same-named method on an unrelated class cannot shadow a lexical static.
+    hasInstanceMethod(SemanticType receiver, String name, CallableSignature[] callables) -> Bool {
+        if (receiver.kind() == "generic-instance") return PrimitiveClassBinder.appliedInstanceCandidates(
+            (GenericInstanceSemanticType)receiver, name, callables, currentHierarchy).isNotEmpty
+        return callables.any((candidate) => candidate.callableKind.value == "instance-method" &&
+            candidate.name == name && TypeConversions.classifyReceiver(receiver, candidate.receiverType(), currentHierarchy).applicable)
+    }
+
     bindExpression(
         PrimitiveExpressionSyntax syntax,
         LocalBinding[] locals,
@@ -339,7 +347,7 @@ class PrimitiveOpaqueCodeBinder {
             // Bare methods in external callbacks still belong to the enclosing
             // Flat receiver. Resolve as this.name(...) with normal overload checks.
             if (!function && receiver && !fields.any({ _.name == call.name }) &&
-                callables.any((candidate) => candidate.callableKind.value == "instance-method" && candidate.name == call.name)) {
+                hasInstanceMethod(receiver.semanticType, call.name, callables)) {
                 let scoped = LocalBinding[]:addAll(locals)
                 scoped.add(LocalBinding("this", receiver.symbolIdentity, receiver.semanticType))
                 let member = PrimitiveMemberCallSyntax(call.range, PrimitiveReferenceSyntax(call.range, "this"),

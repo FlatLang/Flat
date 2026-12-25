@@ -389,7 +389,12 @@ testable class PrimitiveOpaqueCodeBinder_Test {
         expect(call.argumentValues().count).toBe(2)
         // An enclosing instance supplies lexical scope, not a receiver for the static target.
         let reference = BoundReferenceExpression(statement.range, type, "this", SymbolIdentity(owner, "receiver"))
-        let instanceBody = PrimitiveControlStatementBinder().bind(syntax, snapshot, LocalBinding[], [signature],
+        // An unrelated instance name must not force this.repeat(...) dispatch.
+        let other = UserClassSemanticType(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "class", 2), "class", "Other"))
+        let conflict = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "method", 3), "instance-method", "repeat")
+        let unrelated = CallableSignature(SymbolIdentity(conflict, "instance-method"), "repeat",
+            CallableKind("instance-method"), SemanticType[], SemanticTypes.intType(), other)
+        let instanceBody = PrimitiveControlStatementBinder().bind(syntax, snapshot, LocalBinding[], [signature, unrelated],
             reference, typeResolver: PrimitiveStructuralTypeResolver(receiverType: type)).statements()
         Object first = instanceBody.first
         let externalBody = (BoundExternalStatement)first

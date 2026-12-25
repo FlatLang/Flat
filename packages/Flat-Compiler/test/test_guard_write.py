@@ -212,6 +212,35 @@ class Main {
             self.check(invalid.replace('EXPR', expr), ('type.binary', 'nullable:class:', (4, 13, 4, 25), (22, 25)),
                        support=library)
 
+    def test_external_static_pair(self):
+        main = '''package probe
+class Main {
+    public static main() {
+        let pair = Pair<Int,Int?>(0, null)
+        HashMap<Int,Int?>().toJsObject(pair)
+    }
+}'''
+        owner = '''package probe
+class HashMap<K,V> {
+    static toJsonValue(Object obj) -> Object { external { console.log('convert'); } return obj }
+    public toJsObject(Pair<K,V> _x) {
+        external { console.log(#{toJsonValue(_x.key)}, #{toJsonValue(_x.value)}); }
+    }
+}'''
+        files = [('Object.flat', 'package flat\nclass Object {}'),
+                 ('Pair.flat', 'package probe\nclass Pair<Key, Value> { public construct(public Key key, public Value value) {} }'),
+                 ('Other.flat', 'package probe\nclass Other { public toJsonValue() -> Int => 9 }')]
+        self.check(main, support=owner, extra=files, expected='convert\nconvert\n0 null\n')
+        instance = owner.replace('static toJsonValue', 'public toJsonValue')
+        self.check(main, support=instance, extra=files, expected='convert\nconvert\n0 null\n')
+        for source, span, tokens in [
+            (instance.replace('Pair<K,V>', 'Pair<K,V?>'), (5, 58, 5, 79), (41, 42)),
+            (instance.replace('Object obj', 'Bool obj').replace('return obj', 'return Object()'),
+             (5, 34, 5, 53), (42, 43)),
+        ]:
+            self.check(main, ('type.call-no-match', "No overload of 'toJsonValue'", span, tokens),
+                       support=source, extra=files, error_file='Item.flat')
+
     def test_extension_array_literal(self):
         main = r'''package probe
 import lib/Scan
