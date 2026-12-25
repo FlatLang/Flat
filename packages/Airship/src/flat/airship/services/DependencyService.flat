@@ -67,7 +67,7 @@ class {
         let paths = Array<String>()
         paths.add(main?.source ?: "src")
         if (selected != main) paths.add(selected?.source ?: "src")
-        return paths.map({ "#{baseLocation}/#{_}" })
+        return paths.map<String>({ "#{baseLocation}/#{_}" })
     }
 
     public getDependencySourceLocation(Dependency dependency, String installationTarget = "main") -> String? => null {
