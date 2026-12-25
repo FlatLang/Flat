@@ -477,6 +477,29 @@ testable class {
         expect((arrayLiteral(lastText.argumentValues().first)).sourceValue).toBe("\"MB\"")
     }
 
+    test `inferred mixed text promotes only source literals to canonical storage`() {
+        let range = arrayRange("mixed-inference")
+        let context = arrayTextContext(range)
+        let text = UserClassSemanticType(context.candidates("flat/String").first)
+        let declared = LocalBinding("path", SymbolIdentity(text.declarationIdentity, "local", 0), text)
+        let literal = PrimitiveLiteralSyntax(range, Token.Type.STRING, "\"-f\"")
+        let path = PrimitiveReferenceSyntax(arrayRange("mixed-inference", 4), "path")
+        let constructor = arrayTextConstructor(text)
+        let result = PrimitiveExpressionBinder().bind(PrimitiveArraySyntax(range, [literal, path]),
+            locals: [declared], callables: [constructor], declarationContext: context)
+        expect(result.succeeded).toBe(true)
+        let storage = arrayNode(result.expression)
+        expect(storage.semanticType.value()).toBe(ArraySemanticType(text).value())
+        expect((arrayCall(storage.elementValues().first)).target.identity.value).toBe(constructor.identity.value)
+        expect(storage.elementValues().last.class.isOfType(BoundReferenceExpression.class)).toBe(true)
+        let fixed = PrimitiveExpressionBinder().bind(PrimitiveArraySyntax(range, [literal, path]),
+            ArraySemanticType(SemanticTypes.stringType()), locals: [declared],
+            callables: [constructor], declarationContext: context)
+        expect(fixed.succeeded).toBe(false)
+        expect(fixed.diagnostic.code).toBe("type.array-element-conversion")
+        expect(fixed.diagnostic.range.startTokenIndex).toBe(4)
+    }
+
     test `mixed text array order`() {
         let range = arrayRange("mixed-string-array")
         let context = arrayTextContext(range)

@@ -291,6 +291,20 @@ class {
         for (element in literalElements) {
             let bound = bindElement(element, elementType)
             if (!elementType) elementType = bound.semanticType
+            // A declared String fixes the representation of a fresh literal even
+            // when source text came first. Reuse the bound prefix, never rebind it.
+            if (!contextualElement && elementType.kind() == "string" && bound.semanticType.kind() == "user-class" && context) {
+                let strings = context.candidates("flat/String")
+                if (strings.count == 1 && bound.semanticType.value() == UserClassSemanticType(strings.first).value()) {
+                    elementType = bound.semanticType
+                    var Int prefix
+                    while (prefix < elements.count) {
+                        elements[prefix] = adaptArrayElement(literalElements[prefix], elements[prefix],
+                            elementType, callables, false)
+                        prefix++
+                    }
+                }
+            }
             // Preserve an exact descriptor element until a distinct application
             // needs the common bare view. Never widen an explicit storage target.
             if (!contextualElement && hierarchy && elementType.kind() == "generic-instance" &&
@@ -343,7 +357,9 @@ class {
             ((UserClassSemanticType)required).declarationIdentity.name == "String" &&
             value.semanticType.kind() == "string") {
             try {
-                adapted = PrimitiveStringAdapter.wrap(value, required, currentDeclarationContext, callables, currentHierarchy)
+                adapted = contextualElement ?
+                    PrimitiveStringAdapter.wrap(value, required, currentDeclarationContext, callables, currentHierarchy) :
+                    PrimitiveStringAdapter.storageText(syntax, value, required, currentDeclarationContext, callables, currentHierarchy)
             } catch (Exception error) {
                 throw arrayDiagnostic(
                     "type.array-element-conversion", error.message ?: "Invalid array text element", value.range)

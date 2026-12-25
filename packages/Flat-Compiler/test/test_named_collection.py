@@ -182,6 +182,39 @@ class Call { CTORS }
         self.check(main, model.replace('CTORS', longer + '\n' + ambiguous),
                    error=('type.call-ambiguous', "'Call'", (4, 20, 4, 54)))
 
+    def test_mixed_constructor_text_field(self):
+        main = '''package probe
+class File { public construct(visible String normalizedLocation) {} }
+class Command {
+    public construct(String path, Bool flag = false) {}
+    public construct(String[] args, Bool flag = false) {
+        let n = args.count
+        external js { console.log("args", #{n}); }
+    }
+}
+class Main {
+    public static main() { Main().run("native") }
+    run(native String raw) {
+        let root = File("root")
+        let command = Command(VALUE)
+    }
+}
+'''
+        string = '''package flat
+class String {
+    public construct(native String text) { external js { console.log(#{text}); } }
+}
+'''
+        for value in ('["-f", root.normalizedLocation]', '[root.normalizedLocation, "-f"]'):
+            self.check(main.replace('VALUE', value), string, expected='root\n-f\nargs 2\n')
+        for value, bad in [('[raw, root.normalizedLocation]', 'raw'),
+                           ('[root.normalizedLocation, raw]', 'raw'),
+                           ('["-f", root.normalizedLocation, 42]', '42')]:
+            start = 31 + value.index(bad)
+            self.check(main.replace('VALUE', value), string,
+                       error=('type.array-element-conversion', 'cannot convert to',
+                              (14, start, 14, start + len(bad))))
+
     def test_fresh_text_array_call(self):
         main = '''package probe
 class Main {
