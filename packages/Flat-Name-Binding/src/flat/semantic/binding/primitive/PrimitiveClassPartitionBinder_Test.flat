@@ -8038,7 +8038,9 @@ testable class {
             for (index in 0..2) {
                 let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
                 let value = units.firstOrNull({ _.identity.name == "Value" })
+                if (!value) throw Exception("Expected bound Value type")
                 let predicate = value.functionUnits().firstOrNull({ _.name == "contains" })
+                if (!predicate) throw Exception("Expected bound Value.contains predicate")
                 expect(predicate.returnType.value()).toBe(SemanticTypes.boolType().value())
             }
         }
@@ -8049,10 +8051,14 @@ testable class {
         let stream = Lexer().lex("class Value { public invalid(Int n) => n >= false\n }")
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
-        var String failure
         try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [syntax])]) }
-        catch (Exception error) { failure = error.message }
-        expect(failure.contains("Operator '>=' is invalid")).toBe(true)
+        catch (Exception error) {
+            let message = error.message
+            if (!message) throw Exception("Expected a comparison diagnostic")
+            expect(message.contains("Operator '>=' is invalid")).toBe(true)
+            return
+        }
+        throw Exception("Accepted invalid comparison operands")
     }
 
     async test `earlier consumers can negate an inferred equality on a chained receiver`() {
