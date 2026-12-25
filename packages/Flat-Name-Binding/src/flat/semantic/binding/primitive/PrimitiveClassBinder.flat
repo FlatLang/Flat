@@ -2621,9 +2621,11 @@ class {
                     dataCopyConstructor(candidateReceiverType) : null
                 let available = copyTarget ? CallableSignature[] : methods
                 if (copyTarget) available.add(copyTarget)
-                let candidates = available.filter((candidate) => candidate.parameterNames().isNotEmpty &&
+                let matchingMethods = available.filter((candidate) => candidate.parameterNames().isNotEmpty &&
                     candidate.parameterTypes().count >= positional + value.namedArgumentValues().count &&
                     value.namedArgumentValues().all((argument) => candidate.parameterNames().indexOf(argument.name) >= positional))
+                let candidates = positionalInstanceCandidates(value.range, matchingMethods, value.argumentValues(),
+                    declarationContext, boundSyntax, value.namedArgumentValues().count)
                 let checks = CallCheckResult[]
                 let calls = BoundExpression[]
                 var Int adaptationPass
@@ -3239,7 +3241,7 @@ class {
                         TypeConversions.classify(owner.semanticType, candidateReceiverType, hierarchy: typeHierarchy))
                 } else callOwner = PrimitiveStringAdapter.wrap(owner, candidateReceiverType, declarationContext, constructors, typeHierarchy)
             }
-            let eligible = positionalInstanceCandidates(value, candidates, suppliedArguments, declarationContext,
+            let eligible = positionalInstanceCandidates(value.range, candidates, suppliedArguments, declarationContext,
                 scopedTypeResolver && scopedTypeResolver.implementationOwner ? scopedTypeResolver.implementationOwner : boundSyntax)
             return PrimitiveStringAdapter.call(value.memberName, eligible, callOwner,
                 arguments, declarationContext, constructors, typeHierarchy, sourceArguments: suppliedArguments,
@@ -4168,7 +4170,7 @@ class {
                 for (argument in value.argumentValues()) {
                     positionalArguments.add(expression(argument, receiver, fields, locals))
                 }
-                let candidates = constructors.filter((candidate) =>
+                let matchingMethods = constructors.filter((candidate) =>
                     candidate.callableKind.value == "instance-method" &&
                     candidate.ownerType.value() == receiver.semanticType.value() &&
                     candidate.name == value.name &&
@@ -4179,6 +4181,8 @@ class {
                         candidate.parameterNames().contains(argument.name)
                     ) && positionalArgumentsApplicable(candidate, positionalArguments)
                 )
+                let candidates = positionalInstanceCandidates(value.range, matchingMethods, value.argumentValues(),
+                    declarationContext, boundSyntax, namedArguments.count)
                 if (candidates.count != 1) throw Exception(
                     "Mixed call '#{value.name}' requires one named target"
                 )
@@ -4237,24 +4241,28 @@ class {
                     arguments, checked.argumentConversions()
                 )
             }
-            let possibleInstanceCandidates = implicitInstanceCandidates(value.name, receiver)
+            let supplied = value.argumentValues()
+            let alternatives = constructors.filter((candidate) => candidate.name == value.name &&
+                candidate.callableKind.value != "instance-method" &&
+                (!declarationContext || candidate.callableKind.value != "static-method" ||
+                    (boundType && candidate.ownerType.value() == boundType.value())))
+            let possibleInstanceCandidates = positionalInstanceCandidates(value.range,
+                implicitInstanceCandidates(value.name, receiver), supplied, declarationContext, boundSyntax,
+                hasFallback: alternatives.isNotEmpty)
             let contextualInstanceCandidates = possibleInstanceCandidates.filter((candidate) =>
-                callbackArgumentShape(candidate, value.argumentValues()))
+                callbackArgumentShape(candidate, supplied))
             // A unique same-owner static signature can contextualize source text,
             // but not native references. Keep overload competition unmodified.
             let contextualStaticCandidates = constructors.filter((candidate) =>
                 candidate.name == value.name && candidate.callableKind.value == "static-method" &&
                 boundType && candidate.ownerType.value() == boundType.value() &&
-                callbackArgumentShape(candidate, value.argumentValues()))
+                callbackArgumentShape(candidate, supplied))
             // An arity-ineligible array sibling must not make a scalar self edge
             // look recursive, or force its scalar type onto the fresh literal.
             let rawForwarder = contextualInstanceCandidates.count == 1 &&
                 !locals.any({ _.name == value.name }) && scalarArrayForwarder(contextualInstanceCandidates.first, value)
             let arguments = BoundExpression[]
-            let constructorCall = constructors.any((candidate) =>
-                candidate.callableKind.value == "constructor" && candidate.name == value.name
-            )
-            let supplied = value.argumentValues()
+            let constructorCall = alternatives.any({ _.callableKind.value == "constructor" })
             // A bare nested constructor has no argument evidence of its own.
             // Omitted trailing defaults still leave a unique formal destination.
             let enclosing = constructors.filter((candidate) =>
@@ -4344,13 +4352,9 @@ class {
             }
             let resolvedConstructor = declarationContext && constructorCall ?
                 declarationContext.resolve(value.name, value.range) : null
-            let nonInstanceCandidates = constructors.filter((candidate) =>
-                candidate.name == value.name &&
-                candidate.callableKind.value != "instance-method" &&
-                (!declarationContext || candidate.callableKind.value != "static-method" ||
-                    (boundType && candidate.ownerType.value() == boundType.value())) &&
-                (!resolvedConstructor || candidate.callableKind.value != "constructor" ||
-                    candidate.ownerType.declarationIdentity.value == resolvedConstructor.value)
+            let nonInstanceCandidates = alternatives.filter((candidate) =>
+                !resolvedConstructor || candidate.callableKind.value != "constructor" ||
+                    candidate.ownerType.declarationIdentity.value == resolvedConstructor.value
             ).map((candidate) => contextualConstructor(candidate, requiredType))
             let instanceCandidates = possibleInstanceCandidates
             var BoundExpression[] callArguments = arguments
@@ -5232,36 +5236,38 @@ class {
             scopedTypeResolver.implementationOwner : boundSyntax
     }
 
-    public static positionalInstanceCandidates(PrimitiveMemberCallSyntax value, CallableSignature[] candidates,
+    public static positionalInstanceCandidates(SourceRange range, CallableSignature[] candidates,
         PrimitiveExpressionSyntax[] suppliedArguments, PrimitiveResolvedDeclarationContext? context,
-        PrimitiveClassSyntax? localOwner = null) -> CallableSignature[] {
-        if (suppliedArguments.isEmpty || (!context && !localOwner)) return candidates
+        PrimitiveClassSyntax? localOwner = null, Int namedCount = 0, Bool hasFallback = false) -> CallableSignature[] {
+        if (candidates.isEmpty || suppliedArguments.isEmpty || (!context && !localOwner)) return candidates
         // A positional spelling may be shorthand for one overload but not another.
         // Check source labels before ranking, without changing type conversions.
         let eligible = CallableSignature[]
-        var PrimitiveExpressionSyntax? missingLabel
+        var Int missingSlot = -1
         var String label
         for (candidate in candidates) {
-            let slot = missingInstanceLabel(candidate, suppliedArguments, context, localOwner)
+            let slot = missingInstanceLabel(candidate, suppliedArguments, context, localOwner, namedCount)
             if (slot < 0) eligible.add(candidate)
-            else if (!missingLabel) {
-                missingLabel = suppliedArguments[slot]
+            else if (missingSlot < 0) {
+                missingSlot = slot
                 label = candidate.parameterNames()[slot]
             }
         }
-        if (missingLabel && eligible.isEmpty) {
+        if (missingSlot >= 0 && eligible.isEmpty && !hasFallback) {
+            let missingLabel = suppliedArguments[missingSlot]
             throw PrimitiveContextBindingException(BindingDiagnostic("type.call-label-required",
-                "Argument requires name '#label'", SyntaxIslandIdentity(value.range.snapshot,
-                    "call", value.range.startTokenIndex), missingLabel.range))
+                "Argument requires name '#label'", SyntaxIslandIdentity(range.snapshot,
+                    "call", range.startTokenIndex), missingLabel.range))
         }
         return eligible
     }
 
     static missingInstanceLabel(CallableSignature target, PrimitiveExpressionSyntax[] supplied,
-        PrimitiveResolvedDeclarationContext? context, PrimitiveClassSyntax? localOwner) -> Int {
-        if (supplied.isEmpty || supplied.count > target.parameterTypes().count ||
-            supplied.count < target.parameterTypes().count - target.optionalParameterCount ||
-            target.parameterNames().isEmpty) return -1
+        PrimitiveResolvedDeclarationContext? context, PrimitiveClassSyntax? localOwner, Int namedCount) -> Int {
+        let arity = target.parameterNames().count
+        let total = supplied.count + namedCount
+        if (total > arity || total < arity - target.optionalParameterCount ||
+            target.callableKind.value != "instance-method") return -1
         let type = target.ownerType
         if (!type) return -1
         let owner = context ? context.classFor(type.declarationIdentity) : localOwner

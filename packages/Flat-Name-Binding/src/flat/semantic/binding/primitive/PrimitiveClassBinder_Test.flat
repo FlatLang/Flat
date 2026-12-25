@@ -1055,6 +1055,22 @@ testable class {
         expect(plan.delegationPath().count).toBe(2)
     }
 
+    async test `implicit calls require labels before later named arguments`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:implicit-label"), "one")
+        let source = "class Box { public read(Bool: silent, Int n) -> Int { return n; } public run() -> Int { return read(false, n: 2); } }"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        var Bool rejected
+        try { PrimitiveClassBinder().bind(syntax, snapshot) }
+        catch (PrimitiveContextBindingException error) {
+            expect(error.diagnostic.code).toBe("type.call-label-required")
+            expect(error.diagnostic.range.start.column).toBe(source.indexOf("false") + 1)
+            rejected = error.diagnostic.name.contains("silent")
+        }
+        expect(rejected).toBe(true)
+    }
+
     async test `instance label failure points to the unlabeled argument`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:instance-label"), "one")
         let stream = Lexer().lex("class Box { public read(Bool: silent = false) -> Bool { return silent; } public run(Box b) -> Bool { return b.read(true); } }")

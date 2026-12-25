@@ -157,3 +157,50 @@ class TimedTextAddition(unittest.TestCase):
     def test_requires_exact_scalar_contract(self):
         for deps in (self.deps, dict(self.deps, Long=LONG.replace('Long value', 'Int value'))):
             self.check(TIMED, deps, error=('type.call-no-match', 8, 9, 59, 38, 50))
+
+
+class ImplicitLabels(unittest.TestCase):
+    check = test_structured_returns.StructuredReturns.check
+    deps = {'Other': 'package probe\nclass Other {}\n'}
+    source = '''package probe
+class Main {
+    public static main() { Main().run() }
+    public show(Bool: silent = true, Int n = 1) -> Int {
+        external js { console.log(#{silent}, #{n}); }
+        return n
+    }
+    public run() {
+        BODY
+    }
+}
+'''
+
+    def test_missing_label(self):
+        for prefix in ('', 'let x = ', 'this.', 'let x = this.'):
+            for suffix in ('', ', n: 2'):
+                with self.subTest(prefix=prefix, suffix=suffix):
+                    body = prefix + 'show(false' + suffix + ')'
+                    col = 9 + body.index('false')
+                    token = 51 + (3 if prefix.startswith('let') else 0) + (2 if 'this.' in prefix else 0)
+                    self.check(self.source.replace('BODY', body), self.deps,
+                               error=('type.call-label-required', 9, col, col + 5, token))
+
+    def test_label_forms(self):
+        for body, expected in [('show()', 'true 1'), ('let x = show(silent: false)', 'false 1'),
+                               ('show(silent: false, n: 3)', 'false 3'),
+                               ('let silent = false\n        show(silent)', 'false 1'),
+                               ('let silent = false\n        let x = show(silent, n: 2)', 'false 2')]:
+            with self.subTest(body=body):
+                self.check(self.source.replace('BODY', body), self.deps, expected + '\n')
+
+    def test_lexical_precedence(self):
+        source = self.source.replace('public run() {', '''public call(show(Bool) -> Int) -> Int { return show(false) }
+    public run() {''').replace('BODY', '''let result = call((flag) => 42)
+        external js { console.log(#{result}); }''')
+        self.check(source, self.deps, '42\n')
+
+    def test_static_fallback(self):
+        source = self.source.replace('public run() {', '''public static show(Int count) -> Int => count
+    public run() {''').replace('BODY', '''let result = show(42)
+        external js { console.log(#{result}); }''')
+        self.check(source, self.deps, '42\n')

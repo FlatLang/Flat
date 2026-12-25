@@ -1085,7 +1085,9 @@ class {
         let arguments = BoundExpression[]
         for (argument in positional) arguments.add(classExpression(argument, receiver, fields, locals, callables))
         for (argument in named) arguments.add(classExpression(argument.value, receiver, fields, locals, callables))
-        let resolution = OverloadResolver.resolve(name, applicable, owner.semanticType,
+        let eligible = PrimitiveClassBinder.positionalInstanceCandidates(range, applicable, positional,
+            currentTypeResolver.declarationContext, currentTypeResolver.implementationOwner, named.count)
+        let resolution = OverloadResolver.resolve(name, eligible, owner.semanticType,
             arguments.map({ _.semanticType }), range)
         if (!resolution.resolved) throw Exception(resolution.diagnostic.message)
         let checked = CallTypeChecker.check(resolution.selected, owner.semanticType,
@@ -1898,7 +1900,7 @@ class {
             }
             if (candidates.isNotEmpty) {
                 let context = currentTypeResolver?.declarationContext
-                let eligible = PrimitiveClassBinder.positionalInstanceCandidates(value, candidates, supplied, context)
+                let eligible = PrimitiveClassBinder.positionalInstanceCandidates(value.range, candidates, supplied, context)
                 return PrimitiveStringAdapter.call(value.memberName, eligible, owner, arguments,
                     context, callables, currentHierarchy, sourceArguments: supplied,
                     enclosingReceiver: receiver ? currentTypeResolver?.receiverType : null, memberCall: value)
@@ -2114,9 +2116,11 @@ class {
                 }
             }
             if (receiver && candidates.isNotEmpty) {
-                return PrimitiveStringAdapter.call(value.name, candidates, receiver, arguments,
+                let eligible = PrimitiveClassBinder.positionalInstanceCandidates(value.range, candidates, supplied,
+                    currentTypeResolver.declarationContext, currentTypeResolver.implementationOwner)
+                return PrimitiveStringAdapter.call(value.name, eligible, receiver, arguments,
                     currentTypeResolver.declarationContext, callables, currentHierarchy,
-                    callRange: value.range, sourceArguments: value.argumentValues(), sourceTextOnly: true,
+                    callRange: value.range, sourceArguments: supplied, sourceTextOnly: true,
                     enclosingReceiver: receiver ? currentTypeResolver?.receiverType : null)
             }
         }
