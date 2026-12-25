@@ -61,8 +61,11 @@ class SafeAppliedField(unittest.TestCase):
                     self.assertNotEqual(run.returncode, 0)
                     self.assertFalse(out.exists())
                     report = next(json.loads(line) for line in log.splitlines() if 'diagnostics.v1' in line)
-                    if error in ('Invalid interface method', 'Invalid interface method equals'):
-                        method = 'equals' if error.endswith('equals') else 'any'
+                    if error in ('Invalid interface method', 'Invalid interface method equals', 'Invalid interface method check'):
+                        method = 'any' if error == 'Invalid interface method' else error.split()[-1]
+                        self.assertEqual(run.returncode, 1)
+                        self.assertFalse(out.with_suffix('.js.flat-incremental.json').exists())
+                        self.assertFalse(report['cancelled'])
                         self.assertFalse(report['complete'])
                         self.assertEqual(report['records'], [])
                         self.assertEqual(report['diagnosticCount'], 1)
@@ -655,3 +658,93 @@ class Main { public static main() {
 } }
 '''
         self.check(source, model, output='true false false\n')
+
+    def test_self_overload_requires_inheritable_match(self):
+        model = '''package probe
+trait Items<T> { public check(Object? another) -> Bool }
+'''
+        parent = 'class Parent { public check(Object? another) => false }'
+        sibling = 'override public check(Object? other) => other != null'
+        overload = 'public check(Table other) => false'
+        main = '''class Main { public static main() {
+    let a = Table()
+    let Object boxed = a
+    let Object? absent = null
+    let x = a.check(boxed)
+    let y = a.check(absent)
+    let z = a.check(a)
+    external { console.log(#{x}, #{y}, #{z}); }
+} }
+'''
+        for first, second in ((sibling, overload), (overload, sibling)):
+            source = f'''package probe
+{parent}
+class Table extends Parent implements Items<Int> {{
+    {first}
+    {second}
+}}
+'''
+            self.check(source + main, model, output='true false false\n')
+            self.check((source + main).replace('check', 'equals'), model.replace('check', 'equals'),
+                       output='true false false\n')
+            unused = source + 'class Main { public static main() {} }\n'
+            for bad in (unused.replace(overload, 'override ' + overload),
+                        unused.replace(parent, parent.replace('public', 'private')),
+                        unused.replace(parent, parent.replace('public', 'private')[:-1] +
+                                       '\n public check(Int other) => true }'),
+                        unused.replace(parent, parent.replace('Object?', 'Int'))):
+                self.check(bad, model, 'Invalid interface method check')
+            matching = parent[:-1] + '\n ' + overload + ' }'
+            self.check(source.replace(parent, matching).replace('    ' + overload, '    override ' + overload)
+                       + main, model, output='true false false\n')
+
+    def test_nullable_parent_lookup_self_host(self):
+        binder = (CLI.parents[3] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
+                  / 'PrimitiveInheritanceBinder.flat').read_text()
+        overload = binder[binder.index('    selfOverload(BoundFunctionUnit'):binder.index('    sameSelfCallback(')]
+        lookup = binder[binder.index('    parentFunctionMatching('):binder.index('    returnsConvertTo(BoundStatement')]
+        # Keep the narrowing and first dereference from normalizeChild, replacing
+        # only the unrelated interface-validation path with a miss sentinel.
+        start = binder.index('            let matchedParent = parentFunctionMatching')
+        guard = binder[start:binder.index('                let interfaceMethod =', start)]
+        hit = binder[binder.index('            let parent = matchedParent'):binder.index('            if (parentSlots &&')]
+        model = '''package probe
+class SemanticType { public kind() => "nullable"
+ public value() => 1 }
+class UserClassSemanticType extends SemanticType { public construct(visible Int declarationIdentity) {} }
+class NullableSemanticType extends SemanticType { public construct(visible SemanticType underlyingType) {} }
+class SemanticTypes { public static objectType() => SemanticType() }
+class PrimitiveResolvedDeclarationContext { public qualifiedName(Int identity) => "flat/Object" }
+class Params { public construct(visible Param first, visible Int count) {} }
+class Param { public construct(visible Bool lazyParameter, visible SemanticType semanticType) {}
+}
+class BoundFunctionUnit { public construct(visible String name, visible Bool staticFunction, visible Bool abstractFunction,
+ visible Bool asyncFunction, visible SemanticType returnType, visible Param param, visible Range range, visible Bool publicMethod) {}
+ public parameterValues() -> Params => Params(param,1) }
+class Range { public construct(visible Int snapshot, visible Int startTokenIndex) {} }
+class PrimitiveClassSyntax { public construct(visible BoundFunctionUnit unit) {}
+ public methodValues() -> BoundFunctionUnit[] => [unit] }
+'''
+        source = 'package probe\nclass Probe {\n    public ' + overload.strip() + '''
+    sameParameters(Params left, Params right) => true
+''' + lookup + '''
+    public normalize(BoundFunctionUnit[] parentFunctions, BoundFunctionUnit function) -> Int {
+''' + guard + '''                return 0
+            }
+''' + hit + '''            return expectedResult.value()
+    }
+}
+class Main { public static main() {
+ let r = SemanticType()
+ let a = BoundFunctionUnit("check",false,false,false,r,Param(false,r),Range(1,3),true)
+ let p = Probe()
+ let c = UserClassSemanticType(1)
+ let n = NullableSemanticType(r)
+ let x = p.selfOverload(a,n,c,[a],[a],PrimitiveClassSyntax(a),null)
+ let y = p.selfOverload(a,n,c,[a],BoundFunctionUnit[],PrimitiveClassSyntax(a),null)
+ let hit = p.normalize([a],a)
+ let miss = p.normalize(BoundFunctionUnit[],a)
+ external { console.log(#{x},#{y},#{hit},#{miss}); }
+} }
+'''
+        self.check(source, model, output='true false 1 0\n')

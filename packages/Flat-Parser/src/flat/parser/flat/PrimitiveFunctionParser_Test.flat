@@ -10,6 +10,7 @@ testable class {
         let stream = Lexer().lex("override public inflateNode<NodeType extends Node>(NodeType node) => node { visit(node) }")
         stream.emit("start")
         let method = PrimitiveFunctionParser().parse(stream.consumeAll<Token>("data"), snapshot).functionValues().first
+        expect(method.overrideMethod).toBe(true)
         expect(method.genericParameterNames()).toBe(["NodeType"])
         expect(method.genericBound(0).name).toBe("Node")
         expect(method.genericBound(0).range.start.column).toBe(46)

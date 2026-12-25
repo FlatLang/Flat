@@ -1094,7 +1094,34 @@ testable class {
         let contractStream = Lexer().lex("trait Items<T> { public check(Object? other) -> Bool }")
         contractStream.emit("start")
         let contract = PrimitiveInterfaceParser().parse(contractStream.consumeAll<Token>("data"), snapshot)
-        let sources = ["class Base { public check(Object? other) => false }", "class Table<K,V> extends Base implements Items<K> { public check(Table other) => false\n public check(Object? other) => true }"]
+        BoundTypeUnit table = bindOverloads(contract, snapshot, "public", "public")
+        let methods = table.functionUnits().filter({ _.name == "check" })
+        expect(methods.count).toBe(2)
+        expect(methods.first.dispatchIdentity == methods.last.dispatchIdentity).toBe(false)
+    }
+
+    async test `self overload rejects unmatched override and private parent evidence`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-self"), "one")
+        let input = Lexer().lex("trait Items<T> { public check(Object? other) -> Bool }")
+        input.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(input.consumeAll<Token>("data"), snapshot)
+        var Int rejected
+        try {
+            bindOverloads(contract, snapshot, "public", "override public")
+        } catch (Exception error) {
+            if (error.message == "Invalid interface method 'check'") rejected++
+        }
+        try {
+            bindOverloads(contract, snapshot, "private", "public")
+        } catch (Exception error) {
+            if (error.message == "Invalid interface method 'check'") rejected++
+        }
+        expect(rejected).toBe(2)
+    }
+
+    async bindOverloads(PrimitiveInterfaceSyntax contract, SourceSnapshotIdentity snapshot,
+        String parentModifier, String selfModifier) -> BoundTypeUnit {
+        let sources = ["class Base { #{parentModifier} check(Object? other) => false }", "class Table<K,V> extends Base implements Items<K> { #{selfModifier} check(Table other) => false\n public check(Object? other) => true }"]
         let syntaxes = PrimitiveClassSyntax[]
         for (source in sources) {
             let input = Lexer().lex(source)
@@ -1102,10 +1129,7 @@ testable class {
             syntaxes.add(PrimitiveClassParser().parse(input.consumeAll<Token>("data"), snapshot, 100 + syntaxes.count * 100))
         }
         let units = PrimitiveClassPartitionBinder().bind(syntaxes, snapshot, interfaceSyntaxValues: [contract]).typeUnits()
-        let table = units.firstOrNull({ _.identity.name == "Table" })
-        let methods = table.functionUnits().filter({ _.name == "check" })
-        expect(methods.count).toBe(2)
-        expect(methods.first.dispatchIdentity == methods.last.dispatchIdentity).toBe(false)
+        return units.firstOrNull({ _.identity.name == "Table" })
     }
 
     test `preserves inheritance metadata`() {

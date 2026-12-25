@@ -82,7 +82,7 @@ class {
         let instance = child.parentInstance
         if (declaration && instance) parentSlots = GenericSubstitution(declaration.genericParameters(), instance.typeArguments())
         let childFunctions = normalizeChild(
-            child.functionUnits(), parentContracts, childSyntax,
+            child.functionUnits(), parentContracts, parentSyntax, childSyntax,
             interfaceSyntaxValues, availableConstructors, child.semanticType, childContext, parentSlots
         )
         // Only a validated override shares the contract's dispatch slot. An
@@ -175,6 +175,7 @@ class {
     normalizeChild(
         BoundFunctionUnit[] functions,
         BoundFunctionUnit[] parentFunctions,
+        PrimitiveClassSyntax parentSyntax,
         PrimitiveClassSyntax childSyntax,
         PrimitiveInterfaceSyntax[] interfaceSyntaxValues,
         CallableSignature[] availableConstructors,
@@ -198,18 +199,19 @@ class {
                 result.add(copy(function, function.identity.value))
                 continue
             }
-            let parent = parentFunctionMatching(parentFunctions, function)
-            if (!parent) {
+            let matchedParent = parentFunctionMatching(parentFunctions, function)
+            if (!matchedParent) {
                 let interfaceMethod = interfaceMethodNamed(
                     function.name, childSyntax, interfaceSyntaxValues
                 )
                 if (interfaceMethod) {
                     validateInterfaceMethod(function, childSyntax, interfaceSyntaxValues,
-                        availableConstructors, childType, context, functions, parentFunctions)
+                        availableConstructors, childType, context, functions, parentFunctions, parentSyntax)
                 }
                 result.add(copy(function, function.staticFunction ? null : function.dispatchIdentity ?: function.identity.value))
                 continue
             }
+            let parent = matchedParent
             var Bool returnMismatch
             // Compare zero-argument instance results in the applied parent scope.
             var SemanticType expectedResult = parent.returnType
@@ -238,7 +240,7 @@ class {
                 )
                 if (interfaceMethod) {
                     validateInterfaceMethod(function, childSyntax, interfaceSyntaxValues,
-                        availableConstructors, childType, context, functions, parentFunctions)
+                        availableConstructors, childType, context, functions, parentFunctions, parentSyntax)
                     result.add(copy(function, function.identity.value))
                     continue
                 }
@@ -275,7 +277,8 @@ class {
         PrimitiveInterfaceSyntax[] interfaceSyntaxValues,
         CallableSignature[] availableConstructors,
         UserClassSemanticType childType,
-        PrimitiveResolvedDeclarationContext? context, BoundFunctionUnit[] functions, BoundFunctionUnit[] parents
+        PrimitiveResolvedDeclarationContext? context, BoundFunctionUnit[] functions, BoundFunctionUnit[] parents,
+        PrimitiveClassSyntax parentSyntax
     ) {
         let implementedNames = childSyntax.implementedTypeNames()
         for (implementedName in implementedNames) {
@@ -358,8 +361,8 @@ class {
                 if (function.parameterValues()[index].semanticType.value() != expected.value() &&
                     !sameSelfCallback(expected, function.parameterValues()[index].semanticType,
                         contractSelf, childSelf)) {
-                    if (parameterNames.count == 1 && selfOverload(function, expected, childType,
-                        functions, parents, context)) return
+                    if (parameterNames.count == 1 && declaredMethod && !declaredMethod.overrideMethod &&
+                        selfOverload(function, expected, childType, functions, parents, parentSyntax, context)) return
                     throw Exception("Invalid interface method '#{function.name}'")
                 }
                 index++
@@ -372,7 +375,8 @@ class {
     // A unary self overload is a separate slot only when a concrete sibling
     // already implements the exact nullable Object contract on the parent.
     selfOverload(BoundFunctionUnit method, SemanticType expected, UserClassSemanticType child,
-        BoundFunctionUnit[] functions, BoundFunctionUnit[] parents, PrimitiveResolvedDeclarationContext? context) -> Bool {
+        BoundFunctionUnit[] functions, BoundFunctionUnit[] parents, PrimitiveClassSyntax parentSyntax,
+        PrimitiveResolvedDeclarationContext? context) -> Bool {
         if (method.staticFunction || method.abstractFunction || method.parameterValues().first.lazyParameter ||
             method.parameterValues().first.semanticType.value() != child.value() || expected.kind() != "nullable") return false
         let root = ((NullableSemanticType)expected).underlyingType
@@ -388,8 +392,16 @@ class {
                 sibling.parameterValues().count != 1 || sibling.parameterValues().first.lazyParameter ||
                 sibling.parameterValues().first.semanticType.value() != expected.value()) continue
             let parent = parentFunctionMatching(parents, sibling)
-            if (parent && parent.returnType.value() == sibling.returnType.value() &&
-                parent.asyncFunction == sibling.asyncFunction) return true
+            if (!parent) continue
+            let contract = parent
+            if (contract.returnType.value() != sibling.returnType.value() ||
+                contract.asyncFunction != sibling.asyncFunction) continue
+            // Visibility belongs to the matched declaration, not another overload.
+            for (declaration in parentSyntax.methodValues()) {
+                if (declaration.publicMethod && declaration.name == contract.name &&
+                    declaration.range.snapshot == contract.range.snapshot &&
+                    declaration.range.startTokenIndex == contract.range.startTokenIndex) return true
+            }
         }
         return false
     }
@@ -429,10 +441,7 @@ class {
         return true
     }
 
-    parentFunctionMatching(
-        BoundFunctionUnit[] functions,
-        BoundFunctionUnit target
-    ) -> BoundFunctionUnit {
+    parentFunctionMatching(BoundFunctionUnit[] functions, BoundFunctionUnit target) -> BoundFunctionUnit? => null {
         for (function in functions) {
             if (function.constructorFunction || constructorStage(function)) continue
             if (function.identity.declarationKind != "trait-read" && function.name == target.name &&
@@ -441,7 +450,6 @@ class {
                 return function
             }
         }
-        return null
     }
 
     returnsConvertTo(BoundStatement[] statements, SemanticType returnType) -> Bool {

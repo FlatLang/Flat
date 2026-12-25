@@ -28,7 +28,8 @@ data class {
         visible Bool propertyGetter = false,
         visible Bool staticInitializer = false,
         PrimitiveTypeReferenceSyntax[] genericBounds = PrimitiveTypeReferenceSyntax[],
-        visible Bool publicMethod = false
+        visible Bool publicMethod = false,
+        visible Bool overrideMethod = false
     ) {
         if (!range || !name || name.trim().count == 0 || !parameterValues ||
             parameterValues.any({ !_ }) || !returnTypeName ||

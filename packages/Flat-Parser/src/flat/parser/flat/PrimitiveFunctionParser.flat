@@ -46,6 +46,7 @@ class {
         let start = index
         var Bool staticMethod
         var Bool publicMethod
+        var Bool overrideMethod
         var Bool asyncMethod
         var Bool externalNaming
         var Bool abstractMethod
@@ -54,6 +55,7 @@ class {
         while (index < tokens.count && modifier(tokens[index].value)) {
             let modifier = tokens[index++].value
             if (modifier == "public") publicMethod = true
+            else if (modifier == "override") overrideMethod = true
             else if (modifier == "static") staticMethod = true
             else if (modifier == "async") asyncMethod = true
             else if (modifier == "external_name") externalNaming = true
@@ -101,7 +103,8 @@ class {
                 let statements = parseBracedBody()
                 return PrimitiveFunctionSyntax(
                     range(start, index), name, parameters, "this", statements,
-                    staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod
+                    staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod,
+                    overrideMethod: overrideMethod
                 )
             }
             if (index + 1 < tokens.count && tokens[index].value == "this" &&
@@ -123,7 +126,8 @@ class {
                 return PrimitiveFunctionSyntax(range(start, index), name, parameters, "this", [
                     PrimitiveExpressionStatementSyntax(invocation.range, invocation),
                     PrimitiveReturnSyntax(receiver.range, receiver)
-                ], staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod)
+                ], staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod,
+                overrideMethod: overrideMethod)
             }
             let expressionStart = index
             if (expressionStart >= tokens.count) syntax("Expected method expression", index)
@@ -145,7 +149,8 @@ class {
             return PrimitiveFunctionSyntax(
                 range(start, index), name, parameters, inferredType,
                 statements,
-                staticMethod, true, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod
+                staticMethod, true, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod,
+                overrideMethod: overrideMethod
             )
         }
         var String returnType = "Unit"
@@ -164,6 +169,7 @@ class {
                 range(start, index), name, parameters, returnType,
                 PrimitiveStatementSyntax[],
                 staticMethod, false, asyncMethod, externalName, true, genericNames, genericBounds: bounds, publicMethod: publicMethod,
+                overrideMethod: overrideMethod,
                 nativeReturnModifierRange: nativeReturnModifierRange,
                 nativeArrayReturnModifierRange: nativeArrayReturnModifierRange
             )
@@ -182,6 +188,7 @@ class {
                 return PrimitiveFunctionSyntax(
                     range(start, index), name, parameters, returnType, statements,
                     staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod,
+                    overrideMethod: overrideMethod,
                     nativeReturnModifierRange: nativeReturnModifierRange,
                     nativeArrayReturnModifierRange: nativeArrayReturnModifierRange
                 )
@@ -191,6 +198,7 @@ class {
                 range(start, index), name, parameters, returnType,
                 [expressionBodyStatement(expressionStart)],
                 staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod,
+                overrideMethod: overrideMethod,
                 nativeReturnModifierRange: nativeReturnModifierRange,
                 nativeArrayReturnModifierRange: nativeArrayReturnModifierRange
             )
@@ -200,6 +208,7 @@ class {
         return PrimitiveFunctionSyntax(
             range(start, index), name, parameters, returnType, statements,
             staticMethod, false, asyncMethod, externalName, false, genericNames, genericBounds: bounds, publicMethod: publicMethod,
+            overrideMethod: overrideMethod,
             nativeReturnModifierRange: nativeReturnModifierRange,
             nativeArrayReturnModifierRange: nativeArrayReturnModifierRange
         )
