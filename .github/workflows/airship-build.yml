@@ -83,6 +83,10 @@ jobs:
         run: |
           node packages/Airship/dist/airship.js --use-links -f packages/Airship install test -t ${{ matrix.target }}
 
+      - name: Test CreateService parent handling
+        if: matrix.target == 'es6'
+        run: node packages/Airship/test/create_parents.cjs
+
       - name: Run Airship Tests
         run: |
           node packages/Airship/dist/airship.js --use-links -f packages/Airship run test -t ${{ matrix.target }}
