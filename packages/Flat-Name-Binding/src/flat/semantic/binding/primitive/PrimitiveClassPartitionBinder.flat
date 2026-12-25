@@ -289,10 +289,11 @@ class {
                     methodGenericParameters: parameters, declarationContext: scope,
                     lookupRange: contract.range)
                 for (member in contract.methodValues()) {
+                    let site = member.range
+                    if (!site) throw Exception("Interface signature requires a source range")
+                    let identity = PrimitiveTraitProperties.origin(member.name, site)
                     let implementation = member.declaration()
                     if (implementation) {
-                        let identity = DeclarationIdentity(SyntaxIslandIdentity(member.range.snapshot,
-                            "instance-method", member.range.startTokenIndex), "instance-method", member.name)
                         let methodParameters = GenericParameterSemanticType[]
                         for (name in implementation.genericParameterNames()) methodParameters.add(
                             GenericParameterSemanticType(identity, name, methodParameters.count))
@@ -300,7 +301,7 @@ class {
                         visibleParameters.addAll(methodParameters)
                         let memberResolver = PrimitiveStructuralTypeResolver(interfaces: contracts,
                             methodGenericParameters: visibleParameters, declarationContext: scope,
-                            lookupRange: member.range)
+                            lookupRange: site)
                         var SemanticType returnType = implementation.inferredReturnType ? SemanticTypes.unknownType() :
                             implementation.returnTypeName == "this" ? PrimitiveClassParameters.selfType(owner, parameters) :
                             implementation.nativeArrayReturnModifierRange ? memberResolver.resolveNativeArrayStorage(implementation.returnTypeName) :
@@ -348,7 +349,6 @@ class {
                                 parameters.any({ _.value() == returnType.value() }) && memberResolver.hasNullFallback(implementation)))
                         continue
                     }
-                    let identity = PrimitiveTraitProperties.origin(member)
                     let declared = member.nativeArrayReturnModifierRange ? resolver.resolveNativeArrayStorage(member.returnTypeName) :
                         member.nativeReturnModifierRange && member.returnTypeName == "String" ? SemanticTypes.stringType() :
                         resolver.resolve(member.returnTypeName)

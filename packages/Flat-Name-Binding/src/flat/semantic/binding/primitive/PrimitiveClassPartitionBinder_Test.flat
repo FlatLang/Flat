@@ -2244,6 +2244,35 @@ testable class {
         expect(result.functionUnits().firstOrNull({ _.name == "read" }).returnType.value()).toBe(field.semanticType.value())
     }
 
+    async test `trait read lifting preserves selected dispatch and owner evidence`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-lift"), "one")
+        let owner = UserClassSemanticType(DeclarationIdentity(SyntaxIslandIdentity(snapshot, "interface", 0), "interface", "Items"))
+        let parameter = GenericParameterSemanticType(owner.declarationIdentity, "E", 0)
+        let declaration = GenericDeclaration(owner.declarationIdentity, [parameter], owner)
+        let identity = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "instance-method", 4), "instance-method", "first")
+        let signature = CallableSignature(SymbolIdentity(identity, "trait-property"), "first", CallableKind("instance-method"),
+            SemanticType[], parameter, owner, ownerGenericDeclaration: declaration,
+            externalName: "nativeFirst", dispatchIdentity: "base-slot", positionalLimit: 0)
+        let view = GenericInstanceSemanticType(owner, [SemanticTypes.stringType()])
+        let selected = signature.instantiateReceiver(view)
+        let lifted = PrimitiveTraitReadSignature.lift(selected)
+        expect(lifted.dispatchIdentity).toBe("base-slot")
+        expect(lifted.externalName).toBe("nativeFirst")
+        expect(lifted.positionalLimit).toBe(0)
+        expect(lifted.receiverType().value()).toBe(view.value())
+        expect(lifted.returnType.kind()).toBe("nullable")
+        expect(PrimitiveTraitReadSignature.lift(lifted)).toBe(lifted)
+        let wrapped = PrimitiveTraitReadSignature(signature, PrimitiveTraitAbsence[])
+        expect(wrapped.dispatchIdentity).toBe("base-slot")
+        expect(wrapped.externalName).toBe("nativeFirst")
+        expect(wrapped.positionalLimit).toBe(0)
+        let unchanged = wrapped.instantiateReceiver(view)
+        expect(unchanged.dispatchIdentity).toBe("base-slot")
+        expect(unchanged.externalName).toBe("nativeFirst")
+        expect(unchanged.positionalLimit).toBe(0)
+        expect(unchanged.returnType.value()).toBe(selected.returnType.value())
+    }
+
     async test `trait storage absence belongs to its applied receiver`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-mixed"), "one")
         let contracts = PrimitiveInterfaceSyntax[]
@@ -2271,6 +2300,7 @@ testable class {
         expect(bridges.count).toBe(1)
         expect(bridges.first.returnType.kind()).toBe("nullable")
         let scalar = units[2].functionUnits().firstOrNull({ _.identity.declarationKind == "trait-read" })
+        if (!scalar) throw Exception("Missing scalar property bridge")
         expect(scalar.returnType.value()).toBe(SemanticTypes.intType().value())
         expect(scalar.dispatchIdentity).toBe(bridges.first.dispatchIdentity)
     }
@@ -2296,17 +2326,21 @@ testable class {
             let units = PrimitiveClassPartitionBinder().bindContexts([
                 PrimitiveSourceBindingContext("flat", snapshot, syntaxes, [contract])]).typeUnits()
             let read = units.last.functionUnits().firstOrNull({ _.name == "read" })
+            if (!read) throw Exception("Missing trait reader")
             let returned = read.statements().first
             let statement = (BoundReturnStatement)returned
             let expression = statement.value
+            if (!expression) throw Exception("Missing trait call")
             let call = (BoundCallExpression)expression
             expect(call.semanticType.kind()).toBe("nullable")
             let bridge = units[1].functionUnits().firstOrNull({ _.dispatchIdentity == call.target.identity.declaration.value })
             if (!bridge) throw Exception("Missing field accessor for #edge")
             let first = bridge.statements().first
             let body = (BoundReturnStatement)first
-            expect(body.value.expressionKind()).toBe("member-access")
-            expect(body.value.semanticType.value()).toBe(call.semanticType.value())
+            let access = body.value
+            if (!access) throw Exception("Missing field read")
+            expect(access.expressionKind()).toBe("member-access")
+            expect(access.semanticType.value()).toBe(call.semanticType.value())
         }
     }
 

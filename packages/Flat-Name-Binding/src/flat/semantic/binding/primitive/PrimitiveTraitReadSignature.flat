@@ -6,15 +6,20 @@ import flat/semantic/types
  * after owner substitution, including through inherited property lookup. */
 class extends CallableSignature {
     var PrimitiveTraitAbsence[] evidence
+    var CallableSignature original
 
     public construct(CallableSignature signature, PrimitiveTraitAbsence[] matches) {
-        super(signature.identity, signature.name, signature.callableKind, SemanticType[],
-            signature.returnType, signature.ownerType, ownerGenericDeclaration: signature.ownerGenericDeclaration)
+        super(signature.identity, signature.name, signature.callableKind, signature.parameterTypes(),
+            signature.returnType, signature.ownerType, signature.optionalParameterCount, signature.parameterNames(),
+            signature.genericParameters(), signature.ownerGenericDeclaration, signature.ownerInstance,
+            signature.asyncFunction, signature.externalName, signature.dispatchIdentity, signature.staticLazyProperty,
+            signature.positionalLimit, signature.staticGetter, signature.lazyParameters(), signature.ownerNullFallback)
+        original = signature
         evidence = PrimitiveTraitAbsence[]:addAll(matches)
     }
 
     override public instantiateReceiver(GenericInstanceSemanticType receiver) -> CallableSignature {
-        let selected = super.instantiateReceiver(receiver)
+        let selected = original.instantiateReceiver(receiver)
         if (evidence.any({ _.matches(receiver) })) return lift(selected)
         return selected
     }
@@ -22,7 +27,10 @@ class extends CallableSignature {
     public static lift(CallableSignature selected) -> CallableSignature {
         if (selected.returnType.kind() == "nullable") return selected
         return CallableSignature(selected.identity, selected.name, selected.callableKind,
-            SemanticType[], NullableSemanticType(selected.returnType), selected.ownerType,
-            ownerGenericDeclaration: selected.ownerGenericDeclaration, ownerInstance: selected.ownerInstance)
+            selected.parameterTypes(), NullableSemanticType(selected.returnType), selected.ownerType,
+            selected.optionalParameterCount, selected.parameterNames(), selected.genericParameters(),
+            selected.ownerGenericDeclaration, selected.ownerInstance, selected.asyncFunction, selected.externalName,
+            selected.dispatchIdentity, selected.staticLazyProperty, selected.positionalLimit, selected.staticGetter,
+            selected.lazyParameters(), selected.ownerNullFallback)
     }
 }

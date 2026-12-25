@@ -60,31 +60,40 @@ class {
             if (nullable.isEmpty) continue
             let scope = component.scopeFor(identity)
             let parameters = PrimitiveClassParameters.bind(syntax, identity, scope, signatures)
-            let template = parameters.isEmpty ? null : GenericDeclaration(identity, parameters, UserClassSemanticType(identity))
+            var GenericDeclaration? template = null
+            if (parameters.isNotEmpty) template = GenericDeclaration(identity, parameters, UserClassSemanticType(identity))
             for (view in receivers(syntax, scope, hierarchy, parameters)) {
                 let contract = scope.interfaceFor(owner(view).declarationIdentity)
+                if (!contract) continue
                 for (member in contract.methodValues()) {
-                    if (member.storageProperty || !member.range) continue
+                    if (member.storageProperty) continue
+                    let site = member.range
+                    if (!site) continue
+                    let snapshotKey = site.snapshot.value
+                    let ordinal = site.startTokenIndex
                     if (nullable.none((field) => field.name == member.name &&
-                        field.range.snapshot.value == member.range.snapshot.value &&
-                        field.range.startTokenIndex == member.range.startTokenIndex)) continue
-                    evidence.add(PrimitiveTraitAbsence(origin(member).value, view, template, member.range))
+                        field.range.snapshot.value == snapshotKey &&
+                        field.range.startTokenIndex == ordinal)) continue
+                    evidence.add(PrimitiveTraitAbsence(origin(member.name, site).value, view, template, site))
                 }
             }
         }
         var Int index = 0
         while (index < signatures.count) {
-            let signature = signatures[index++]
+            let signature = signatures[index]
+            index++
             if (signature.identity.symbolKind != "trait-property") continue
             let slot = signature.identity.declaration.value
             let matches = evidence.filter({ _.slot == slot })
             if (matches.isEmpty) continue
-            if (signature.ownerGenericDeclaration) signatures[index - 1] = PrimitiveTraitReadSignature(signature, matches)
-            else signatures[index - 1] = PrimitiveTraitReadSignature.lift(signature)
+            if (signature.ownerGenericDeclaration) {
+                let CallableSignature adapted = PrimitiveTraitReadSignature(signature, matches)
+                signatures[index - 1] = adapted
+            } else signatures[index - 1] = PrimitiveTraitReadSignature.lift(signature)
         }
     }
 
-    public static origin(PrimitiveInterfaceMethodSyntax member) -> DeclarationIdentity =>
-        DeclarationIdentity(SyntaxIslandIdentity(member.range.snapshot, "instance-method",
-            member.range.startTokenIndex), "instance-method", member.name)
+    public static origin(String name, SourceRange site) -> DeclarationIdentity =>
+        DeclarationIdentity(SyntaxIslandIdentity(site.snapshot, "instance-method",
+            site.startTokenIndex), "instance-method", name)
 }

@@ -111,16 +111,20 @@ class {
         // A concrete application may sit behind plain interfaces. Walk only
         // non-generic edges; an erased generic owner is not application evidence.
         let visited = String[]
-        let pending = [source]
+        let pending = UserClassSemanticType[]
+        pending.add(source)
         var Int depth = 0
         var Int best = -1
         var Int index = 0
         while (index < pending.count && (best < 0 || depth < best)) {
             let end = pending.count
             while (index < end) {
-                let current = pending[index++]
-                let declaration = find(current)
-                if (!declaration || declaration.genericArity != 0 || visited.contains(current.value())) continue
+                let current = pending[index]
+                index++
+                let found = find(current)
+                if (!found) continue
+                let declaration = found
+                if (declaration.genericArity != 0 || visited.contains(current.value())) continue
                 visited.add(current.value())
                 for (parent in declaration.concreteGenericParents()) {
                     let distance = genericDistance(parent, target)
