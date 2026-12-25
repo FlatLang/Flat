@@ -5380,10 +5380,11 @@ class {
                 // but do not run class-level trait publication. Recover only the
                 // direct applied interface edges of this exact lexical receiver.
                 var GenericInstanceSemanticType[] edges = appliedTraits
-                if (edges.isEmpty && typeHierarchy && classParameters.isNotEmpty) {
+                let hierarchy = typeHierarchy
+                if (edges.isEmpty && hierarchy && classParameters.isNotEmpty) {
                     edges = GenericInstanceSemanticType[]
-                    let instance = GenericInstanceSemanticType(boundType, classParameters)
-                    for (parent in typeHierarchy.appliedParents(instance)) {
+                    let instance = (GenericInstanceSemanticType)selfType(boundType)
+                    for (parent in hierarchy.appliedParents(instance)) {
                         if (parent.kind() != "generic-instance") continue
                         let applied = (GenericInstanceSemanticType)parent
                         if (applied.declarationType.declarationIdentity.declarationKind == "interface") edges.add(applied)
