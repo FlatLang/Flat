@@ -4861,6 +4861,28 @@ testable class {
         }
     }
 
+    async test `named static import callback captures the implicit instance method`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Consumer { adjust(Int n) -> Int => n + 1\n mapper(Int n) => adjust(n)\n public run() -> Int { return apply(mapper: mapper, value: 3); } }",
+            "class Tools { public static apply(Int value, mapper(Int n) -> Int) -> Int { return mapper(value); } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:named-self:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let imports = PrimitiveBindingImport[]
+            if (contexts.isEmpty) imports.add(PrimitiveBindingImport("flat/Tools", syntax.range, staticImport: true))
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax], importValues: imports))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Consumer" })
+            expect(owner.functionUnits().any({ _.name == "run" })).toBe(true)
+        }
+    }
+
     async test `static imports construct declared String arguments from source text`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

@@ -156,6 +156,60 @@ BLOCK    }
                    support=model)
         self.check(main.replace('BLOCK', visit), support=model, expected='visit\n')
 
+    def test_named_receiver_mapper(self):
+        main = """package probe
+import static probe/Item
+class Main {
+    public construct(visible Int bias) {}
+    adjust(Int value) -> Int => value + bias
+    mapper(Int value) => adjust(value)
+    public async run() -> Int {
+        return question(value: 3, responseMatcher: n => n > 0, responseMapper: mapper)
+    }
+    public static async main() {
+        let a = Main(4).run()
+        let b = Main(5).run()
+        external { console.log(#{a}, #{b}); }
+    }
+}
+"""
+        item = """package probe
+class Item {
+    public static async question(Int value, responseMatcher(Int n) -> Bool, responseMapper(Int n) -> Int) -> Int {
+        if (responseMatcher(value)) return responseMapper(value)
+        return 0
+    }
+}
+"""
+        self.check(main, support=item, expected='7 8\n')
+
+        definition = 'mapper(Int value) => adjust(value)'
+        dynamic = main.replace(definition, 'public mapper(Int value) -> Int => adjust(value)').replace(
+            'let b = Main(5).run()', 'let Main child = Child()\n        let b = child.run()')
+        self.check(dynamic + 'class Child extends Main { public construct() { super(5) } '
+                   'override public mapper(Int value) -> Int => 42\n}\n', support=item, expected='7 42\n')
+        shadow = main.replace('run()', 'run(mapper(Int x) -> Int)', 1).replace('.run()', '.run(n => n + 10)')
+        self.check(shadow, support=item, expected='13 13\n')
+        inherited = main.replace('class Main {', 'class Base { mapper(Int value) -> Int => value\n}\n'
+                                 'class Main extends Base {').replace(definition, '')
+        self.check(inherited.replace('Base { mapper', 'Base { public mapper'), support=item, expected='3 3\n')
+        overload = item[:-2] + item[item.index('    public'):].replace(
+            'responseMapper(Int n)', 'responseMapper(Bool n)').replace('responseMapper(value)', 'responseMapper(true)')
+        self.check(main, support=overload, expected='7 8\n')
+        for invalid, span, tokens in [
+            (inherited, (10, 16, 10, 87), (54, 72)),
+            (main.replace(definition, 'mapper(Int value) -> Bool => true'), (8, 16, 8, 87), (48, 66)),
+            (main.replace(definition, 'async mapper(Int value) -> Int => value'), (8, 16, 8, 87), (49, 67)),
+            (main.replace(definition, definition + '\n    mapper(Int other) -> Int => other'), (9, 16, 9, 87), (58, 76)),
+            (main.replace('return question', 'let mapper = 0\n        return question'), (9, 80, 9, 86), (69, 70)),
+            (main.replace('    adjust(', '    visible Int mapper = 0\n    adjust('), (9, 80, 9, 86), (70, 71)),
+        ]:
+            self.check(invalid, ('type.call-no-match', "No overload of 'question'", span, tokens), support=item)
+        static = main.replace('public async run()', 'public static async run()').replace(
+            'Main(4).run()', 'run()').replace('Main(5).run()', 'run()')
+        self.check(static, ('binding.unresolved-reference', "Unknown local 'mapper'", (8, 80, 8, 86), (66, 67)),
+                   support=item)
+
     def test_prompt_result_receiver(self):
         # Retain the published contract; replace terminal I/O with a deterministic answer.
         path = CLI.parents[3] / 'Read-Line/src/flat/readline/ReadLine.flat'

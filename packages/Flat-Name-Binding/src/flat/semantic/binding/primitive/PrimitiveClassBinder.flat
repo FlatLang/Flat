@@ -2026,10 +2026,11 @@ class {
     }
 
     bindReceiverCallback(PrimitiveReferenceSyntax reference, BoundReferenceExpression? receiver,
-        FunctionSemanticType contract, FunctionSemanticType declaration, Bool allowPrefix = false) -> BoundLambdaExpression {
+        FunctionSemanticType contract, FunctionSemanticType declaration, Bool allowPrefix = false,
+        CallableSignature[]? visibleMethods = null) -> BoundLambdaExpression {
         let inputs = contract.parameterTypes()
         let receiverType = receiver ? receiver.semanticType : null
-        let methods = receiver ? implicitInstanceCandidates(reference.name, receiver) :
+        let methods = receiver ? (visibleMethods ?: implicitInstanceCandidates(reference.name, receiver)) :
             constructors.filter((candidate) => candidate.name == reference.name &&
                 candidate.callableKind.value == "static-method" && boundType &&
                 candidate.ownerType.value() == boundType.value() && candidate.lazyParameters().isEmpty)
@@ -5218,6 +5219,16 @@ class {
 
     /** Bind in source order, compare costs in that same order, and permute only
      * captured references. Missing optional operands belong to the callee. */
+    // A private sibling is accessible through lexical self, not through inheritance.
+    visibleReceiverMethod(CallableSignature method) -> Bool {
+        if (boundType && matchesOwner(method, boundType.value())) return true
+        let owner = defaultOwner(method)
+        let origin = method.identity.declaration.syntaxIdentity
+        return owner && owner.methodValues().any((source) => source.publicMethod &&
+            source.name == method.name && source.range.snapshot.value == origin.snapshot.value &&
+            source.range.startTokenIndex == origin.ordinal)
+    }
+
     bindNamedStaticDefault(PrimitiveCallSyntax value, CallableSignature[] candidates,
         BoundReferenceExpression? receiver, BoundFieldUnit[] fields, LocalBinding[] locals) -> BoundExpression {
         let checks = CallCheckResult[]
@@ -5259,7 +5270,20 @@ class {
                 let scoped = LocalBinding[]:addAll(locals)
                 for (argument in syntaxes) {
                     let slot = slots[inputs.count]
-                    inputs.add(expression(argument, receiver, fields, scoped, types[slot]))
+                    let formal = types[slot]
+                    if (receiver && formal.kind() == "function" && argument.class.isOfType(PrimitiveReferenceSyntax.class)) {
+                        let reference = (PrimitiveReferenceSyntax)argument
+                        if (!scoped.any({ _.name == reference.name }) && !fields.any({ _.name == reference.name }) &&
+                            !implicitCallbackReceiver(reference.name)) {
+                            let methods = implicitInstanceCandidates(reference.name, receiver)
+                            if (methods.isNotEmpty) {
+                                inputs.add(bindReceiverCallback(reference, receiver, (FunctionSemanticType)formal,
+                                    callbackDeclaration(candidate, slot), visibleMethods: methods.filter({ visibleReceiverMethod(_) })))
+                                continue
+                            }
+                        }
+                    }
+                    inputs.add(expression(argument, receiver, fields, scoped, formal))
                 }
             } catch (Exception error) {
                 if (candidates.count == 1 && error.class.isOfType(PrimitiveContextBindingException.class)) throw error
