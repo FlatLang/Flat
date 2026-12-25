@@ -59,11 +59,11 @@ class {
     }
 
     public async runScript(String script) {
-        if (!airship.package?.scripts?.containsKey(script)) {
+        if (!(airship.package?.scripts?.containsKey(script) ?: false)) {
             throw InvalidScriptException("Script command '#script' is not defined")
         }
 
-        let workingDirectory = airship.flatJsonFile.getParent().location
+        let workingDirectory = airship.packageLocation.location
         let cmd = airship.package.scripts[script]
         if (!cmd) throw InvalidScriptException("Script command '#script' has no command")
 

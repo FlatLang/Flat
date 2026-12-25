@@ -226,6 +226,62 @@ class File {
                     ('mkdir', 'parent\n', 'mkdir failed'), ('link', 'parent\nmkdir\n', 'link failed')]
         self.check_cases(program, support, cases, 'parent\nmkdir\nlink cwd/local\npost false\n', failures)
 
+    def test_script_directory(self):
+        service = SERVICE.with_name('RunScriptService.flat').read_text()
+        setup = service.split('public async runScript(String script) {', 1)[1].split('        let cmd =', 1)[0]
+        execute = service.split('let status = AirshipProcess.execute(', 1)[1].split('\n                    }', 1)[0]
+        program = '''package probe
+class Main {
+    public static async run(Airship airship, String script, Cli cliArgs, String[] fullCmd) {BODY
+        let status = AirshipProcess.execute(EXECUTE
+    }
+    public static async main() {
+        run(Airship(Package(Scripts())), "test", Cli(Flag(true)), ["node", "a b.js"])
+    }
+}
+'''.replace('EXECUTE', execute)
+        support = {
+            'Airship': '''package probe
+class Airship {
+    public construct(visible Package package) {}
+    visible File flatJsonFile => File("manifest")
+    visible File packageLocation => directory()
+    public directory() -> File { external { console.log("cwd"); } return File("validated") }
+}
+''',
+            'Package': 'package probe\nclass Package { public construct(visible Scripts scripts) {} }',
+            'Scripts': '''package probe
+class Scripts {
+    public containsKey(String key) -> Bool { external { return process.argv[2] !== "missing"; } return false }
+}
+''',
+            'File': '''package probe
+class File {
+    public construct(visible String location) {}
+    public getParent() -> File? { external { throw Error("unexpected lookup"); } return null }
+}
+''',
+            'Cli': 'package probe\nclass Cli { public construct(visible Flag quietArg) {} }',
+            'Flag': 'package probe\nclass Flag { public construct(visible Bool enabled) {} }',
+            'InvalidScriptException': 'package probe\nclass InvalidScriptException { public construct(String msg) { external { console.log(#{msg}); } } }',
+            'ExecutionFailureException': 'package probe\nclass ExecutionFailureException { public construct(String msg) { external { console.log(#{msg}); } } }',
+            'AirshipProcess': '''package probe
+class AirshipProcess {
+    public static async execute(String[] args, String cwd, Bool: silent = false) -> Int {
+        external { console.log(JSON.stringify(#{args}), #{cwd}, #{silent}); if (process.argv[2] === "fail") return 7; }
+        return 0
+    }
+}
+''',
+        }
+        unsafe = setup.replace('airship.packageLocation.location', 'airship.flatJsonFile.getParent().location')
+        cases = [(setup, None), (unsafe, ('binding.unresolved-member', "Unknown member 'location'", 8, 73, 53, 62, 32))]
+        output = 'cwd\n["node","a b.js"] validated true\n'
+        self.check_cases(program, support, cases, output, [
+            ('missing', "Script command 'test' is not defined\n", ''),
+            ('fail', output + 'Script exited with exit code 7\n', ''),
+        ])
+
     def check_cases(self, program, support, cases, expected='base/main base/tests\n', failures=()):
         for body, error in cases:
             for reverse in (False, True):
