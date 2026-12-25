@@ -1117,6 +1117,24 @@ testable class {
         expect(rejected).toBe(2)
     }
 
+    async test `constructor stages never supply dispatch slots for source methods`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:constructor-stages"), "one")
+        let base = Lexer().lex("class Base { public construct() {} public constructorBody() -> Int => 1 }")
+        let derived = Lexer().lex("class Derived extends Base { override public constructorBody() -> Int => 2\n public constructorFields() -> Int => 3 }")
+        base.emit("start")
+        derived.emit("start")
+        let parent = PrimitiveClassParser().parse(base.consumeAll<Token>("data"), snapshot)
+        let child = PrimitiveClassParser().parse(derived.consumeAll<Token>("data"), snapshot, 40)
+        let bound = PrimitiveInheritanceBinder().bind(parent, child, snapshot)
+        let contract = bound.parentType.functionUnits().firstOrNull((entry) => entry.name == "constructorBody" && entry.dispatchIdentity != null)
+        let functions = bound.childType.functionUnits()
+        let method = functions.firstOrNull((entry) => entry.name == "constructorBody" && entry.dispatchIdentity != null)
+        expect(method.dispatchIdentity).toBe(contract.identity.value)
+        let own = functions.firstOrNull((entry) => entry.name == "constructorFields" && entry.dispatchIdentity != null)
+        expect(own.dispatchIdentity).toBe(own.identity.value)
+        expect(functions.firstOrNull({ _.identity.declarationKind == "constructor-body" }).dispatchIdentity == null).toBe(true)
+    }
+
     test `rejects missing parent and invalid override`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:inheritance-invalid"), "revision:one"
