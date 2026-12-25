@@ -136,6 +136,24 @@ testable class {
         }
     }
 
+    async test `required array sibling rejects a scalar self call at the call range`() {
+        let writer = defaultSource("probe", "Writer", "class Writer { public async create(String target) => create([target])\n public async create(String[] targets, Int required) {} }")
+        let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
+            defaultSource("flat", "String", "class String {}"), writer]
+        let statement = writer.classValues().first.methodValues().first.statements().first
+        let range = ((PrimitiveReturnSyntax)statement).value.range
+        for (index in 0..2) {
+            var Bool rejected = false
+            try { PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()) }
+            catch (PrimitiveContextBindingException error) {
+                expect(error.diagnostic.code).toBe("type.call-no-match")
+                expect(error.diagnostic.range).toBe(range)
+                rejected = true
+            }
+            expect(rejected).toBe(true)
+        }
+    }
+
     async test `competing exact constructor cannot impose its array slot on a defaulted candidate`() {
         let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
             defaultSource("probe", "Expr", "class Expr {}"),

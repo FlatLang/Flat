@@ -68,6 +68,7 @@ class GuardWrite(unittest.TestCase):
                     report = next(json.loads(row) for row in log.splitlines()
                                   if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
                     self.assertTrue(report['complete'] and report['cleanupSettled'], report)
+                    self.assertEqual(report['diagnosticCount'], 1, report)
                     self.assertFalse(Path(str(out) + '.flat-incremental.json.lock').exists())
                     record, = report['records']
                     self.assertEqual(record['code'], error[0])
@@ -325,6 +326,36 @@ class Item {
         for operand in ('false', '12345'):
             self.check(source, ('type.call-no-match', "No overload of 'create'", (4, 43, 4, 58), (21, 27)),
                        support=item.replace('[target]', f'[{operand}]'), extra=extra, error_file='Item.flat')
+
+    def test_implicit_array_boundaries(self):
+        main = '''package probe
+class Main { public static async main() { Item().create(String()) } }
+'''
+        item = '''package probe
+import flat/datastruct/list/Array
+class Item {
+    public async create(String target) => create([target])
+    public async create(String[] targets) {
+        external { console.log(42); }
+    }
+}
+'''
+        array = 'class Array<E> { public construct(native_array E[] data, visible Int count) {} }\n'
+        extra = [('String.flat', 'package flat\nclass String {}\n'),
+                 ('Array.flat', 'package flat/datastruct/list\n' + array)]
+        self.check(main, support=item.replace('targets)', 'targets, Int flag = 2)'), extra=extra, expected='42\n')
+        self.check(main, ('type.primitive-conversion', 'cannot convert', (4, 60, 4, 68), (27, 30)),
+                   support=item.replace('[target]', '[target], [target]').replace('targets)', 'targets, String other)'),
+                   extra=extra, error_file='Item.flat')
+        lookalike = item.replace('flat/datastruct/list', 'unrelated').replace('String[]', 'Array<String>')
+        for support, files, end, tokens in [
+            (lookalike, extra + [('Other.flat', 'package unrelated\n' + array)], 59, (17, 23)),
+            (item.replace('targets)', 'targets, Int required)'), extra, 59, (21, 27)),
+            (item.replace('[target]', 'target, [target]'), extra, 67, (21, 29)),
+        ]:
+            with self.subTest(tokens=tokens):
+                self.check(main, ('type.call-no-match', "No overload of 'create'", (4, 43, 4, end), tokens),
+                           support=support, extra=files, error_file='Item.flat')
 
     def test_data_storage_overload(self):
         source = '''package probe

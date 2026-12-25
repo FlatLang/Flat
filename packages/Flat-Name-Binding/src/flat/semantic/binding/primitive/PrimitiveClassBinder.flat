@@ -1221,7 +1221,9 @@ class {
                 // An exact-arity self edge cannot make progress by waiting. Let
                 // overload checking try a ready optional sibling without dropping
                 // the self candidate or changing overload precedence.
-                if (exactCandidates.count != 1 || !candidates.any({ _.returnType.kind() != "unknown" })) return true
+                if (exactCandidates.count != 1) return true
+                if (!candidates.any({ _.returnType.kind() != "unknown" }) &&
+                    !scalarArrayForwarder(exactCandidates.first, call)) return true
                 let island = exactCandidates.first.identity.declaration.syntaxIdentity
                 if (!boundSyntax.methodValues().any((method) =>
                     method.range.snapshot.value == island.snapshot.value &&
@@ -4120,6 +4122,10 @@ class {
                 candidate.name == value.name && candidate.callableKind.value == "static-method" &&
                 boundType && candidate.ownerType.value() == boundType.value() &&
                 callbackArgumentShape(candidate, value.argumentValues()))
+            // An arity-ineligible array sibling must not make a scalar self edge
+            // look recursive, or force its scalar type onto the fresh literal.
+            let rawForwarder = contextualInstanceCandidates.count == 1 &&
+                !locals.any({ _.name == value.name }) && scalarArrayForwarder(contextualInstanceCandidates.first, value)
             let arguments = BoundExpression[]
             let constructorCall = constructors.any((candidate) =>
                 candidate.callableKind.value == "constructor" && candidate.name == value.name
@@ -4150,7 +4156,7 @@ class {
                     nested = PrimitiveNamedConstruction.positionalArrayContext(enclosing, supplied.count, suppliedIndex)
                 }
                 let requiredArgumentType = nested ? nested :
-                    contextualInstanceCandidates.count == 1 &&
+                    contextualInstanceCandidates.count == 1 && !rawForwarder &&
                     suppliedIndex < contextualInstanceCandidates.first.parameterTypes().count
                     ? contextualInstanceCandidates.first.parameterTypes()[suppliedIndex] :
                     possibleInstanceCandidates.isEmpty && contextualStaticCandidates.count == 1 &&
@@ -4274,6 +4280,17 @@ class {
                 )
             }
             if (candidates.isEmpty) {
+                // Only report a checked miss after ordinary, adapted and native
+                // calls have had their turn. Unknown names are not overload sets.
+                if (instanceCandidates.isNotEmpty && !locals.any({ _.name == value.name }) &&
+                    supplied.any({ _.class.isOfType(PrimitiveArraySyntax.class) })) {
+                    let rejected = OverloadResolver.resolveChecked(value.name, instanceCandidates,
+                        CallCheckResult[], value.range)
+                    throw PrimitiveContextBindingException(BindingDiagnostic(rejected.diagnostic.code,
+                        rejected.diagnostic.message, SyntaxIslandIdentity(value.range.snapshot, "call",
+                            value.range.startTokenIndex), value.range,
+                        instanceCandidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
+                }
                 let evidence = constructors.filter({ _.name == value.name }).map((candidate) =>
                     candidate.identity.value + "; owner=" + candidate.ownerType.value() +
                     "; receiver=" + candidate.receiverType().value() +
@@ -5705,6 +5722,25 @@ class {
                 // Contextual failure rejects this candidate, not unrelated overloads.
             }
         }
+    }
+
+    // A single array literal cannot satisfy a scalar parameter. Only relax
+    // readiness when a real same-owner Array overload needs more arguments.
+    scalarArrayForwarder(CallableSignature candidate, PrimitiveCallSyntax call) -> Bool {
+        if (candidate.callableKind.value != "instance-method" || call.namedArgumentValues().isNotEmpty ||
+            call.argumentValues().count != 1 || !call.argumentValues().first.class.isOfType(PrimitiveArraySyntax.class) ||
+            candidate.parameterTypes().count != 1 || !declarationContext) return false
+        let slot = candidate.parameterTypes().first
+        if (slot.kind() != "user-class" && slot.kind() != "primitive" && slot.kind() != "string") return false
+        for (sibling in constructors) {
+            if (sibling.name != call.name || sibling.callableKind.value != "instance-method" ||
+                !matchesOwner(sibling, candidate.ownerType.value())) continue
+            let types = sibling.parameterTypes()
+            if (types.count - sibling.optionalParameterCount <= 1 || types.first.kind() != "generic-instance") continue
+            let declaration = ((GenericInstanceSemanticType)types.first).declarationType.declarationIdentity
+            if (declarationContext.isArrayDeclaration(declaration)) return true
+        }
+        return false
     }
 
     acceptsArrayLiterals(CallableSignature candidate, PrimitiveExpressionSyntax[] arguments,

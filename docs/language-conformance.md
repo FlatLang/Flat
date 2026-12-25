@@ -601,6 +601,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: constructor array context survives omitted trailing defaults
 - bind: primitive/PrimitiveCanonicalTextConversion: structured constructor arguments retain array member scope
 - bind: primitive/PrimitiveCanonicalTextConversion: implicit async overload materializes a fresh literal for canonical Array
+- bind: primitive/PrimitiveCanonicalTextConversion: required array sibling rejects a scalar self call at the call range
 - bind: primitive/PrimitiveClassBinder: nested ordinary member calls bind array literals against inherited storage
 - bind: primitive/PrimitiveClassPartitionBinder: applied member array parameters contextualize sibling elements before optional defaults
 - bind: primitive/PrimitiveClassBinder: field stores materialize declared array literals and preserve native storage
