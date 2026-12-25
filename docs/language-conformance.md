@@ -445,6 +445,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: nested lookup receives declared array storage
 - bind: primitive/PrimitiveClassPartitionBinder: configured static overloads bind getters calls and binary operands in structured assertion chains
 - bind: primitive/PrimitiveClassPartitionBinder: switch assignment waits for the inferred positional extension overload
+- bind: primitive/PrimitiveClassPartitionBinder: publishes relational predicate results before binding the producer body
+- bind: primitive/PrimitiveClassPartitionBinder: publishing a relational result still checks primitive operands
 - bind: primitive/PrimitiveClassPartitionBinder: condition waits for an imported predicate on a parameter field
 - bind: primitive/PrimitiveClassPartitionBinder: negation waits for the imported extension predicate result
 - bind: primitive/PrimitiveClassPartitionBinder: inapplicable instance overload permits imported extension

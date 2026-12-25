@@ -913,6 +913,80 @@ class Main {
                     self.assertEqual(record['range'], dict(startLine=line, startColumn=column, endLine=line,
                                                           endColumn=end, startTokenIndex=first, endTokenIndex=last))
 
+    def test_relational_contains(self):
+        source = '''package app
+class Main {
+    public static main() {
+        let valid = Result("prefix flatS suffix")
+        let wrapper = Wrapper("S")
+        expect(valid.emitted).toBe(true)
+        expect(valid.requireCode().contains("prefix " +
+            Mangler.mangle(wrapper.value) + " suffix")).toBe(true)
+    }
+}
+class Wrapper { public construct(visible String value) {} }
+class Mangler { public static mangle(String value) -> String => "flat" + value }
+class Result {
+    public construct(visible String? code) {}
+    visible Bool emitted => code != null
+    public requireCode() -> String {
+        let text = code
+        if (text != null) return text
+        throw Exception("missing code")
+    }
+}
+class Exception { public construct(String message) {} }
+'''
+        text = '''package flat
+import flat/operators/PlusOperator
+class String implements PlusOperator<String, String> {
+    public construct(visible native String text) {}
+    public plus(String other) -> String {
+        native var String result
+        external js { #{result} = #{text} + #{other.text}; }
+        return String(result)
+    }
+    public contains(Char search) => indexOf(search) >= 0
+    public contains(String search) => indexOf(search) >= 0
+    public indexOf(Char search) -> Int => -1
+    public indexOf(String search) -> Int {
+        var Int found = -1
+        external js { #{found} = #{text}.indexOf(#{search.text}); }
+        return found
+    }
+}
+'''
+        fixture = {'Test': TEST, 'String': text, 'PlusOperator':
+                   'package flat/operators\ntrait PlusOperator<In, Out> { public plus(In other) -> Out }'}
+        self.check(source, fixture=fixture, expected='true\ntrue\n')
+        prefix, suffix = source.split('        expect(valid.requireCode()', 1)
+        for call, span in [('valid.code.contains("flatS")', (7, 19, 29, 39, 42)),
+                           ('valid.requireCode().contains(wrapper)', (7, 19, 24, 39, 40))]:
+            self.check(prefix + '        let hit = ' + call + '\n    }' + suffix.split('\n    }', 1)[1],
+                       span, fixture=fixture)
+
+    def test_relational_contract(self):
+        source = '''package app
+class Main {
+    public static main() {
+        expect(Probe().ready(3)).toBe(true)
+        expect(Probe().ready(2)).toBe(false)
+    }
+}
+'''
+        probe = '''package app
+import flat/operators/GreaterThanOrEqualToOperator
+class Probe implements GreaterThanOrEqualToOperator<Int> {
+    public ready(Int n) => this >= n
+    public greaterThanOrEqualTo(Int n) -> Bool => n == 3
+}
+'''
+        fixture = {'Test': TEST, 'Probe': probe, 'GreaterThanOrEqualToOperator':
+                   'package flat/operators\ntrait GreaterThanOrEqualToOperator<In> { public greaterThanOrEqualTo(In another) -> Bool }'}
+        self.check(source, fixture=fixture, expected='true\nfalse\n')
+        self.check(source, (4, 28, 41, 23, 26), error_source='Probe',
+                   fixture={**fixture, 'Probe': probe.replace('this >= n', 'this >= false')})
+
     def test_parser_last_match(self):
         parser = Path(__file__).resolve().parents[2] / 'Parser-Core/src/flat/parser/ParserBase.flat'
         field = next(line for line in parser.read_text().splitlines() if ' var TokenMatch' in line and ' lastMatch' in line)

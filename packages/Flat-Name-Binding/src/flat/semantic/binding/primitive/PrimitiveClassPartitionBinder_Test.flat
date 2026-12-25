@@ -8022,6 +8022,39 @@ testable class {
         }
     }
 
+    async test `publishes relational predicate results before binding the producer body`() {
+        let comparisons = ["<", "<=", ">", ">="]
+        for (comparison in comparisons) {
+            let contexts = PrimitiveSourceBindingContext[]
+            let sources = ["class Reader { static use(Value value) -> Bool { let hit = value.contains(1); return hit; } }",
+                "class Value { public contains(Int n) => indexOf(n) #{comparison} 0\n indexOf(Int n) -> Int => n\n }"]
+            for (source in sources) {
+                let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:predicate:#{contexts.count}"), "one")
+                let stream = Lexer().lex(source)
+                stream.emit("start")
+                let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+                contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+            }
+            for (index in 0..2) {
+                let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+                let value = units.firstOrNull({ _.identity.name == "Value" })
+                let predicate = value.functionUnits().firstOrNull({ _.name == "contains" })
+                expect(predicate.returnType.value()).toBe(SemanticTypes.boolType().value())
+            }
+        }
+    }
+
+    async test `publishing a relational result still checks primitive operands`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid-predicate"), "one")
+        let stream = Lexer().lex("class Value { public invalid(Int n) => n >= false\n }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        var String failure
+        try { PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("app", snapshot, [syntax])]) }
+        catch (Exception error) { failure = error.message }
+        expect(failure.contains("Operator '>=' is invalid")).toBe(true)
+    }
+
     async test `earlier consumers can negate an inferred equality on a chained receiver`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = ["class Reader { static use() -> Bool { if (!Reader.get().same(42)) { return false; } return true; }\n static get() -> Value => Value() }",

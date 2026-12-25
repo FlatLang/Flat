@@ -1736,12 +1736,14 @@ class {
                     returnAnchor.class.isOfType(PrimitiveReturnSyntax.class)) {
                     let inferredObject = (Object)returnAnchor
                     let inferredSyntax = (PrimitiveReturnSyntax)inferredObject
-                    // Equality and short-circuit operators always produce Bool. A consumer
+                    // Comparisons (including operator contracts) and logical operators produce Bool. A consumer
                     // need not wait for operand binding; the body still validates both operands.
                     if (methodStatements.count == 1 && inferredSyntax.value &&
                         inferredSyntax.value.class.isOfType(PrimitiveBinarySyntax.class)) {
                         let binary = (PrimitiveBinarySyntax)inferredSyntax.value
                         if (binary.operator == "==" || binary.operator == "!=" ||
+                            binary.operator == "<" || binary.operator == "<=" ||
+                            binary.operator == ">" || binary.operator == ">=" ||
                             binary.operator == "&&" || binary.operator == "||") inferredMethodReturn = SemanticTypes.boolType()
                     }
                     if (inferredSyntax.value && inferredSyntax.value.class.isOfType(PrimitiveReferenceSyntax.class) &&
