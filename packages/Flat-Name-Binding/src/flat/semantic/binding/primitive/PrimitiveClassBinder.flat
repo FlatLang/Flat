@@ -8,7 +8,8 @@ import flat/semantic/binding/BindingDiagnostic
 
 /** Binds one reduced class with fields, constructor, and instance methods. */
 class {
-    public construct(private PrimitiveInstanceLookup? instanceLookup = null) {}
+    public construct(private PrimitiveInstanceLookup? instanceLookup = null,
+        private String[] deferredParentInputs = String[]) {}
 
     var BoundFunctionUnit[] constructorSetupUnits = BoundFunctionUnit[]
     var BoundStatement[] constructorFieldStatements = BoundStatement[]
@@ -589,7 +590,7 @@ class {
             ),
             "constructor", owner.name
         )
-        let parameters = parameters(syntax.parameterValues(), identity, fields: fields, dataDefaults: syntax.implicitData)
+        let parameters = parameters(syntax.parameterValues(), identity, dataDefaults: syntax.implicitData)
         var LocalBinding[] locals = localBindings(parameters)
         for (field in inheritedFieldBindings(inheritedFields)) {
             if (!locals.any({ _.name == field.name })) locals.add(field)
@@ -615,6 +616,7 @@ class {
         for (parameterSyntax in syntax.parameterValues().filter((parameter) =>
             parameter.visibleParameter || parameter.privateParameter || parameter.initializesExistingField
         )) {
+            if (syntax.implicitData) continue
             let parameter = parameters.firstOrNull({ _.name == parameterSyntax.name })
             let field = fields.firstOrNull({ _.name == parameterSyntax.name })
             if (!parameter || !field || field.staticField) {
@@ -646,22 +648,43 @@ class {
         let delegationValues = sourceStatements.filter({ _.class.isOfType(PrimitiveConstructorDelegationSyntax.class) })
         let decision = delegationValues.isEmpty && hasBranchEdge(sourceStatements)
         let storage = owner.constructorValues().firstOrNull({ _.implicitData })
-        for (field in fields) {
-            let initializer = field.initializer
-            if (initializer && !field.staticField) {
-                let target = BoundMemberAccessExpression(
-                    field.range, field.semanticType, receiver, field.name, field.identity
-                )
-                let store = BoundMemberAssignmentStatement(
-                    field.range, target, initializer,
-                    TypeConversions.classify(initializer.semanticType, field.semanticType)
-                )
-                // Storage entries evaluate a field default only when omitted. A
-                // direct explicit entry still owns the ordinary initializer.
-                if (storage && storage.parameterValues().any((input) =>
-                    input.initializesExistingField && input.name == field.name)) {
-                    if (!syntax.implicitData && delegationValues.isEmpty && !decision) statements.add(store)
-                } else if (ordinal == 0) constructorFieldStatements.add(store)
+        // Only the terminal entry runs the ordered data stores. A delegator
+        // unwinds its body afterwards, without replaying any initializer.
+        if (storage && delegationValues.isEmpty && !decision) {
+            for (field in fields) {
+                if (field.staticField) continue
+                var BoundExpression value = field.initializer
+                if (syntax.implicitData && storage.parameterValues().any((slot) =>
+                    slot.initializesExistingField && slot.name == field.name)) {
+                    let input = parameters.firstOrNull({ _.name == field.name })
+                    let supplied = BoundReferenceExpression(field.range, input.semanticType, input.name, input.identity)
+                    if (input.defaultValue.class.isOfType(BoundOmittedInputExpression.class)) {
+                        let conversion = TypeConversions.classify(value.semanticType, field.semanticType)
+                        if (conversion.conversionKind != "identity")
+                            value = BoundConversionExpression(value.range, field.semanticType, value, conversion)
+                        value = BoundConditionalExpression(field.range, field.semanticType,
+                            BoundInputOmittedExpression(field.range, supplied), value, supplied)
+                    } else value = supplied
+                }
+                if (!value) continue
+                let target = BoundMemberAccessExpression(field.range, field.semanticType, receiver, field.name, field.identity)
+                statements.add(BoundMemberAssignmentStatement(field.range, target, value,
+                    TypeConversions.classify(value.semanticType, field.semanticType)))
+            }
+        }
+        if (!storage) {
+            for (field in fields) {
+                let initializer = field.initializer
+                if (initializer && !field.staticField && ordinal == 0) {
+                    let target = BoundMemberAccessExpression(
+                        field.range, field.semanticType, receiver, field.name, field.identity
+                    )
+                    let store = BoundMemberAssignmentStatement(
+                        field.range, target, initializer,
+                        TypeConversions.classify(initializer.semanticType, field.semanticType)
+                    )
+                    constructorFieldStatements.add(store)
+                }
             }
         }
         var BoundConstructorDelegation? delegation
@@ -1742,10 +1765,11 @@ class {
             // Generated data inputs inherit uninitialized field storage, not a
             // source null default. Explicit inputs still require normal conversions.
             if (dataDefaults && !defaultSource) {
-                // Reuse the checked initializer in the declaring scope.
-                // Forwarded parent inputs retain their own storage defaults.
-                let field = fields.firstOrNull((candidate) => value.initializesExistingField && candidate.name == value.name)
-                defaultValue = field && field.initializer ? field.initializer : storageDefault(value.range, type)
+                // Pass omission, not the initializer, through receiver-free setup.
+                let deferred = value.initializesExistingField ? boundSyntax.fieldValues().any((field) =>
+                    field.name == value.name && field.initializer != null) : deferredParentInputs.contains(value.name)
+                if (deferred) defaultValue = BoundOmittedInputExpression(value.range, type)
+                else defaultValue = storageDefault(value.range, type)
             } else if (defaultSource != null) {
                 var PrimitiveExpressionBindingResult bound
                 let defaultLocals = LocalBinding[]

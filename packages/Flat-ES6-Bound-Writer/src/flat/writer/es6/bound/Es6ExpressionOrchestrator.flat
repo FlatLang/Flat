@@ -90,6 +90,12 @@ class {
         if (!expression) throw Exception("ES6 expression orchestration requires expression")
         let capability = Es6TargetCapabilities.diagnoseExpression(expression.expressionKind())
         if (capability) return Es6CodeResult(diagnostic: capability)
+        if (expression.class.isOfType(BoundOmittedInputExpression.class)) return Es6CodeResult(code: "void 0")
+        if (expression.class.isOfType(BoundInputOmittedExpression.class)) {
+            let input = emit(((BoundInputOmittedExpression)expression).input)
+            if (!input.emitted) return input
+            return Es6CodeResult(code: "(" + input.requireCode() + " === void 0)", setup: input.setup)
+        }
         if (expression.class.isOfType(BoundLiteralExpression.class)) {
             let value = (BoundLiteralExpression)expression
             return expressions.emitLiteral(value)

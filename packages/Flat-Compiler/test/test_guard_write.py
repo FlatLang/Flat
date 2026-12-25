@@ -995,3 +995,36 @@ class Table<T> {
         self.check(source.replace('map["b"]', 'map[false]'),
                    ('semantic.primitive-expression', "Argument 0 of 'primitive:Bool' is incompatible",
                     (10, 31, 10, 49), (59, 66)), support=table, extra=support)
+
+    def test_data_initializer_order(self):
+        source = '''package probe
+class Main {
+    public static main() {
+        let a = Item().last
+        let b = Item(first: 8).last
+        let c = Item(true).last
+        let d = Item("direct").last
+        external js { console.log(#{a}, #{b}, #{c}, #{d}); }
+    }
+}
+'''
+        item = '''package probe
+data class Item {
+    visible Int first = mark(1)
+    private Int middle = mark(2)
+    visible Int last = mark(3)
+    public static mark(Int n) -> Int { external js { console.log(#{n}); } return n }
+    public construct(Bool flag) { this(first: 7) }
+    public construct(String text) { external js { console.log('direct'); } }
+}
+'''
+        effects = '1\n2\n3\n2\n3\n2\n3\n1\n2\n3\ndirect\n'
+        self.check(source, support=item, expected=effects + '3 3 3 3\n')
+        # A contextual construction can read the receiver, unlike a bare
+        # initializer name. It must see prior stores, not allocation setup.
+        boxed = item.replace('Int last = mark(3)', 'Box last = Box(this.first)')
+        self.check(source.replace('.last', '.last.value'), support=boxed,
+                   extra=[('Box.flat', 'package probe\nclass Box { public construct(visible Int value) {} }')],
+                   expected='1\n2\n2\n2\n1\n2\ndirect\n1 8 7 1\n')
+        self.check(source, ('binding.unresolved-reference', "Unknown local 'first'", (5, 24, 5, 29)),
+                   support=item.replace('mark(3)', 'first'), error_file='Item.flat')

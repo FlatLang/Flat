@@ -5,6 +5,15 @@ import flat/bound
 import flat/compiler/models
 
 testable class {
+    test `data input omission checks undefined rather than null`() {
+        let range = Es6BoundWriter_TestFixture().range()
+        let emitter = Es6ExpressionOrchestrator()
+        let slot = BoundOmittedInputExpression(range, SemanticTypes.intType())
+        expect(emitter.emit(slot).requireCode()).toBe("void 0")
+        let supplied = BoundLiteralExpression(range, SemanticTypes.nullType(), "null")
+        expect(emitter.emit(BoundInputOmittedExpression(range, supplied)).requireCode()).toBe("(null === void 0)")
+    }
+
     test `quoted source lexemes encode physical controls without reescaping source escapes`() {
         let fixture = Es6BoundWriter_TestFixture()
         let emitter = Es6ExpressionEmitter()

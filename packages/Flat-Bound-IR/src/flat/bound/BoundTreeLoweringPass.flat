@@ -196,6 +196,11 @@ abstract class extends BoundFunctionLoweringPass {
 
     public lowerExpression(BoundExpression expression) -> BoundExpression {
         if (!expression) return null
+        if (expression.class.isOfType(BoundOmittedInputExpression.class)) return expression
+        if (expression.class.isOfType(BoundInputOmittedExpression.class)) {
+            let check = (BoundInputOmittedExpression)expression
+            return BoundInputOmittedExpression(check.range, lowerExpression(check.input))
+        }
         if (expression.class.isOfType(BoundEvaluationExpression.class)) {
             Object castSource19 = expression
             BoundEvaluationExpression value = (BoundEvaluationExpression)castSource19

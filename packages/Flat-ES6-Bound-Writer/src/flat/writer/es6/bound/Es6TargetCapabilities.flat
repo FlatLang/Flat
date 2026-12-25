@@ -11,7 +11,8 @@ class {
     }
 
     public static supportsExpression(String kind) -> Bool {
-        return kind == "evaluation" || kind == "literal" || kind == "interpolated-string" || kind == "reference" || kind == "member-access" ||
+        return kind == "omitted-input" || kind == "input-omitted" ||
+            kind == "evaluation" || kind == "literal" || kind == "interpolated-string" || kind == "reference" || kind == "member-access" ||
             kind == "unary" || kind == "binary" || kind == "conditional" ||
             kind == "class-name" || kind == "type-metadata" || kind == "type-test" ||
             kind == "conversion" || kind == "numeric-unbox" || kind == "assignment-value" ||

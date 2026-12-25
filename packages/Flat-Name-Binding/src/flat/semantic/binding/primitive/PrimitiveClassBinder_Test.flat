@@ -717,6 +717,26 @@ testable class {
         }
     }
 
+    async test `initialized data inputs select their default at the ordered field store`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:ordered-inputs"), "one")
+        let stream = Lexer().lex("data class Pair { visible Int first = 1; private Int middle = 2; visible Int last = 3; }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let entry = unit.functionUnits().firstOrNull({ _.constructorFunction })
+        expect(entry.parameterValues().first.defaultValue.expressionKind()).toBe("omitted-input")
+        let stores = constructorBody(unit, entry)
+        expect(stores.count).toBe(3)
+        for (index in 0..3) {
+            Object statement = stores[index]
+            let assignment = (BoundMemberAssignmentStatement)statement
+            let field = unit.fieldUnits()[index]
+            let expected = index == 1 ? "literal" : "conditional"
+            expect(assignment.target.memberIdentity).toBe(field.identity)
+            expect(assignment.value.expressionKind()).toBe(expected)
+        }
+    }
+
     async test `implicit data inputs default to their own storage without changing declared types`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:boundary"), "one")
         let stream = Lexer().lex("data class Boundary { visible Int length; visible Bool incomplete; visible String kind; }")

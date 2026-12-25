@@ -47,7 +47,12 @@ class {
             let signature = PrimitiveConstructorPlanner().signature(function, parent.semanticType)
             if (inheritedSignatures.none({ _.identity.value == signature.identity.value })) inheritedSignatures.add(signature)
         }
-        let child = PrimitiveClassBinder(instanceLookup).bind(
+        // Only pass omission through synthesized storage, never through a
+        // source constructor default. The parent's plan also covers ancestors.
+        let parentEntry = parent.functionUnits().firstOrNull({ _.constructorFunction })
+        let deferred = parentEntry.parameterValues().filter((input) =>
+            input.defaultValue && input.defaultValue.class.isOfType(BoundOmittedInputExpression.class))
+        let child = PrimitiveClassBinder(instanceLookup, deferred.map({ _.name })).bind(
             PrimitiveDataConstructor.expand(childSyntax, [parentSyntax], childContext),
             childSnapshot, parentConstructor, parent.fieldUnits(),
             inheritedSignatures, availableFields, interfaceSyntaxValues, conversionHierarchy, childContext

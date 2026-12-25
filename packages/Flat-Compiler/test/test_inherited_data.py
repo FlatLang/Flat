@@ -152,3 +152,29 @@ class Main {
         self.check(dict(SOURCES, Token=SOURCES['Token'].replace('data class', 'class')), failure)
         self.check(dict(SOURCES, Token=SOURCES['Token'].replace('visible Int type',
                                                                'public construct(visible Int type) {}')), failure)
+
+    def test_forward_initialized_input(self):
+        self.check({
+            'Parent': '''package probe
+data class Parent {
+    visible Int value = mark()
+    public static mark() -> Int { external js { console.log('parent'); } return 41 }
+}
+''',
+            'Child': '''package probe
+data class Child extends Parent {
+    visible Int other = childMark()
+    public static childMark() -> Int { external js { console.log('child'); } return 42 }
+}
+''',
+            'Main': '''package probe
+class Main {
+    public static main() {
+        let a = Child().value
+        let b = Child(value: 8).value
+        let c = Child(other: 9).value
+        external js { console.log(#{a}, #{b}, #{c}); }
+    }
+}
+''',
+        }, expected='parent\nchild\nchild\nparent\n41 8 41\n')

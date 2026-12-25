@@ -1,0 +1,14 @@
+package flat/bound
+
+import flat/compiler/models
+import flat/semantic/types
+
+/** Preserve an omitted constructor slot across delegation and forwarding.
+ * Not a source value: only the declaring storage helper consumes omission. */
+data class extends BoundExpression {
+    public construct(SourceRange range, SemanticType semanticType) {
+        if (!range || !semanticType) throw Exception("Omitted input requires range and slot type")
+        super(range, semanticType)
+    }
+    override public expressionKind() => "omitted-input"
+}

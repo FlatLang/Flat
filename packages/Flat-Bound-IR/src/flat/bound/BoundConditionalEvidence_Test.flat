@@ -5,6 +5,16 @@ import flat/semantic/types
 
 /** Common-reference evidence is selected upstream and must survive all copies. */
 testable class {
+    test `omitted data input remains distinct from a supplied null through lowering`() {
+        let range = BoundIR_TestFixture().range()
+        let type = NullableSemanticType(SemanticTypes.intType())
+        let omitted = BoundOmittedInputExpression(range, type)
+        let check = BoundInputOmittedExpression(range, omitted)
+        let result = CollectionControlLoweringPass().lowerExpression(check)
+        expect(result.semanticType.value()).toBe(SemanticTypes.boolType().value())
+        expect(((BoundInputOmittedExpression)result).input.expressionKind()).toBe("omitted-input")
+    }
+
     test `conditional keeps declared text and generic source conversions through lowering`() {
         let fixture = BoundIR_TestFixture()
         let range = fixture.range()

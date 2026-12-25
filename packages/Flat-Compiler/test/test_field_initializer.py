@@ -48,7 +48,7 @@ BODY
 class FieldInitializer(unittest.TestCase):
     def test_field_stage(self):
         source = BINDER.read_text().split('        var BoundConstructorDelegation? delegation', 1)[0]
-        body = source.rsplit('        for (field in fields) {\n', 1)[1].rsplit('\n        }', 1)[0]
+        body = source.rsplit('            for (field in fields) {\n', 1)[1].rsplit('\n            }', 1)[0]
         test_guard_write.GuardWrite.check(self, MAIN.replace('BODY', body), support=MODEL,
                                          expected='read\n40 42\nread\nread\nread\n')
 

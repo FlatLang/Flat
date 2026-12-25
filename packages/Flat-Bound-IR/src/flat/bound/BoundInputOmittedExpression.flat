@@ -1,0 +1,13 @@
+package flat/bound
+
+import flat/compiler/models
+import flat/semantic/types
+
+/** Test a constructor slot for omission without treating supplied null as absent. */
+data class extends BoundExpression {
+    public construct(SourceRange range, visible BoundExpression input) {
+        if (!range || !input) throw Exception("Omission test requires range and input")
+        super(range, SemanticTypes.boolType())
+    }
+    override public expressionKind() => "input-omitted"
+}
