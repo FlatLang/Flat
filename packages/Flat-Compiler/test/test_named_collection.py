@@ -77,6 +77,41 @@ class Main {
             self.check(main.replace('let Statement[]', declaration), model,
                        error=('type.call-no-match', "'planned'", (8, 14, 8, 28)))
 
+    def test_self_compile_array_declaration_lookup(self):
+        # Compile the binder's actual method, including its nullable reads. Only
+        # the surrounding declarations are reduced to the contracts it uses.
+        context = (CLI.parents[3] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
+                   / 'PrimitiveResolvedDeclarationContext.flat').read_text()
+        start = context.index('    public isArrayDeclaration(')
+        method = context[start:context.index('\n    }', start) + len('\n    }')]
+        model = '''package probe
+class DeclarationIdentity { public construct(visible Entry? selected) {} }
+class Syntax { public construct(visible String? enclosingPath) {} }
+class Entry { public construct(visible String qualified, visible Syntax? syntax) {} }
+class Lookup { public declaration(DeclarationIdentity identity) -> Entry? => identity.selected }
+'''
+        main = '''package probe
+class Main {
+    visible Lookup lookup = Lookup()
+METHOD
+    show(Entry? item) {
+        let result = isArrayDeclaration(DeclarationIdentity(item))
+        external js { console.log(#{result}); }
+    }
+    public static main() {
+        let m = Main()
+        m.show(null)
+        m.show(Entry("flat/Array", null))
+        m.show(Entry("flat/Array", Syntax("Outer")))
+        m.show(Entry("unrelated/Array", Syntax(null)))
+        m.show(Entry("flat/Array", Syntax(null)))
+        m.show(Entry("flat/datastruct/list/Array", Syntax(null)))
+    }
+}
+'''
+        self.check(main.replace('METHOD', method), model, declared=False,
+                   expected='false\nfalse\nfalse\nfalse\ntrue\ntrue\n')
+
     def test_literal_storage_requires_the_resolved_array_owner(self):
         main = '''package probe
 IMPORT
