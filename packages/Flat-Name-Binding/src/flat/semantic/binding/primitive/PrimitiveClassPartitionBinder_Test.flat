@@ -10,6 +10,34 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `indexed readiness waits only for the selected nonliteral key`() {
+        let sources = [
+            "class Caller { this[Int i] => i\n this[Bool f] -> Int { get { return 7; } } public read(Bool key) -> Int { let alias = key; return Later()[alias]; } }",
+            "class Later { this[Int i] -> Int { get { return i; } } this[Bool f] => this[8]\n public read(Bool flag) -> Int { return Caller()[flag]; } }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:index-ready:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            for (unit in units) {
+                let peer = units.firstOrNull({ _.identity.name != unit.identity.name })
+                let getter = peer.functionUnits().filter({ _.name == "getAt" }).last
+                let read = unit.functionUnits().firstOrNull({ _.name == "read" })
+                Object statement = read.statements().last
+                Object result = ((BoundReturnStatement)statement).value
+                let call = (BoundCallExpression)result
+                expect(call.target.identity.declaration.value).toBe(getter.identity.value)
+                expect(call.semanticType.value()).toBe("primitive:Int")
+            }
+        }
+    }
+
     async test `forwarded calls keep their owner and overload across signature scans`() {
         let sources = ["class Other { static pick(Int n) => false\n }",
             "class Local { static read() => pick(1)\n static skip(Int n) => false\n static pick(Bool flag) => flag\n static pick(Int n) => n\n }"]

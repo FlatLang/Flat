@@ -50,10 +50,7 @@ class {
         return result
     }
 
-    /** Read the caller's current signatures in publication order. Never retain
-     * a receiver, substituted type, or reference to a mutable binding array. */
-    public candidates(UserClassSemanticType owner, String name, CallableSignature[] current) -> CallableSignature[] {
-        let key = owner.value()
+    firstSlot(String key, String name) -> Int {
         var Int low = 0
         var Int high = slots.count
         while (low < high) {
@@ -61,6 +58,30 @@ class {
             if (slots[mid].compareKey(key, name) < 0) low = mid + 1
             else high = mid
         }
+        return low
+    }
+
+    /** Component readiness reads live slots only; no candidate array or local appendix. */
+    public pendingGetter(UserClassSemanticType owner, SemanticType? key, CallableSignature[] current) -> Bool {
+        let identity = owner.value()
+        var Int low = firstSlot(identity, "getAt")
+        var CallableSignature? primary = null
+        while (low < slots.count && slots[low].compareKey(identity, "getAt") == 0) {
+            let slot = slots[low++]
+            let candidate = current[slot.position]
+            if (candidate.identity.symbolKind != "array-getter") continue
+            if (!primary) primary = candidate
+            if (key && candidate.parameterTypes().first.value() == key.value())
+                return candidate.returnType.kind() == "unknown"
+        }
+        return primary && primary.returnType.kind() == "unknown"
+    }
+
+    /** Read the caller's current signatures in publication order. Never retain
+     * a receiver, substituted type, or reference to a mutable binding array. */
+    public candidates(UserClassSemanticType owner, String name, CallableSignature[] current) -> CallableSignature[] {
+        let key = owner.value()
+        var Int low = firstSlot(key, name)
         let result = CallableSignature[]
         while (low < slots.count && slots[low].compareKey(key, name) == 0) {
             let slot = slots[low]

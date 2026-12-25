@@ -75,6 +75,70 @@ class IndexerSelection(unittest.TestCase):
                                ' public static main() { ' + ARG.replace('Buffer', 'ZBuffer') + ' } }',
                                BASE.replace('Buffer', 'ZBuffer') + 'this[Bool f] => ' + result + '\n}', **checks)
 
+    def test_nonliteral_readiness(self):
+        model = '''package probe
+class ZBuffer {
+    this[Int i] -> Int { get { return i; } }
+    this[Bool f] => this[7]
+}'''
+        for params, init, key, arg in [('Bool key', '', 'key', 'true'),
+                                       ('', 'let key = true', 'key', ''),
+                                       ('Bool key', 'let alias = key', 'alias', 'true'),
+                                       ('', 'let ZBuffer = ZBuffer()\n let key = true', 'key', '')]:
+            receiver = 'ZBuffer' if 'let ZBuffer' in init else 'ZBuffer()'
+            main = '''package probe
+class Main {
+    public static take(Int n) -> Int => n
+    public static read(PARAMS) -> Int {
+        INIT
+        return Main.take(RECEIVER[KEY])
+    }
+    public static main() { let n = Main.read(ARG)
+        external { console.log(#{n}); } }
+}'''.replace('PARAMS', params).replace('INIT', init).replace('RECEIVER', receiver).replace('KEY', key).replace('ARG', arg)
+            with self.subTest(init=init):
+                self.check_sources(main, model, expected='7\n')
+        duplicate = main.replace('read()', 'read(Int key)', 1).replace('Main.read()', 'Main.read(4)')
+        self.check_sources(duplicate, model, error="Duplicate local 'key'")
+
+    def test_independent_index_reads(self):
+        def unit(name, peer, entry):
+            return ('package probe\nclass ' + name + ' { ' + slots + '\n public static read(Bool key) -> Int { return '
+                    + peer + '()[key]; }\n' + entry + ' }')
+
+        for slots in ('this[Int i] => i\n this[Bool f] -> Int { get { return 7; } }',
+                      'this[Bool f] -> Int { get { return 7; } } this[Int i] => i\n'):
+            with self.subTest(slots=slots):
+                self.check_sources(unit('Main', 'ZBuffer', '''public static main() { let a = Main.read(true)
+                    let b = ZBuffer.read(false)
+                    external { console.log(#{a}, #{b}); } }'''), unit('ZBuffer', 'Main', ''), expected='7 7\n')
+
+    def test_readiness_snapshot(self):
+        text = (ADAPTER.parent / 'PrimitiveClassPartitionBinder.flat').read_text()
+        body = text.split('    readinessKey(', 1)[1].split('    awaitInExpression(', 1)[0]
+        start = body.index('let expression = typed.expression')
+        snapshot = body[start:body.index('\n        }', start)]
+        model = '''package probe
+class Type { public construct(visible Int value) {} }
+class Expression { public construct(visible Type semanticType) {} }
+class Result { public construct(visible Expression? expression) {} }
+'''
+        main = '''package probe
+class Main {
+    public static key(Result typed) -> Type? {
+        SNAPSHOT
+        return null
+    }
+    public static main() {
+        let hit = key(Result(Expression(Type(1)))) != null
+        let miss = key(Result(null)) != null
+        external { console.log(#{hit}, #{miss}); }
+    }
+}'''
+        self.check_sources(main.replace('SNAPSHOT', snapshot), model, expected='true false\n')
+        self.check_sources(main.replace('SNAPSHOT', 'if (typed.expression) return typed.expression.semanticType'),
+                           model, error="Unknown member 'semanticType'")
+
     def test_private(self):
         for body in (SECOND, 'this[Bool f] => 3'):
             self.caller('private ' + body, 'let x = Buffer()[true]', error="Argument 0 of 'primitive:Bool'")
