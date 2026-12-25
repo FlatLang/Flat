@@ -330,7 +330,7 @@ abstract class extends BoundFunctionLoweringPass {
         if (expression.class.isOfType(BoundClassNameExpression.class)) {
             Object castSource42 = expression
             BoundClassNameExpression value = (BoundClassNameExpression)castSource42
-            return BoundClassNameExpression(value.range, lowerExpression(value.receiver))
+            return BoundClassNameExpression(value.range, lowerExpression(value.receiver), value.component)
         }
         if (expression.class.isOfType(BoundTypeMetadataExpression.class)) {
             let metadata = (BoundTypeMetadataExpression)expression

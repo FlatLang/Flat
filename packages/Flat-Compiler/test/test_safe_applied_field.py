@@ -199,3 +199,34 @@ class Main {
 }
 """
         self.check(generic, model)
+
+    def test_runtime_class_location(self):
+        model = '''package probe
+class Parent {
+    public label() -> String => "#{class.location} #{this.class.location}"
+}
+'''
+        main = '''package probe
+class Child extends Parent {}
+class Main { public static main() {
+    let label = Child().label()
+    external { console.log(#{label}); }
+} }
+'''
+        self.check(main, model, output='probe/Child probe/Child\n')
+        self.check(main, model.replace('"#{class.location} #{this.class.location}"', 'this.class.location'),
+                   output='probe/Child\n')
+        self.check(main.replace('Child().label()', 'Child().label(Pair<Int, Int>(1, 42))').replace(
+            'class Child extends Parent {}',
+            'class Child { public label(Pair<Int, Int> class) -> Int { return class.location; } }'), PAIR.replace("Value value", "Value location"), output='42\n')
+        static = '''package probe
+class Main {
+    public static label() -> String { return class.location; }
+    public static main() {}
+}
+'''
+        self.check(static, error='binding.unresolved-reference', line=3, span=(46, 51, 14, 15))
+        self.check(static.replace('static label', 'label').replace('class.location', 'missing.location'),
+                   error='binding.unresolved-reference', line=3, span=(39, 46, 13, 14))
+        self.check(static.replace('static label() -> String', 'label() -> Int'),
+                   error='type.return', line=3, span=(36, 50, 13, 16))

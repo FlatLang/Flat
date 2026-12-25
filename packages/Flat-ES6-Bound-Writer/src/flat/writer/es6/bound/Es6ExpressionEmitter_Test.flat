@@ -326,6 +326,10 @@ testable class {
             Es6NameMangler.mangle(functionValue.symbolIdentity.value) + "(1)"
         )
         let className = BoundClassNameExpression(fixture.range(), receiver)
+        let location = BoundClassNameExpression(fixture.range(), receiver, "location")
+        expect(orchestrator.emit(location).code).toBe(
+            Es6NameMangler.mangle(receiver.symbolIdentity.value) + ".constructor.__flatType.location"
+        )
         let referencedType = UserClassSemanticType(
             fixture.declaration("class", "Value", 7)
         )

@@ -7,8 +7,10 @@ import flat/semantic/types
 data class extends BoundExpression {
     public construct(
         SourceRange range,
-        visible BoundExpression receiver
+        visible BoundExpression receiver,
+        visible String component = "name"
     ) {
+        if (component != "name" && component != "location") throw Exception("Unsupported runtime class name component")
         if (!range || !receiver) throw Exception("Bound class name requires receiver")
         super(range, SemanticTypes.stringType())
     }

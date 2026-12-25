@@ -218,8 +218,10 @@ class {
     emitMetadata(BoundTypeUnit typeUnit) -> String {
         let owner = Es6NameMangler.mangle(typeUnit.identity.value)
         let typeName = typeUnit.identity.name
+        let location = typeUnit.metadata().firstOrNull({ _.metadataKind == "location" })
+        let qualified = location ? ", location: " + metadataLiteral(location.value) : ""
         var String result = owner + "." + Es6RuntimeAbi().typeMetadataProperty +
-            " = { name: " + metadataLiteral(typeName) + " };\n"
+            " = { name: " + metadataLiteral(typeName) + qualified + " };\n"
         let implemented = typeUnit.metadata().filter({ _.metadataKind == "implements" })
         let identities = implemented.filter({ _.declarationIdentity != null })
         let identityValues = identities.map({ metadataLiteral(_.declarationIdentity.value) })

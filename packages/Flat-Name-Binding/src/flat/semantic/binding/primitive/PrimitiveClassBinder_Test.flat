@@ -154,6 +154,18 @@ testable class {
         }
     }
 
+    async test `implicit and explicit locations retain the qualified runtime owner`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:location"), "one")
+        let stream = Lexer().lex("class Table<K> { public label() -> String { return class.location; } public path() -> String { return this.class.location; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let context = PrimitiveSourceBindingContext("probe/data", snapshot, [syntax], PrimitiveInterfaceSyntax[])
+        let unit = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first
+        let location = unit.metadata().firstOrNull({ _.metadataKind == "location" })
+        if (!location) throw Exception("Expected class location metadata")
+        expect(location.value).toBe("probe/data/Table")
+    }
+
     async test `trait null fallback survives applied pair substitution`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

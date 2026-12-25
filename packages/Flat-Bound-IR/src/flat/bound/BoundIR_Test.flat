@@ -840,6 +840,9 @@ testable class {
         expect(typeTest.semanticType.value()).toBe("primitive:Bool")
 
         let className = BoundClassNameExpression(fixture.range(), reference)
+        let location = BoundClassNameExpression(fixture.range(), reference, "location")
+        let loweredLocation = BoundTreeLoweringPass().lowerExpression(location)
+        expect(((BoundClassNameExpression)loweredLocation).component).toBe("location")
         let interpolation = BoundInterpolatedStringExpression(fixture.range(), [
             BoundInterpolatedStringSegment(fixture.range(1, 2), "\"Hello \"", null),
             BoundInterpolatedStringSegment(fixture.range(2, 3), null, className)

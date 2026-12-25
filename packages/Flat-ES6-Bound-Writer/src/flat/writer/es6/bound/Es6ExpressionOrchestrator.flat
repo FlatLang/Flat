@@ -307,7 +307,7 @@ class {
             let receiver = emit(value.receiver)
             if (!receiver.emitted) return receiver
             return Es6CodeResult(code: receiver.requireCode() + ".constructor." +
-                Es6RuntimeAbi().typeMetadataProperty + ".name")
+                Es6RuntimeAbi().typeMetadataProperty + "." + value.component)
         }
         if (expression.class.isOfType(BoundConditionalExpression.class)) {
             let value = (BoundConditionalExpression)expression

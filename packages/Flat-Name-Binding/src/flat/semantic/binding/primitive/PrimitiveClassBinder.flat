@@ -524,6 +524,9 @@ class {
             functions.add(boundMethod)
         }
         let metadata = BoundMetadataUnit[]
+        if (resolvedContext) {
+            metadata.add(BoundMetadataUnit("location", syntax.name, resolvedContext.qualifiedName(typeIdentity)))
+        }
         for (parameter in classParameters) {
             metadata.add(BoundMetadataUnit("generic", parameter.name, parameter.value()))
             metadata.add(BoundMetadataUnit("reified", parameter.name, parameter.value()))
@@ -4311,6 +4314,26 @@ class {
         }
         if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
             let access = (PrimitiveMemberAccessSyntax)syntax
+            // Resolve only the unshadowed instance metadata path. Read the dynamic
+            // receiver rather than embedding the lexical owner location.
+            if (receiver && !access.safeAccess && access.memberName == "location") {
+                let root = access.receiver
+                if (root.class.isOfType(PrimitiveReferenceSyntax.class) &&
+                    ((PrimitiveReferenceSyntax)root).name == "class" && staticOwnerAvailable("class", fields, locals, receiver)) {
+                    return PrimitiveStringAdapter.classNameText(BoundClassNameExpression(access.range, receiver, "location"),
+                        declarationContext, constructors)
+                }
+                if (root.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
+                    let projected = (PrimitiveMemberAccessSyntax)root
+                    if (!projected.safeAccess && projected.memberName == "class" &&
+                        projected.receiver.class.isOfType(PrimitiveReferenceSyntax.class) &&
+                        ((PrimitiveReferenceSyntax)projected.receiver).name == "this" &&
+                        !fields.any({ _.name == "class" }) && implicitProperties("class", receiver).isEmpty) {
+                        return PrimitiveStringAdapter.classNameText(BoundClassNameExpression(access.range, receiver, "location"),
+                            declarationContext, constructors)
+                    }
+                }
+            }
             if (declarationContext && !access.safeAccess && access.receiver.class.isOfType(PrimitiveMemberAccessSyntax.class)) {
                 let nested = staticPathOwner(access.receiver, fields, locals, receiver)
                 if (nested) {

@@ -16,7 +16,7 @@ data class {
     ) {
         if ((metadataKind != "data-class" && metadataKind != "generic" &&
              metadataKind != "reified" && metadataKind != "annotation" &&
-             metadataKind != "implements") ||
+             metadataKind != "implements" && metadataKind != "location") ||
             !name || name.trim().count == 0 || !value ||
             (declarationIdentity && metadataKind != "implements")) {
             throw Exception("Bound metadata requires supported kind, name, and value")
