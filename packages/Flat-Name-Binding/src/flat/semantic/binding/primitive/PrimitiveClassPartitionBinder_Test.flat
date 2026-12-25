@@ -10,6 +10,29 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `private child indexers keep distinct getter and setter slots`() {
+        let sources = [
+            "class Base { var Int n = 3; this[Int i] -> Int { get { return n; } set { n = value; } } }",
+            "class Child extends Base { var Int other = 99; private this[Int i] -> Int { get { return other; } set { other = value; } } }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:private-index:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let child = units.firstOrNull({ _.identity.name == "Child" })
+            let getter = child.functionUnits().firstOrNull({ _.name == "getAt" })
+            let setter = child.functionUnits().firstOrNull({ _.name == "setAt" })
+            expect(getter.dispatchIdentity).toBe(getter.identity.value)
+            expect(setter.dispatchIdentity).toBe(setter.identity.value)
+        }
+    }
+
     async test `inherited indexers await the declaring getter and retain setter identity`() {
         let sources = [
             "class Caller { public read(Bool key) -> Int { return Child()[key]; } public write(Child x) { x[1] = 8; } public assign(Child x) -> Int { let Int z = x[1] = 8; return z; } }",

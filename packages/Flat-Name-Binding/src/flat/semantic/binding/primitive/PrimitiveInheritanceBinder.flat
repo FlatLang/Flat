@@ -67,7 +67,9 @@ class {
         }
         let parentFunctions = normalizeParent(parent.functionUnits())
         let parentContracts = BoundFunctionUnit[]
-        parentContracts.addAll(parentFunctions)
+        for (candidate in parentFunctions) {
+            if (!privateIndexer(parentSyntax, candidate)) parentContracts.add(candidate)
+        }
         let rootInstanceFunctions = BoundFunctionUnit[]
         for (function in rootContractFunctions) {
             if (!function.constructorFunction && !function.staticFunction) {
@@ -161,6 +163,15 @@ class {
         return result
     }
 
+    // A private indexer is lexical storage, never a virtual override slot.
+    privateIndexer(PrimitiveClassSyntax syntax, BoundFunctionUnit function) -> Bool {
+        let kind = function.identity.declarationKind
+        if (kind != "array-getter" && kind != "array-setter") return false
+        let origin = function.identity.syntaxIdentity
+        return syntax.arrayOverrideValues().any((slot) => slot.privateAccessor &&
+            slot.range.snapshot.value == origin.snapshot.value && slot.range.startTokenIndex == origin.ordinal)
+    }
+
     normalizeChild(
         BoundFunctionUnit[] functions,
         BoundFunctionUnit[] parentFunctions,
@@ -181,6 +192,10 @@ class {
             // They are not source methods, even when name and arity coincide.
             if (function.identity.declarationKind == "trait-read") {
                 result.add(function)
+                continue
+            }
+            if (privateIndexer(childSyntax, function)) {
+                result.add(copy(function, function.identity.value))
                 continue
             }
             let parent = parentFunctionMatching(parentFunctions, function)

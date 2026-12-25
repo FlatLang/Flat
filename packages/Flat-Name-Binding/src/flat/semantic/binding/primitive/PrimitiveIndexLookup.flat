@@ -8,32 +8,53 @@ class {
     public static primary(SemanticType receiver, CallableSignature[] signatures,
         PrimitiveResolvedDeclarationContext? context, CallableSignature? lexical = null) -> CallableSignature? => null {
         if (receiver.kind() != "generic-instance" && receiver.kind() != "user-class") return null
-        let instance = receiver.kind() == "generic-instance" ? (GenericInstanceSemanticType)receiver : null
-        let owner = instance ? instance.declarationType : (UserClassSemanticType)receiver
-        let local = lexical?.ownerType
-        if (local && local.value() == owner.value()) return lexical
-        let getter = signatures.firstOrNull((candidate) => candidate.identity.symbolKind == "array-getter" &&
-            candidate.ownerType.value() == owner.value())
-        if (getter) return instance && getter.ownerGenericDeclaration ? getter.instantiateReceiver(instance) : getter
-        if (!context) return null
-        let parent = parentType(owner, instance, context, signatures)
-        if (parent) return primary(parent, signatures, context)
+        var SemanticType current = receiver
+        let path = String[]
+        while (true) {
+            let instance = current.kind() == "generic-instance" ? (GenericInstanceSemanticType)current : null
+            let owner = instance ? instance.declarationType : (UserClassSemanticType)current
+            if (path.isEmpty) {
+                let local = lexical?.ownerType
+                if (local && local.value() == owner.value()) return lexical
+            }
+            for (candidate in signatures) {
+                let candidateOwner = candidate.ownerType
+                if (candidate.identity.symbolKind != "array-getter" || !candidateOwner ||
+                    candidateOwner.value() != owner.value()) continue
+                let applied = instance
+                if (applied) {
+                    if (candidate.ownerGenericDeclaration) return candidate.instantiateReceiver(applied)
+                }
+                return candidate
+            }
+            if (!context) return null
+            let parent = parentType(owner, instance, context, signatures, path)
+            if (!parent) return null
+            current = parent
+        }
     }
 
     // Resolve each edge in its own declaration scope, not the caller's imports.
     public static parentType(UserClassSemanticType owner, GenericInstanceSemanticType? instance,
-        PrimitiveResolvedDeclarationContext context, CallableSignature[] signatures) -> SemanticType? => null {
+        PrimitiveResolvedDeclarationContext context, CallableSignature[] signatures, String[] path) -> SemanticType? => null {
         let identity = owner.declarationIdentity
         let syntax = context.classFor(identity)
-        if (!syntax || !syntax.parentName) return null
+        if (!syntax) return null
+        let name = syntax.parentName
+        if (!name) return null
+        // Special Array hierarchy construction can omit a source extends edge.
+        // Bound each walk by declaration identity, not changing type arguments.
+        if (path.contains(identity.value)) throw Exception("Cyclic indexer inheritance")
+        path.add(identity.value)
         let scope = context.scopeFor(identity)
         let edge = syntax.parentType
-        if (!edge || edge.typeArguments().isEmpty) return UserClassSemanticType(scope.resolve(syntax.parentName, syntax.range))
+        if (!edge || edge.typeArguments().isEmpty) return UserClassSemanticType(scope.resolve(name, syntax.range))
         let formals = PrimitiveClassParameters.bind(syntax, identity, scope, signatures)
         let resolver = PrimitiveStructuralTypeResolver(callables: signatures, classGenericParameters: formals,
             receiverType: owner, implementationOwner: syntax, implementationRange: edge.range,
             declarationContext: scope, lookupRange: edge.range)
         let parent = resolver.resolveReference(edge)
-        return instance ? GenericSubstitution(formals, instance.typeArguments()).apply(parent) : parent
+        if (!instance) return parent
+        return GenericSubstitution(formals, instance.typeArguments()).apply(parent)
     }
 }

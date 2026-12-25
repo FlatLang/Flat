@@ -26,15 +26,19 @@ ARG = 'let x = Main.take(Buffer()[true])\n external { console.log(#{x}); }'
 class IndexerSelection(unittest.TestCase):
     def check_sources(self, source, model, expected=None, error=None, derived=None):
         with tempfile.TemporaryDirectory() as tmp:
-            model_name = 'ZBase' if derived else 'ZBuffer' if 'class ZBuffer' in model else 'Buffer'
+            model_name = 'ZBuffer' if 'class ZBuffer' in model else 'Buffer'
+            if derived:
+                model_name = 'Array' if 'class Array<' in model else 'ZBase'
             main, other = Path(tmp, 'Main.flat'), Path(tmp, model_name + '.flat')
             main.write_text(source)
             other.write_text(model)
             files = [main, other]
             if derived:
-                child = Path(tmp, 'Child.flat')
-                child.write_text(derived)
-                files.insert(1, child)
+                layers = derived if isinstance(derived, dict) else {'Child': derived}
+                for name, text in layers.items():
+                    child = Path(tmp, name + '.flat')
+                    child.write_text(text)
+                    files.insert(-1, child)
             for order in (files, files[::-1]):
                 first = order[0]
                 with self.subTest(first=first.name, error=error, expected=expected):
@@ -238,6 +242,108 @@ class Main {
         self.caller('private ' + SECOND, WRITE, error="Argument 0 of 'primitive:Bool'")
         self.caller('private ' + SECOND + '\n public read() -> Int => this[true]',
                     ARG.replace('Buffer()[true]', 'Buffer().read()'), expected='2\n')
+
+    def test_indexer_cycles(self):
+        for body in ('public static main() { let x = Child()[1] }',
+                     'public static read(Child x) -> Int { return x[1]; } public static main() {}'):
+            # The ordinary hierarchy seal rejects the cycle before readiness or binding.
+            self.check_sources('package probe\nclass Main { ' + body + ' }',
+                               'package probe\nclass ZBase extends Child {}',
+                               error='Invalid source component hierarchy',
+                               derived='package probe\nclass Child extends ZBase {}')
+            # The canonical Array graph omits its explicit source superclass.
+            self.check_sources('package probe\nimport flat/datastruct/list/Child\nclass Main { ' + body + ' }',
+                               'package flat/datastruct/list\nclass Array<T> extends Child {}',
+                               error='Cyclic indexer inheritance',
+                               derived='package flat/datastruct/list\nclass Child extends Array<Int> {}')
+
+    def test_deep_indexer_chain(self):
+        names = ['Child'] + [f'Layer{i}' for i in range(32)] + ['ZBase']
+        layers = {name: f'package probe\nclass {name} extends {parent} {{}}'
+                  for name, parent in zip(names, names[1:])}
+        self.check_sources('''package probe
+class Main { public static main() { let y = Child()[1]
+    external { console.log(#{y}); } } }''', 'package probe\nclass ZBase { this[Int i] => i\n}',
+                           expected='1\n', derived=layers)
+
+    def test_private_shadow(self):
+        slots = '''var Int n = 3
+    this[Int i] -> Int { get { return n; } set { n = value; } }'''
+        child = '''var Int other = 99
+    private this[Int i] -> Int { get { return other; } set { other = value; } }
+    public local() -> Int => this[1]'''
+        self.inherited('''x[1] = 7
+        let y = x[1]
+        let z = x.local()
+        external { console.log(#{y}, #{z}); }''', '7 99\n', child=child, slots=slots)
+        self.inherited('let y = x[1]', slots=slots.replace('this[', 'private this['),
+                       error='Array access requires an array or indexed class receiver')
+
+    def test_primary_nullable_owner(self):
+        text = (ADAPTER.parent / 'PrimitiveIndexLookup.flat').read_text()
+        start = text.index('            for (candidate in signatures)')
+        lookup = text[start:text.index('            if (!context)', start)]
+        model = '''package probe
+class Instance {}
+class UserClassSemanticType { public construct(visible Int id) {} public value() -> Int => id }
+class Kind { visible String symbolKind => "array-getter" }
+class CallableSignature {
+    visible Kind identity => Kind()
+    public construct(visible UserClassSemanticType? ownerType) {}
+    visible Instance? ownerGenericDeclaration => null
+    public instantiateReceiver(Instance arg) -> CallableSignature => this
+}
+'''
+        main = '''package probe
+class Main {
+    public static find(CallableSignature[] signatures, UserClassSemanticType owner, Instance? instance) -> CallableSignature? {
+LOOKUP
+        return null
+    }
+    public static main() {
+        let owner = UserClassSemanticType(1)
+        let hit = CallableSignature(owner)
+        let miss = CallableSignature(UserClassSemanticType(2))
+        let absent = CallableSignature(null)
+        let a = find([absent, miss, hit], owner, null)
+        let b = find([absent, miss], owner, null) == null
+        external { console.log(#{a} === #{hit}, #{b}); }
+    }
+}'''
+        self.check_sources(main.replace('LOOKUP', lookup), model, expected='true true\n')
+
+    def test_parent_nullable_syntax(self):
+        text = (ADAPTER.parent / 'PrimitiveIndexLookup.flat').read_text()
+        lookup = text[text.index('        let syntax ='):text.index('        let formals =')]
+        model = '''package probe
+class UserClassSemanticType { public construct(visible Int id) {} }
+class Exception { public construct(String message) {} }
+class Identity { visible String value => "owner" }
+class Path { public contains(String key) -> Bool => false public add(String key) {} }
+class Arguments { visible Bool isEmpty => true }
+class Edge { public typeArguments() -> Arguments => Arguments() }
+class Syntax { public construct(visible String? parentName, visible Edge? parentType) {} visible Int range => 1 }
+class Context {
+    public construct(visible Syntax? node) {}
+    public classFor(Identity identity) -> Syntax? => node
+    public scopeFor(Identity identity) -> Context => this
+    public resolve(String name, Int range) -> Int => range
+}'''
+        main = '''package probe
+class Main {
+    public static find(Context context, Identity identity) -> UserClassSemanticType? {
+        let path = Path()
+LOOKUP
+        return null
+    }
+    public static main() {
+        let a = find(Context(null), Identity()) == null
+        let b = find(Context(Syntax("Base", null)), Identity()) != null
+        let c = find(Context(Syntax(null, null)), Identity()) == null
+        external { console.log(#{a}, #{b}, #{c}); }
+    }
+}'''
+        self.check_sources(main.replace('LOOKUP', lookup), model, expected='true true true\n')
 
     def test_optional_owners(self):
         text = ADAPTER.read_text()
