@@ -83,7 +83,7 @@ class {
     /** Infer against a matching applied edge, then check conversions from the original operand. */
     public static bind(PrimitiveMemberCallSyntax source, BoundExpression receiver, BoundExpression[] arguments,
         PrimitiveResolvedDeclarationContext context, CallableSignature[] callables,
-        TypeHierarchyComponent? hierarchy, Bool propertyRead = false) -> BoundCallExpression {
+        TypeHierarchyComponent? hierarchy, Bool propertyRead = false) -> BoundCallExpression? => null {
         if (source.namedArgumentValues().isNotEmpty) return null
         let candidates = candidatesFor(source, context, callables, propertyRead)
         if (candidates.isEmpty) return null
@@ -141,19 +141,28 @@ class {
                 if (!adapted.valid) continue
                 checks.add(adapted)
                 adaptedCalls.add(BoundCallExpression(source.range, adapted.semanticType, adapted.target, inputs,
-                    adapted.argumentConversions()))
+                    adapted.argumentConversions(), suppressAwait: source.suppressImplicitAwait))
             }
         }
         let selected = OverloadResolver.resolveChecked(source.memberName, candidates, checks, source.range)
         if (!selected.resolved) {
             let diagnostic = selected.diagnostic
+            if (!diagnostic) throw Exception("Unresolved extension call lacks a diagnostic")
             throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
                 SyntaxIslandIdentity(source.range.snapshot, "extension-call", source.range.startTokenIndex),
                 source.receiver.range, candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
         }
-        if (adaptedCalls.isNotEmpty) return adaptedCalls.firstOrNull({ _.target.identity.value == selected.selected.identity.value })
-        let checked = CallTypeChecker.check(selected.selected, null, actuals, source.range, hierarchy)
-        return BoundCallExpression(source.range, checked.semanticType, checked.target, operands, checked.argumentConversions())
+        let target = selected.selected
+        if (!target) throw Exception("Resolved extension call lacks a signature")
+        if (adaptedCalls.isNotEmpty) {
+            let identity = target.identity.value
+            let result = adaptedCalls.firstOrNull((call) => call.target.identity.value == identity)
+            if (!result) throw Exception("Resolved extension call lacks its adapted invocation")
+            return result
+        }
+        let checked = CallTypeChecker.check(target, null, actuals, source.range, hierarchy)
+        return BoundCallExpression(source.range, checked.semanticType, checked.target, operands,
+            checked.argumentConversions(), suppressAwait: source.suppressImplicitAwait)
     }
 
     static collect(GenericInstanceSemanticType type, UserClassSemanticType expected,

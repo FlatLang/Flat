@@ -252,6 +252,23 @@ extension class Scan {
         native = scan.replace('extension class Scan {', '''extension class Scan {
     public nextIndexThatDoesntContain(String this, native_array Char[] chars, Int start) -> Int => 99''')
         self.check(main, support=native, extra=files, expected='99\n')
+        shorter = '    public nextIndexThatDoesntContain(String this, Char[] chars, Int start) -> Int => 88'
+        for overloads in [scan.replace('extension class Scan {', 'extension class Scan {\n' + shorter),
+                          scan[:-1] + shorter + '\n}']:
+            self.check(main, support=overloads, extra=files, expected=expected.splitlines()[0] + '\n88\n')
+        tied = shorter.replace('Int start)', 'Int start, Bool flag = true, Int other = 3)')
+        self.check(main, ('type.call-ambiguous', "Call to 'nextIndexThatDoesntContain' is ambiguous",
+                          (9, 26, 9, 34), (46, 47)), support=scan[:-1] + tied + '\n}', extra=files)
+        lazy = scan.replace('Char[] searchChars', 'lazy Char[] searchChars').replace('searchChars.count + ', '')
+        self.check(effects, support=lazy, extra=files, expected='receiver\nindex\n7\n')
+        asynchronous = scan.replace('public next', 'public async next')
+        promise = main.replace('static main', 'static async main').replace('+ 3)', '+ 3)$').replace(
+            'console.log(#{startIndex})', 'console.log(#{startIndex} instanceof Promise)')
+        self.check(promise, support=asynchronous, extra=files, expected=expected.splitlines()[0] + '\ntrue\n')
+        self.check(promise.replace(literal, 'chars').replace('let startIndex', f'let Char[] chars = {literal}; let startIndex'),
+                   support=asynchronous, extra=files, expected=expected.splitlines()[0] + '\ntrue\n')
+        self.check(promise.replace('+ 3)$', '+ 3)'), support=asynchronous, extra=files,
+                   expected=expected.splitlines()[0] + '\nfalse\n')
         other = scan.replace('flat/datastruct/list', 'other').replace('Char[]', 'Array<Char>')
         for source, library, extra, span, tokens in [
             (main.replace(literal, '[1]'), scan, files, (9, 26, 9, 34), (46, 47)),

@@ -211,7 +211,10 @@ testable class {
         for (index in 0..2) {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse(), arrayDeclaration: array).typeUnits()
             let engine = units.firstOrNull({ _.identity.name == "Engine" })
-            Object statement = engine.functionUnits().firstOrNull({ _.name == "scan" }).statements().first
+            if (!engine) throw Exception("Missing Engine type")
+            let scan = engine.functionUnits().firstOrNull({ _.name == "scan" })
+            if (!scan) throw Exception("Missing Engine.scan")
+            Object statement = scan.statements().first
             let returned = (BoundReturnStatement)statement
             let call = (BoundCallExpression)returned.value
             expect(call.argumentValues().count).toBe(3)
