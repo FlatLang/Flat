@@ -78,6 +78,15 @@ class Main {
             with self.subTest(args=args):
                 self.check(self.source.replace('ARGS', args), self.deps, 'work dir ' + expected + '\n')
 
+    def test_invalid_named_inputs(self):
+        for args, end, stop in [('"%s", true, false, true, silent: true', 56, 40),
+                                ('"%s", format: "%s"', 37, 34),
+                                ('silent: true, format: git.cwd.data', 53, 40),
+                                ('format: "%s", silent: "%s"', 45, 36)]:
+            with self.subTest(args=args):
+                self.check(self.source.replace('ARGS', args), self.deps,
+                           error=('type.call-no-match', 6, 9, end, 24, stop))
+
     def test_invalid_format(self):
         for first, end, stop in [('format: 1', 57, 40), ('format: git.cwd.data', 68, 44), ('pattern: "%s"', 61, 40)]:
             source = self.source.replace('ARGS', first + ', noPatch: true, silent: true')

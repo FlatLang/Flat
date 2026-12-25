@@ -14,7 +14,10 @@ testable class {
             defaultSource("flat", "Main", "class Main { public async run(Client c) -> Int { c.show(format: \"%s\", flag: true, silent: true); return c.show(silent: true, format: \"%s\"); } }")]
         for (index in 0..2) {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
-            let method = units.firstOrNull({ _.identity.name == "Main" }).functionUnits().firstOrNull({ _.name == "run" })
+            let mainUnit = units.firstOrNull({ _.identity.name == "Main" })
+            if (!mainUnit) throw Exception("Missing Main type")
+            let method = mainUnit.functionUnits().firstOrNull({ _.name == "run" })
+            if (!method) throw Exception("Missing Main.run method")
             expect(method.statements().count).toBe(2)
         }
     }
