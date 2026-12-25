@@ -349,9 +349,9 @@ class PrimitiveOpaqueCodeBinder {
                     callables, typeResolver: currentTypeResolver, availableFields: currentAvailableFields,
                     hierarchy: currentHierarchy)
             }
-            // Static holes have a lexical owner but no implicit instance. Do not
-            // search unrelated classes or bypass a shadowing value.
-            if (!receiver && !function && !suppressAwait && currentTypeResolver &&
+            // An instance callback still has a lexical static owner. Keep this
+            // fallback after local, constructor and instance lookup.
+            if (!function && !suppressAwait && currentTypeResolver &&
                 currentTypeResolver.receiverType && !fields.any({ _.name == call.name })) {
                 let owner = currentTypeResolver.receiverType
                 if (callables.any((candidate) => candidate.callableKind.value == "static-method" &&

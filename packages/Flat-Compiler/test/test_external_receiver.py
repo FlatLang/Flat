@@ -73,7 +73,31 @@ class Main {
                           ('type.call-no-match', "No overload of 'report' accepts the supplied receiver and arguments",
                            5, 20, 37))
 
-    def check_static(self, text, declaration, failure):
+    def test_static_helper_in_instance_callback(self):
+        source = """package probe
+class Table<K,V> {
+    public construct(public Pair<K,V> pair) {}
+    static convert(Object value) -> Object => null { return value; }
+    public forEach(func(Pair<K,V> x, Int i, Table<K,V> map)) { func(pair, 0, this); }
+    public render() {
+        forEach({
+            external { console.log(#{convert(_x.key)}, #{convert(_x.value)}); }
+        })
+    }
+}
+class Main { public static main() { Table<Bool,Int>(Pair<Bool,Int>(true,42)).render(); } }
+"""
+        pair = ('class Pair<K,V> { public construct(public K key, public V value) {} '
+                'public static convert(Object v) -> Object { return v; } }')
+        self.check_static(source, pair, None, 'true 42\n')
+        self.check_static(source.replace('return value;', 'if (false) return value;'), pair, None, 'null null\n')
+        direct = source.replace('        forEach({\n', '').replace('        })\n', '').replace('_x.', 'pair.')
+        for text, token in [(direct.replace('static convert', 'static other'), 82),
+                            (direct.replace('render() {', 'render() { let convert = 1;'), 87)]:
+            self.check_static(text, pair, ('binding.external-function',
+                "Unknown external interpolation function 'convert'", 7, token, 55), column=38)
+
+    def check_static(self, text, declaration, failure, output='42\n', column=34):
         with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
             main, other = Path(tmp, 'Main.flat'), Path(tmp, 'Other.flat')
             main.write_text(text)
@@ -90,7 +114,7 @@ class Main {
                     self.assertFalse(Path(str(out) + '.flat-incremental.json.lock').exists())
                     if not failure:
                         self.assertEqual(result.returncode, 0, log[-800:])
-                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42\n')
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), output)
                         continue
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(out.exists())
@@ -99,7 +123,7 @@ class Main {
                     self.assertEqual(record['code'], code)
                     self.assertEqual(record['message'], message)
                     self.assertEqual(Path(record['source']).resolve(), main.resolve())
-                    self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=34,
+                    self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=column,
                         endColumn=end, startTokenIndex=token, endTokenIndex=token + 1))
 
     def test_deferred_receiver(self):

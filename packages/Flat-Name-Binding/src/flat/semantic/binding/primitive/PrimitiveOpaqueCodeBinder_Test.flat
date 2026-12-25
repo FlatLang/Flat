@@ -387,6 +387,16 @@ testable class PrimitiveOpaqueCodeBinder_Test {
         expect(call.target.identity.value).toBe(signature.identity.value)
         expect(call.semanticType.value()).toBe(SemanticTypes.stringType().value())
         expect(call.argumentValues().count).toBe(2)
+        // An enclosing instance supplies lexical scope, not a receiver for the static target.
+        let reference = BoundReferenceExpression(statement.range, type, "this", SymbolIdentity(owner, "receiver"))
+        let instanceBody = PrimitiveControlStatementBinder().bind(syntax, snapshot, LocalBinding[], [signature],
+            reference, typeResolver: PrimitiveStructuralTypeResolver(receiverType: type)).statements()
+        Object first = instanceBody.first
+        let externalBody = (BoundExternalStatement)first
+        Object selected = externalBody.segmentValues()[1].value
+        let helper = (BoundCallExpression)selected
+        expect(helper.target.identity.value).toBe(signature.identity.value)
+        expect(helper.receiver == null).toBe(true)
     }
 
     test `resolves declared member interpolation`() {
