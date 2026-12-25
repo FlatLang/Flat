@@ -165,6 +165,32 @@ class Npm {
                   ('type.call-no-match', "No overload of 'install'", 13, 76, 60, 74, 13))]
         self.check_cases(program, support, cases, 'pkg cwd true\n@scope/pkg@1.2 cwd false\npkg cwd true\n')
 
+    def test_clone_parent(self):
+        service = SERVICE.read_text().split('public async cloneGitDependency(', 1)[1]
+        setup = service.split('let flatPackageDir = File(dependency.getLocation())', 1)[1].split(
+            '        if (flatPackageDir.getChild', 1)[0]
+        program = '''package probe
+class Main {
+    public static async prepare(File flatPackageDir) {BODY    }
+    public static async main() {
+        prepare(File("pkg", File("parent", null)))
+    }
+}
+'''
+        support = {
+            'File': '''package probe
+class File {
+    public construct(visible String location, visible File? parent) {}
+    public getParent() -> File? { external { console.log("parent"); } return parent }
+    public async mkdirs() { external { console.log("mkdir"); } }
+}
+''',
+            'ExecutionFailureException': '''package probe
+class ExecutionFailureException { public construct(String message) {} }
+''',
+        }
+        self.check_cases(program, support, [(setup, None)], 'parent\nmkdir\n')
+
     def check_cases(self, program, support, cases, expected='base/main base/tests\n'):
         for body, error in cases:
             for reverse in (False, True):

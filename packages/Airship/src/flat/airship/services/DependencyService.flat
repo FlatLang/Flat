@@ -339,7 +339,11 @@ class {
         let url = dependency.getUrl(airship.getGitProtocol())
         let branch = dependency.branch
         let flatPackageDir = File(dependency.getLocation())
-        flatPackageDir.getParent().mkdirs()
+        let parent = flatPackageDir.getParent()
+        if (parent == null) {
+            throw ExecutionFailureException("Git dependency directory has no parent: #{flatPackageDir.location}")
+        }
+        parent.mkdirs()
 
         if (flatPackageDir.getChild(".git").isDirectory) {
             return
