@@ -1119,6 +1119,28 @@ testable class {
         expect(rejected).toBe(2)
     }
 
+    async test `private ancestor indexer cannot supply a public method slot`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:private-ancestor"), "one")
+        let input = Lexer().lex("trait Reader { public getAt(Int i) -> Int }")
+        input.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(input.consumeAll<Token>("data"), snapshot)
+        let sources = ["class Child extends Middle implements Reader { public getAt(Int i) -> Int => 42 }",
+            "class Other {}", "class Middle extends Base {}",
+            "class Base { private this[Int i] -> Int { get { return i; } } }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 100 + syntaxes.count * 100))
+        }
+        let units = PrimitiveClassPartitionBinder().bind(syntaxes, snapshot, interfaceSyntaxValues: [contract]).typeUnits()
+        let child = units.firstOrNull({ _.identity.name == "Child" })
+        if (!child) throw Exception("Expected derived class")
+        let method = child.functionUnits().firstOrNull({ _.name == "getAt" })
+        if (!method) throw Exception("Expected getAt method")
+        expect(method.dispatchIdentity).toBe(method.identity.value)
+    }
+
     async test `self overload inherits only the exact ancestor slot past an unrelated overload`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:ancestor-slot"), "one")
         let input = Lexer().lex("trait Items<T> { public check(Object? other) -> Bool }")

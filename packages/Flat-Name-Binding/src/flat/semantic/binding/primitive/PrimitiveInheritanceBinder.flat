@@ -83,7 +83,8 @@ class {
             if (isRoot && childContext && childContext.qualifiedName(owner.unit.identity) != "flat/Object") continue
             origins.add(owner.syntax)
             for (candidate in owner.unit.functionUnits()) {
-                if (candidate.constructorFunction || candidate.staticFunction) continue
+                if (candidate.constructorFunction || candidate.staticFunction || constructorStage(candidate) ||
+                    candidate.identity.declarationKind == "trait-read" || privateIndexer(owner.syntax, candidate)) continue
                 if (!isRoot && (candidate.parameterValues().count != 1 ||
                     !interfaceMethodNamed(candidate.name, childSyntax, interfaceSyntaxValues))) continue
                 parentContracts.add(copy(candidate, candidate.dispatchIdentity ?: candidate.identity.value))
