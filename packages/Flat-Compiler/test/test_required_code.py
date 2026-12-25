@@ -1,4 +1,5 @@
 """A successful result supplies non-null text; a diagnostic is not empty code."""
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -36,7 +37,8 @@ BODY
     public static main() {
         let yes = backing("es6-string-backing")
         let no = backing("identity")
-        external { console.log(#{yes}, #{no}); }
+        let missing = backing(null)
+        external { console.log(#{yes}, #{no}, #{missing}); }
     }
 }
 '''
@@ -50,22 +52,45 @@ BODY
             main, text, plus = [Path(tmp, n + '.flat') for n in ('Main', 'String', 'PlusOperator')]
             text.write_text(model)
             plus.write_text('package flat/operators\ntrait PlusOperator<In, Out> { public plus(In other) -> Out }')
-            for invalid in (False, True):
-                body = 'if (rendering == "es6-string-backing") {' if invalid else branch.replace('segment.rendering', 'rendering')
-                main.write_text(source.replace('BODY', body))
+            # Source literals lift to canonical String; a native reference does not.
+            native = '''package flat
+class Main {
+    public static backing(String? rendering, native String raw) -> Bool {
+        if (rendering == raw) return true
+        return false
+    }
+    public static main() {}
+}
+'''
+            for case, program in [('writer', source.replace('BODY', branch.replace('segment.rendering', 'rendering'))),
+                                  ('literal', source.replace('BODY', 'if (rendering == "es6-string-backing") {')),
+                                  ('native', native)]:
+                main.write_text(program)
                 for files in ((main, text, plus), (plus, text, main)):
-                    with self.subTest(first=files[0].name, invalid=invalid):
-                        out = Path(tmp, files[0].stem + str(invalid) + '.js')
-                        run = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'flat/Main', '-o', out], cwd=tmp, capture_output=True, text=True, timeout=60)
-                        log = (run.stdout + run.stderr)[-1000:]
-                        if invalid:
-                            self.assertNotEqual(run.returncode, 0)
-                            self.assertIn("type.binary: Operator '==' is invalid", log)
-                            self.assertIn('Main.flat:4:', log)
-                            self.assertFalse(out.exists())
-                        else:
-                            self.assertEqual(run.returncode, 0, log)
-                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true false\n')
+                    with self.subTest(first=files[0].name, case=case):
+                        out = Path(tmp, files[0].stem + case + '.js')
+                        before = set(Path(tmp).iterdir())
+                        run = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'flat/Main', '-o', out],
+                                             cwd=tmp, capture_output=True, text=True, timeout=60)
+                        log = run.stdout + run.stderr
+                        if case != 'native':
+                            self.assertEqual(run.returncode, 0, log[-1000:])
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
+                                             'true false false\n')
+                            continue
+                        self.assertNotEqual(run.returncode, 0)
+                        self.assertFalse(out.exists())
+                        self.assertEqual(set(Path(tmp).iterdir()), before)
+                        report, = [json.loads(row) for row in log.splitlines()
+                                   if row.startswith('{"schema":"flat.compiler.diagnostics.v1"')]
+                        self.assertTrue(report['complete'] and report['cleanupSettled'], report)
+                        self.assertEqual(report['diagnosticCount'], 1)
+                        record, = report['records']
+                        self.assertEqual(record['code'], 'type.binary')
+                        self.assertIn("Operator '==' is invalid", record['message'])
+                        self.assertEqual(Path(record['source']).resolve(), main.resolve())
+                        self.assertEqual(record['range'], dict(startLine=4, startColumn=13, endLine=4,
+                                                               endColumn=29, startTokenIndex=22, endTokenIndex=25))
 
     def test_checked_text(self):
         result = WRITER.with_name('Es6CodeResult.flat').read_text()
