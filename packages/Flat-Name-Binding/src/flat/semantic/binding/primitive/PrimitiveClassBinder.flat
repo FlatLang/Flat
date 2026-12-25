@@ -946,11 +946,14 @@ class {
         // Prefer ordinary matches, including ambiguity, before trying source text.
         let direct = namedConstructorEdge(name, candidates, arguments, named, range, null)
         if (direct) return direct
-        return namedConstructorEdge(name, candidates, arguments, named, range, sources)
+        let adapted = namedConstructorEdge(name, candidates, arguments, named, range, sources)
+        if (!adapted) throw Exception("Named constructor has no matching delegation edge")
+        return adapted
     }
 
     namedConstructorEdge(String name, CallableSignature[] candidates, BoundExpression[] arguments,
         PrimitiveMixedNamedArgumentSyntax[] named, SourceRange range, PrimitiveExpressionSyntax[]? sources) -> BoundConstructorDelegation? => null {
+        let scope = declarationContext
         let positional = arguments.count - named.count
         let checks = CallCheckResult[]
         let edges = BoundConstructorDelegation[]
@@ -972,10 +975,10 @@ class {
                 }
                 if (slots.contains(slot)) break
                 var BoundExpression operand = argument
-                if (sources && argument.semanticType.kind() == "string") {
+                if (scope && sources && argument.semanticType.kind() == "string") {
                     let source = i < positional ? sources[i] : named[i - positional].value
                     operand = PrimitiveStringAdapter.storageText(source, argument, edgeTypes[slot],
-                        declarationContext, constructors, typeHierarchy)
+                        scope, constructors, typeHierarchy)
                 }
                 let conversion = TypeConversions.classify(operand.semanticType, edgeTypes[slot], hierarchy: typeHierarchy)
                 if (!conversion.applicable) break

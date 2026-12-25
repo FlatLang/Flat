@@ -94,6 +94,38 @@ CALLS
 '''.replace('STORAGE', storage).replace('MATERIALIZE', materialize).replace('GUARD', guard).replace('CALLS', calls)
         test_guard_write.GuardWrite.check(self, main, support=model, expected='storage\nliteral\n1 0\n')
 
+    def test_required_named_edge(self):
+        binder = BINDER.read_text()
+        body = binder.split('    constructorEdge(String name,', 1)[1].split('        let direct =', 1)[1]
+        body = '        let direct =' + body.split('\n    }', 1)[0]
+        main = '''package probe
+class Main {
+    static namedConstructorEdge(Int name, Int candidates, Int arguments, Int named, Int range, Int[]? sources) -> Edge? {
+        if (sources) return Edge(2)
+        if (name == 1) return Edge(1)
+        return null
+    }
+    static select(Int name) -> Edge {
+        let candidates = 0
+        let arguments = 0
+        let named = 0
+        let range = 0
+        let sources = [1]
+BODY
+    }
+    public static main() {
+        let first = select(1).id
+        let second = select(2).id
+        external js { console.log(#{first}, #{second}); }
+    }
+}
+'''.replace('BODY', body)
+        model = '''package probe
+class Edge { public construct(visible Int id) {} }
+class Exception { public construct(visible String message) {} }
+'''
+        test_guard_write.GuardWrite.check(self, main, support=model, expected='1 2\n')
+
     def test_constructor_edge(self):
         binder = BINDER.read_text()
         field = next(line.strip() for line in binder.splitlines() if line.endswith(' declarationContext')
