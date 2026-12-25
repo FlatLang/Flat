@@ -3680,6 +3680,25 @@ testable class {
         expect(parsed.arrayOverrideValues().first.elementTypeName).toBe("Root?")
     }
 
+    async test `indexer retains its explicit setter input separately from the read type`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:set-input"), "one")
+        let stream = Lexer().lex("class Table<V> { this[Int i] -> V? { get { return null } set(V next) { store(next) } } }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let slot = parsed.arrayOverrideValues().first
+        expect(slot.elementTypeName).toBe("V?")
+        let input = slot.setterParameter
+        if (!input) throw Exception("Missing setter input")
+        expect(input.typeName).toBe("V")
+        expect(input.name).toBe("next")
+        let bad = Lexer().lex("class Table { this[Int i] -> Int { set(Int a, Int b) { store(a) } } }")
+        bad.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(bad.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.range.start.column).toBe(45)
+    }
+
     test `parses typed array override getter and setter bodies`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:array-override"), "revision:one"

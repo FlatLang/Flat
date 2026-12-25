@@ -13,7 +13,8 @@ data class {
         visible String elementTypeName,
         PrimitiveStatementSyntax[] getterValues,
         PrimitiveStatementSyntax[] setterValues,
-        visible Bool privateAccessor = false
+        visible Bool privateAccessor = false,
+        visible PrimitiveFunctionParameterSyntax? setterParameter = null
     ) {
         if (!range || !indexParameter || !elementTypeName || elementTypeName.trim().isEmpty ||
             !getterValues || getterValues.any({ !_ }) ||

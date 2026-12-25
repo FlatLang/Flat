@@ -767,18 +767,22 @@ class {
         require("{")
         let getter = PrimitiveStatementSyntax[]
         let setter = PrimitiveStatementSyntax[]
+        var PrimitiveFunctionParameterSyntax? setterParameter = null
         while (index < tokens.count && tokens[index].value != "}") {
             let kind = tokens[index++].value
             if (kind != "get" && kind != "set") syntax("Expected get or set accessor", index - 1)
             if (kind == "set" && index < tokens.count && tokens[index].value == "(") {
-                var Int depth = 1
                 index++
-                while (index < tokens.count && depth > 0) {
-                    if (tokens[index].value == "(") depth++
-                    else if (tokens[index].value == ")") depth--
+                let inputStart = index
+                var String inputType = identifier("Expected setter input type")
+                if (index < tokens.count && tokens[index].value == "?") {
+                    inputType += "?"
                     index++
                 }
-                if (depth != 0) syntax("Unterminated array setter parameter", index)
+                let inputName = identifier("Expected setter input name")
+                if (inputName == name) syntax("Setter input duplicates index name", index - 1)
+                setterParameter = PrimitiveFunctionParameterSyntax(range(inputStart, index), inputType, inputName)
+                require(")")
             }
             require("{")
             let bodyStart = index
@@ -802,7 +806,7 @@ class {
             PrimitiveFunctionParameterSyntax(
                 range(parameterStart, parameterStart + 2), typeName, name
             ),
-            elementTypeName, getter, setter, privateAccessor
+            elementTypeName, getter, setter, privateAccessor, setterParameter
         )
     }
 
