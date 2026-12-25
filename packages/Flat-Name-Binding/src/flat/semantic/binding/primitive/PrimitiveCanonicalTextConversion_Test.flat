@@ -100,6 +100,20 @@ testable class {
         }
     }
 
+    async test `implicit async overload materializes a fresh literal for canonical Array`() {
+        let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
+            defaultSource("flat", "String", "class String {}"),
+            defaultSource("probe", "Writer", "class Writer { public async create(String target) { let count = create([target]); } public async create(String[] targets) -> Int { return 1; } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let writer = units.firstOrNull({ _.identity.name == "Writer" })
+            let methods = writer.functionUnits().filter({ _.name == "create" })
+            let call = textCall(textLocal(methods.first.statements().first).initializer)
+            expect(call.target.identity.declaration.value).toBe(methods.last.identity.value)
+            expect(call.argumentValues().first.semanticType.value()).toBe(call.target.parameterTypes().first.value())
+        }
+    }
+
     async test `competing exact constructor cannot impose its array slot on a defaulted candidate`() {
         let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
             defaultSource("probe", "Expr", "class Expr {}"),

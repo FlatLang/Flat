@@ -156,6 +156,29 @@ BLOCK    }
                    support=model)
         self.check(main.replace('BLOCK', visit), support=model, expected='visit\n')
 
+    def test_implicit_async_array_overload(self):
+        source = '''package probe
+class Main {
+    public static async main() { Item().create(String()) }
+}
+'''
+        item = '''package probe
+import flat/datastruct/list/Array
+class Item {
+    public async create(String target) => create([target])
+    public async create(String[] targets) {
+        let n = targets.count
+        external { console.log(#{n}); }
+    }
+}
+'''
+        extra = [('String.flat', 'package flat\nclass String {}\n'),
+                 ('Array.flat', 'package flat/datastruct/list\nclass Array<E> { public construct(native_array E[] data, visible Int count) {} }\n')]
+        self.check(source, support=item, extra=extra, expected='1\n')
+        for operand in ('false', '12345'):
+            self.check(source, ('type.call-no-match', "No overload of 'create'", (4, 43, 4, 58), (21, 27)),
+                       support=item.replace('[target]', f'[{operand}]'), extra=extra, error_file='Item.flat')
+
     def test_data_storage_overload(self):
         source = '''package probe
 class Main {

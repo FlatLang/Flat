@@ -4200,6 +4200,20 @@ class {
             )
             let candidates = applicableInstanceCandidates.isNotEmpty
                 ? applicableInstanceCandidates : nonInstanceCandidates
+            // A competing scalar overload leaves a fresh literal in raw storage.
+            // Retry only receiver-eligible methods after ordinary lookup failed;
+            // the existing adapter checks each destination and ranks the calls.
+            if (candidates.isEmpty && receiver && declarationContext && contextualInstanceCandidates.isNotEmpty &&
+                supplied.any({ _.class.isOfType(PrimitiveArraySyntax.class) })) {
+                let arrays = declarationContext.candidates("flat/datastruct/list/Array")
+                if (arrays.count == 1) {
+                    let eligible = contextualInstanceCandidates.filter((candidate) =>
+                        acceptsArrayLiterals(candidate, supplied, arrays.first))
+                    if (eligible.isNotEmpty) return PrimitiveStringAdapter.call(value.name, eligible, receiver,
+                        arguments, declarationContext, constructors, typeHierarchy, callRange: value.range,
+                        sourceArguments: supplied, sourceTextOnly: true, enclosingReceiver: boundType)
+                }
+            }
             if (candidates.isEmpty && value.name == "String" && arguments.count == 1 &&
                 (arguments.first.semanticType.kind() == "array" ||
                  arguments.first.semanticType.kind() == "char" ||
@@ -5596,6 +5610,21 @@ class {
                 // Contextual failure rejects this candidate, not unrelated overloads.
             }
         }
+    }
+
+    acceptsArrayLiterals(CallableSignature candidate, PrimitiveExpressionSyntax[] arguments,
+        DeclarationIdentity arrayOwner) -> Bool {
+        let types = candidate.parameterTypes()
+        var Int index
+        for (argument in arguments) {
+            if (argument.class.isOfType(PrimitiveArraySyntax.class)) {
+                let slot = types[index]
+                if (slot.kind() != "generic-instance" ||
+                    ((GenericInstanceSemanticType)slot).declarationType.declarationIdentity.value != arrayOwner.value) return false
+            }
+            index++
+        }
+        return true
     }
 
     callbackArgumentShape(CallableSignature candidate, PrimitiveExpressionSyntax[] arguments) -> Bool {
