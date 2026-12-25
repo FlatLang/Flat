@@ -167,7 +167,7 @@ class {
                 while (index < tokens.count && tokens[index].value != "}" && tokens[index].value != "fallthrough") {
                     statements.add(parseStatement())
                 }
-                var SourceRange marker = null
+                var SourceRange? marker = null
                 if (index < tokens.count && tokens[index].value == "fallthrough") {
                     if (defaultCase) syntax("Fallthrough requires a non-default case", index)
                     marker = range(index, index + 1)

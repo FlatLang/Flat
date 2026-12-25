@@ -903,9 +903,13 @@ testable class {
         let cases = ((PrimitiveSwitchSyntax)switchObject).caseValues()
         expect(cases.first.fallsThrough).toBe(true)
         expect(cases.first.statementValues().map({ _.statementKind() })).toBe(["if"])
-        expect(cases.first.fallthroughRange.start.lineNumber).toBe(3)
-        expect(cases.first.fallthroughRange.start.column).toBe(1)
-        expect(cases.first.fallthroughRange.end.column).toBe(12)
+        let marker = cases.first.fallthroughRange
+        if (marker == null) throw Exception("Expected fallthrough range")
+        expect(marker.start.lineNumber).toBe(3)
+        expect(marker.start.column).toBe(1)
+        expect(marker.end.column).toBe(12)
+        expect(marker.startTokenIndex).toBe(15)
+        expect(marker.endTokenIndex).toBe(16)
         expect(cases.last.fallthroughRange == null).toBe(true)
         expect(cases.last.fallsThrough).toBe(false)
         expect(cases.last.statementValues().first.statementKind()).toBe("break")
@@ -914,16 +918,21 @@ testable class {
     async test `fallthrough requires a terminal position directly in a case`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:misplaced-marker"), "one")
         String[] sources = ["fallthrough", "match x { default => { fallthrough } }",
-            "match x { 1 => { fallthrough break } }", "match x { 1 => { if (x) { fallthrough } } }"]
-        String[] offending = ["fallthrough", "fallthrough", "break", "fallthrough"]
+            "match x { 1 => { fallthrough break } }", "match x { 1 => { if (x) { fallthrough } } }",
+            "match x { default => fallthrough }", "match x { 1 => { fallthrough; break } }"]
+        String[] offending = ["fallthrough", "fallthrough", "break", "fallthrough", "fallthrough", "break"]
         for (i in 0..sources.count) {
             let stream = Lexer().lex(sources[i])
             stream.emit("start")
-            var ParseFailure failure
+            var ParseFailure? failure = null
             try { PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot) }
             catch (ParseFailure error) { failure = error }
-            expect(failure.diagnostic.code).toBe("invalid-control-syntax")
-            expect(failure.diagnostic.range.start.column).toBe(sources[i].indexOf(offending[i]) + 1)
+            let rejected = failure
+            if (rejected == null) throw Exception("Invalid fallthrough was accepted")
+            expect(rejected.diagnostic.code).toBe("invalid-control-syntax")
+            let location = rejected.diagnostic.range
+            if (location == null) throw Exception("Expected fallthrough diagnostic range")
+            expect(location.start.column).toBe(sources[i].indexOf(offending[i]) + 1)
         }
     }
 
