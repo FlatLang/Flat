@@ -148,6 +148,42 @@ class Array<E> { public construct(native_array E[] data, Int size) { external js
             'let Child[] items = [Child()]\n        let x = Call(Expr(), items)')
         self.check(existing, other, error=('type.call-no-match', "'Call'", (12, 17, 12, 36)))
 
+    def test_structured_implicit_signature(self):
+        model = '''package probe
+class SemanticType {}
+class Primitive extends SemanticType {}
+class Collection extends SemanticType { public construct() { external js { console.log('collection'); } } }
+class SemanticTypes {
+    public static intType() -> Primitive { external js { console.log('int'); } return Primitive(); }
+}
+'''
+        main = '''package probe
+class Main {
+    public static main() { Main().run() }
+    invalidSignature(SemanticType[] signature) {
+        let n = signature.count
+        external js { console.log(#{n}); }
+    }
+    run() {
+        invalidSignature([SemanticTypes.intType()])
+    }
+}
+'''
+        self.check(main, model, expected='int\n1\n')
+        self.check(main.replace('[SemanticTypes.intType()]', '[Collection(), SemanticTypes.intType()]'),
+                   model, expected='collection\nint\n2\n')
+        self.check(main.replace('[SemanticTypes.intType()]', '[false]'), model,
+                   error=('type.array-element-conversion', 'Array element', (9, 27, 9, 32)))
+        existing = main.replace('invalidSignature([SemanticTypes.intType()])',
+                                'let Primitive[] items = [SemanticTypes.intType()]\n        invalidSignature(items)')
+        self.check(existing, model, error=('type.call-no-match', "'invalidSignature'", (10, 9, 10, 32)))
+        fake = '''package unrelated
+class Array<E> { public construct(native_array E[] data, visible Int count) {} }
+'''
+        imported = main.replace('package probe', model.replace('package probe', 'package probe\nimport unrelated/Array'))
+        self.check(imported.replace('SemanticType[] signature', 'Array<SemanticType> signature'), fake,
+                   error=('type.call-no-match', "'invalidSignature'", (17, 9, 17, 52)))
+
     def test_competing_constructor_array_destinations(self):
         main = '''package probe
 class Main {

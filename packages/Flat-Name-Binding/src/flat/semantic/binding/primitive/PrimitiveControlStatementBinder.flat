@@ -2060,6 +2060,11 @@ class {
                 candidate.callableKind.value == "constructor" &&
                 candidate.name == value.name
             )
+            let candidates = callables.filter((candidate) =>
+                candidate.name == value.name &&
+                candidate.callableKind.value == "instance-method" && receiver &&
+                candidate.ownerType.value() == receiver.semanticType.value()
+            )
             // Positional construction evaluates operands left to right. A later
             // call cannot invalidate an earlier read; a getter or call already
             // evaluated can invalidate mutable proofs for the remaining slots.
@@ -2067,8 +2072,26 @@ class {
             let arguments = BoundExpression[]
             let supplied = value.argumentValues()
             for (argument in supplied) {
-                let expected = argument.class.isOfType(PrimitiveArraySyntax.class) ?
-                    PrimitiveNamedConstruction.positionalArrayContext(constructorCandidates, supplied.count, arguments.count) : null
+                var SemanticType? expected = null
+                if (argument.class.isOfType(PrimitiveArraySyntax.class)) {
+                    if (constructorCandidates.isNotEmpty) {
+                        expected = PrimitiveNamedConstruction.positionalArrayContext(constructorCandidates, supplied.count, arguments.count)
+                    } else {
+                        // Bind sibling elements once against a unique declared Array
+                        // destination. Leave overload competition and existing arrays alone.
+                        let slot = PrimitiveNamedConstruction.positionalArrayContext(candidates, supplied.count, arguments.count)
+                        let scope = currentTypeResolver.declarationContext
+                        if (slot && slot.kind() == "generic-instance" && scope) {
+                            let array = (GenericInstanceSemanticType)slot
+                            let types = array.typeArguments()
+                            // String storage has a separate source-text-only call adapter;
+                            // declaration binding would also wrap native references.
+                            if (scope.isArrayDeclaration(array.declarationType.declarationIdentity) &&
+                                types.count == 1 && types.first.kind() == "user-class" &&
+                                ((UserClassSemanticType)types.first).declarationIdentity.name != "String") expected = slot
+                        }
+                    }
+                }
                 let operand = classExpression(argument, receiver, fields, argumentLocals, callables, expected)
                 arguments.add(operand)
                 if (constructorCandidates.isNotEmpty && !PrimitiveNullableLocalFlow.checkedStable(operand))
@@ -2093,11 +2116,6 @@ class {
                         arguments.map({ _.semanticType.value() }).join(",") + "); candidates=" + evidence.join(" | "))
                 }
             }
-            let candidates = callables.filter((candidate) =>
-                candidate.name == value.name &&
-                candidate.callableKind.value == "instance-method" && receiver &&
-                candidate.ownerType.value() == receiver.semanticType.value()
-            )
             if (receiver && candidates.isNotEmpty) {
                 return PrimitiveStringAdapter.call(value.name, candidates, receiver, arguments,
                     currentTypeResolver.declarationContext, callables, currentHierarchy,
