@@ -7,6 +7,27 @@ import flat/bound
 import flat/semantic/types
 
 testable class {
+    async test `named storage applies its generic type through receiver preserving calls`() {
+        let sources = ["class Base {}", "class A extends Base {}", "class B extends Base {}",
+            "class Stack<E> { public construct() {} public push(E item) -> E => item }",
+            "data class Context { visible Stack<Base> items; }",
+            "class Reader { public read() -> Context { return Context(items: Stack():push(A()):push(B())); } }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:stack:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("model", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let context = units.firstOrNull({ _.identity.name == "Context" })
+            Object storageSource = context.fieldUnits().first.semanticType
+            GenericInstanceSemanticType storage = (GenericInstanceSemanticType)storageSource
+            expect(storage.typeArguments().first.value()).toBe(units.firstOrNull({ _.identity.name == "Base" }).semanticType.value())
+        }
+    }
     async test `implicit data child forwards matching storage to an explicit data parent`() {
         let sources = ["data class Token extends Lexeme { visible Int type; }",
             "data class Lexeme { visible String value; visible Location location; public construct(String value, Location location) { this.value = value; this.location = location; } }",
