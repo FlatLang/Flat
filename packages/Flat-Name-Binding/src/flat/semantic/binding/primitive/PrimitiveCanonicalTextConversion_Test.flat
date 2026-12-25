@@ -69,13 +69,19 @@ testable class {
         let sources = [base, local, remote, reader]
         for (index in 0..2) {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
-            let root = units.firstOrNull({ _.identity.name == "Entry" }).functionUnits().firstOrNull({ _.name == "copy" })
+            let entry = units.firstOrNull({ _.identity.name == "Entry" })
+            if (!entry) throw Exception("Missing data root")
+            let root = entry.functionUnits().firstOrNull({ _.name == "copy" })
+            if (!root) throw Exception("Missing root copy")
             expect(root.abstractFunction).toBe(true)
             let parsed = units.firstOrNull({ _.identity.name == "Remote" })
+            if (!parsed) throw Exception("Missing Remote type")
             let hidden = parsed.fieldUnits().firstOrNull({ _.name == "enabled" })
+            if (!hidden) throw Exception("Missing enabled field")
             expect(hidden.initializer != null).toBe(true)
             for (unit in units.filter((item) => item.identity.name == "Remote" || item.identity.name == "Path")) {
                 let method = unit.functionUnits().firstOrNull({ _.name == "copy" })
+                if (!method) throw Exception("Missing leaf copy")
                 expect(method.dispatchIdentity).toBe(root.identity.value)
                 expect(method.statements().count).toBe(1)
             }
