@@ -39,7 +39,7 @@ class {
         responseMatcher(String) -> Bool = { true },
         responseMapper(String) -> String = { _ },
         String? invalidResponseMessage = null
-    ) -> String => null {
+    ) -> String {
         native_array native var Char[] data
         var String response
 

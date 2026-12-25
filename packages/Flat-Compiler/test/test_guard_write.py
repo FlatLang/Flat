@@ -156,6 +156,33 @@ BLOCK    }
                    support=model)
         self.check(main.replace('BLOCK', visit), support=model, expected='visit\n')
 
+    def test_prompt_result_receiver(self):
+        # Retain the published contract; replace terminal I/O with a deterministic answer.
+        path = CLI.parents[3] / 'Read-Line/src/flat/readline/ReadLine.flat'
+        header = 'public static async question(' + path.read_text().split(
+            'public static async question(', 1)[1].split('\n        native_array', 1)[0]
+        item = """package probe
+class Item {
+    public trim() -> Int => 7
+    HEADER
+        return responseMapper(value)
+    }
+}
+""".replace('HEADER', header.replace('String', 'Item'))
+        main = """package probe
+import static probe/Item
+class Main {
+    public static async main() {
+        let answer = question(Item()).trim()
+        external { console.log(#{answer}); }
+    }
+}
+"""
+        self.check(main, support=item, expected='7\n')
+        for result in ('Item?', 'Item => null'):
+            self.check(main, ('type.call-no-match', "No overload of 'trim'", (5, 22, 5, 38), (20, 26)),
+                       support=item.replace(') -> Item {', ') -> ' + result + ' {'))
+
     def test_class_callback_interpolation(self):
         source = '''package probe
 class Main {

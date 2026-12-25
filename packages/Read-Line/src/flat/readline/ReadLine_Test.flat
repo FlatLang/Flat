@@ -7,7 +7,7 @@ testable class {
         external js {
             const rl = require('readline');
             const original = rl.createInterface;
-            const answers = ['raw', 'bad', 'ok', 'bad', 'yes', 'bad', 'n'];
+            const answers = ['raw', '   ', '  custom.yml  ', 'bad', 'ok', 'bad', 'yes', 'bad', 'n'];
             const prompts = [];
             let closed = 0;
             rl.createInterface = () => {
@@ -24,6 +24,8 @@ testable class {
         try {
             let raw = ReadLine.question("raw")
             expect(raw).toBe("raw")
+            expect(ReadLine.question("empty").trim().orElse("test.yml")).toBe("test.yml")
+            expect(ReadLine.question("file").trim().orElse("test.yml")).toBe("custom.yml")
             let mapped = ReadLine.question("retry", { _ == "ok" }, { _.toUpperCase() }, null)
             expect(mapped).toBe("OK")
             let yes = ReadLine.boolQuestion("default")
@@ -33,7 +35,7 @@ testable class {
         } finally {
             external js {
                 rl.createInterface = original;
-                if (closed !== 7 || prompts.join(',') !== 'raw,retry,retry,default,default,custom,custom') {
+                if (closed !== 9 || prompts.join(',') !== 'raw,empty,file,retry,retry,default,default,custom,custom') {
                     throw Error('Unexpected prompt lifecycle: ' + prompts.join(','));
                 }
             }
