@@ -47,6 +47,43 @@ class SourceTextAddition(unittest.TestCase):
             self.check(source.replace('ARG', argument), self.deps, error=('type.call-no-match', 5, 9, 26, 41, 47))
 
 
+class NamedNullableText(unittest.TestCase):
+    check = test_structured_returns.StructuredReturns.check
+    deps = dict(String=STRING.replace("text", "data"), PlusOperator=PLUS[1], Git='''package probe
+class Git {
+    public construct(visible String cwd) {}
+    public async show(String? format = null, Bool noPatch = false, Bool: silent = false) -> Int {
+        let value = format ?: "none"
+        external { console.log(#{cwd.data}, #{value.data}, #{noPatch}, #{silent}); }
+        return 0
+    }
+}
+''')
+    source = '''package probe
+class Main {
+    public static async main() {
+        let git = Git("work dir")
+        let String subject = "%s"
+        git.show(ARGS)
+    }
+}
+'''
+
+    def test_named_async_slots(self):
+        for args, expected in [('format: "%s", noPatch: true, silent: true', '%s true true'),
+                               ('format: subject, noPatch: true, silent: true', '%s true true'),
+                               ('"%s", noPatch: true, silent: true', '%s true true'),
+                               ('silent: true, format: "%s"', '%s false true'),
+                               ('noPatch: true, silent: true', 'none true true')]:
+            with self.subTest(args=args):
+                self.check(self.source.replace('ARGS', args), self.deps, 'work dir ' + expected + '\n')
+
+    def test_invalid_format(self):
+        for first, end, stop in [('format: 1', 57, 40), ('format: git.cwd.data', 68, 44), ('pattern: "%s"', 61, 40)]:
+            source = self.source.replace('ARGS', first + ', noPatch: true, silent: true')
+            self.check(source, self.deps, error=('type.call-no-match', 6, 9, end, 24, stop))
+
+
 TIMED = '''package probe
 import flat/io/Console
 import flat/time/Timer

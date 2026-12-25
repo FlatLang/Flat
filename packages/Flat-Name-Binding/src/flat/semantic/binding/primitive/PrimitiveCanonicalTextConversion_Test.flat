@@ -8,6 +8,17 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `named instance text uses the nullable slot before retaining default inputs`() {
+        let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
+            defaultSource("flat", "Client", "class Client { public async show(String? format = null, Bool flag = false, Bool: silent = false) -> Int { return 1; } }"),
+            defaultSource("flat", "Main", "class Main { public async run(Client c) -> Int { c.show(format: \"%s\", flag: true, silent: true); return c.show(silent: true, format: \"%s\"); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let method = units.firstOrNull({ _.identity.name == "Main" }).functionUnits().firstOrNull({ _.name == "run" })
+            expect(method.statements().count).toBe(2)
+        }
+    }
+
     async test `unscoped adapter checks ordinary calls without inventing text storage`() {
         let sources = textSources("Int")
         let context = PrimitiveResolvedDeclarationContext(sources[1], sources)

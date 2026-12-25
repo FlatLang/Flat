@@ -2634,16 +2634,16 @@ class {
                         // parameter the input no longer carries literal allocation evidence.
                         var Int sourceIndex
                         for (inputSyntax in syntaxes) {
+                            var Int slot = sourceIndex
+                            if (sourceIndex >= value.argumentValues().count) {
+                                let suppliedName = value.namedArgumentValues()[sourceIndex - value.argumentValues().count].name
+                                slot = 0
+                                while (slot < named.count && named[slot] != suppliedName) slot++
+                                if (slot == named.count) throw Exception("Missing prevalidated named argument slot")
+                            }
                             var BoundExpression input
                             if (sourceIndex < callbacks.count && callbacks[sourceIndex]) input = callbacks[sourceIndex]
                             else if (inputSyntax.class.isOfType(PrimitiveArraySyntax.class)) {
-                                var Int slot = sourceIndex
-                                if (sourceIndex >= value.argumentValues().count) {
-                                    let suppliedName = value.namedArgumentValues()[sourceIndex - value.argumentValues().count].name
-                                    slot = 0
-                                    while (slot < named.count && named[slot] != suppliedName) slot++
-                                    if (slot == named.count) throw Exception("Missing prevalidated named argument slot")
-                                }
                                 try {
                                     input = namedArrayInput((PrimitiveArraySyntax)inputSyntax, candidate.parameterTypes()[slot],
                                         adaptationPass, receiver, fields, locals)
@@ -2651,7 +2651,16 @@ class {
                                     if (adaptationPass == 1 && !arrayFailure) arrayFailure = error
                                     break
                                 }
-                            } else input = expression(inputSyntax, receiver, fields, locals)
+                            } else {
+                                input = expression(inputSyntax, receiver, fields, locals)
+                                let required = candidate.parameterTypes()[slot]
+                                if (adaptationPass == 1 && required.kind() == "nullable" && input.semanticType.kind() == "string") {
+                                    try {
+                                        input = PrimitiveStringAdapter.storageText(inputSyntax, input, required,
+                                            declarationContext, constructors, typeHierarchy)
+                                    } catch (Exception error) { break }
+                                }
+                            }
                             sourceIndex++
                             let inputIdentity = SymbolIdentity(retainedIdentity.declaration, "argument", inputs.count)
                             let inputName = "defaultInput#{inputs.count}"
@@ -2712,7 +2721,10 @@ class {
                             !TypeConversions.classify(argument.semanticType,
                                 candidate.parameterTypes()[argumentIndex], hierarchy: typeHierarchy).applicable) {
                             try {
-                                argument = adaptText(argument, candidate.parameterTypes()[argumentIndex])
+                                let required = candidate.parameterTypes()[argumentIndex]
+                                argument = !omitted && required.kind() == "nullable" ?
+                                    PrimitiveStringAdapter.storageText(argumentSyntax, argument, required,
+                                        declarationContext, constructors, typeHierarchy) : adaptText(argument, required)
                             } catch (Exception error) {
                                 complete = false
                                 break
@@ -2746,7 +2758,7 @@ class {
                             if (omitted) {
                                 statements.add(BoundReturnStatement(value.range, checked.semanticType, invocation,
                                     TypeConversions.classify(checked.semanticType, checked.semanticType)))
-                                let functionType = FunctionSemanticType(inputTypes, checked.semanticType)
+                                let functionType = FunctionSemanticType(inputTypes, checked.semanticType, checked.target.asyncFunction)
                                 let lambda = BoundLambdaExpression(value.range, functionType, parameters,
                                     BoundReferenceExpression[], invocation, statements)
                                 calls.add(BoundFunctionInvocationExpression(value.range, lambda, functionType, inputs))
