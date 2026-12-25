@@ -2,7 +2,7 @@ package flat
 
 class {
     static String name = null
-    static String version = null
+    visible static String version = null
     static String description = null
     static String author = null
     static String license = null

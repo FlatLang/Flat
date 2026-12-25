@@ -770,6 +770,33 @@ class Main {
         self.check(unsafe, ('binding.constructor-before-base', 'uninitialized receiver',
                             (4, 31, 4, 38), (20, 21)), support=item)
 
+    def test_core_version_visibility(self):
+        app = (CLI.parents[3] / 'Flat-Core/src/flat/App.flat').read_text()
+        main = '''package probe
+import flat/App
+class Main {
+    visible String version = "local"
+    public static main() {
+        let value = EXPR
+        external { console.log(#{value}); }
+    }
+}
+'''
+        def check(expr, expected='', error=None, source=app):
+            self.check(main.replace('EXPR', expr), error, expected=expected, extra=[('App.flat', source)])
+
+        check('App.version', 'null\n')
+        check('"v#{App.version}"', 'vnull\n')
+        check('Main().version', 'local\n')
+        check('App.name', error=('binding.inaccessible-field', "Field 'name' is not visible", (6, 21, 6, 29), (23, 26)))
+        hidden = 'package flat\nclass App { private static String version = "secret" }'
+        check('"v#{App.version}"', error=('binding.inaccessible-field', "Field 'version' is not visible",
+                                         (6, 25, 6, 36), (23, 24)), source=hidden)
+        getter = 'package flat\nclass App { public static String version => "42" }'
+        check('"v#{App.version}"', 'v42\n', source=getter)
+        shadow = main.replace('let value = EXPR', 'let App = Main()\n        let value = "v#{App.version}"')
+        self.check(shadow, expected='vlocal\n', extra=[('App.flat', app)])
+
     def test_copy_receiver_and_source_order(self):
         source = '''package probe
 class Main {

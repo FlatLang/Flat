@@ -4,6 +4,10 @@ import flat/exception
 import flat/datastruct/list
 
 testable class {
+    test `application version is readable in display text`() {
+        let version = App.version
+        expect("v#{App.version}").toBe("v#version")
+    }
     test `filterNull preserves the list element type and order`() {
         let List<String?> values = ["first", null, "", "last"]
         let List<String?> kept = values.filterNull()
