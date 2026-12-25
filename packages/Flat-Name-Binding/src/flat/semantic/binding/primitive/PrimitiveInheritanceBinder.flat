@@ -301,17 +301,22 @@ class {
                 interfaces: interfaceSyntaxValues, declarationContext: context,
                 lookupRange: method.range
             )
+            var SemanticType? contractSelf = null
+            var SemanticType? childSelf = null
             let typeArguments = SemanticType[]
             if (contractParameters.isNotEmpty) {
                 if (genericStart < 0) throw Exception("Interface generic arguments are required")
                 let argumentNames = implementedName.substring(genericStart + 1, implementedName.count - 1)
+                let slots = PrimitiveClassParameters.bind(childSyntax, childType.declarationIdentity,
+                    context, availableConstructors, interfaces: interfaceSyntaxValues)
                 let arguments = PrimitiveStructuralTypeResolver(
                     callables: availableConstructors, receiverType: childType,
-                    classGenericParameters: PrimitiveClassParameters.bind(childSyntax, childType.declarationIdentity,
-                        context, availableConstructors, interfaces: interfaceSyntaxValues), interfaces: interfaceSyntaxValues,
+                    classGenericParameters: slots, interfaces: interfaceSyntaxValues,
                     declarationContext: context, lookupRange: childSyntax.range
                 ).resolve("#{syntax.name}<#{argumentNames}>")
                 let instance = (GenericInstanceSemanticType)arguments
+                contractSelf = instance
+                childSelf = PrimitiveClassParameters.selfType(childType, slots)
                 typeArguments.addAll(instance.typeArguments())
             }
             if (contractParameters.count != typeArguments.count) throw Exception("Interface generic arity mismatch")
@@ -337,7 +342,7 @@ class {
                 ).specializedParameterType(declaredMethod, index, expected)
                 if (function.parameterValues()[index].semanticType.value() != expected.value() &&
                     !sameSelfCallback(expected, function.parameterValues()[index].semanticType,
-                        syntax.name, childType.declarationIdentity.name)) {
+                        contractSelf, childSelf)) {
                     throw Exception("Invalid interface method '#{function.name}'")
                 }
                 index++
@@ -347,7 +352,8 @@ class {
         throw Exception("Child method '#{function.name}' must override a parent or interface method")
     }
 
-    sameSelfCallback(SemanticType expected, SemanticType actual, String contractName, String childName) -> Bool {
+    sameSelfCallback(SemanticType expected, SemanticType actual, SemanticType? contractSelf, SemanticType? childSelf) -> Bool {
+        if (!contractSelf || !childSelf) return false
         if (expected.kind() != "function" || actual.kind() != "function") return false
         let required = (FunctionSemanticType)expected
         let supplied = (FunctionSemanticType)actual
@@ -357,12 +363,9 @@ class {
         for (parameter in required.parameterTypes()) {
             let replacement = supplied.parameterTypes()[index++]
             if (parameter.value() == replacement.value()) continue
-            if (parameter.kind() != "generic-instance" || replacement.kind() != "generic-instance") return false
-            let parent = (GenericInstanceSemanticType)parameter
-            let child = (GenericInstanceSemanticType)replacement
-            if (parent.declarationType.declarationIdentity.name != contractName ||
-                child.declarationType.declarationIdentity.name != childName ||
-                parent.typeArguments().map({ _.value() }) != child.typeArguments().map({ _.value() })) return false
+            // Only the exact direct self input can change. The implemented edge
+            // can project several child slots into one nested trait argument.
+            if (parameter.value() != contractSelf.value() || replacement.value() != childSelf.value()) return false
         }
         return true
     }

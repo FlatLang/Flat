@@ -1072,6 +1072,23 @@ testable class {
         expect(rejected).toBe(true)
     }
 
+    async test `checks applied callback owners`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-owner"), "one")
+        let contractStream = Lexer().lex("trait Items<T> { public any(anyFunc(T x, Items<T> list) -> Bool) -> Bool }")
+        contractStream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(contractStream.consumeAll<Token>("data"), snapshot)
+        let sources = ["class Base {}", "class Pair<A,B> {}", "class Table<K,V> extends Base implements Items<Pair<K,V>> { public any(func(Pair<K,V> x, Table<K,V> map) -> Bool) -> Bool { return false; } }"]
+        let syntaxes = PrimitiveClassSyntax[]
+        for (source in sources) {
+            let input = Lexer().lex(source)
+            input.emit("start")
+            syntaxes.add(PrimitiveClassParser().parse(input.consumeAll<Token>("data"), snapshot, 100 + syntaxes.count * 100))
+        }
+        let units = PrimitiveClassPartitionBinder().bind(syntaxes, snapshot, interfaceSyntaxValues: [contract]).typeUnits()
+        let table = units.firstOrNull({ _.identity.name == "Table" })
+        expect(table.functionUnits().filter({ _.name == "any" }).count).toBe(1)
+    }
+
     test `preserves inheritance metadata`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:inheritance-interface-metadata"), "revision:one"

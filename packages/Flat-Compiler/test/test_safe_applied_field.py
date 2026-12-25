@@ -61,6 +61,13 @@ class SafeAppliedField(unittest.TestCase):
                     self.assertNotEqual(run.returncode, 0)
                     self.assertFalse(out.exists())
                     report = next(json.loads(line) for line in log.splitlines() if 'diagnostics.v1' in line)
+                    if error == 'Invalid interface method':
+                        self.assertFalse(report['complete'])
+                        self.assertEqual(report['records'], [])
+                        self.assertEqual(report['diagnosticCount'], 1)
+                        self.assertTrue(report['cleanupSettled'])
+                        self.assertTrue(report['terminalFailure'].endswith(": Invalid interface method 'any'"), report)
+                        continue
                     self.assertTrue(report['complete'])
                     record, = report['records']
                     self.assertEqual(record['code'], error)
@@ -524,3 +531,32 @@ class Main { public static main() {
                              ('set() {}', (1, 8, 13, 17)),
                              ('set(Int) {}', (1, 11, 13, 18))]:
             self.check(source.replace('HEADER', header), error='invalid-braced-member', line=3, span=span)
+
+    def test_applied_callback_self(self):
+        model = PAIR + '''
+trait Items<T> {
+    public any(anyFunc(T x, Int i, Items<T> list) -> Bool) => false { return false }
+}
+'''
+        source = '''package probe
+class Parent {}
+class Table<K,V> extends Parent implements Items<Pair<K,V>> {
+    public construct(visible Pair<K,V> item) {}
+    override public any(func(Pair<K,V> x, Int i, Table<K,V> map) -> Bool) => false {
+        return func(item, 1, this)
+    }
+}
+class Main { public static main() {
+    let table = Table<Bool,Int>(Pair<Bool,Int>(true, 41))
+    let found = table.any({ _x.value + _i == 42 })
+    external { console.log(#{found}); }
+} }
+'''
+        self.check(source, model, output='true\n')
+        # Keep the body independent of the mismatched slot so validation,
+        # rather than invocation of the callback, has to reject the override.
+        unused = source.replace('return func(item, 1, this)', 'return false').replace(
+            'table.any({ _x.value + _i == 42 })', 'false')
+        for wrong in ('Table<V,K> map', 'Table<K,K> map'):
+            self.check(unused.replace('Table<K,V> map', wrong), model, 'Invalid interface method')
+        self.check(unused.replace('Int i', 'Bool i'), model, 'Invalid interface method')
