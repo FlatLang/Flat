@@ -1061,9 +1061,10 @@ class {
                 TypeConversions.classify(receiver.semanticType, target.receiverType(), hierarchy: currentHierarchy),
                 suppressAwait: expressionCallback && value.suppressImplicitAwait
             )
-            if (!expressionCallback || value.chainNavigation) return producer
+            let callback = expressionCallback
+            if (!callback || value.chainNavigation) return producer
             return PrimitiveClassBinder.implicitFutureResult(value, producer, currentDeclarationContext,
-                callables, currentHierarchy, expressionCallback.asyncFunction)
+                callables, currentHierarchy, callback.asyncFunction)
         }
         if (syntax.class.isOfType(PrimitiveDeclarationValueSyntax.class)) {
             let value = (PrimitiveDeclarationValueSyntax)syntax

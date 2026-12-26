@@ -76,6 +76,57 @@ class FutureReceive(unittest.TestCase):
                                             check=True, capture_output=True, text=True, timeout=10)
                     self.assertEqual(result.stdout.splitlines(), expected or ['receive', 'get', 'tick'] * 2 + ['receive', '42 42 true'])
 
+    def test_callback_scope_self_host(self):
+        from test_array_signatures import BINDER
+        from test_structured_returns import StructuredReturns
+
+        source = BINDER.with_name('PrimitiveExpressionBinder.flat').read_text()
+        call = source.index('return PrimitiveClassBinder.implicitFutureResult(')
+        start = source.rindex('\n            )\n', 0, call)
+        body = source[start:source.index('\n        }', call)].split(')\n', 1)[1]
+        self.assertIn('PrimitiveClassBinder.implicitFutureResult(', body)
+        model = '''package probe
+class FunctionSemanticType { public construct(visible Bool asyncFunction) {} }
+class Member { public construct(visible Bool chainNavigation) {} }
+class PrimitiveClassBinder {
+    public static implicitFutureResult(Member value, Int producer, Int context, Int callables, Int hierarchy, Bool scope) -> Int {
+        return scope ? 7 : 3
+    }
+}
+'''
+        main = '''package probe
+class Binder {
+    var FunctionSemanticType? expressionCallback
+    public construct(FunctionSemanticType? contract) { expressionCallback = contract }
+    public clear() -> Int { expressionCallback = null; return 0 }
+    public check(Member value) -> Int {
+        let producer = 1
+        let currentDeclarationContext = 0
+        let callables = 0
+        let currentHierarchy = 0
+BODY
+    }
+}
+class Main {
+    public static main() {
+        let value = Member(false)
+        let absent = Binder(null).check(value)
+        let sync = Binder(FunctionSemanticType(false)).check(value)
+        let active = Binder(FunctionSemanticType(true))
+        let chain = active.check(Member(true))
+        let result = active.check(value)
+        external js { console.log(#{absent}, #{sync}, #{chain}, #{result}); }
+    }
+}
+'''
+        StructuredReturns.check(self, main.replace('BODY', body), dict(Model=model), '1 3 1 7\n')
+        # A preceding argument can invalidate a guard on the mutable field itself.
+        invalid = '''            if (!expressionCallback || value.chainNavigation) return producer
+            return PrimitiveClassBinder.implicitFutureResult(value, producer, currentDeclarationContext,
+                callables, clear(), expressionCallback.asyncFunction)'''
+        StructuredReturns.check(self, main.replace('BODY', invalid), dict(Model=model),
+                                error=('binding.unresolved-member', 13, 37, 69, 88, 91))
+
     def test_callback_receive(self):
         future = FUTURE.replace('    public async get()', '''    public same() -> Future<T> { external js { console.log('same'); } return this }
     public async get()''')
