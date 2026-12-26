@@ -2582,10 +2582,12 @@ class {
                     if (syntaxOwner && syntaxOwner.parentName) {
                         let local = propertyCandidates(access.memberName).filter((item) => matchesOwner(item, concrete.value()))
                         if (local.isNotEmpty) {
+                            // The outer presence guard does not narrow a captured nullable local.
+                            let PrimitiveResolvedDeclarationContext getterScope = scope
                             if (syntaxOwner.methodValues().any((method) => method.name == access.memberName &&
                                 method.propertyGetter && !method.staticMethod) && !PrimitiveAppliedProperty.canReadPrivate(
                                     concrete.declarationIdentity, boundType, scope) &&
-                                !local.any((item) => publicGetter(item, concrete, scope)))
+                                !local.any((item) => publicGetter(item, concrete, getterScope)))
                                 throw memberFailure(access, "binding.inaccessible-member", "Getter '#{access.memberName}' is not visible")
                             return PrimitiveStringAdapter.call(access.memberName, local, owner,
                                 BoundExpression[], scope, constructors, hierarchy, safeAccess: true, callRange: access.range)

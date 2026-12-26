@@ -175,6 +175,41 @@ class Main { public static main() {
         self.check(source.replace('let b =', 'Int b ='), contract,
                    'binding.local-initializer-type', (5, 22, 218, 224), line=40)
 
+    def test_safe_local_getter_self_host(self):
+        binder = (CLI.parents[3] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
+                  / 'PrimitiveClassBinder.flat').read_text()
+        start = binder.index('                let scope = declarationContext', binder.index('let applied = PrimitiveAppliedProperty.bind'))
+        block = binder[start:binder.index('                let properties = constructors.filter', start)]
+        model = '''package probe
+class UserClassSemanticType { public kind() => "user-class" public value() => 1 visible Int declarationIdentity = 1 }
+class Methods { public filter(func(Method item) -> Bool) => this public any(func(Method item) -> Bool) -> Bool => func(Method()) visible Bool isNotEmpty = true }
+class Method { visible String name = "read" visible Bool propertyGetter = true visible Bool staticMethod = false }
+class Owner { visible String? parentName = "Base" public methodValues() => Methods() }
+class PrimitiveResolvedDeclarationContext { public classFor(Int identity) -> Owner? => Owner() }
+class Access { visible String memberName = "read" visible Int range = 1 }
+class BoundExpression {}
+class PrimitiveAppliedProperty { public static canReadPrivate(Int id, Int bound, PrimitiveResolvedDeclarationContext c) => false }
+class PrimitiveStringAdapter { public static call(String name, Methods methods, Int owner, BoundExpression[] args, PrimitiveResolvedDeclarationContext c, Int constructors, PrimitiveResolvedDeclarationContext hierarchy, Bool safeAccess, Int callRange) => 42 }
+'''
+        source = '''package probe
+class Main {
+    var PrimitiveResolvedDeclarationContext? declarationContext = PrimitiveResolvedDeclarationContext()
+    var PrimitiveResolvedDeclarationContext? typeHierarchy = PrimitiveResolvedDeclarationContext()
+    var Int boundType
+    var Int constructors
+    propertyCandidates(String name) => Methods()
+    matchesOwner(Method item, Int id) => true
+    publicGetter(Method item, UserClassSemanticType concrete, PrimitiveResolvedDeclarationContext c) => true
+    memberFailure(Access a, String code, String message) => message
+    inheritedRead(Owner o, String name, Int owner, Int range, PrimitiveResolvedDeclarationContext scope, PrimitiveResolvedDeclarationContext hierarchy, Access a) -> Int? => null
+    public run(Access access, UserClassSemanticType ownerType, Int owner) -> Int {
+''' + block + '''        return 0
+    }
+    public static main() { let n = Main().run(Access(), UserClassSemanticType(), 1); external { console.log(#{n}); } }
+}
+'''
+        self.check(source, model, output='42\n')
+
     def test_safe_inherited_cursor(self):
         contract = '''package probe
 trait Cursor<E> { visible E stepNext visible E current => null }
