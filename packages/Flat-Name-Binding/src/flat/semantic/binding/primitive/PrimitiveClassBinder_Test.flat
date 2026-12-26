@@ -1137,6 +1137,27 @@ testable class {
         expect(rejected).toBe(true)
     }
 
+    async test `extra instance arguments report the full call range`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:instance-arity"), "one")
+        let calls = ["size(1)", "this.size(1)"]
+        for (call in calls) {
+            let source = "class Box { public size() -> Int { return 7; } public run() -> Int { return #call; } }"
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var Bool rejected = false
+            try { PrimitiveClassBinder().bind(syntax, snapshot) }
+            catch (PrimitiveContextBindingException error) {
+                let diagnostic = error.diagnostic
+                expect(diagnostic.code).toBe("type.call-no-match")
+                expect(diagnostic.range.start.column).toBe(source.indexOf(call) + 1)
+                expect(diagnostic.range.end.column).toBe(source.indexOf(call) + call.count + 1)
+                rejected = diagnostic.name.contains("No overload of 'size'")
+            }
+            expect(rejected).toBe(true)
+        }
+    }
+
     async test `instance label failure points to the unlabeled argument`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:instance-label"), "one")
         let stream = Lexer().lex("class Box { public read(Bool: silent = false) -> Bool { return silent; } public run(Box b) -> Bool { return b.read(true); } }")

@@ -204,3 +204,42 @@ class Main {
     public run() {''').replace('BODY', '''let result = show(42)
         external js { console.log(#{result}); }''')
         self.check(source, self.deps, '42\n')
+
+
+class InstanceArity(unittest.TestCase):
+    check = test_structured_returns.StructuredReturns.check
+    deps = {'Other': 'package probe\nclass Other {}\n'}
+    source = '''package probe
+class Main {
+    public static main() { Main().run() }
+    public size() -> Int => 7
+    public run() {
+        BODY
+    }
+}
+'''
+
+    def test_extra_argument(self):
+        for prefix in ('', 'let n = '):
+            for owner in ('', 'this.'):
+                with self.subTest(prefix=prefix, owner=owner):
+                    call = owner + 'size(1)'
+                    start = 9 + len(prefix)
+                    token = 35 if prefix else 32
+                    self.check(self.source.replace('BODY', prefix + call), self.deps,
+                               error=('type.call-no-match', 6, start, start + len(call), token,
+                                      token + (6 if owner else 4)))
+
+    def test_valid_targets(self):
+        body = 'let n = size(1)\n        external js { console.log(#{n}); }'
+        for declaration in ('public size(Int n) -> Int => n', 'public static size(Int n) -> Int => n'):
+            with self.subTest(declaration=declaration):
+                source = self.source.replace('public run()', declaration + '\n    public run()')
+                self.check(source.replace('BODY', body), self.deps, '1\n')
+        self.check(self.source.replace('BODY', body.replace('size(1)', 'size()')), self.deps, '7\n')
+
+    def test_local_shadow(self):
+        source = self.source.replace('Main().run()', 'Main().run((n) => n + 1)').replace(
+            'public run()', 'public run(size(Int) -> Int)')
+        self.check(source.replace('BODY', 'let n = size(1)\n        external js { console.log(#{n}); }'),
+                   self.deps, '2\n')

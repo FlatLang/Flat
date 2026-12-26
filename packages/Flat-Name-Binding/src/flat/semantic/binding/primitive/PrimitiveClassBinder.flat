@@ -4447,11 +4447,12 @@ class {
                 // Only report a checked miss after ordinary, adapted and native
                 // calls have had their turn. Unknown names are not overload sets.
                 if (instanceCandidates.isNotEmpty && !locals.any({ _.name == value.name }) &&
-                    supplied.any({ _.class.isOfType(PrimitiveArraySyntax.class) })) {
+                    (supplied.any({ _.class.isOfType(PrimitiveArraySyntax.class) }) ||
+                     instanceCandidates.all({ _.parameterTypes().count < supplied.count }))) {
                     let rejected = OverloadResolver.resolveChecked(value.name, instanceCandidates,
                         CallCheckResult[], value.range)
                     let diagnostic = rejected.diagnostic
-                    if (!diagnostic) throw Exception("Rejected implicit array call lacks a diagnostic")
+                    if (!diagnostic) throw Exception("Rejected implicit call lacks a diagnostic")
                     throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code,
                         diagnostic.message, SyntaxIslandIdentity(value.range.snapshot, "call",
                             value.range.startTokenIndex), value.range,

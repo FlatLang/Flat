@@ -457,8 +457,13 @@ class {
             if (checks.isEmpty && arrayFailure) throw arrayFailure
             let diagnostic = selected.diagnostic
             if (!diagnostic) throw Exception("Unresolved call '#name' lacks a diagnostic")
+            // Excess arguments implicate the call, not the receiver. Keep receiver
+            // diagnostics for missing members and unguarded nullable access.
+            let failureRange = memberCall && receiverType && receiverType.kind() != "nullable" &&
+                candidates.isNotEmpty && candidates.all({ _.parameterTypes().count < arguments.count }) ?
+                memberCall.range : diagnostic.range
             throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
-                SyntaxIslandIdentity(range.snapshot, "call", range.startTokenIndex), diagnostic.range,
+                SyntaxIslandIdentity(range.snapshot, "call", range.startTokenIndex), failureRange,
                 candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
         }
         return calls.firstOrNull({ _.target.identity.value == selected.selected.identity.value })
