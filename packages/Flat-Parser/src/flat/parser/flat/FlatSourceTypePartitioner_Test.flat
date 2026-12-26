@@ -94,20 +94,46 @@ testable class {
             let snapshot = SourceSnapshotIdentity(SourceIdentity(fileName), "one")
             let stream = Lexer().lex(source)
             stream.emit("start")
-            let part = FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot).first
-            // Keep the original header and nested declaration, skipping unrelated outer
-            // bodies (including assignment interpolations). Offset the retained suffix
-            // so its token indexes and lexer locations still address the actual file.
+            // This fixture needs the complete file to check partition offsets against
+            // the original significant token stream, not the shortened parser input.
+            let original = stream.consumeAll<Token>("data")
+            let part = FlatSourceTypePartitioner().partition(original, snapshot).first
             let tokens = part.tokenValues()
-            let startLine = fileName == "Future.flat" ? 51 : 102
-            let selected = tokens.filter((token) => token.location.lineNumber == 3 || token.location.lineNumber >= startLine)
+            let marker = "    public static class CompletableFuture<TType> extends Future<TType> {"
+            let position = source.indexOf(marker)
+            expect(position >= 0).toBe(true)
+            expect(source.lastIndexOf(marker)).toBe(position)
+            let startLine = source.substring(0, position).split("\n").count
+            // Keep the real owner through its opening brace and the entire nested
+            // suffix. Unrelated outer bodies include assignment interpolations.
+            var Int opening = 0
+            while (opening < tokens.count && tokens[opening].value != "{") opening++
+            expect(opening < tokens.count).toBe(true)
+            let suffix = tokens.filter({ _.location.lineNumber >= startLine })
+            expect(suffix.first.value).toBe("public")
+            let selected = Token[]:addAll(tokens.take(opening + 1)):addAll(suffix)
             let offset = part.startTokenIndex + tokens.count - selected.count
-            declarations.add(PrimitiveClassParser().parse(selected, snapshot, offset, "Future"))
+            let owner = PrimitiveClassParser().parse(selected, snapshot, offset, "Future")
+            expect(owner.nestedClasses().count).toBe(1)
+            let site = owner.nestedClasses().first.range
+            expect(site.snapshot).toBe(snapshot)
+            expect(site.start.lineNumber).toBe(startLine)
+            expect(site.start.column).toBe(5)
+            var Int significant = 0
+            var Int markerIndex = -1
+            for (token in original) {
+                if (token.type == Token.Type.WHITESPACE || token.type == Token.Type.COMMENT) continue
+                if (token.location.lineNumber == startLine && token.location.column == 5) {
+                    markerIndex = significant
+                }
+                significant++
+            }
+            expect(site.startTokenIndex).toBe(markerIndex)
+            expect(site.endTokenIndex).toBe(significant - 1)
+            declarations.add(owner)
         }
         let canonical = declarations.first.nestedClasses().first
         let overlay = declarations.last.nestedClasses().first
-        expect(canonical.range.start.lineNumber).toBe(51)
-        expect(overlay.range.start.lineNumber).toBe(102)
         let merged = declarations.first.mergedWith(declarations.last)
         expect(merged.nestedClasses().count).toBe(1)
         let child = merged.nestedClasses().first
