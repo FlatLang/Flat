@@ -686,6 +686,32 @@ testable class {
         expect(loop.advance().first.unitKind()).toBe("assignment")
     }
 
+    async test `foreach reads the guarded parameter before the loop back edge`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:foreach-entry"), "one")
+        let owner = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "function", 0), "function", "read")
+        let identity = SymbolIdentity(owner, "parameter", 0)
+        let array = ArraySemanticType(SemanticTypes.intType())
+        let values = LocalBinding("values", identity, NullableSemanticType(array))
+        let guards = ["values", "values != null"]
+        for (guard in guards) {
+            // One complete finite statement supplies the control parser's token slice.
+            let stream = Lexer().lex("if (" + guard + ") { for (item in values) { return item; } }")
+            stream.emit("start")
+            let syntax = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+            let statements = PrimitiveControlStatementBinder().bind(syntax, snapshot, [values]).statements()
+            Object first = statements.first
+            let branch = (BoundIfStatement)first
+            Object nested = branch.thenValues().first
+            let loop = (BoundForEachStatement)nested
+            Object storage = loop.initialization().first
+            let declaration = (BoundLocalDeclarationStatement)storage
+            let read = (BoundReferenceExpression)declaration.initializer
+            expect(read.symbolIdentity.value).toBe(identity.value)
+            expect(read.semanticType.value()).toBe(array.value())
+            expect(read.range.endTokenIndex).toBe(read.range.startTokenIndex + 1)
+        }
+    }
+
     test `binds collection foreach with stable element scope`() {
         let snapshot = SourceSnapshotIdentity(
             SourceIdentity("memory:primitive-collection-foreach-bind"), "revision:one"
