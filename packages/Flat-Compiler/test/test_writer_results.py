@@ -10,6 +10,54 @@ WRITER = PACKAGE.parent / 'Flat-ES6-Bound-Writer/src/flat/writer/es6/bound'
 
 
 class WriterResults(unittest.TestCase):
+    def test_cancelled_assembly_has_no_result(self):
+        from test_guard_write import GuardWrite
+
+        fixture = (WRITER / 'Es6FragmentAssembler_Test.flat').read_text()
+        block = fixture.split('let cancelled = Exception("controlled cancellation")\n', 1)[1].split('            stop++', 1)[0]
+        model = '''package probe
+class Exception {}
+class Es6AssemblyResult {}
+class Test<X> {
+    public construct(visible X data) {}
+    public toBe(X other) { external js { console.log(#{data} === #{other}); } }
+    public static expect<T>(T obj) -> Test<T> => Test<T>(obj)
+}
+class Es6FragmentAssembler {
+    public construct(Int size) {}
+    public assembleTypeSections(Int[] sections, String entry, checkpoint()) -> Es6AssemblyResult {
+        checkpoint()
+        checkpoint()
+        return Es6AssemblyResult()
+    }
+}
+'''
+        main = '''package probe
+class Main {
+    public static main() {
+        let section = 1
+        var Int stop = 1
+        while (stop <= 2) {
+            var Int visited
+            let cancelled = Exception()
+BLOCK
+            external js { console.log(#{visited}); }
+            stop++
+        }
+    }
+}
+'''.replace('BLOCK', block.replace('expect(', 'Test.expect('))
+        array = PACKAGE / 'test-fixtures/field-array-literal/Array.flat'
+        extra = [('Array.flat', array.read_text())]
+        GuardWrite.check(self, main, support=model, extra=extra, expected='true\ntrue\n1\ntrue\ntrue\n2\n')
+        declaration = 'var Es6AssemblyResult? result = null'
+        GuardWrite.check(self, main.replace(declaration, 'var Es6AssemblyResult result'),
+                         ('type.call-no-match', "'toBe'", (18, 13, 18, 32), (96, 102)), support=model, extra=extra)
+        partial = main.replace(declaration, 'var Es6AssemblyResult? result = Es6AssemblyResult()')
+        GuardWrite.check(self, partial, support=model, extra=extra, expected='true\nfalse\n1\ntrue\nfalse\n2\n')
+        GuardWrite.check(self, main.replace('throw cancelled', 'throw Exception()'), support=model, extra=extra,
+                         expected='false\ntrue\n1\nfalse\ntrue\n2\n')
+
     def test_assembly_payloads(self):
         from test_guard_write import GuardWrite
 

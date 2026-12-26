@@ -92,7 +92,7 @@ testable class {
             var Int visited
             let cancelled = Exception("controlled cancellation")
             var Exception caught
-            var Es6AssemblyResult result
+            var Es6AssemblyResult? result = null
             try {
                 result = Es6FragmentAssembler(1).assembleTypeSections([section], "E", checkpoint: {
                     visited++
