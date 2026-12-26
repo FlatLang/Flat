@@ -8,6 +8,30 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `safe inherited reads retain the applied declaring owner and nullable child`() {
+        let sources = [defaultSource("probe", "Base", "abstract class Base<A,B> { public construct(visible B payload) {} visible B stepNext => payload }"),
+            defaultSource("probe", "Middle", "abstract class Middle extends Base<Bool,Int> { public construct() => super(9) }"),
+            defaultSource("probe", "Empty", "class Empty extends Middle { public construct() => super() }"),
+            defaultSource("probe", "Reader", "class Reader { public read(Empty? x) -> Int? => x?.stepNext public field(Empty? x) -> Int? => x?.payload }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            Object statement = reader.functionUnits().firstOrNull({ _.name == "read" }).statements().first
+            Object expression = ((BoundReturnStatement)statement).value
+            let call = (BoundCallExpression)expression
+            expect(call.safeAccess).toBe(true)
+            expect(call.receiver.semanticType.kind()).toBe("nullable")
+            expect(call.target.returnType.value()).toBe("primitive:Int")
+            expect(call.target.ownerType.declarationIdentity.name).toBe("Base")
+            expect(call.semanticType.value()).toBe("nullable:primitive:Int")
+            Object read = reader.functionUnits().firstOrNull({ _.name == "field" }).statements().first
+            Object access = ((BoundReturnStatement)read).value
+            let member = (BoundMemberAccessExpression)access
+            expect(member.safeAccess).toBe(true)
+            expect(member.semanticType.value()).toBe("nullable:primitive:Int")
+        }
+    }
+
     async test `cascade awaits argument effects and preserves the receiver promise`() {
         let item = defaultSource("probe", "Item", "class Item { public save(Int n) {} public async work(Int n, Int offset = 0) -> Int => n }")
         let main = defaultSource("probe", "Main", "class Main { public async value() -> Int { return 7 } public async run() { Item():save(value()); Item():work(n: 1)$; } }")

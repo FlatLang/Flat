@@ -356,6 +356,10 @@ passes a distinct replacement so always choosing the fallback fails the identity
 check. Negative compilation cases require zero artifacts for reassignment after a
 guard, unguarded nullable dereference and nullable-to-nonnullable argument use.
 
+| Safe inherited read | Generated coverage (both input orders) |
+| --- | --- |
+| Concrete child of an applied base | `test_safe_inherited_cursor` and `test_safe_inherited_visibility_and_type` check nearest getters, aliases, fields, trait views, once-only evaluation, null lifting, visibility and incompatible destinations. |
+
 The safe-call fixture defaults `Item?` to null. Its `Rnull`, `RAPtrue`, `RAPfalse`
 trace checks receiver evaluation (`R`), argument effects (`A`), method entry (`P`)
 and the captured comparison result. It does not count closure allocations.

@@ -175,6 +175,69 @@ class Main { public static main() {
         self.check(source.replace('let b =', 'Int b ='), contract,
                    'binding.local-initializer-type', (5, 22, 218, 224), line=40)
 
+    def test_safe_inherited_cursor(self):
+        contract = '''package probe
+trait Cursor<E> { visible E stepNext visible E current => null }
+'''
+        source = '''package probe
+abstract class Base<A,B> {
+    public construct(visible B payload) {}
+    visible B stepNext => payload
+}
+abstract class Middle extends Base<Bool,Int> { public construct() => super(9) }
+class Empty extends Middle implements Cursor<Int> { public construct() => super() }
+class Main {
+    public static observe(Empty? value) -> Empty? { external { console.log('read'); } return value }
+    public static main() {
+        let Cursor<Int>? cursor = Empty()
+        let Cursor<Int>? missing = null
+        let Int? hit = observe(Empty())?.stepNext
+        let absent = observe(null)?.stepNext == null
+        let Int? via = cursor?.stepNext
+        let miss = missing?.stepNext == null
+        let fallback = cursor?.current == null
+        external { console.log(#{hit}, #{absent}, #{via}, #{miss}, #{fallback}); }
+    }
+}
+'''
+        getter = 'visible B stepNext => payload'
+        expected = 'read\nread\n9 true 9 true true\n'
+        self.check(source, contract, output=expected)
+        self.check(source.replace(getter, 'public B stepNext <=> payload'), contract, output=expected)
+        self.check(source.replace(getter, '').replace('visible B payload', 'visible B stepNext'),
+                   contract, output=expected)
+        self.check(source.replace(getter, "visible B stepNext { get { external { console.log('get'); } return payload; } }"),
+                   contract, output='read\nget\nread\nget\n9 true 9 true true\n')
+        shadow = source.replace('super(9) }', 'super(9)\n    override visible Int stepNext => 12\n}')
+        self.check(shadow, contract, output='read\nread\n12 true 12 true true\n')
+
+    def test_safe_inherited_visibility_and_type(self):
+        source = """package probe
+abstract class Base<A,B> {
+    public construct(visible B payload) {}
+    visible B stepNext => payload
+}
+abstract class Middle extends Base<Bool,Int> { public construct() => super(9) }
+class Empty extends Middle { public construct() => super() }
+class Main { public static main() {
+    let Empty? x = Empty()
+    let Int? hit = x?.stepNext
+    external { console.log(#{hit}); }
+} }
+"""
+        getter = 'visible B stepNext => payload'
+        self.check(source.replace('super() }', 'super()\n    override visible Int stepNext => 21\n}'),
+                   output='21\n')
+        self.check(source.replace(getter, 'visible B? stepNext => null'), output='null\n')
+        self.check(source.replace(getter, 'private B stepNext => payload'),
+                   error='binding.inaccessible-member', span=(20, 31, 83, 86), line=10)
+        self.check(source.replace(getter, '').replace('visible B payload', 'private B stepNext'),
+                   error='binding.inaccessible-field', span=(20, 31, 78, 81), line=10)
+        self.check(source.replace('Int? hit', 'Bool? hit'),
+                   error='binding.local-initializer-type', span=(5, 32, 78, 86), line=10)
+        self.check(source.replace('Int? hit', 'Int hit'),
+                   error='binding.local-initializer-type', span=(5, 30, 78, 85), line=10)
+
     def test_required_cursor_not_widened_by_override_stub(self):
         source = """package probe
 class Base<In,Out> implements Cursor<Out> { override visible Out stepNext => null }
