@@ -88,3 +88,31 @@ class PrivateConstructor(unittest.TestCase):
         let y = b.capacity
         external js { console.log(#{x}, #{y}); }''', '2 3\n')
         self.check(sources, 'let a = CompilerSourceReadSchedule(2, true)', site='Main.flat:4:17')
+
+    def test_access_guard(self):
+        # Preserve the real nullable declarations and the complete access decision.
+        path = ROOT.parent / 'Flat-Name-Binding/src/flat/semantic/binding/primitive/PrimitiveConstructorAccess.flat'
+        source = path.read_text()
+        guard = source[source.index('        let target = call.target'):source.index('        let range = call.range')]
+        support = '''class Identity { public construct(visible Int value) {} }
+class Owner { public construct(visible Identity declarationIdentity) {} }
+class Context {
+    public construct(visible Owner? lexicalType) {}
+    public classIdentity(Owner lexical) -> Identity => lexical.declarationIdentity
+}
+class Signature { public construct(visible Bool privateConstructor, visible Owner? ownerType) {} }
+class Call { public construct(visible Signature target) {} }
+class Exception { public construct(String message) {} }
+class Access {
+    public static check(Call call, Context? context, Owner? lexicalOwner) {
+''' + guard + '''        external js { console.log("denied"); }
+    }
+}'''
+        self.check(dict(Access=support), '''let owner = Owner(Identity(1))
+        let other = Owner(Identity(2))
+        let call = Call(Signature(true, owner))
+        Access.check(call, null, owner)
+        Access.check(call, Context(owner), other)
+        Access.check(call, Context(other), owner)
+        Access.check(call, null, null)
+        Access.check(Call(Signature(false, null)), null, null)''', 'denied\ndenied\n')
