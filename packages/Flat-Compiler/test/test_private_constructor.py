@@ -1,0 +1,89 @@
+"""Constructor access follows the selected declaration, not its overload set."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI = ROOT / 'dist/es6/index.js'
+BOX = '''class Box {
+    private construct(Int value) { external js { console.log("private"); } }
+    public construct(Bool flag) => this(7)
+    public static make() -> Box => Box(7)
+}'''
+
+
+class PrivateConstructor(unittest.TestCase):
+    def check(self, sources, body, output=None, error='binding.private-constructor', site=None):
+        sources = dict(sources, Main='class Main {\n    public static main() {\n        ' + body + '\n    }\n}')
+        with tempfile.TemporaryDirectory() as tmp:
+            files = []
+            for name, source in sources.items():
+                path = Path(tmp, name + '.flat')
+                path.write_text('package probe\n' + source + '\n')
+                files.append(path)
+            for i, order in enumerate((files, files[::-1])):
+                with self.subTest(body=body, first=order[0].name):
+                    out = Path(tmp, f'out{i}.js')
+                    result = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main', 'probe/Main',
+                                             '-o', out], cwd=tmp, capture_output=True, text=True, timeout=90)
+                    log = result.stdout + result.stderr
+                    if output is None:
+                        self.assertFalse(out.exists())
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(error, log, log[-800:])
+                        if site:
+                            self.assertIn(site, log)
+                    else:
+                        self.assertEqual(result.returncode, 0, log[-900:])
+                        subprocess.run(['node', '--check', out], check=True, timeout=15)
+                        run = subprocess.run(['node', '--unhandled-rejections=strict', out], cwd=tmp,
+                                             text=True, capture_output=True, timeout=15)
+                        self.assertEqual(run.returncode, 0, run.stderr)
+                        self.assertEqual(run.stdout, output)
+
+    def test_transfers_and_subclass(self):
+        child = 'class Child extends Box { public construct() => super(7) }'
+        self.check(dict(Box=BOX, Child=child), 'let a = Box.make()\n        let b = Box(true)\n        let c = Child()',
+                   'private\n' * 3)
+        child = child[:-1] + '\n    public static build() -> Box => Box(7)\n}'
+        self.check(dict(Box=BOX, Child=child), 'let a = Child.build()', site='Child.flat:3:37')
+
+    def test_no_accidental_default(self):
+        box = BOX.split('    public construct')[0] + '}'
+        self.check(dict(Box=box), 'let a = Box()', error='type.call-no-match')
+        self.check(dict(Box=box), 'let a = Box(7)', site='Main.flat:4:17')
+
+    def test_specialization(self):
+        box = 'class Box<T> { private construct(T value) {} public construct(Bool flag, Int n) {} }'
+        self.check(dict(Box=box), 'let a = Box<Int>(true, 2)', '')
+        for call in ('Box<Int>(7)', 'Box<Int>(value: 7)', 'Box(7)'):
+            self.check(dict(Box=box), 'let a = ' + call, site='Main.flat:4:17')
+
+    def test_storage(self):
+        sources = dict(Item='abstract data class Item {}', Remote='''data class Remote extends Item {
+    visible Bool flag
+    visible Int key
+    private construct(Int value, private Bool enabled = true) {
+        external js { console.log("parse"); }
+        flag = enabled
+        key = value
+    }
+    public static make() -> Remote => Remote(value: 7, enabled: true)
+}''')
+        self.check(sources, 'let a = Remote.make()\n        let b = Remote(true, 7)\n        let k = b.key\n        external js { console.log(#{k}); }', 'parse\n7\n')
+        for call in ('Remote(7, true)', 'Remote(value: 7, enabled: true)'):
+            self.check(sources, 'let a = ' + call, site='Main.flat:4:17')
+
+    def test_schedule(self):
+        # Slice the real declaration and factories; omit unrelated Future state and methods.
+        source = (ROOT / 'src/flat/compiler/CompilerSourceReadSchedule.flat').read_text()
+        schedule = (source[source.index('class CompilerSourceReadSchedule {'):source.index('    var Future')]
+                    + source[source.index('    private construct'):source.index('    protected claim')] + '}')
+        sources = dict(CompilerSourceReadSchedule=schedule)
+        self.check(sources, '''let a = CompilerSourceReadSchedule.forward(2)
+        let b = CompilerSourceReadSchedule.reverse(3)
+        let x = a.capacity
+        let y = b.capacity
+        external js { console.log(#{x}, #{y}); }''', '2 3\n')
+        self.check(sources, 'let a = CompilerSourceReadSchedule(2, true)', site='Main.flat:4:17')

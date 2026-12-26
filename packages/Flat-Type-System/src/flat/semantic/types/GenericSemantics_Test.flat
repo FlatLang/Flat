@@ -196,8 +196,10 @@ testable class {
         let signature = CallableSignature(fixture.symbolIdentity("Buffer", "constructor", 32),
             "Buffer", CallableKind("constructor"), [ArraySemanticType(parameter)], owner, owner,
             ownerGenericDeclaration: GenericDeclaration(owner.declarationIdentity, [parameter], owner),
-            externalName: "ExternalBuffer", lazySlots: [true])
+            externalName: "ExternalBuffer", lazySlots: [true], privateConstructor: true)
         let selected = signature.instantiateConstructor([SemanticTypes.intType()])
+        expect(selected.privateConstructor).toBe(true)
+        expect(selected.identity.value).toBe(signature.identity.value)
         expect(selected.externalName).toBe("ExternalBuffer")
         expect(selected.lazyAt(0)).toBe(true)
         expect(selected.asyncFunction).toBe(false)
@@ -205,6 +207,8 @@ testable class {
         let inferred = CallTypeChecker.check(signature, null,
             [ArraySemanticType(SemanticTypes.intType())], fixture.range())
         expect(inferred.valid).toBe(true)
+        expect(inferred.target.privateConstructor).toBe(true)
+        expect(inferred.target.identity.value).toBe(signature.identity.value)
         expect(inferred.target.externalName).toBe("ExternalBuffer")
     }
 

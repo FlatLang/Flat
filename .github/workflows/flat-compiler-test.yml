@@ -215,7 +215,7 @@ jobs:
           test_ignore_ranges.py test_indexer_selection.py test_inferred_static_import.py test_inherited_data.py
           test_interface_failure.py test_interpolated_constructor.py test_intrinsic_diagnostic.py test_method_bound.py test_named_collection.py
           test_named_delegation.py test_native_scope.py test_nullable_plus.py
-          test_parent_fields.py test_parent_reference.py test_parser_parent.py test_partial_return_if.py test_pattern_descriptor.py test_regex_literal.py test_required_code.py
+          test_parent_fields.py test_parent_reference.py test_parser_parent.py test_partial_return_if.py test_pattern_descriptor.py test_private_constructor.py test_regex_literal.py test_required_code.py
           test_return_this.py test_runtime_location.py test_safe_applied_field.py
           test_same_type.py test_scan_guards.py test_scoped_default.py test_selected_edge.py test_self_type.py test_stack_context.py
           test_source_text_addition.py test_statement_consumers.py test_static_property_default.py
