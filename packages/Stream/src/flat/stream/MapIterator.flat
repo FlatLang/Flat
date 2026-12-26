@@ -29,11 +29,19 @@ class<In, Out> extends StreamIterator<In, Out> {
         get {
             if (!hasNext) throw NoSuchElementException()
 
-            let value = next
-            iterator.stepNext
-            _current = value
+            // Upstream may consume an element and then throw from a peek callback.
+            let saved = cached
             cached = null
             ready = false
+            let input = iterator.stepNext
+            if (saved != null) {
+                _current = saved.value
+                return saved.value
+            }
+
+            let mapper = funcs[0]
+            let value = apply(mapper, input)
+            _current = value
             return value
         }
     }
