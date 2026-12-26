@@ -1,4 +1,5 @@
 """Root scopes terminate traversal; child scopes retain their actual parent."""
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -30,14 +31,23 @@ class NativeScope(unittest.TestCase):
                 with self.subTest(first=first.name, error=error):
                     out = first.with_suffix('.js')
                     run = subprocess.run(['node', CLI, first, second, '-target', 'es6', '-main', 'probe/Main', '-o', out], cwd=tmp, capture_output=True, text=True, timeout=60)
-                    log = (run.stdout + run.stderr)[-1300:]
                     if error:
                         self.assertNotEqual(run.returncode, 0)
-                        self.assertIn(error, log)
-                        self.assertIn('Scope.flat', log)
                         self.assertFalse(out.exists())
+                        report, = (json.loads(line) for line in run.stdout.splitlines()
+                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        self.assertTrue(report['cleanupSettled'], report)
+                        if report['complete']:
+                            diagnostics = [f"{record['code']}: {record['message']}"
+                                           for record in report['records']
+                                           if Path(record['source']).resolve() == model.resolve()]
+                            self.assertTrue(any(error in line for line in diagnostics), diagnostics)
+                        else:
+                            # Some binding failures are reported only as a terminal failure.
+                            self.assertIn(error, report['terminalFailure'])
+                            self.assertIn(model.name, report['terminalFailure'])
                     else:
-                        self.assertEqual(run.returncode, 0, log)
+                        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                         self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), expected)
 
     def test_optional_comment(self):
