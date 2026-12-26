@@ -28,6 +28,36 @@ testable class {
         return contexts
     }
 
+    async test `read-only property assignment retains member access identity`() {
+        let owners = ["b", "Box"]
+        for (owner in owners) {
+            let modifier = owner == "Box" ? "static " : ""
+            let sources = ["class Box { visible #{modifier}Int score { get { return 3 } } }",
+                "class Main { public static write(Box b) { #{owner}.score = 7 } }"]
+            let contexts = PrimitiveSourceBindingContext[]
+            for (source in sources) {
+                let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:readonly:#{contexts.count}"), "one")
+                let stream = Lexer().lex(source)
+                stream.emit("start")
+                let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+                contexts.add(PrimitiveSourceBindingContext("probe", snapshot, [syntax]))
+            }
+            Object statement = contexts.last.classValues().first.methodValues().first.statements().first
+            let expected = ((PrimitiveMemberAssignmentSyntax)statement).target.range
+            var PrimitiveContextBindingException failure
+            try { PrimitiveClassPartitionBinder().bindContexts(contexts) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            if (!failure) throw Exception("Accepted read-only assignment")
+            let diagnostic = failure.diagnostic
+            expect(diagnostic.code).toBe("binding.read-only-property")
+            expect(diagnostic.workIdentity.value).toBe(SyntaxIslandIdentity(expected.snapshot,
+                "member-access", expected.startTokenIndex).value)
+            expect(diagnostic.range.snapshot).toBe(expected.snapshot)
+            expect(diagnostic.range.startTokenIndex).toBe(expected.startTokenIndex)
+            expect(diagnostic.range.endTokenIndex).toBe(expected.endTokenIndex)
+        }
+    }
+
     async test `typed property write uses input rather than getter result`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:typed-write"), "one")
         let stream = Lexer().lex("class Box { Int stored; visible Bool ready { get { return stored > 0 } set(Int next) { stored = next } } public write() { this.ready = 2 } }")

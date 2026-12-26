@@ -52,10 +52,27 @@ class TypedProperty(unittest.TestCase):
                 self.assertTrue(report['cleanupSettled'] and report['complete'], report)
                 record, = report['records']
                 self.assertEqual(record['code'], error)
+                if error == 'binding.read-only-property':
+                    self.assertEqual(record['message'], "Cannot assign read-only property 'score'")
+                    self.assertEqual(report['diagnosticCount'], 1)
+                    self.assertFalse(report['cancelled'])
                 line, start, end, first, last = span
                 self.assertEqual(Path(record['source']).resolve(), (main if line == 5 else box).resolve())
                 self.assertEqual(record['range'], dict(startLine=line, startColumn=start, endLine=line,
                                                        endColumn=end, startTokenIndex=first, endTokenIndex=last))
+
+    def test_read_only_property(self):
+        for modifier, owner in (('', 'b'), ('static ', 'Box')):
+            model = 'package probe\nclass Box { visible ' + modifier + 'Int score { get { return 3 } } }'
+            self.check(f'let n = {owner}.score; external {{ console.log(#{{n}}); }}', model, expected='3\n')
+            span = (5, 9, 15 + len(owner), 17, 20)
+            self.check(f'{owner}.score = 7', model, 'binding.read-only-property', span)
+            self.check(f'{owner}.other = 7', model, 'binding.unresolved-member', span)
+            wrong = 'b' if modifier else 'Box'
+            self.check(f'{wrong}.score = 7', model, 'binding.unresolved-member',
+                       (5, 9, 15 + len(wrong), 17, 20))
+            storage = 'package probe\nclass Box { private var ' + modifier + 'Int score = 1 }'
+            self.check(f'{owner}.score = 7', storage, 'binding.inaccessible-field', span)
 
     def test_independent_types(self):
         self.check('let a = b.item; let x = Item(7); b.item = x; let c = b.item; '

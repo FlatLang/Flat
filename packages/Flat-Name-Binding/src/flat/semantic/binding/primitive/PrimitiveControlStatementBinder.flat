@@ -677,6 +677,12 @@ class {
                 } else {
                     targetObject = classExpression(value.target, receiver, fields, scopeLocals, callables)
                 }
+                // Plain writes have already tried the setter. A resolved getter is not storage.
+                if (value.assignmentOperator == "=" && !value.target.safeAccess &&
+                    targetObject.class.isOfType(BoundCallExpression.class)) {
+                    throw PrimitiveClassBinder.memberFailure(value.target, "binding.read-only-property",
+                        "Cannot assign read-only property '#{value.target.memberName}'")
+                }
                 if (!targetObject.class.isOfType(BoundMemberAccessExpression.class)) {
                     throw Exception("Member assignment requires a stored field")
                 }
