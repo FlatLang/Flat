@@ -1122,6 +1122,15 @@ class {
             callables, currentHierarchy, callRange: range))
     }
 
+    // A callback cannot rely on a presence check of a mutable resolver field.
+    hasLexicalStatic(String name, CallableSignature[] callables) -> Bool {
+        let owner = currentTypeResolver.receiverType
+        if (!owner) return false
+        let identity = owner.value()
+        return callables.any((candidate) => candidate.name == name &&
+            candidate.callableKind.value == "static-method" && candidate.ownerType.value() == identity)
+    }
+
     instanceCandidates(SemanticType owner, String name, CallableSignature[] callables) -> CallableSignature[] {
         if (owner.kind() == "generic-instance") return PrimitiveClassBinder.appliedInstanceCandidates(
             (GenericInstanceSemanticType)owner, name, callables, currentHierarchy, instanceLookup)
@@ -1980,11 +1989,8 @@ class {
             // A lexical static has no call receiver, but its operands still have
             // the enclosing instance. Dispatch before binding any operand: the
             // nested function fallback would otherwise bind them again unscoped.
-            if (receiver && currentTypeResolver && currentTypeResolver.receiverType &&
-                !locals.any({ _.name == value.name }) &&
-                callables.any((candidate) => candidate.name == value.name &&
-                    candidate.callableKind.value == "static-method" &&
-                    candidate.ownerType.value() == currentTypeResolver.receiverType.value()) &&
+            if (receiver && currentTypeResolver && !locals.any({ _.name == value.name }) &&
+                hasLexicalStatic(value.name, callables) &&
                 !callables.any((candidate) => candidate.name == value.name &&
                     candidate.callableKind.value == "constructor") &&
                 instanceCandidates(receiver.semanticType, value.name, callables).isEmpty) {
@@ -1992,8 +1998,7 @@ class {
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
             if (!receiver && currentTypeResolver && !locals.any({ _.name == value.name }) &&
-                (callables.any((candidate) => candidate.name == value.name && candidate.callableKind.value == "static-method" &&
-                    currentTypeResolver.receiverType && candidate.ownerType.value() == currentTypeResolver.receiverType.value()) ||
+                (hasLexicalStatic(value.name, callables) ||
                 PrimitiveExtensionCall.hasImplicitReceiver(value.name, locals, callables,
                     currentTypeResolver.declarationContext, currentTypeResolver.receiverType, currentHierarchy))) {
                 return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
@@ -2024,10 +2029,9 @@ class {
                 // optional instance signature, map labels before binding any
                 // inputs and let the scoped member binder retain source order.
                 if (receiver && currentTypeResolver.declarationContext &&
-                    callables.any((candidate) => candidate.name == value.name &&
-                        candidate.callableKind.value == "instance-method" &&
-                        candidate.optionalParameterCount > 0 &&
-                        candidate.ownerType.value() == receiver.semanticType.value())) {
+                    instanceCandidates(receiver.semanticType, value.name, callables).any({
+                        _.optionalParameterCount > 0
+                    })) {
                     let member = PrimitiveMemberCallSyntax(value.range,
                         PrimitiveReferenceSyntax(value.range, "this"), value.name,
                         value.argumentValues(), value.namedArgumentValues(),
