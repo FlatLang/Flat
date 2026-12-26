@@ -21,6 +21,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 ## Packages, imports and lookup
 
 - README: Explicit static imports
+- bind: primitive/PrimitiveClassPartitionBinder: bare generic static import selects the applied overload
 - Java: Import.decodeStatement
 - parse: FlatSyntaxMilestoneScanner: only a parsed alias suffix sets the import alias
 - parse: FlatSyntaxMilestoneScanner: missing or invalid import alias fails without publishing a plain import
@@ -245,6 +246,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitivePartitionCallbackBinder: map callback sees guarded fallback result from a promoted field
 - bind: primitive/PrimitiveClassPartitionBinder: explicit generic construction keeps a hole before the last label
 - node: Es6GenericExecution: named generic construction evaluates supplied arguments in source order
+- type: GenericSemantics: call inference projects applied arguments without losing their conversion rank
 - type: GenericSemantics: owner fallback lifts concrete results without changing open signatures
 - type: GenericSemantics: nullable substitution preserves an already nullable argument
 - type: GenericSemantics: owner evidence retention

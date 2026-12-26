@@ -3031,7 +3031,7 @@ class {
                             if (candidate.genericParameters().isNotEmpty) {
                                 let partial = GenericInference.inferPartial(GenericDeclaration(
                                     candidate.identity.declaration, candidate.genericParameters(), candidate.returnType
-                                ), formals, actuals, value.range)
+                                ), formals, actuals, value.range, typeHierarchy)
                                 if (!partial.inferred) throw Exception(partial.diagnostic.message)
                                 substitution = partial.substitution
                             }
@@ -3972,6 +3972,12 @@ class {
                 if (value.namedArgumentValues().isNotEmpty) throw Exception("Named arguments to applied instance methods require method argument binding")
                 return bindAppliedInstance(value, receiver, fields, locals)
             }
+            if (value.bareApplication && declarationContext && value.namedArgumentValues().isEmpty &&
+                declarationContext.visibleCandidates(value.typeName, value.range).isEmpty) {
+                let exported = importedCall(PrimitiveCallSyntax(value.range, value.typeName, value.argumentValues()),
+                    receiver, fields, locals, typeArguments)
+                if (exported) return exported
+            }
             let resolvedOwner = declarationContext ? declarationContext.resolve(value.typeName, value.range) : null
             // Resolve the complete generic spelling so constructor arguments use
             // the same identity contract as annotations (not scalar String).
@@ -4057,104 +4063,8 @@ class {
                     "type.call-no-match", "Local '#{value.name}' cannot accept named arguments",
                     SyntaxIslandIdentity(value.range.snapshot, "named-call", value.range.startTokenIndex), value.range))
             }
-            if (declarationContext && !locals.any({ _.name == value.name }) &&
-                !constructors.any((candidate) => candidate.name == value.name &&
-                    candidate.ownerType && boundType && candidate.ownerType.value() == boundType.value() &&
-                    (candidate.callableKind.value == "static-method" || candidate.callableKind.value == "instance-method"))) {
-                let imported = declarationContext.importedOwner(value.name, value.range, true)
-                var DeclarationIdentity[] owners = DeclarationIdentity[]
-                if (imported) owners.add(imported)
-                else owners = declarationContext.staticDefaultOwners(value.name, value.range)
-                if (owners.isNotEmpty) {
-                    var CallableSignature[] candidates = constructors.filter((candidate) => candidate.name == value.name &&
-                        candidate.callableKind.value == "static-method" &&
-                        owners.any({ _.value == candidate.ownerType.declarationIdentity.value }))
-                    if (imported) {
-                        // Visibility belongs to the declaration, not the entire overload set.
-                        let importedClass = declarationContext.classFor(imported)
-                        if (!importedClass) throw Exception("Validated static import requires an admitted class")
-                        let methods = importedClass.methodValues()
-                        candidates = candidates.filter((candidate) => methods.any((method) =>
-                            method.publicMethod && method.staticMethod && method.name == value.name &&
-                            method.range.snapshot.value == candidate.identity.declaration.syntaxIdentity.snapshot.value &&
-                            method.range.startTokenIndex == candidate.identity.declaration.syntaxIdentity.ordinal))
-                    }
-                    if (value.namedArgumentValues().isNotEmpty) {
-                        return bindNamedStaticDefault(value, candidates, receiver, fields, locals, imported: imported)
-                    }
-                    let checks = CallCheckResult[]
-                    let calls = BoundCallExpression[]
-                    for (candidate in candidates) {
-                        if (!callbackArgumentShape(candidate, value.argumentValues())) continue
-                        try {
-                            let arguments = BoundExpression[]
-                            let formals = SemanticType[]
-                            let actuals = SemanticType[]
-                            var Int index
-                            for (argument in value.argumentValues()) {
-                                if (argument.class.isOfType(PrimitiveLambdaSyntax.class)) arguments.add(null)
-                                else {
-                                    let formal = candidate.parameterTypes()[index]
-                                    let bound = PrimitiveStringAdapter.storageText(argument,
-                                        expression(argument, receiver, fields, locals), formal,
-                                        declarationContext, constructors, typeHierarchy)
-                                    arguments.add(bound)
-                                    formals.add(formal)
-                                    actuals.add(bound.semanticType)
-                                }
-                                index++
-                            }
-                            var GenericSubstitution substitution = GenericSubstitution(GenericParameterSemanticType[], SemanticType[])
-                            if (candidate.genericParameters().isNotEmpty) {
-                                let partial = GenericInference.inferPartial(GenericDeclaration(
-                                    candidate.identity.declaration, candidate.genericParameters(), candidate.returnType
-                                ), formals, actuals, value.range)
-                                if (!partial.inferred) throw Exception(partial.diagnostic.message)
-                                substitution = partial.substitution
-                            }
-                            index = 0
-                            for (argument in value.argumentValues()) {
-                                if (arguments[index] == null) {
-                                    let context = substitution.apply(candidate.parameterTypes()[index])
-                                    if (context.kind() != "function") throw Exception("Callback requires a function contract")
-                                    let scoped = LocalBinding[]:addAll(locals)
-                                    if (receiver) scoped.add(LocalBinding("this", receiver.symbolIdentity, receiver.semanticType))
-                                    let callback = bindCallback((PrimitiveLambdaSyntax)argument,
-                                        (FunctionSemanticType)context, scoped, constructors, typeHierarchy,
-                                        originalContract: callbackDeclaration(candidate, index), fields: fields)
-                                    arguments[index] = callback.requireExpression()
-                                }
-                                index++
-                            }
-                            let checked = CallTypeChecker.check(candidate, null,
-                                arguments.map({ _.semanticType }), value.range, typeHierarchy)
-                            if (checked.valid) {
-                                checks.add(checked)
-                                calls.add(BoundCallExpression(value.range, checked.semanticType, checked.target,
-                                    arguments, checked.argumentConversions()))
-                            }
-                        } catch (Exception error) {
-                            if (error.class.isOfType(PrimitivePendingImport.class)) throw error
-                            // A failed contextual candidate does not admit unrelated owners.
-                        }
-                    }
-                    let resolution = OverloadResolver.resolveChecked(value.name, candidates, checks, value.range)
-                    if (resolution.diagnostic) {
-                        let diagnostic = resolution.diagnostic
-                        throw PrimitiveContextBindingException(BindingDiagnostic(
-                            diagnostic.code, diagnostic.message,
-                            SyntaxIslandIdentity(value.range.snapshot, "static-default-call", value.range.startTokenIndex),
-                            diagnostic.range,
-                            candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })
-                        ))
-                    }
-                    let selected = selectedStatic(resolution, imported)
-                    let identity = selected.identity.value
-                    let invocation = calls.firstOrNull({ _.target.identity.value == identity })
-                    if (!invocation) throw Exception("Resolved static call has no bound invocation")
-                    return invocation
-                }
-            }
+            let exported = importedCall(value, receiver, fields, locals, String[])
+            if (exported) return exported
             // A sibling extension is published as a static method. Bind its leading
             // receiver before mapping the original positional and named arguments.
             if (!receiver && boundType && declarationContext?.lexicalType?.extensionModifierRange &&
@@ -5763,6 +5673,113 @@ class {
         throw Exception("Resolved named static call has no bound invocation")
     }
 
+    // Bare generic applications share ordinary static-import precedence. Apply
+    // explicit arguments per candidate before checking its operands and constraints.
+    importedCall(PrimitiveCallSyntax value, BoundReferenceExpression? receiver, BoundFieldUnit[] fields,
+        LocalBinding[] locals, String[] explicitNames) -> BoundExpression? => null {
+        if (declarationContext && !locals.any({ _.name == value.name }) &&
+            !constructors.any((candidate) => candidate.name == value.name &&
+                candidate.ownerType && boundType && candidate.ownerType.value() == boundType.value() &&
+                (candidate.callableKind.value == "static-method" || candidate.callableKind.value == "instance-method"))) {
+            let imported = declarationContext.importedOwner(value.name, value.range, true)
+            var DeclarationIdentity[] owners = DeclarationIdentity[]
+            if (imported) owners.add(imported)
+            else owners = declarationContext.staticDefaultOwners(value.name, value.range)
+            if (owners.isNotEmpty) {
+                var CallableSignature[] candidates = constructors.filter((candidate) => candidate.name == value.name &&
+                    candidate.callableKind.value == "static-method" &&
+                    owners.any({ _.value == candidate.ownerType.declarationIdentity.value }))
+                if (imported) {
+                    // Visibility belongs to the declaration, not the entire overload set.
+                    let importedClass = declarationContext.classFor(imported)
+                    if (!importedClass) throw Exception("Validated static import requires an admitted class")
+                    let methods = importedClass.methodValues()
+                    candidates = candidates.filter((candidate) => methods.any((method) =>
+                        method.publicMethod && method.staticMethod && method.name == value.name &&
+                        method.range.snapshot.value == candidate.identity.declaration.syntaxIdentity.snapshot.value &&
+                        method.range.startTokenIndex == candidate.identity.declaration.syntaxIdentity.ordinal))
+                }
+                if (value.namedArgumentValues().isNotEmpty) {
+                    return bindNamedStaticDefault(value, candidates, receiver, fields, locals, imported: imported)
+                }
+                let checks = CallCheckResult[]
+                let calls = BoundCallExpression[]
+                let types = explicitNames.map({ typeOf(_) })
+                for (declaration in candidates) {
+                    if (!callbackArgumentShape(declaration, value.argumentValues())) continue
+                    try {
+                        let candidate = types.isEmpty ? declaration : appliedMethod(declaration, types)
+                        let arguments = BoundExpression[]
+                        let formals = SemanticType[]
+                        let actuals = SemanticType[]
+                        var Int index
+                        for (argument in value.argumentValues()) {
+                            if (argument.class.isOfType(PrimitiveLambdaSyntax.class)) arguments.add(null)
+                            else {
+                                let formal = candidate.parameterTypes()[index]
+                                let bound = PrimitiveStringAdapter.storageText(argument,
+                                    expression(argument, receiver, fields, locals), formal,
+                                    declarationContext, constructors, typeHierarchy)
+                                arguments.add(bound)
+                                formals.add(formal)
+                                actuals.add(bound.semanticType)
+                            }
+                            index++
+                        }
+                        var GenericSubstitution substitution = GenericSubstitution(GenericParameterSemanticType[], SemanticType[])
+                        if (candidate.genericParameters().isNotEmpty) {
+                            let partial = GenericInference.inferPartial(GenericDeclaration(
+                                candidate.identity.declaration, candidate.genericParameters(), candidate.returnType
+                            ), formals, actuals, value.range, typeHierarchy)
+                            if (!partial.inferred) throw Exception(partial.diagnostic.message)
+                            substitution = partial.substitution
+                        }
+                        index = 0
+                        for (argument in value.argumentValues()) {
+                            if (arguments[index] == null) {
+                                let context = substitution.apply(candidate.parameterTypes()[index])
+                                if (context.kind() != "function") throw Exception("Callback requires a function contract")
+                                let scoped = LocalBinding[]:addAll(locals)
+                                if (receiver) scoped.add(LocalBinding("this", receiver.symbolIdentity, receiver.semanticType))
+                                let callback = bindCallback((PrimitiveLambdaSyntax)argument,
+                                    (FunctionSemanticType)context, scoped, constructors, typeHierarchy,
+                                    originalContract: callbackDeclaration(candidate, index), fields: fields)
+                                arguments[index] = callback.requireExpression()
+                            }
+                            index++
+                        }
+                        let checked = CallTypeChecker.check(candidate, null,
+                            arguments.map({ _.semanticType }), value.range, typeHierarchy)
+                        if (checked.valid) {
+                            checks.add(checked)
+                            calls.add(BoundCallExpression(value.range, checked.semanticType, checked.target,
+                                arguments, checked.argumentConversions()))
+                        }
+                    } catch (Exception error) {
+                        if (error.class.isOfType(PrimitivePendingImport.class)) throw error
+                        // A failed contextual candidate does not admit unrelated owners.
+                    }
+                }
+                let resolution = OverloadResolver.resolveChecked(value.name, candidates, checks, value.range)
+                if (resolution.diagnostic) {
+                    let diagnostic = resolution.diagnostic
+                    throw PrimitiveContextBindingException(BindingDiagnostic(
+                        diagnostic.code, diagnostic.message,
+                        SyntaxIslandIdentity(value.range.snapshot, "static-default-call", value.range.startTokenIndex),
+                        diagnostic.range,
+                        candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })
+                    ))
+                }
+                let selected = selectedStatic(resolution, imported)
+                let identity = selected.identity.value
+                let invocation = calls.firstOrNull({ _.target.identity.value == identity })
+                if (!invocation) throw Exception("Resolved static call has no bound invocation")
+                return invocation
+            }
+        }
+        return null
+    }
+
     appliedMethod(CallableSignature candidate, SemanticType[] types) -> CallableSignature {
         if (candidate.genericParameters().count != types.count) throw Exception("Explicit method type argument count mismatch")
         let parameters = candidate.genericParameters()
@@ -6051,7 +6068,7 @@ class {
                 if (candidate.genericParameters().isNotEmpty) {
                     let partial = GenericInference.inferPartial(GenericDeclaration(
                         candidate.identity.declaration, candidate.genericParameters(), candidate.returnType
-                    ), formals, actuals, value.range)
+                    ), formals, actuals, value.range, typeHierarchy)
                     if (!partial.inferred) throw Exception(partial.diagnostic.message)
                     substitution = partial.substitution
                 }

@@ -5301,6 +5301,34 @@ testable class {
         }
     }
 
+    async test `bare generic static import selects the applied overload`() {
+        let contexts = PrimitiveSourceBindingContext[]
+        let sources = [
+            "class Consumer { public static run(Int n) -> Int { return select<Int>(n); } }",
+            "class Tools { public static select<T>(T value) -> T { return value; } public static select(Int value) -> Bool { return false; } }"
+        ]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-import:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let imports = PrimitiveBindingImport[]
+            if (contexts.isEmpty) imports.add(PrimitiveBindingImport("flat/Tools", syntax.range, staticImport: true))
+            contexts.add(PrimitiveSourceBindingContext("flat", snapshot, [syntax], importValues: imports))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Consumer" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+            Object statement = method.statements().first
+            let returned = (BoundReturnStatement)statement
+            Object result = returned.value
+            let call = (BoundCallExpression)result
+            expect(call.target.name).toBe("select")
+            expect(call.semanticType.value()).toBe("primitive:Int")
+        }
+    }
+
     async test `named static import callback captures the implicit instance method`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

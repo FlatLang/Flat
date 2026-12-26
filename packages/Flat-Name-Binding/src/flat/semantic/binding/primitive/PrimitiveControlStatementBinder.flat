@@ -1208,6 +1208,16 @@ class {
             return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                 currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
         }
+        if (syntax.class.isOfType(PrimitiveConstructionSyntax.class) && currentTypeResolver?.declarationContext) {
+            let application = (PrimitiveConstructionSyntax)syntax
+            let scope = currentTypeResolver.declarationContext
+            if (application.bareApplication && application.namedArgumentValues().isEmpty &&
+                !locals.any({ _.name == application.typeName }) &&
+                scope.visibleCandidates(application.typeName, application.range).isEmpty &&
+                (scope.hasStaticImports() || scope.staticDefaultOwners(application.typeName, application.range).isNotEmpty))
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
+                    currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
+        }
         if (receiver && syntax.class.isOfType(PrimitiveConstructionSyntax.class)) {
             let application = (PrimitiveConstructionSyntax)syntax
             if (application.bareApplication && callables.any((candidate) => candidate.name == application.typeName &&

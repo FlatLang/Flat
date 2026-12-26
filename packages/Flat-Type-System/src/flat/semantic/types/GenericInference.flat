@@ -8,9 +8,10 @@ class {
         GenericDeclaration declaration,
         SemanticType[] formalTypes,
         SemanticType[] actualTypes,
-        SourceRange range
+        SourceRange range,
+        TypeHierarchyComponent? hierarchy = null
     ) -> GenericInferenceResult {
-        return inferEvidence(declaration, formalTypes, actualTypes, range, null, false)
+        return inferEvidence(declaration, formalTypes, actualTypes, range, hierarchy, false)
     }
 
     public static infer(
@@ -45,7 +46,19 @@ class {
         }
         var Int index
         while (index < formalTypes.count) {
-            if (!unify(formalTypes[index], actualTypes[index], parameters, inferred, resolved)) {
+            let formal = formalTypes[index]
+            var SemanticType actual = actualTypes[index]
+            // Only project a top-level argument. Nested application arguments stay
+            // invariant; the final call check still ranks the original operand.
+            if (hierarchy && formal.kind() == "generic-instance" && actual.kind() == "generic-instance") {
+                let target = (GenericInstanceSemanticType)formal
+                let source = (GenericInstanceSemanticType)actual
+                if (source.declarationType.value() != target.declarationType.value()) {
+                    actual = projectedArgument(source, target.declarationType, hierarchy)
+                    if (!actual || actual.kind() == "error") return failed("type.generic-inference", "Cannot infer generic arguments", range)
+                }
+            }
+            if (!unify(formal, actual, parameters, inferred, resolved)) {
                 return failed("type.generic-inference", "Cannot infer generic arguments", range)
             }
             index++
@@ -72,6 +85,22 @@ class {
             index++
         }
         return GenericInferenceResult(substitution)
+    }
+
+    // Sealed inheritance edges are acyclic. A diamond must agree on one
+    // application; never infer from whichever parent happens to be first.
+    static projectedArgument(GenericInstanceSemanticType source, UserClassSemanticType target,
+        TypeHierarchyComponent hierarchy) -> SemanticType? => null {
+        if (source.declarationType.value() == target.value()) return source
+        var SemanticType? found = null
+        for (parent in hierarchy.appliedParents(source)) {
+            let matchType = projectedArgument((GenericInstanceSemanticType)parent, target, hierarchy)
+            if (!matchType) continue
+            if (matchType.kind() == "error" || (found && found.value() != matchType.value()))
+                return SemanticTypes.errorType()
+            found = matchType
+        }
+        return found
     }
 
     static unify(

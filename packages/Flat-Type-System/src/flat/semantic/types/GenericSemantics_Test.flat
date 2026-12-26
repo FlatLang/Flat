@@ -287,6 +287,34 @@ testable class {
         expect(missing.diagnostic.range).toBe(range)
     }
 
+    test `call inference projects applied arguments without losing their conversion rank`() {
+        let fixture = TypeSystem_TestFixture()
+        let base = fixture.userType("List", 101)
+        let child = fixture.userType("Items", 102)
+        let element = GenericParameterSemanticType(child.declarationIdentity, "E", 0)
+        let hierarchy = TypeHierarchyComponent()
+        hierarchy.add(TypeHierarchyDeclaration(base, "class", UserClassSemanticType[],
+            genericParameters: [GenericParameterSemanticType(base.declarationIdentity, "T", 0)]))
+        hierarchy.add(TypeHierarchyDeclaration(child, "class", [base], genericParameters: [element],
+            genericParents: [GenericInstanceSemanticType(base, [ArraySemanticType(element)])]))
+        hierarchy.seal()
+        let source = GenericInstanceSemanticType(child, [SemanticTypes.intType()])
+        let identity = fixture.functionIdentity("combine", 103)
+        let input = GenericParameterSemanticType(identity, "U", 0)
+        let formal = GenericInstanceSemanticType(base, [input])
+        let declaration = GenericDeclaration(identity, [input], input)
+        let range = fixture.range()
+        expect(GenericInference.infer(declaration, [formal], [source], range).inferred).toBe(false)
+        let result = GenericInference.infer(declaration, [formal], [source], range, hierarchy)
+        expect(result.inferred).toBe(true)
+        let inferred = result.substitution.apply(input)
+        expect(inferred.value()).toBe(ArraySemanticType(SemanticTypes.intType()).value())
+        expect(GenericInference.infer(declaration, [formal, input], [source, SemanticTypes.boolType()],
+            range, hierarchy).inferred).toBe(false)
+        let conversion = TypeConversions.classify(source, result.substitution.apply(formal), hierarchy: hierarchy)
+        expect(conversion.conversionKind).toBe("reference-upcast")
+    }
+
     test `partial inference preserves unresolved callback result`() {
         let fixture = TypeSystem_TestFixture()
         let identity = fixture.functionIdentity("map", 30)
