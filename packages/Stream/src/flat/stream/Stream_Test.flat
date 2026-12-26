@@ -488,6 +488,193 @@ testable class {
         expect(result).toBe("three")
     }
 
+    test `required steps through Iterator preserve zero and false observations after exhaustion`() {
+        let numbers = [1, 0]
+        let flags = [true, false]
+        let Iterator<Int> zeros = numbers.stream().skip(1).unique().iterator
+        let Iterator<Bool> falses = flags.stream().filterNot({ _ }).filter({ !_ }).iterator
+        expect(zeros.current).toBe(null)
+        expect(falses.current).toBe(null)
+        let Int zero = zeros.stepNext
+        let Bool flag = falses.stepNext
+        expect(zero).toBe(0)
+        expect(flag).toBe(false)
+        expect(zeros.next).toBe(null)
+        expect(falses.next).toBe(null)
+        var Bool threw = false
+        try { falses.stepNext }
+        catch (NoSuchElementException error) { threw = true }
+        expect(threw).toBe(true)
+        expect(zeros.current).toBe(0)
+        expect(falses.current).toBe(false)
+    }
+
+    test `unique probes reserve one unseen value without stepping it`() {
+        let values = [0, 0, 2, 2]
+        let source = values.iterator
+        let iter = UniqueIterator<Int>(source)
+        expect(iter.hasNext).toBe(true)
+        expect(iter.hasNext).toBe(true)
+        expect(iter.next).toBe(0)
+        expect(source.next).toBe(0)
+        expect(iter.stepNext).toBe(0)
+        expect(iter.stepNext).toBe(2)
+        var Bool threw = false
+        try { iter.stepNext }
+        catch (NoSuchElementException error) { threw = true }
+        expect(threw).toBe(true)
+        expect(iter.current).toBe(2)
+    }
+
+    test `unique direct next skips previously stepped duplicates`() {
+        let values = ["a", "a", "b", "a"]
+        let iter = values.stream().unique().iterator
+        expect(iter.stepNext).toBe("a")
+        expect(iter.next).toBe("b")
+        expect(iter.next).toBe("b")
+        expect(iter.stepNext).toBe("b")
+        expect(iter.next).toBe(null)
+        expect(iter.current).toBe("b")
+    }
+
+    test `filter probes evaluate each candidate once and keep accepted input pending`() {
+        let values = [1, 0, 3]
+        let checked = Int[]
+        let stepped = Int[]
+        let iter = values.stream().peek({ stepped.add(_) }).filter({
+            checked.add(_x)
+            return _x == 0
+        }).take(1).iterator
+        expect(checked.count).toBe(0)
+        expect(iter.next).toBe(0)
+        expect(iter.hasNext).toBe(true)
+        expect(iter.next).toBe(0)
+        expect(checked).toBe([1, 0])
+        expect(stepped).toBe([1])
+        expect(iter.stepNext).toBe(0)
+        expect(iter.hasNext).toBe(false)
+        expect(checked).toBe([1, 0])
+        expect(stepped).toBe([1, 0])
+    }
+
+    test `filter direct steps reject both prefix and trailing entries`() {
+        let values = ["no", "yes", "no"]
+        let iter = values.stream().filter({ _ == "yes" }).iterator
+        expect(iter.stepNext).toBe("yes")
+        var Bool threw = false
+        try { iter.stepNext }
+        catch (NoSuchElementException error) { threw = true }
+        expect(threw).toBe(true)
+        expect(iter.current).toBe("yes")
+    }
+
+    test `filterNot direct steps retain false and run predicates once`() {
+        let values = [true, false, true, false]
+        let checked = Bool[]
+        let iter = values.stream().filterNot({
+            checked.add(_x)
+            return _x
+        }).iterator
+        expect(iter.stepNext).toBe(false)
+        expect(iter.next).toBe(false)
+        expect(iter.hasNext).toBe(true)
+        expect(iter.stepNext).toBe(false)
+        expect(checked).toBe(values)
+    }
+
+    test `discarding probes never publish upstream current`() {
+        let values = ["drop", "keep", "drop"]
+        let iter = values.stream().filterNot({ _ == "drop" }).iterator
+        expect(iter.hasNext).toBe(true)
+        expect(iter.current).toBe(null)
+        expect(iter.stepNext).toBe("keep")
+        expect(iter.hasNext).toBe(false)
+        expect(iter.current).toBe("keep")
+        expect(iter.next).toBe(null)
+    }
+
+    test `skip direct next leaves the first retained entry unconsumed`() {
+        let values = ["drop", "keep", "last"]
+        let source = values.iterator
+        let iter = SkipIterator<String>(source, 1)
+        expect(source.next).toBe("drop")
+        expect(iter.next).toBe("keep")
+        expect(iter.current).toBe(null)
+        expect(source.next).toBe("keep")
+        expect(iter.stepNext).toBe("keep")
+        expect(iter.current).toBe("keep")
+        expect(source.next).toBe("last")
+    }
+
+    test `skip direct step respects the whole prefix or throws`() {
+        let values = [1, 2, 0]
+        let iter = values.stream().skip(2).iterator
+        expect(iter.stepNext).toBe(0)
+        let short = values.stream().skip(4).iterator
+        var Bool threw = false
+        try { short.stepNext }
+        catch (NoSuchElementException error) { threw = true }
+        expect(threw).toBe(true)
+        expect(short.hasNext).toBe(false)
+    }
+
+    test `throwing peek invalidates pending filter decisions without publishing current`() {
+        let values = [1, 2, 3, 4]
+        let checked = Int[]
+        let iter = values.stream().peek({
+            if (_x == 2) throw Exception("peek")
+        }).filter({
+            checked.add(_x)
+            return _x != 3
+        }).iterator
+        expect(iter.stepNext).toBe(1)
+        expect(iter.next).toBe(2)
+        var Bool failed = false
+        try { iter.stepNext }
+        catch (Exception error) { failed = true }
+        expect(failed).toBe(true)
+        expect(iter.current).toBe(1)
+        expect(iter.next).toBe(4)
+        expect(iter.stepNext).toBe(4)
+        expect(checked).toBe(values)
+    }
+
+    test `filterNot and unique rescan after a consuming peek failure`() {
+        let values = [1, 2, 1, 3]
+        let unique = values.stream().peek({
+            if (_x == 2) throw Exception("peek")
+        }).unique().iterator
+        let filtered = values.stream().peek({
+            if (_x == 2) throw Exception("peek")
+        }).filterNot({ _ == 1 }).iterator
+        expect(unique.stepNext).toBe(1)
+        expect(unique.next).toBe(2)
+        expect(filtered.next).toBe(2)
+        var Int failures = 0
+        try { unique.stepNext }
+        catch (Exception error) { failures++ }
+        try { filtered.stepNext }
+        catch (Exception error) { failures++ }
+        expect(failures).toBe(2)
+        expect(unique.current).toBe(1)
+        expect(filtered.current).toBe(null)
+        expect(unique.stepNext).toBe(3)
+        expect(filtered.stepNext).toBe(3)
+    }
+
+    test `skip counts a discarded input consumed by a throwing peek`() {
+        let values = [1, 2, 3]
+        let iter = values.stream().peek({
+            if (_x == 1) throw Exception("peek")
+        }).skip(1).iterator
+        var Bool failed = false
+        try { iter.hasNext }
+        catch (Exception error) { failed = true }
+        expect(failed).toBe(true)
+        expect(iter.current).toBe(null)
+        expect(iter.stepNext).toBe(2)
+    }
+
     test `can skip elements`() {
         let array = ["one", "two", "three"]
 
