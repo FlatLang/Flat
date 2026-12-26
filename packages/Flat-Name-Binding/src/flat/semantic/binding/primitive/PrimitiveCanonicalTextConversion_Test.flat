@@ -112,6 +112,30 @@ testable class {
         }
     }
 
+    async test `virtual storage maps supplied null separately from omitted slots`() {
+        let sources = [defaultSource("probe", "Entry", "abstract data class Entry { public abstract id() -> Int }"),
+            defaultSource("probe", "Box", "class Box {}"),
+            defaultSource("probe", "Remote", "data class Remote extends Entry { visible Bool flag; visible Int key; visible Box? ref; public construct(Int value) { key = value; } override public id() -> Int => key }"),
+            defaultSource("probe", "Reader", "class Reader { public read() -> Remote => Remote(key: 7, ref: null) }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            if (!reader) throw Exception("Missing reader")
+            let method = reader.functionUnits().firstOrNull({ _.name == "read" })
+            if (!method) throw Exception("Missing read")
+            Object statement = method.statements().first
+            let returned = (BoundReturnStatement)statement
+            Object expression = returned.value
+            let evaluation = (BoundEvaluationExpression)expression
+            Object selected = evaluation.value
+            let call = (BoundCallExpression)selected
+            expect(call.target.parameterNames()).toBe(["flag", "key", "ref"])
+            expect(call.target.optionalParameterCount).toBe(3)
+            expect(call.constructorSlots() ?: Int[]).toBe([1, 2])
+            expect(evaluation.setup().count).toBe(2)
+        }
+    }
+
     async test `named data copy retains receiver fields through the storage constructor`() {
         let sources = [defaultSource("probe", "Entry", "data class Entry { public construct(visible Int key, visible Int value) {} }"),
             defaultSource("probe", "Reader", "class Reader { public read(Entry input) -> Entry => input.copy(value: 7) }")]

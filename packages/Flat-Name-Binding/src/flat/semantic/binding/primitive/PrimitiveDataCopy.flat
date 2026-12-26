@@ -1,6 +1,7 @@
 package flat/semantic/binding/primitive
 
 import flat/parser/flat
+import flat/compiler/models
 
 /** Publish the zero-input virtual copy contract only for a storage-free
  * abstract data root and a complete, directly constructible set of leaves.
@@ -19,14 +20,29 @@ class {
         if (fields.isEmpty || parameters.any({ _.visibleParameter }) ||
             parameters.all((input) => fields.any({ _.name == input.name }))) return null
         let inputs = PrimitiveFunctionParameterSyntax[]
+        // Only a trailing suffix can have defaults. A required reference must
+        // never acquire the Java bootstrap's uninitialized null sentinel.
+        var Int required
         for (field in fields) {
+            let name = field.typeName
+            if (name != "Bool" && name != "Int" && !name.endsWith("?")) required = inputs.count + 1
             if (field.nativeArrayStorage || field.nativeScalarStorage || field.initializer) return null
             inputs.add(PrimitiveFunctionParameterSyntax(field.range, field.typeName, field.name,
                 initializesExistingField: true))
         }
         // Require a distinct first slot even with omitted trailing inputs.
         if (parameters.first.defaultValue || parameters.first.typeName == inputs.first.typeName) return null
-        // Full arity only: these stores must not introduce a default constructor.
+        // Keep explicit field assignments, not implicitData: the latter would
+        // also default required references and change private initialization.
+        for (index in required..inputs.count) {
+            let input = inputs[index]
+            let name = input.requiredTypeName()
+            let initial = name == "Bool" ? PrimitiveLiteralSyntax(input.range, Token.Type.BOOL, "false") :
+                name == "Int" ? PrimitiveLiteralSyntax(input.range, Token.Type.INTEGER, "0") :
+                PrimitiveLiteralSyntax(input.range, Token.Type.NULL, "null")
+            inputs[index] = PrimitiveFunctionParameterSyntax(input.range, name, input.name, initial,
+                initializesExistingField: true)
+        }
         return PrimitiveConstructorSyntax(leaf.range, inputs, PrimitiveStatementSyntax[])
     }
 

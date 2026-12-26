@@ -918,6 +918,67 @@ class Main {
         self.check(unsafe, ('binding.constructor-before-base', 'uninitialized receiver',
                             (4, 31, 4, 38), (20, 21)), support=item)
 
+    def test_virtual_storage_omissions(self):
+        item = 'package probe\nabstract data class Item { public abstract state() -> Bool }'
+        remote = '''package probe
+data class Remote extends Item {
+    visible Bool flag
+    visible Int key
+    visible Box? ref
+    private var Int cached = mark()
+    public static mark() -> Int { external js { console.log('init'); } return 11 }
+    public construct(Int value, private Bool enabled = true) {
+        external js { console.log('parse'); }
+        flag = enabled
+        key = value
+        ref = Box()
+        cached = 42
+    }
+    override public state() -> Bool => enabled
+    public cache() -> Int => cached
+}
+'''
+        main = '''package probe
+class Main {
+    public static number() -> Int { external js { console.log('num'); } return 8 }
+    public static truth() -> Bool { external js { console.log('bool'); } return true }
+    public static show(Remote x) {
+        let flag = x.flag
+        let key = x.key
+        let ref = x.ref
+        let state = x.state()
+        let cache = x.cache()
+        external js { console.log(#{flag}, #{key}, #{ref} === null, #{state}, #{cache}); }
+    }
+    public static main() {
+        show(Remote())
+        show(Remote(flag: true))
+        show(Remote(key: 9))
+        show(Remote(ref: null))
+        show(Remote(ref: Box()))
+        show(Remote(key: number(), flag: truth()))
+        show(Remote(7))
+    }
+}
+'''
+        box = ('Box.flat', 'package probe\nclass Box {}')
+        self.check(main, support=item, extra=[box, ('Remote.flat', remote)], expected=(
+            'init\nfalse 0 true false 11\ninit\ntrue 0 true false 11\ninit\nfalse 9 true false 11\n'
+            'init\nfalse 0 true false 11\ninit\nfalse 0 false false 11\nnum\nbool\ninit\ntrue 8 true false 11\n'
+            'init\nparse\ntrue 7 false true 42\n'))
+        required = remote.replace('Box? ref', 'Box ref')
+        required_first = required.replace('    visible Box ref\n', '').replace(
+            '    visible Bool flag', '    visible Box ref\n    visible Bool flag')
+        supplied = main.split('        show(Remote())')[0] + '        show(Remote(ref: Box()))\n    }\n}\n'
+        self.check(supplied, support=item, extra=[box, ('Remote.flat', required_first)],
+                   expected='init\nfalse 0 false false 11\n')
+        for leaf, call in [(required, 'Remote()'), (required, 'Remote(flag: true, key: 2)'),
+                           (required, 'Remote(true, 2, null)'), (remote, 'Remote(key: null)'),
+                           (remote, 'Remote(enabled: true)'), (remote, 'Remote(bad: 2)')]:
+            source = 'package probe\nclass Main { public static main() { let x = ' + call + ' } }'
+            self.check(source, ('type.call-no-match', "No overload of 'Remote'", (2, 45, 2, 45 + len(call))),
+                       support=item, extra=[box, ('Remote.flat', leaf)])
+
     def test_virtual_copy_storage_and_private_defaults(self):
         main = '''package probe
 class Main {
