@@ -73,7 +73,7 @@ class {
     // Only direct returns can have statement arms or an unmatched continuation.
     var Bool statementArms
 
-    public partialReturn(Token[] values, SourceSnapshotIdentity sourceSnapshot, Int offset) -> PrimitiveIfSyntax {
+    public partialReturn(Token[] values, SourceSnapshotIdentity sourceSnapshot, Int offset) -> PrimitiveIfSyntax? => null {
         initialize(values, sourceSnapshot, offset, null)
         index = 1 // return
         statementArms = false

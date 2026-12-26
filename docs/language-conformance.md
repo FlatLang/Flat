@@ -897,6 +897,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveControlStatementParser: return if rejects missing results and tokens after explicit exits
 - README: Partial return if
 - parse: PrimitiveControlStatementParser: partial return if keeps branch returns and unmatched continuation
+- parse: PrimitiveControlStatementParser: partial return probe resets after guards and errors and defers exhaustive values
 - parse: PrimitiveControlStatementParser: partial return if rejects empty and dangling arms
 - parse: PrimitiveExpressionParser: else if value requires a final else
 - parse: PrimitiveControlStatementParser: local match owns only its arms and preserves expression calls
