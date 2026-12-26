@@ -67,17 +67,19 @@ class LinkedList<E> implements List<E>
 		var ListNode<E>? prev = null
 		var ListNode<E>? cur = start
 		while (cur != null) {
-			let next = cur.next
-			if (cur.data == data) {
-				if (prev != null) {
-					prev.next = next
+			let node = cur
+			let next = node.next
+			if (node.data == data) {
+				let previous = prev
+				if (previous != null) {
+					previous.next = next
 				} else {
 					start = next
 				}
 				if (next == null) current = prev
 				size--
 			} else {
-				prev = cur
+				prev = node
 			}
 			cur = next
 		}
