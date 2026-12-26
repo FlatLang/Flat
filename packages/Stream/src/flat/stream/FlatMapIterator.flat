@@ -6,8 +6,9 @@ class<In, Out> extends StreamIterator<In, Out> {
     Array<mapFunc(In) -> Stream<Out>> funcs = Array()
 
     var Out _currentValue = null
-    var Out _nextValue = null
-    var Stream<Out> _next = null
+    private var Stream<Out> inner = null
+    private var Bool ready = false
+    private var Bool pendingOuter = false
 
     public construct(Iterator<In> iterator, func(In) -> Stream<Out>) => super(iterator) {
         funcs.add(func)
@@ -19,46 +20,37 @@ class<In, Out> extends StreamIterator<In, Out> {
 
     visible Bool hasNext {
         get {
-            if (_next) return true
-            else if (iterator.hasNext) return true
-            else return false
+            if (ready) return true
+
+            while (!inner || !inner.iterator.hasNext) {
+                // Empty streams have no output to consume their outer element.
+                if (pendingOuter) {
+                    iterator.stepNext
+                    pendingOuter = false
+                }
+                inner = null
+                if (!iterator.hasNext) return false
+                inner = mapNext()
+                pendingOuter = true
+            }
+            ready = true
+            return true
         }
     }
 
     visible Out stepNext {
         get {
-            let value = next
-
-            if (!_next?.iterator.hasNext) {
-                _next = null
+            if (!hasNext) throw NoSuchElementException()
+            if (pendingOuter) {
                 iterator.stepNext
-
-                return value
+                pendingOuter = false
             }
-
-            _currentValue = _nextValue
-            _nextValue = _next.iterator.stepNext
-
-            return value
+            _currentValue = inner.iterator.stepNext
+            ready = false
+            return _currentValue
         }
     }
 
-    visible Out next {
-        get {
-            if (_next) return _nextValue
-
-            while ((_next = mapNext()) && !_next.iterator.hasNext) {
-                iterator.stepNext
-
-                if (!iterator.hasNext) return null
-            }
-
-            _currentValue = _nextValue
-            _nextValue = _next.iterator.stepNext
-
-            return _nextValue
-        }
-    }
-
+    override visible Out next => hasNext ? inner.iterator.next : null
     override visible Out current => _currentValue
 }

@@ -8,29 +8,37 @@ class<In, Out> extends StreamIterator<In, Out> {
     var Out _next = null
     var Out _current = null
     var Bool savedNext = false
+    private var Bool ready = false
 
     public construct(Iterator<In> iterator, func(In) -> Out) => super(iterator) {
         funcs.add(func)
     }
 
-    override visible Bool hasNext => savedNext || iterator.hasNext
+    visible Bool hasNext {
+        get {
+            if (!ready) ready = iterator.hasNext
+            return ready
+        }
+    }
     visible Out stepNext {
         get {
+            if (!hasNext) throw NoSuchElementException()
+
             let value = next
-
             iterator.stepNext
-
+            _current = value
             savedNext = false
-
+            ready = false
             return value
         }
     }
     visible Out next {
         get {
-            if (savedNext) return _next
-            _current = _next
-            _next = funcs.map({ _(iterator.next) }).first
-            savedNext = true
+            if (!hasNext) return null
+            if (!savedNext) {
+                _next = funcs.map({ _(iterator.next) }).first
+                savedNext = true
+            }
             return _next
         }
     }
