@@ -1,6 +1,99 @@
 package flat/datastruct/list
 
 testable class {
+    test `range observations follow the last step across zero and reset`() {
+        let cursor = IntRange(-1, 2).iterator
+        let Iterator<Int> view = cursor
+        expect(view.hasPrevious).toBe(false)
+        let Int? before = view.current
+        expect(before == null).toBe(true)
+        let Int? prior = view.previous
+        expect(prior == null).toBe(true)
+        expect(view.next).toBe(-1)
+        expect(view.next).toBe(-1)
+
+        let Int first = view.stepNext
+        expect(first).toBe(-1)
+        expect(view.current).toBe(-1)
+        expect(view.hasPrevious).toBe(false)
+        let Int? firstPrior = view.previous
+        expect(firstPrior == null).toBe(true)
+        let Int? upcoming = view.next
+        expect(upcoming != null).toBe(true)
+        expect(view.next).toBe(0)
+
+        let Int zero = view.stepNext
+        expect(zero).toBe(0)
+        let Int? current = view.current
+        expect(current != null).toBe(true)
+        expect(view.current).toBe(0)
+        expect(view.hasPrevious).toBe(true)
+        expect(view.previous).toBe(-1)
+        expect(view.next).toBe(1)
+        expect(view.hasNext).toBe(true)
+        expect(view.stepNext).toBe(1)
+
+        assertExhausted(view)
+        expect(view.current).toBe(1)
+        expect(view.hasPrevious).toBe(true)
+        let Int? previous = view.previous
+        expect(previous != null).toBe(true)
+        expect(view.previous).toBe(0)
+
+        cursor.reset()
+        let Int? resetCurrent = view.current
+        expect(resetCurrent == null).toBe(true)
+        let Int? resetPrevious = view.previous
+        expect(resetPrevious == null).toBe(true)
+        expect(view.hasPrevious).toBe(false)
+        expect(view.next).toBe(-1)
+        expect(view.stepNext).toBe(-1)
+    }
+
+    test `empty and singleton ranges have no previous element`() {
+        let empty = IntRange(4, 4).iterator
+        assertExhausted(empty)
+        empty.reset()
+        assertExhausted(empty)
+        let Int? emptyCurrent = empty.current
+        expect(emptyCurrent == null).toBe(true)
+        let Int? emptyPrevious = empty.previous
+        expect(emptyPrevious == null).toBe(true)
+        expect(empty.hasPrevious).toBe(false)
+
+        let single = IntRange(0, 1).iterator
+        let Int? singleBefore = single.current
+        expect(singleBefore == null).toBe(true)
+        let Int? singleNext = single.next
+        expect(singleNext != null).toBe(true)
+        expect(single.next).toBe(0)
+        let Iterator<Int> singleView = single
+        let Int value = singleView.stepNext
+        expect(value).toBe(0)
+        assertExhausted(single)
+        let Int? singleCurrent = single.current
+        expect(singleCurrent != null).toBe(true)
+        expect(single.current).toBe(0)
+        let Int? singlePrevious = single.previous
+        expect(singlePrevious == null).toBe(true)
+        expect(single.hasPrevious).toBe(false)
+    }
+
+    private assertExhausted(Iterator<Int> cursor) {
+        for (i in 0..2) {
+            expect(cursor.hasNext).toBe(false)
+            let Int? after = cursor.next
+            expect(after == null).toBe(true)
+            var Bool threw = false
+            try {
+                cursor.stepNext
+            } catch (NoSuchElementException error) {
+                threw = error.class.isOfType(NoSuchElementException.class)
+            }
+            expect(threw).toBe(true)
+        }
+    }
+
     test `can flatmap from same type`() {
         let value = Array<String>():addAll(["1", "2", "3"])
 

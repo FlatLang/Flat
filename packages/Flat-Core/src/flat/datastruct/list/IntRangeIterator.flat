@@ -4,7 +4,7 @@ class implements Iterator<Int> {
     visible var Int position
 
     visible Bool hasNext => position < range.end
-    visible Bool hasPrevious => position > range.start
+    visible Bool hasPrevious => position > range.start && position - 1 > range.start
 
     visible Int stepNext {
         get {
@@ -16,9 +16,32 @@ class implements Iterator<Int> {
         }
     }
 
-    visible Int current => position
-    visible Int previous => position - 1
-    visible Int next => position + 1
+    visible Int? current {
+        get {
+            if (position > range.start) {
+                return position - 1
+            }
+            return null
+        }
+    }
+
+    visible Int? previous {
+        get {
+            if (hasPrevious) {
+                return position - 2
+            }
+            return null
+        }
+    }
+
+    visible Int? next {
+        get {
+            if (hasNext) {
+                return position
+            }
+            return null
+        }
+    }
 
     public construct(private IntRange range) {
         reset()
