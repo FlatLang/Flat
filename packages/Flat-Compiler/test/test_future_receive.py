@@ -164,6 +164,40 @@ class Main { public static async main() {
             self.check_orders(source.replace('maxParallel: ', label), expected=['bound', 'limit 2', 'send 7', 'get', 'tick', '42'])
         self.check_orders(source.replace('subscribers.mapParallel', 'subscribers.copy().mapParallel'), error='type.call-no-match')
 
+    def test_static_callback_scope_self_host(self):
+        from test_array_signatures import BINDER
+        from test_structured_returns import StructuredReturns
+
+        source = BINDER.with_name('PrimitiveExpressionBinder.flat').read_text()
+        call = source.index('return PrimitiveClassBinder.staticCallResult(')
+        start = source.rindex('sourceTextOnly: true)', 0, call)
+        body = source[source.index('\n', start):source.index('\n                        }', call)]
+        model = '''package probe
+class FunctionSemanticType { public construct(visible Bool asyncFunction) {} }
+class PrimitiveClassBinder {
+    public static staticCallResult(Int value, Int selected, Int context, Int callables, Int hierarchy, Bool scope) -> Int {
+        return scope ? 7 : 3
+    }
+}
+'''
+        main = '''package probe
+class Binder {
+    var FunctionSemanticType? expressionCallback
+    public construct(FunctionSemanticType? contract) { expressionCallback = contract }
+    public check(Int value, Int selected, Int context, Int callables, Int currentHierarchy) -> Int {BODY
+    }
+}
+class Main {
+    public static main() {
+        let absent = Binder(null).check(0, 1, 2, 3, 4)
+        let sync = Binder(FunctionSemanticType(false)).check(0, 1, 2, 3, 4)
+        let active = Binder(FunctionSemanticType(true)).check(0, 1, 2, 3, 4)
+        external js { console.log(#{absent}, #{sync}, #{active}); }
+    }
+}
+'''
+        StructuredReturns.check(self, main.replace('BODY', body), dict(Model=model), '3 3 7\n')
+
     def test_named_limit_before_callback_default(self):
         source = """package probe
 import flat/future/Future
@@ -339,6 +373,8 @@ class Main {
     }
 }
 '''
+        self.check_orders(source.replace('CALLS', 'Main.invoke({ Factory.pending() })'),
+                          error='semantic.invalid-await')
         for prefix, suffix in [('', ''), ('Main.invoke({ ', ' })')]:
             with self.subTest(prefix=prefix):
                 calls = [prefix + 'Factory.later()$' + suffix, prefix + 'Factory.pending()$' + suffix,
