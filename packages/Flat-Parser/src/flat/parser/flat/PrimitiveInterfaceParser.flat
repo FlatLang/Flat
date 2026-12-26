@@ -48,9 +48,10 @@ class {
         }
         index++
         var String name
-        if (index < tokens.count && implicitName &&
+        let suppliedName = implicitName
+        if (suppliedName != null && index < tokens.count &&
             (tokens[index].value == "<" || tokens[index].value == "{")) {
-            name = implicitName
+            name = suppliedName
         } else name = identifier("Expected interface name")
         var String genericParameterName
         let genericParameters = String[]
