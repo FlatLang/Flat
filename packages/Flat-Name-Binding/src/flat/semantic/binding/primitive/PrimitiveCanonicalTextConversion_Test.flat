@@ -136,6 +136,26 @@ testable class {
         }
     }
 
+    async test `implicit mixed array statements retain the receiver and supplied operands once`() {
+        let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
+            defaultSource("probe", "Writer", "class Writer { take(Int[] items, Bool: silent = true, Int n = 0) -> Int { return n; } run(Bool silent) { take([1], silent: false, n: 2); take([1], silent, n: 2); take([1], n: 2); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let writer = units.firstOrNull({ _.identity.name == "Writer" })
+            if (!writer) throw Exception("Missing Writer")
+            let method = writer.functionUnits().firstOrNull({ _.name == "run" })
+            if (!method) throw Exception("Missing Writer.run")
+            let statements = method.statements()
+            expect(statements.count).toBe(3)
+            Object statement = statements.last
+            Object invocation = ((BoundExpressionStatement)statement).expression
+            let inputs = ((BoundFunctionInvocationExpression)invocation).argumentValues()
+            expect(inputs.count).toBe(3)
+            expect(inputs.first.semanticType.value()).toBe(writer.semanticType.value())
+            expect(inputs.last.semanticType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
+
     async test `implicit mixed array retains the supplied prefix before interior defaults`() {
         let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
             defaultSource("probe", "Base", "class Base {}"),

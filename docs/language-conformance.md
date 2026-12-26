@@ -628,6 +628,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: structured assignment retains a checked reference upcast
 - bind: primitive/PrimitiveCanonicalTextConversion: constructor array context survives omitted trailing defaults
 - bind: primitive/PrimitiveCanonicalTextConversion: structured constructor arguments retain array member scope
+- bind: primitive/PrimitiveCanonicalTextConversion: implicit mixed array statements retain the receiver and supplied operands once
 - bind: primitive/PrimitiveCanonicalTextConversion: implicit mixed array retains the supplied prefix before interior defaults
 - bind: primitive/PrimitiveCanonicalTextConversion: mixed array cannot bypass a local or discard named callback inputs
 - bind: primitive/PrimitiveCanonicalTextConversion: implicit mixed array preserves await suppression through interior defaults

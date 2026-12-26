@@ -1985,6 +1985,12 @@ class {
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
             if (value.namedArgumentValues().isNotEmpty) {
+                // Let scoped lookup check shadows and choose the array element type before binding operands.
+                if (receiver && currentTypeResolver.declarationContext &&
+                    value.argumentValues().any({ _.class.isOfType(PrimitiveArraySyntax.class) })) {
+                    return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
+                        currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
+                }
                 if (locals.any({ _.name == value.name })) {
                     throw Exception("Named arguments for local '#{value.name}' require callable parameter binding")
                 }

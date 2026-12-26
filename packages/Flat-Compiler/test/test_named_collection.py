@@ -196,6 +196,34 @@ class Main {
             self.check(main.replace('body: arg()', bad), model,
                        error=('type.call-no-match', "'mainUnit'", (9, 22, 9, 43 + len(bad))))
 
+    def test_mixed_array_statements(self):
+        main = '''package probe
+class Main {
+    public static main() { Main().run() }
+    item() -> Int { external js { console.log('item'); } return 1; }
+    body() -> Int { external js { console.log('body'); } return 3; }
+    take(Int[] items, Bool: silent = true, Int n = 0) -> Int {
+        let size = items.count
+        external js { console.log(#{size}, #{silent}, #{n}); }
+        return n
+    }
+    run() {
+        let silent = false
+        CALL
+    }
+}
+'''
+        for owner in ('', 'this.'):
+            for prefix, flag in [('silent: false, ', 'false'), ('silent, ', 'false'), ('', 'true')]:
+                call = f'{owner}take([item()], {prefix}n: body())'
+                with self.subTest(call=call):
+                    self.check(main.replace('CALL', call), expected=f'item\nbody\n1 {flag} 3\n')
+            call = f'{owner}take([1], bogus: 3)'
+            self.check(main.replace('CALL', call), error=('type.call-no-match', "'take'", (13, 9, 13, 9 + len(call))))
+            call = f'{owner}take([1], false, n: 3)'
+            col = 9 + call.index('false')
+            self.check(main.replace('CALL', call), error=('type.call-label-required', "'silent'", (13, col, 13, col + 5)))
+
     def test_mixed_array_local_shadows_method(self):
         main = '''package probe
 class Main {
@@ -212,6 +240,10 @@ class Main {
         for source, declared in [(main, True), (callback, False)]:
             self.check(source, declared=declared,
                        error=('type.call-no-match', "Local 'take'", (6, 17, 6, 35)))
+
+            statement = source.replace('let n = ', '').replace('        external js { console.log(#{n}); }\n', '')
+            self.check(statement, declared=declared,
+                       error=('type.call-no-match', "Local 'take'", (6, 9, 6, 27)))
 
     def test_mixed_array_preserves_promise(self):
         main = '''package probe
