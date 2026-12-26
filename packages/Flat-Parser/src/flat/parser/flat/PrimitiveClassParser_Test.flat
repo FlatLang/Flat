@@ -4,6 +4,31 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `interface member failures retain the owned token offset`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:broken-member"), "one")
+        let range = SourceRange(snapshot, 37, 38, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 2))
+        // One malformed member token is the complete input for each lazy parse.
+        let stream = Lexer().lex("(")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        var String failure = ""
+        try { PrimitiveInterfaceMethodSyntax("broken", String[], "Int", range, bodyDeclarationTokens: tokens).implementation() }
+        catch (Exception error) { failure = error.message }
+        expect(failure).toBe("Trait implementation 'broken' token 37: Primitive function syntax error at token 0: Expected function name")
+        failure = ""
+        try { PrimitiveInterfaceMethodSyntax("broken", String[], "Int", range, signatureTokens: tokens).declaration() }
+        catch (Exception error) { failure = error.message }
+        expect(failure).toBe("Interface declaration 'broken' token 37: Primitive function syntax error at token 0: Expected function name")
+        failure = ""
+        try { PrimitiveInterfaceMethodSyntax("broken", String[], "Int", bodyDeclarationTokens: tokens) }
+        catch (Exception error) { failure = error.message }
+        expect(failure).toBe("Interface implementation requires tokens and source range")
+        failure = ""
+        try { PrimitiveInterfaceMethodSyntax("broken", String[], "Int", signatureTokens: tokens) }
+        catch (Exception error) { failure = error.message }
+        expect(failure).toBe("Interface declaration requires tokens and source range")
+    }
+
     requiredParent(PrimitiveClassSyntax syntax) -> PrimitiveTypeReferenceSyntax {
         let parent = syntax.parentType
         if (parent == null) throw Exception("Expected a declared parent")
