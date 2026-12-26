@@ -625,8 +625,11 @@ class Interval {
         self.check(source, fixture=fixture, expected='5\n4\ntrue true\n')
         self.check(source, (5, 9, 74, 24, 47),
                    fixture={**fixture, 'Interval': fixture['Interval'].replace('public static', 'private static')})
-        self.check(source.replace('DateTime(year: 4))', 'DateTime(year: 4))$'),
-                   (5, 71, 72, 45, 46), fixture=fixture, code='invalid-expression-syntax')
+        # A single $ parses as await suppression, which static callback factories disallow.
+        suppressed = source.replace('DateTime(year: 4))', 'DateTime(year: 4))$')
+        self.check(suppressed, (5, 9, 75, 24, 48), fixture=fixture, code='type.call-no-match')
+        self.check(suppressed.replace('$', '$$'), (5, 71, 72, 45, 46),
+                   fixture=fixture, code='invalid-expression-syntax')
         for call, end, last in [('Interval.create(start: null)', 49, 37),
                                 ('Interval.create<Int>()', 43, 37)]:
             with self.subTest(call=call):
