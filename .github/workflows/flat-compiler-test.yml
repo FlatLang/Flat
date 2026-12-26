@@ -211,7 +211,7 @@ jobs:
           test_core_identity.py test_declaration_context.py test_declaration_partitions.py test_default_getter.py
           test_delegation_diagnostic.py test_delegation_text.py test_diagnostic_overflow.py test_explicit_await.py
           test_external_receiver.py test_fallthrough_marker.py test_field_braced_indexer.py test_field_initializer.py test_field_result.py
-          test_future_receive.py test_generic_lambda.py test_generic_root_getter.py test_getter_receiver.py test_group_context.py test_guard_write.py
+          test_foreach_entry.py test_future_receive.py test_generic_lambda.py test_generic_root_getter.py test_getter_receiver.py test_group_context.py test_guard_write.py
           test_ignore_ranges.py test_indexer_selection.py test_inferred_static_import.py test_inherited_data.py
           test_interface_failure.py test_interpolated_constructor.py test_intrinsic_diagnostic.py test_named_collection.py
           test_named_delegation.py test_native_scope.py test_nullable_plus.py
