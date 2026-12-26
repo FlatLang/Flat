@@ -210,8 +210,9 @@ class LinkedList<E> implements List<E>
 		let list = LinkedList<E>()
 		var ListNode<E>? node = start
 		while (node != null) {
-			list.prepend(node.data)
-			node = node.next
+			let item = node
+			list.prepend(item.data)
+			node = item.next
 		}
 
 		return list

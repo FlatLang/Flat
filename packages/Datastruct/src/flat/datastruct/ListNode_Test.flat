@@ -91,6 +91,37 @@ testable class {
         expect(head.next == null).toBe(true)
     }
 
+    test `reverse keeps duplicates and owns its links independently`() {
+        let source = LinkedList<String>()
+        let empty = source.reverse()
+        source.add("a")
+        let single = source.reverse()
+        source.add("b")
+        source.add("b")
+        source.add("c")
+        let result = source.reverse()
+        expect(empty.iterator.hasNext).toBe(false)
+        expect(single.size).toBe(1)
+        expect(single.first).toBe("a")
+        let cursor = result.iterator
+        expect(cursor.stepNext).toBe("c")
+        expect(cursor.stepNext).toBe("b")
+        expect(cursor.stepNext).toBe("b")
+        expect(cursor.stepNext).toBe("a")
+        expect(cursor.hasNext).toBe(false)
+        result.remove("b")
+        expect(result.size).toBe(2)
+        let remaining = result.iterator
+        expect(remaining.stepNext).toBe("c")
+        expect(remaining.stepNext).toBe("a")
+        let original = source.iterator
+        expect(original.stepNext).toBe("a")
+        expect(original.stepNext).toBe("b")
+        source.remove("a")
+        expect(source.first).toBe("b")
+        expect(result.last).toBe("a")
+    }
+
     test `removing a terminal node keeps the list appendable and reverse independent`() {
         let list = LinkedList<String>()
         list.add("one")
