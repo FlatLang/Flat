@@ -10,6 +10,44 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `applied Future calls bind one get unless suppressed`() {
+        let sources = [
+            "class Future<T> { public construct(visible T item) {} public async get() -> T { return item; } }",
+            "class Flow<T> { public construct(visible Future<T> pending) {} public receive() -> Future<T> { return pending; } }",
+            "class Caller { public async read(Flow<Caller> flow) { let first = flow.receive(); let held = flow.receive()$; } }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:receive:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat/future", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let caller = units.firstOrNull({ _.identity.name == "Caller" })
+            let body = caller.functionUnits().firstOrNull({ _.name == "read" }).statements()
+            Object firstStatement = body[0]
+            Object heldStatement = body[1]
+            let received = (BoundLocalDeclarationStatement)firstStatement
+            let retained = (BoundLocalDeclarationStatement)heldStatement
+            Object firstValue = received.initializer
+            Object heldValue = retained.initializer
+            let first = (BoundCallExpression)firstValue
+            let held = (BoundCallExpression)heldValue
+            Object producer = first.receiver
+            let inner = (BoundCallExpression)producer
+            expect(first.target.name).toBe("get")
+            expect(first.target.asyncFunction).toBe(true)
+            expect(first.suppressAwait).toBe(false)
+            expect(first.semanticType.value()).toBe("class:#{caller.identity.value}")
+            expect(inner.target.identity.value).toBe(held.target.identity.value)
+            expect(held.target.name).toBe("receive")
+            expect(held.semanticType.kind()).toBe("generic-instance")
+        }
+    }
+
     async test `private child indexers keep distinct getter and setter slots`() {
         let sources = [
             "class Base { var Int n = 3; this[Int i] -> Int { get { return n; } set { n = value; } } }",

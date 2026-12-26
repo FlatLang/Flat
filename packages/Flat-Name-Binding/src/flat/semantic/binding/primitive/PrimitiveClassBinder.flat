@@ -3297,9 +3297,11 @@ class {
             }
             let eligible = positionalInstanceCandidates(value.range, candidates, suppliedArguments, declarationContext,
                 scopedTypeResolver && scopedTypeResolver.implementationOwner ? scopedTypeResolver.implementationOwner : boundSyntax)
-            return PrimitiveStringAdapter.call(value.memberName, eligible, callOwner,
+            let selectedCall = PrimitiveStringAdapter.call(value.memberName, eligible, callOwner,
                 arguments, declarationContext, constructors, typeHierarchy, sourceArguments: suppliedArguments,
                 enclosingReceiver: receiver ? boundType : null, memberCall: value)
+            return implicitFutureResult(value, selectedCall, declarationContext, constructors, typeHierarchy,
+                callbackScope ? callbackScope.asyncFunction : (scopedTypeResolver && scopedTypeResolver.asyncMethod))
         }
         if (syntax.class.isOfType(PrimitivePostfixUpdateSyntax.class)) {
             let value = (PrimitivePostfixUpdateSyntax)syntax
@@ -4887,6 +4889,30 @@ class {
         return PrimitiveContextBindingException(BindingDiagnostic(code, message,
             SyntaxIslandIdentity(site.snapshot, "interface-method", site.startTokenIndex), site))
     }
+    /** A Future is an object, not a promise. Select its ordinary async get on the
+     * already-bound receiver, without re-evaluating the producer or its arguments. */
+    public static implicitFutureResult(PrimitiveMemberCallSyntax syntax, BoundCallExpression producer,
+        PrimitiveResolvedDeclarationContext? context, CallableSignature[] callables,
+        TypeHierarchyComponent? hierarchy, Bool asyncScope) -> BoundCallExpression {
+        if (!context || syntax.suppressImplicitAwait || producer.suppressAwait || producer.safeAccess ||
+            producer.target.callableKind.value != "instance-method" || producer.semanticType.kind() != "generic-instance")
+            return producer
+        let result = (GenericInstanceSemanticType)producer.semanticType
+        let futures = context.candidates("flat/future/Future")
+        if (futures.count != 1 || result.declarationType.declarationIdentity.value != futures.first.value ||
+            producer.target.ownerType.declarationIdentity.value == futures.first.value) return producer
+        let range = syntax.range
+        let candidates = appliedInstanceCandidates(result, "get", callables, hierarchy)
+        let get = PrimitiveStringAdapter.call("get", candidates, producer, BoundExpression[],
+            context, callables, hierarchy, callRange: range)
+        if (!asyncScope || !get.target.asyncFunction) {
+            throw PrimitiveContextBindingException(BindingDiagnostic("semantic.invalid-await",
+                asyncScope ? "Future.get must be async" : "Implicit Future.get requires an async function",
+                SyntaxIslandIdentity(range.snapshot, "await", range.startTokenIndex), range))
+        }
+        return get
+    }
+
 
     /** Preserve published ancestor callable ownership; nearest declarations hide
      * only the same parameter contract, not unrelated inherited overloads. */

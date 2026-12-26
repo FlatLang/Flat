@@ -1906,9 +1906,11 @@ class {
             if (candidates.isNotEmpty) {
                 let context = currentTypeResolver?.declarationContext
                 let eligible = PrimitiveClassBinder.positionalInstanceCandidates(value.range, candidates, supplied, context)
-                return PrimitiveStringAdapter.call(value.memberName, eligible, owner, arguments,
+                let selectedCall = PrimitiveStringAdapter.call(value.memberName, eligible, owner, arguments,
                     context, callables, currentHierarchy, sourceArguments: supplied,
                     enclosingReceiver: receiver ? currentTypeResolver?.receiverType : null, memberCall: value)
+                return PrimitiveClassBinder.implicitFutureResult(value, selectedCall, context, callables,
+                    currentHierarchy, currentTypeResolver && currentTypeResolver.asyncMethod)
             }
         }
         if (syntax.class.isOfType(PrimitiveConstructionSyntax.class)) {
