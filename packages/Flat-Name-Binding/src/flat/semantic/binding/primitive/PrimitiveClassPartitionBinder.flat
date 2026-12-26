@@ -536,7 +536,7 @@ class {
                                 signature.ownerGenericDeclaration, signature.ownerInstance,
                                 signature.asyncFunction, signature.externalName, function.dispatchIdentity, signature.staticLazyProperty,
                                 positionalLimit: signature.positionalLimit, staticGetter: signature.staticGetter, lazySlots: signature.lazyParameters(),
-                                ownerNullFallback: signature.ownerNullFallback)
+                                ownerNullFallback: signature.ownerNullFallback, privateConstructor: signature.privateConstructor)
                         }
                         signatureIndex++
                     }
@@ -1957,6 +1957,7 @@ class {
                     optionalCount,
                     constructor.parameterValues().map({ _.name }),
                     positionalLimit: constructor.positionalLimit(),
+                    privateConstructor: constructor.privateRange != null,
                     ownerGenericDeclaration: classGeneric.isNotEmpty ? GenericDeclaration(typeIdentity, classGeneric, type) : null
                 ))
             }

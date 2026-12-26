@@ -1192,6 +1192,19 @@ class {
         CallableSignature[] callables,
         SemanticType? destination = null
     ) -> BoundExpression {
+        let result = classExpressionValue(syntax, receiver, fields, incomingLocals, callables, destination)
+        PrimitiveConstructorAccess.check(result, currentTypeResolver?.declarationContext, currentTypeResolver?.receiverType)
+        return result
+    }
+
+    classExpressionValue(
+        PrimitiveExpressionSyntax syntax,
+        BoundReferenceExpression? receiver,
+        BoundFieldUnit[] fields,
+        LocalBinding[] incomingLocals,
+        CallableSignature[] callables,
+        SemanticType? destination = null
+    ) -> BoundExpression {
         let locals = PrimitiveNullableLocalFlow.expressionLocals(syntax, incomingLocals)
         if (destination && PrimitiveClassBinder.contextualConstruction(syntax, destination)) {
             return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,

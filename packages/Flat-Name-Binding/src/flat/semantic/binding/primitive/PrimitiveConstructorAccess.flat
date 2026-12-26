@@ -1,0 +1,29 @@
+package flat/semantic/binding/primitive
+
+import flat/bound
+import flat/compiler/models
+import flat/semantic/types
+import flat/semantic/binding/BindingDiagnostic
+
+/** Check ordinary allocations after selection. this/super are transfer edges,
+ * not allocations. A named call can wrap the selected call in argument setup. */
+class {
+    public static check(BoundExpression expression, PrimitiveResolvedDeclarationContext? context,
+        UserClassSemanticType? lexicalOwner) {
+        if (!expression) return
+        let value = expression.class.isOfType(BoundEvaluationExpression.class) ?
+            ((BoundEvaluationExpression)expression).value : expression
+        if (!value.class.isOfType(BoundCallExpression.class)) return
+        let call = (BoundCallExpression)value
+        let target = call.target
+        if (!target.privateConstructor) return
+        let owner = target.ownerType.declarationIdentity
+        let lexical = context?.lexicalType
+        if (lexical ? context.classIdentity(lexical).value == owner.value :
+            lexicalOwner && lexicalOwner.declarationIdentity.value == owner.value) return
+        let range = call.range
+        throw PrimitiveContextBindingException(BindingDiagnostic("binding.private-constructor",
+            "Constructor '#{target.name}' is private", SyntaxIslandIdentity(range.snapshot,
+                "constructor", range.startTokenIndex), range, [target.identity.value]))
+    }
+}

@@ -183,6 +183,7 @@ class {
                     constructorSyntax.implicitData).count,
                 constructorSyntax.parameterValues().map({ _.name }),
                 positionalLimit: constructorSyntax.positionalLimit(),
+                privateConstructor: constructorSyntax.privateRange != null,
                 ownerGenericDeclaration: classParameters.isNotEmpty ? GenericDeclaration(
                     typeIdentity, classParameters, type
                 ) : null
@@ -2429,6 +2430,7 @@ class {
     ) -> BoundExpression {
         let locals = PrimitiveNullableLocalFlow.expressionLocals(syntax, incomingLocals)
         var BoundExpression value = expressionValue(syntax, receiver, fields, locals, incomingLocals, requiredType, originalCallbackContract)
+        PrimitiveConstructorAccess.check(value, declarationContext, boundType)
         PrimitiveNullableLocalFlow.retainDeclarations(incomingLocals, locals)
         if (value.class.isOfType(BoundCallExpression.class)) {
             let call = (BoundCallExpression)value
