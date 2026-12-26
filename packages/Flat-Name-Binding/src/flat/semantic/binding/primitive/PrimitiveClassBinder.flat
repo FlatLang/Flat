@@ -4204,8 +4204,7 @@ class {
                     candidate.callableKind.value == "static-method" && boundType &&
                     candidate.ownerType.value() == boundType.value())
                 if (statics.isNotEmpty && !locals.any({ _.name == value.name }) &&
-                    (!receiver || (statics.any({ _.lazyParameters().isNotEmpty }) &&
-                        implicitInstanceCandidates(value.name, receiver).isEmpty))) {
+                    (!receiver || implicitInstanceCandidates(value.name, receiver).isEmpty)) {
                     return bindNamedStaticDefault(value, statics, receiver, fields, locals)
                 }
                 if (!receiver) throw Exception(
@@ -4497,6 +4496,13 @@ class {
                 callArguments.map({ _.semanticType }), value.range, typeHierarchy
             )
             if (!resolution.resolved) {
+                if (receiver && !callReceiver && candidates.all({ _.callableKind.value == "static-method" })) {
+                    let diagnostic = resolution.diagnostic
+                    if (!diagnostic) throw Exception("Rejected static call lacks a diagnostic")
+                    throw PrimitiveContextBindingException(BindingDiagnostic(diagnostic.code, diagnostic.message,
+                        SyntaxIslandIdentity(value.range.snapshot, "structured-expression", value.range.startTokenIndex),
+                        value.range, candidates.map({ _.identity.value }).sort({ _a.compareTo(_b) })))
+                }
                 let evidence = candidates.map((candidate) => candidate.identity.value + "; expected=(" +
                     candidate.parameterTypes().map({ _.value() }).join(",") + "); check=" +
                     CallTypeChecker.check(candidate, callReceiver ? callReceiver.semanticType : null,

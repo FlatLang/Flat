@@ -1971,6 +1971,20 @@ class {
                 return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
+            // A lexical static has no call receiver, but its operands still have
+            // the enclosing instance. Dispatch before binding any operand: the
+            // nested function fallback would otherwise bind them again unscoped.
+            if (receiver && currentTypeResolver && currentTypeResolver.receiverType &&
+                !locals.any({ _.name == value.name }) &&
+                callables.any((candidate) => candidate.name == value.name &&
+                    candidate.callableKind.value == "static-method" &&
+                    candidate.ownerType.value() == currentTypeResolver.receiverType.value()) &&
+                !callables.any((candidate) => candidate.name == value.name &&
+                    candidate.callableKind.value == "constructor") &&
+                instanceCandidates(receiver.semanticType, value.name, callables).isEmpty) {
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
+                    currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
+            }
             if (!receiver && currentTypeResolver && !locals.any({ _.name == value.name }) &&
                 (callables.any((candidate) => candidate.name == value.name && candidate.callableKind.value == "static-method" &&
                     currentTypeResolver.receiverType && candidate.ownerType.value() == currentTypeResolver.receiverType.value()) ||
