@@ -204,8 +204,9 @@ class {
         if (packageCache.containsKey(cacheKey)) {
             log.trace("Airship has already been created for #{flatJsonFile.normalizedLocation}. Using sources from existing package")
 
-            let airship = packageCache[cacheKey]
-            package = airship.package
+            let cached = packageCache[cacheKey]
+            if (!cached) throw Exception("Missing cached Airship for #{flatJsonFile.normalizedLocation}")
+            package = cached.package
         } else {
             if (map) {
                 log.trace("Parsing \"#{flatJsonFile.normalizedLocation}\" ...")

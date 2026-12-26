@@ -47,6 +47,48 @@ trait PlusOperator<In, Out> { public plus(In other) -> Out }
 
 
 class DependencyPaths(unittest.TestCase):
+    def test_package_cache_snapshot(self):
+        source = (AIRSHIP / 'src/flat/airship/Airship.flat').read_text()
+        hit = source.split('cliArgs.useLinksArg.enabled}"', 1)[1].split('        } else {', 1)[0]
+        program = '''package probe
+class Main {
+    public static read(Cache packageCache) -> Int {
+        let cacheKey = 1
+        let flatJsonFile = Manifest()
+        let log = Logger()
+        var Int package
+BODY
+        } else {
+            external { console.log("miss"); }
+            package = 0
+        }
+        return package
+    }
+    public static main() {
+        let hit = read(Cache(Airship(42)))
+        let miss = read(Cache(null))
+        external { console.log(#{hit}, #{miss}); }
+    }
+}
+'''
+        support = {'Cache': '''package probe
+class Exception { public construct(String message) {} }
+class Manifest { visible String normalizedLocation => "local" }
+class Logger { public trace(String message) { external { console.log("trace"); } } }
+class Airship { public construct(visible Int package) {} }
+class Cache {
+    public construct(visible Airship? entry) {}
+    public containsKey(Int key) -> Bool { external { console.log("check"); } return entry != null }
+    this[Int key] -> Airship? {
+        get {
+            external { console.log("lookup", #{key}); }
+            return entry
+        }
+    }
+}
+'''}
+        self.check_cases(program, support, [(hit, None)], expected='check\ntrace\nlookup 1\ncheck\nmiss\n42 0\n')
+
     def test_map_result(self):
         actual = next(line.strip() for line in SERVICE.read_text().splitlines() if 'return paths.map' in line)
         cases = [
