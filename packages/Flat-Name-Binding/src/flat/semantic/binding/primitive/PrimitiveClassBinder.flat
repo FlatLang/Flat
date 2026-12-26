@@ -1621,7 +1621,9 @@ class {
                     if (!syntax.publicMethod) {
                         let traitOwner = signature.ownerType
                         if (!traitOwner) continue
-                        let contract = declarationContext.interfaceFor(traitOwner.declarationIdentity)
+                        let context = declarationContext
+                        if (!context) throw Exception("Missing trait context")
+                        let contract = context.interfaceFor(traitOwner.declarationIdentity)
                         if (contract) requireOverrideVisibility(interfaceMember(contract, signature), syntax)
                     }
                     let expected = alpha.apply(signature.returnType)
