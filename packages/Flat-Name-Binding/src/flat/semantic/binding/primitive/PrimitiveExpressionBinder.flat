@@ -483,8 +483,7 @@ class {
             if (error.class.isOfType(PrimitivePendingImport.class)) throw error
             if (error.class.isOfType(PrimitiveContextBindingException.class)) {
                 let diagnostic = ((PrimitiveContextBindingException)error).diagnostic
-                return PrimitiveExpressionBindingResult(diagnostic: PrimitiveExpressionDiagnostic(
-                    diagnostic.code, diagnostic.name, diagnostic.range))
+                return PrimitiveExpressionBindingResult.fromContext(diagnostic)
             }
             return PrimitiveExpressionBindingResult(diagnostic: PrimitiveExpressionDiagnostic(
                 "semantic.primitive-expression", error.message, syntax.range
@@ -554,8 +553,7 @@ class {
             if (error.class.isOfType(PrimitivePendingImport.class)) throw error
             if (error.class.isOfType(PrimitiveContextBindingException.class)) {
                 let diagnostic = ((PrimitiveContextBindingException)error).diagnostic
-                return PrimitiveExpressionBindingResult(diagnostic: PrimitiveExpressionDiagnostic(
-                    diagnostic.code, diagnostic.name, diagnostic.range))
+                return PrimitiveExpressionBindingResult.fromContext(diagnostic)
             }
             return PrimitiveExpressionBindingResult(diagnostic: PrimitiveExpressionDiagnostic(
                 "semantic.primitive-expression",

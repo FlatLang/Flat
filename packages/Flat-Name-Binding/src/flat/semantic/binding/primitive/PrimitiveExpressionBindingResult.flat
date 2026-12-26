@@ -1,19 +1,29 @@
 package flat/semantic/binding/primitive
 
 import flat/bound
+import flat/semantic/binding/BindingDiagnostic
 
 data class {
     public construct(
         visible BoundExpression? expression = null,
-        visible PrimitiveExpressionDiagnostic? diagnostic = null
+        visible PrimitiveExpressionDiagnostic? diagnostic = null,
+        private BindingDiagnostic? accessFailure = null
     ) {
         if ((!expression && !diagnostic) || (expression && diagnostic)) {
             throw Exception("Primitive expression binding requires exactly one expression or diagnostic")
         }
     }
+    // Speculative callback checks still return a failure. Only a required
+    // expression propagates the selected declaration and inner call range.
+    public static fromContext(BindingDiagnostic failure) -> PrimitiveExpressionBindingResult =>
+        PrimitiveExpressionBindingResult(diagnostic: PrimitiveExpressionDiagnostic(
+            failure.code, failure.name, failure.range),
+            accessFailure: failure.code == "binding.private-constructor" ? failure : null)
+
     public requireExpression() -> BoundExpression {
         let value = expression
         if (value) return value
+        if (let denied = accessFailure) throw PrimitiveContextBindingException(denied)
         let failure = diagnostic
         if (failure) throw Exception(failure.message)
         throw Exception("Missing binding result")
