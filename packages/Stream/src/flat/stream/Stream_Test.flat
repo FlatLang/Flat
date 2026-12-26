@@ -284,6 +284,80 @@ testable class {
         expect(array.stream().take(2).toArray()).toBe(["one", "two"])
     }
 
+    test `take probes preserve the remaining budget`() {
+        let values = ["one", "two"]
+        let source = values.iterator
+        let take = TakeIterator<String>(source, 1)
+
+        expect(take.hasNext).toBe(true)
+        expect(take.hasNext).toBe(true)
+        expect(take.next).toBe("one")
+        expect(take.next).toBe("one")
+        expect(take.stepNext).toBe("one")
+        expect(take.hasNext).toBe(false)
+        expect(take.next).toBe(null)
+        expect(take.current).toBe("one")
+        expect(source.next).toBe("two")
+    }
+
+    test `direct steps cannot exceed the take limit`() {
+        let values = [0, 2]
+        let source = values.iterator
+        let take = TakeIterator<Int>(source, 1)
+        let Int first = take.stepNext
+        expect(first).toBe(0)
+
+        var Bool threw = false
+        try { take.stepNext }
+        catch (NoSuchElementException error) { threw = true }
+        expect(threw).toBe(true)
+        expect(source.next).toBe(2)
+    }
+
+    test `nonpositive take limits leave the source untouched`() {
+        let values = ["one"]
+        let source = values.iterator
+        let limits = [0, -1]
+        for (limit in limits) {
+            let take = TakeIterator<String>(source, limit)
+            expect(take.hasNext).toBe(false)
+            expect(take.next).toBe(null)
+            var Bool threw = false
+            try { take.stepNext }
+            catch (NoSuchElementException error) { threw = true }
+            expect(threw).toBe(true)
+        }
+        expect(source.next).toBe("one")
+    }
+
+    test `peek probes do not run callbacks`() {
+        let values = ["one", "two"]
+        let seen = String[]
+        let iter = values.stream().peek({ seen.add(_) }).iterator
+        expect(iter.hasNext).toBe(true)
+        expect(iter.hasNext).toBe(true)
+        expect(iter.next).toBe("one")
+        expect(iter.next).toBe("one")
+        expect(seen.count).toBe(0)
+        expect(iter.stepNext).toBe("one")
+        expect(iter.hasNext).toBe(true)
+        expect(seen).toBe(["one"])
+    }
+
+    test `peek observes each successful direct step even for equal values`() {
+        let values = ["one", "one"]
+        let seen = String[]
+        let iter = values.stream().peek({ seen.add(_) }).iterator
+        expect(iter.stepNext).toBe("one")
+        expect(seen).toBe(["one"])
+        expect(iter.stepNext).toBe("one")
+        var Bool threw = false
+        try { iter.stepNext }
+        catch (NoSuchElementException error) { threw = true }
+        expect(threw).toBe(true)
+        expect(seen).toBe(["one", "one"])
+    }
+
     test `can get first`() {
         let array = ["one", "two", "three"]
 
