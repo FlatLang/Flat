@@ -146,3 +146,101 @@ class ApplicationVersion(unittest.TestCase):
         result = self.compile((self.main, '-l', root), out, *owner)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(out.exists())
+
+
+class VersionSourceCompilation(unittest.TestCase):
+    """Compile the production guards with small typed collaborators, not Java flow rules."""
+
+    def test_metadata_guards(self):
+        def section(path, start, end):
+            text = (PACKAGES / path).read_text()
+            first = text.index(start)
+            return text[first:text.index(end, first)]
+
+        loading = section('Flat-Project-Loading/src/flat/project/AirshipCompilerArguments.flat',
+                          '        var CoreApplicationVersion? coreVersion', '        let options = CompilerOptions')
+        discovery = 'Flat-Compiler/src/flat/compiler/CompilerSourceDiscovery.flat'
+        owner = section(discovery, '        admittedApp = false', '        for (root in package.sourceRoots)')
+        selection = section(discovery, '            selectingCore =', '            select(dependency.sourceLocation')
+        route = section(discovery, '            // IO uses lstat', '            walk(root, exclusions')
+        args = section('Airship/src/flat/airship/services/InstallService.flat',
+                       '    public async getFlatcInstallArguments(', '        args.addAll(forwarded)').rsplit(
+                           '        if (excludeSource) {', 1)[1].split('}', 1)[1]
+        binding = section('Flat-Name-Binding/src/flat/semantic/binding/primitive/PrimitiveClassBinder.flat',
+                          '            let fieldSource = field.initializer',
+                          '                if (fieldType.kind() != "string"').split('\n', 1)[1]
+        support = '''package flat
+class SymbolIdentity { visible String value = "id" }
+class PrimitiveApplicationVersion { public literal() -> String => "test" }
+class SemanticTypes { public static stringType() -> Int => 1 }
+class BoundLiteralExpression { public construct(Int range, Int type, String value) {} }
+class CoreApplicationVersion {
+    public construct(visible String sourceRoot, visible String version) {}
+    public requireOwner(Int dependencies) {}
+}
+class Exception { public construct(String message) {} }
+class File {
+    public construct(visible String normalizedLocation) {}
+    public construct(File parent, String child) { this.normalizedLocation = child }
+    visible Bool isDirectory = true
+    visible Bool isFile = true
+    public getCanonicalFileSync() -> File => this
+}
+class Package {
+    visible Int dependencies = 1
+    visible String version = "one"
+}
+class Airship { visible Package package = Package() }
+class Dependency { visible String sourceLocation = "ok" }
+class Args { public effect() {} public addAll(String[] values) {} }
+'''
+        source = '''package flat
+class Main {
+    var String? designatedApp = null
+    var Bool selectingCore
+    var Bool admittedApp
+    public construct(private Airship airship, private CoreApplicationVersion? coreVersion = null,
+        private SymbolIdentity? versionField = null, private PrimitiveApplicationVersion? applicationVersion = null) {}
+    public bind(SymbolIdentity identity, Int fieldRange) {
+''' + binding + '''        }
+    }
+    public load(String? first, String? second) {
+        var String? coreSource = first
+        var String? appVersion = second
+        let dependencies = 1
+''' + loading + '''    }
+    public discover(Package package, Dependency dependency) {
+''' + owner + '''        select(File("root"))
+''' + selection + '''    }
+    public select(File root) {
+''' + route + '''    }
+    public emit(Args args, String location, Bool git) {
+        var String? coreSource = null
+        if (git && airship.package.version) { coreSource = location }
+        args.effect()
+''' + args + '''    }
+}
+'''
+        string = '''package flat
+import flat/operators/PlusOperator
+class String implements PlusOperator<String, String> {
+    public construct(visible native String text) {}
+    public startsWith(String prefix) -> Bool => true
+    public equals(String other) -> Bool => true
+    public plus(String other) -> String => this
+}
+'''
+        plus = 'package flat/operators\ntrait PlusOperator<In, Out> { public plus(In other) -> Out }'
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for name, text in [('Main.flat', source), ('Support.flat', support), ('String.flat', string),
+                               ('PlusOperator.flat', plus)]:
+                path = Path(tmp) / name
+                path.write_text(text)
+                paths.append(path)
+            for index, inputs in enumerate((paths, paths[::-1])):
+                with self.subTest(order=index):
+                    result = subprocess.run(['node', CLI, *inputs, '-target', 'es6', '-library',
+                                             '-o', Path(tmp) / f'{index}.js'], cwd=tmp, text=True,
+                                            capture_output=True, timeout=60)
+                    self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-900:])

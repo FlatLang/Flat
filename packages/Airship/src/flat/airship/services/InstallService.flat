@@ -492,8 +492,8 @@ class {
         if (excludeSource) {
             args.addAll(["-x", excludeSource])
         }
-        if (coreSource != null) {
-            args.addAll(["-core-source", coreSource, "-app-version", airship.package.version])
+        if (let selectedCore = coreSource) {
+            args.addAll(["-core-source", selectedCore, "-app-version", airship.package.version])
         }
         args.addAll(forwarded)
         return args

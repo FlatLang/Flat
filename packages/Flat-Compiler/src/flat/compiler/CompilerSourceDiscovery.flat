@@ -37,10 +37,11 @@ class {
         designatedApp = null
         selectingCore = false
         admittedApp = false
-        if (coreVersion != null) {
-            coreVersion.requireOwner(package.dependencies)
-            let directory = File(coreVersion.sourceRoot)
-            if (!directory.isDirectory || directory.getCanonicalFileSync().normalizedLocation != coreVersion.sourceRoot)
+        let metadata = coreVersion
+        if (metadata != null) {
+            metadata.requireOwner(package.dependencies)
+            let directory = File(metadata.sourceRoot)
+            if (!directory.isDirectory || directory.getCanonicalFileSync().normalizedLocation != metadata.sourceRoot)
                 throw Exception("Core source must be a canonical dependency directory")
             let app = File(directory, "flat/App.flat")
             if (!app.isFile || app.getCanonicalFileSync().normalizedLocation != app.normalizedLocation)
@@ -49,7 +50,7 @@ class {
         }
         for (root in package.sourceRoots) select(root.location, package.exclusions, cancelled)
         for (dependency in package.dependencies) {
-            selectingCore = coreVersion != null && dependency.sourceLocation == coreVersion.sourceRoot
+            selectingCore = metadata != null && dependency.sourceLocation == metadata.sourceRoot
             select(dependency.sourceLocation, package.exclusions, cancelled)
         }
         if (designatedApp != null && !admittedApp) throw Exception("Core App was not admitted")
@@ -65,9 +66,10 @@ class {
             if (!root.isFile && !root.isDirectory) throw Exception("Source does not exist: #location")
             // IO uses lstat for directory classification. An alias of the Core
             // directory would otherwise look like a non-source file and vanish.
-            if (designatedApp != null && !selectingCore) {
+            let owner = designatedApp
+            if (owner != null && !selectingCore) {
                 let route = root.getCanonicalFileSync().normalizedLocation
-                if (route == designatedApp || designatedApp.startsWith(route + "/"))
+                if (route == owner || owner.startsWith(route + "/"))
                     throw Exception("Core App has a competing source root")
             }
             walk(root, exclusions, String[], 0, cancelled)

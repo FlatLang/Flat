@@ -13,8 +13,10 @@ testable class {
         let adapter = AirshipCompilerArguments()
         let args = ["src", "-library", "-l", "/selected", "-core-source", "/selected", "-app-version", "a,b=c"]
         let configured = adapter.fromArguments(args)
-        expect(configured.options.coreVersion.sourceRoot).toBe("/selected")
-        expect(configured.options.coreVersion.version).toBe("a,b=c")
+        let metadata = configured.options.coreVersion
+        if (!metadata) throw Exception("Expected Core version metadata")
+        expect(metadata.sourceRoot).toBe("/selected")
+        expect(metadata.version).toBe("a,b=c")
         expect(adapter.fromArguments(["src", "-library"]).options.coreVersion == null).toBe(true)
         expect(configured.options.applicationProperties.count).toBe(0)
         var Int rejected

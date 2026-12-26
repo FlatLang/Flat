@@ -85,8 +85,9 @@ class {
         var CoreApplicationVersion? coreVersion = null
         if (coreSource != null || appVersion != null) {
             if (coreSource == null || appVersion == null) throw Exception("Core source and application version must be paired")
-            coreVersion = CoreApplicationVersion(coreSource, appVersion)
-            coreVersion.requireOwner(dependencies)
+            let configured = CoreApplicationVersion(coreSource, appVersion)
+            configured.requireOwner(dependencies)
+            coreVersion = configured
         }
         let options = CompilerOptions(
             target,
