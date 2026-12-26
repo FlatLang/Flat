@@ -154,6 +154,50 @@ public static main() {} }
 """
         self.check(source, 'package probe\ntrait Cursor<E> { visible E stepNext }\n', output='')
 
+    def test_while_cursor(self):
+        node = """package probe
+class Node<E> { public construct(visible E data, visible Node<E>? next) {} }
+"""
+        source = """package probe
+class Walk<E> {
+    public construct(visible var Node<E>? start) {}
+    touch() {}
+    public read() -> Int {
+        var Node<E>? cur = start
+        while (cur != null) {
+            let next = cur.next
+            return 42
+        }
+        return 0
+    }
+}
+class Main { public static main() {
+    let hit = Walk<Int>(Node<Int>(0, null)).read()
+    let miss = Walk<Int>(null).read()
+    external { console.log(#{hit}, #{miss}); }
+} }
+"""
+        stable = source.replace('var Node<E>? cur', 'let cur')
+        for case in (source, stable, stable.replace('let next', 'touch(); let next'),
+                     source.replace('let next = cur.next', 'let item = cur; touch(); let next = item.next')):
+            self.check(case, node, output='42 0\n')
+        advance = source.replace('while (cur', 'var Int count = 0\n        while (cur').replace(
+            'return 42', 'count++; cur = next').replace('return 0', 'return count').replace(
+            'Node<Int>(0, null)', 'Node<Int>(0, Node<Int>(1, null))')
+        self.check(advance, node, output='2 0\n')
+        for case, line, span in [
+            (source.replace('let next', 'touch(); let next'), 8, (33, 41, 57, 60)),
+            (source.replace('let next', 'cur = null; let next'), 8, (36, 44, 57, 60)),
+            (source.replace('return 42', 'let item = cur.data; return 42'), 9, (24, 32, 59, 62)),
+            (source.replace('return 0', 'let after = cur.next; return 0'), 11, (21, 29, 62, 65)),
+            (source.replace('cur !=', 'start !=').replace('cur.next', 'start.next'), 8, (24, 34, 53, 56)),
+            (source.replace('let next = cur.next', 'let alias = start; let next = alias.next'), 8, (43, 53, 58, 61)),
+            (source.replace('cur != null', 'true'), 8, (24, 32, 51, 54)),
+            (source.replace('cur != null', 'cur != null && effect()').replace(
+                'touch() {}', 'effect() -> Bool => true'), 8, (24, 32, 59, 62)),
+        ]:
+            self.check(case, node, 'binding.unresolved-member', span, line=line)
+
     def test_receiver(self):
         self.check(MAIN.replace('getPair(key)?.value', 'entry?.value'))
         self.check(MAIN.replace('getPair(K key) =>', 'getPair(K key) -> Pair<K, V>? =>'))

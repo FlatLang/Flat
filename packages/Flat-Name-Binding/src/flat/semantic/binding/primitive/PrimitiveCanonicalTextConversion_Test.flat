@@ -1129,6 +1129,17 @@ testable class {
         }
     }
 
+    async test `while guard proves each fresh generic cursor read`() {
+        let sources = [defaultSource("probe", "Node", "class Node<E> { public construct(visible E data, visible Node<E>? next) {} }"),
+            defaultSource("probe", "Reader", "class Reader<E> { public count(Node<E>? start) -> Int { var Node<E>? cur = start; var Int n = 0; while (cur != null) { let next = cur.next; n++; cur = next; } return n; } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "count" })
+            expect(textReturn(method.statements().last).value.semanticType.value()).toBe("primitive:Int")
+        }
+    }
+
     async test `guarded immutable names remain valid constructor inputs after while`() {
         let sources = [defaultSource("probe", "Header", "data class Header { visible String name; }"),
             defaultSource("probe", "Reader", "class Reader { public publish(String? input, Int count) -> Int { let name = input; if (name == null) return 0; var Int i = 0; while (i < count) { i++; } let header = Header(name); if (count > 0) { i++; } let body = Header(name); return i; } }")]

@@ -513,10 +513,14 @@ class {
                 let condition = bindCondition(
                     value.condition, scopeLocals, callables, receiver, fields
                 )
+                // The backedge discards mutable proofs before the test. Only the
+                // body sees facts established by this successful evaluation.
+                let bodyLocals = PrimitiveNullableLocalFlow.checkedBranch(
+                    value.condition, condition, true, scopeLocals, receiver)
                 result.add(BoundWhileStatement(
                     value.range,
                     condition,
-                    bindStatements(value.bodyValues(), snapshot, scopeLocals, callables, receiver, fields, true)
+                    bindStatements(value.bodyValues(), snapshot, bodyLocals, callables, receiver, fields, true)
                 ))
             } else if (statement.class.isOfType(PrimitiveTrySyntax.class)) {
                 let value = (PrimitiveTrySyntax)statement
