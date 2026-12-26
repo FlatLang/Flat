@@ -2111,10 +2111,13 @@ class {
                             invocationArguments[argumentIndex] = argument
                         }
                     }
-                    let conversion = TypeConversions.classify(argument.semanticType, target, hierarchy: currentHierarchy)
+                    let input = PrimitiveStringAdapter.callbackResult(argument, target,
+                        currentTypeResolver ? currentTypeResolver.declarationContext : null, callables, currentHierarchy)
+                    invocationArguments[argumentIndex] = input
+                    let conversion = TypeConversions.classify(input.semanticType, target, hierarchy: currentHierarchy)
                     if (!conversion.applicable) throw Exception("Callback argument #argumentIndex cannot convert '#{argument.semanticType.value()}' to '#{target.value()}'")
-                    if (argument.semanticType.value() != target.value()) invocationArguments[argumentIndex] =
-                        BoundConversionExpression(argument.range, target, argument, conversion)
+                    if (input.semanticType.value() != target.value()) invocationArguments[argumentIndex] =
+                        BoundConversionExpression(input.range, target, input, conversion)
                     argumentIndex++
                 }
                 return BoundFunctionInvocationExpression(

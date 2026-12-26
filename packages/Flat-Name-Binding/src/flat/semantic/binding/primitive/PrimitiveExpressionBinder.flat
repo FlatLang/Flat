@@ -1650,10 +1650,13 @@ class {
                 var Int argumentIndex
                 for (type in functionType.parameterTypes()) {
                     let argument = arguments[argumentIndex]
-                    let conversion = TypeConversions.classify(argument.semanticType, type, hierarchy: currentHierarchy)
+                    let input = PrimitiveStringAdapter.callbackResult(argument, type,
+                        currentDeclarationContext, callables, currentHierarchy)
+                    arguments[argumentIndex] = input
+                    let conversion = TypeConversions.classify(input.semanticType, type, hierarchy: currentHierarchy)
                     if (!conversion.applicable) throw Exception("Callback argument type mismatch")
-                    if (argument.semanticType.value() != type.value()) arguments[argumentIndex] =
-                        BoundConversionExpression(argument.range, type, argument, conversion)
+                    if (input.semanticType.value() != type.value()) arguments[argumentIndex] =
+                        BoundConversionExpression(input.range, type, input, conversion)
                     argumentIndex++
                 }
                 return BoundFunctionInvocationExpression(

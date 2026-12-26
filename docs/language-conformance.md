@@ -623,6 +623,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: nullable indexed read diagnoses the unguarded receiver
 - bind: primitive/PrimitiveCanonicalTextConversion: named data copy retains receiver fields through the storage constructor
 - bind: primitive/PrimitiveCanonicalTextConversion: regular and chained match labels resolve lexical static fields after locals
+- bind: primitive/PrimitiveCanonicalTextConversion: known callback inputs materialize canonical literals at the argument range
 - bind: primitive/PrimitiveCanonicalTextConversion: generic member callback retains context before a named fallback
 - bind: primitive/PrimitiveCanonicalTextConversion: callback prefers the implementation of an inherited default slot
 - bind: primitive/PrimitiveCanonicalTextConversion: competing exact constructor cannot impose its array slot on a defaulted candidate
