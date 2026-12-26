@@ -1065,7 +1065,7 @@ testable class {
         let invalid = Lexer().lex("class Box { static step() -> this { let seen = 1; } }")
         invalid.emit("start")
         let bad = PrimitiveClassParser().parse(invalid.consumeAll<Token>("data"), snapshot)
-        var String code = null
+        var String? code = null
         try { PrimitiveClassBinder().bind(bad, snapshot) }
         catch (PrimitiveContextBindingException error) { code = error.diagnostic.code }
         expect(code).toBe("binding.missing-receiver")
