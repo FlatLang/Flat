@@ -386,6 +386,74 @@ testable class {
         expect(consumed).toBe(["a", "a!"])
     }
 
+    test `flatMap retries after a direct outer peek failure`() {
+        checkOuterRecovery(false, false)
+    }
+
+    test `flatMap discards lookahead after an outer peek failure`() {
+        checkOuterRecovery(true, false)
+    }
+
+    test `flatMap retries after an outer peek failure on an empty inner`() {
+        checkOuterRecovery(false, true)
+    }
+
+    private checkOuterRecovery(Bool lookAhead, Bool emptyFirst) {
+        let values = [1, 2, 3]
+        let seen = Int[]
+        let mapped = Int[]
+        let stream = values.stream().peek({
+            seen.add(_x)
+            if (_x == 1) throw Exception("outer")
+        }).flatMap({
+            mapped.add(_x)
+            let inner = Int[]
+            if (!emptyFirst || _x != 1) inner.add(_x * 10)
+            return inner.stream()
+        })
+        let iter = stream.iterator
+        if (lookAhead) {
+            expect(iter.next).toBe(10)
+            expect(seen.count).toBe(0)
+        }
+        var Bool threw = false
+        try { iter.stepNext }
+        catch (Exception error) { threw = true }
+        expect(threw).toBe(true)
+        expect(seen).toBe([1])
+        expect(stream.toArray()).toBe([20, 30])
+        expect(seen).toBe(values)
+        expect(mapped).toBe(values)
+        expect(iter.current).toBe(30)
+    }
+
+    test `flatMap rechecks a throwing inner without losing its tail or prior current`() {
+        let values = [1, 2]
+        let seen = Int[]
+        let consumed = Int[]
+        let iter = values.stream().peek({ seen.add(_) }).flatMap({
+            let inner = [_x * 10, _x * 10 + 1, _x * 10 + 2]
+            return inner.stream().peek({
+                consumed.add(_x)
+                if (_x == 11 || _x == 12) throw Exception("inner")
+            })
+        }).iterator
+        expect(iter.stepNext).toBe(10)
+        var Int failures = 0
+        try { iter.stepNext }
+        catch (Exception error) { failures++ }
+        expect(iter.next).toBe(12)
+        try { iter.stepNext }
+        catch (Exception error) { failures++ }
+        expect(failures).toBe(2)
+        expect(iter.current).toBe(10)
+        expect(iter.next).toBe(20)
+        expect(seen).toBe([1])
+        expect(iter.stepNext).toBe(20)
+        expect(seen).toBe(values)
+        expect(consumed).toBe([10, 11, 12, 20])
+    }
+
     test `flatMap skips leading middle and trailing empty streams once`() {
         let values = ["", "a", "", "b", ""]
         let mapped = String[]
