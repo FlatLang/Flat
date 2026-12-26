@@ -1,5 +1,6 @@
 package flat/datastruct
 
+import flat/datastruct/list/List
 import flat/datastruct/list/ListNode
 import flat/datastruct/list/LinkedList
 import flat/datastruct/list/Stack
@@ -57,6 +58,27 @@ testable class {
         let Int? resetCurrent = cursor.current
         expect(resetCurrent == null).toBe(true)
         expect(cursor.stepNext).toBe(0)
+    }
+
+    test `endpoint writes prepend and append once and zero is not absence`() {
+        let list = LinkedList<Int>()
+        let List<Int> view = list
+        let Int? emptyHead = list.first
+        let Int? emptyTail = view.last
+        expect(emptyHead == null).toBe(true)
+        expect(emptyTail == null).toBe(true)
+        list.first = 0
+        let Int? head = view.first
+        let Int? tail = list.last
+        expect(head).toBe(0)
+        expect(tail).toBe(0)
+        list.last = 2
+        list.first = 1
+        expect(list.size).toBe(3)
+        let Int? first = list.first
+        let Int? last = view.last
+        expect(first).toBe(1)
+        expect(last).toBe(2)
     }
 
     test `terminal link defaults to null and cloning retains the next node`() {

@@ -9,13 +9,23 @@ class LinkedList<E> implements List<E>
 
 	visible LinkedListIterator<E> iterator => LinkedListIterator(this)
 
-	public E first => start?.data {
+	public var E first {
+		get {
+			let node = start
+			if (node != null) return node.data
+			return null
+		}
 		set {
 			prepend(value)
 		}
 	}
 
-	public E last => current?.data {
+	public var E last {
+		get {
+			let node = current
+			if (node != null) return node.data
+			return null
+		}
 		set {
 			add(value)
 		}
