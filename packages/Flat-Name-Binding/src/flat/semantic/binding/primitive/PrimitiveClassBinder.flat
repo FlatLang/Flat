@@ -4704,15 +4704,10 @@ class {
                 let member = genericGetter(access, projectedReceiver)
                 if (member) return member
             }
-            if (projectedReceiver.semanticType.kind() == "generic-instance") {
-                let instanceObject = (Object)projectedReceiver.semanticType
-                let instance = (GenericInstanceSemanticType)instanceObject
-                let member = PrimitiveAppliedProperty.bind(access, projectedReceiver, instance,
-                    publishedFields, constructors, typeHierarchy, boundType, declarationContext)
-                if (member) return member
-            }
-            if (projectedReceiver.semanticType.kind() == "user-class") {
-                let receiverType = (UserClassSemanticType)projectedReceiver.semanticType
+            // Prefer the nearest class implementation to a parallel trait
+            // declaration, including when a generic intermediate adds depth.
+            if (projectedReceiver.semanticType.kind() == "generic-instance" || projectedReceiver.semanticType.kind() == "user-class") {
+                let receiverType = PrimitiveTraitProperties.owner(projectedReceiver.semanticType)
                 let scope = declarationContext
                 let hierarchy = typeHierarchy
                 if (scope && hierarchy && !access.safeAccess) {
@@ -4724,6 +4719,16 @@ class {
                         if (inherited) return inherited
                     }
                 }
+            }
+            if (projectedReceiver.semanticType.kind() == "generic-instance") {
+                let instanceObject = (Object)projectedReceiver.semanticType
+                let instance = (GenericInstanceSemanticType)instanceObject
+                let member = PrimitiveAppliedProperty.bind(access, projectedReceiver, instance,
+                    publishedFields, constructors, typeHierarchy, boundType, declarationContext)
+                if (member) return member
+            }
+            if (projectedReceiver.semanticType.kind() == "user-class") {
+                let receiverType = (UserClassSemanticType)projectedReceiver.semanticType
                 var BoundFieldUnit field
                 var Int nearest = -1
                 for (candidate in publishedFields) {

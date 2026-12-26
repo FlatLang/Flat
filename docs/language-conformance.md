@@ -215,6 +215,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - README: Calls in constructor defaults
 - README: Applied trait method dispatch
 - type: TypeHierarchyComponent: plain parents preserve concrete applications without erasure
+- bind: primitive/PrimitiveClassPartitionBinder: inherited endpoint reads retain absence
 - bind: primitive/PrimitiveClassPartitionBinder: trait storage absence belongs to its applied receiver
 - bind: primitive/PrimitiveClassPartitionBinder: trait reads publish nullable results and dispatch to concrete storage
 - bind: primitive/PrimitiveClassPartitionBinder: trait read forwards to an applied ancestor getter without synthesizing storage

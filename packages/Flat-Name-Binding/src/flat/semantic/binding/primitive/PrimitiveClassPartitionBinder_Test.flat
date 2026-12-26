@@ -8085,6 +8085,28 @@ testable class {
         expect(observed.value()).toBe(NullableSemanticType(advanced).value())
     }
 
+    async test `inherited endpoint reads retain absence`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inherited-endpoints"), "one")
+        let traitStream = Lexer().lex("trait Read<E> { visible E head }")
+        traitStream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
+        let classes = PrimitiveClassSyntax[]
+        let sources = ["abstract class Base<A,B> { visible var B? stored\npublic var B head { get { return null; } set { stored = value; } } }",
+            "class Child<T> extends Base<Bool,T> implements Read<T> {}",
+            "class Reader { public direct(Child<Int> input) => input.head\npublic observe(Read<Int> input) => input.head }"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            classes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 100 + classes.count * 100))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("probe", snapshot, classes, [contract])]).typeUnits()
+        let methods = units.firstOrNull({ _.identity.name == "Reader" }).functionUnits()
+        let expected = NullableSemanticType(SemanticTypes.intType()).value()
+        expect(methods.firstOrNull({ _.name == "direct" }).returnType.value()).toBe(expected)
+        expect(methods.firstOrNull({ _.name == "observe" }).returnType.value()).toBe(expected)
+    }
+
     async test `applied endpoint observations retain absence`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-endpoints"), "one")
         let traitStream = Lexer().lex("trait Endpoints<E> { visible E head visible E item }")

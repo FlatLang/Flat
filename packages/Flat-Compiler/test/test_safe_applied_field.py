@@ -82,6 +82,35 @@ class SafeAppliedField(unittest.TestCase):
                     self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=start,
                                                            endColumn=end, startTokenIndex=i, endTokenIndex=j))
 
+    def test_inherited_endpoint(self):
+        model = 'package probe\ntrait Read<E> { visible E head }\n'
+        source = '''package probe
+abstract class Base<A,B> {
+    visible var B? stored
+    public var B head { get { return null; } set { stored = value; } }
+}
+class Child<T> extends Base<Bool,T> implements Read<T> {}
+class Main { public static main() {
+    let child = Child<Int>()
+    let Read<Int> view = child
+    let a = child.head
+    let b = view.head
+    child.head = 7
+    let n = child.stored
+    external { console.log(#{a}, #{b}, #{n}); }
+} }
+'''
+        middle = source.replace('class Child<T> extends Base<Bool,T>',
+                                'abstract class Mid<X,Y> extends Base<Y,X> {}\nclass Child<T> extends Mid<T,Bool>')
+        for main, line, token in ((source, 10, 81), (middle, 11, 98)):
+            self.check(main, model, output='null null 7\n')
+            self.check(main.replace('let a =', 'let Int a ='), model, 'binding.local-initializer-type',
+                       (5, 27, token, token + 7), line=line)
+            self.check(main.replace('let b =', 'let Int b ='), model, 'binding.local-initializer-type',
+                       (5, 26, token + 6, token + 13), line=line + 1)
+            self.check(main.replace('head = 7', 'head = null'), model, 'type.call-no-match',
+                       (5, 22, token + 12, token + 17), line=line + 2)
+
     def test_endpoint_observations(self):
         contract = """package probe
 trait List<E> { visible E first visible E last }
