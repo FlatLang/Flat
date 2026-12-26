@@ -80,7 +80,8 @@ class PrivateConstructor(unittest.TestCase):
         source = (ROOT / 'src/flat/compiler/CompilerSourceReadSchedule.flat').read_text()
         schedule = (source[source.index('class CompilerSourceReadSchedule {'):source.index('    var Future')]
                     + source[source.index('    private construct'):source.index('    protected claim')] + '}')
-        sources = dict(CompilerSourceReadSchedule=schedule)
+        sources = dict(CompilerSourceReadSchedule=schedule,
+                       Exception='class Exception { public construct(String message) {} }')
         self.check(sources, '''let a = CompilerSourceReadSchedule.forward(2)
         let b = CompilerSourceReadSchedule.reverse(3)
         let x = a.capacity
