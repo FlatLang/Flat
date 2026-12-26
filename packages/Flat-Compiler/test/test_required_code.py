@@ -151,3 +151,77 @@ class Main {
                         else:
                             self.assertEqual(result.returncode, 0, log)
                             self.assertEqual(subprocess.check_output(['node', out], cwd=tmp, text=True, timeout=10), 'ab\n')
+
+
+class ProductionPhase(unittest.TestCase):
+    def test_cancellation_phase(self):
+        from test_guard_write import GuardWrite
+
+        driver = (CLI.parents[2] / 'src/flat/compiler/CompilerProductionDriver.flat').read_text()
+        start = driver.index('    public static reverseOrder(')
+        end = driver.index('\n    }', driver.index('    static requireMode(', start))
+        methods = driver[start:end + len('\n    }')]
+        support = '''package flat
+class String {
+    visible native String text
+    public construct(native String value) { this.text = value }
+    public equals(String other) -> Bool {
+        var Bool result = false
+        external js { #{result} = #{text} === #{other.text}; }
+        return result
+    }
+    public startsWith(String prefix) -> Bool {
+        var Bool result = false
+        external js { #{result} = #{text}.startsWith(#{prefix.text}); }
+        return result
+    }
+    public endsWith(String suffix) -> Bool {
+        var Bool result = false
+        external js { #{result} = #{text}.endsWith(#{suffix.text}); }
+        return result
+    }
+}
+'''
+        extra = [('CompilerProductionDriver.flat', 'package flat/compiler\nclass CompilerProductionDriver {\n' + methods + '\n}\n'),
+                 ('Exception.flat', '''package flat
+class Exception {
+    public construct(String message) { external js { console.error(#{message.text}); } }
+}
+''')]
+        main = '''package probe
+import flat/compiler/CompilerProductionDriver
+class Main {
+    public static show(String mode) {
+        let phase = CompilerProductionDriver.cancellationPhase(mode)
+        let reverse = CompilerProductionDriver.reverseOrder(mode)
+        let label = phase ?: "none"
+        external js { console.log(#{label.text}, #{reverse}); }
+    }
+    public static main() {
+        show("forward")
+        show("reverse")
+        show("cancel-after-read")
+        show("cancel-after-read-forward")
+        show("cancel-after-read-reverse")
+        show("cancel-after-stage")
+        show("cancel-after-stage-forward")
+        show("cancel-after-stage-reverse")
+    }
+}
+'''
+        GuardWrite.check(self, main, support=support, extra=extra,
+                         expected='none false\nnone true\nread false\nread false\nread true\nstage false\nstage false\nstage true\n')
+        invalid = main.replace('show("forward")', 'show("cancel-after-read-unknown")')
+        GuardWrite.check(self, invalid, support=support, extra=extra,
+                         thrown='Unknown production observation scenario')
+        misuse = '''package probe
+import flat/compiler/CompilerProductionDriver
+class Main {
+    public static required(String mode) -> String {
+        return CompilerProductionDriver.cancellationPhase(mode)
+    }
+    public static main() {}
+}
+'''
+        GuardWrite.check(self, misuse, ('type.return', "Method 'required' cannot return", (5, 16, 5, 64)),
+                         support=support, extra=extra)

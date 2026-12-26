@@ -44,7 +44,7 @@ class CompilerProductionDriver {
         return mode == "reverse" || mode.endsWith("-reverse")
     }
 
-    public static cancellationPhase(String mode) -> String {
+    public static cancellationPhase(String mode) -> String? => null {
         requireMode(mode)
         if (mode.startsWith("cancel-after-read")) return "read"
         if (mode.startsWith("cancel-after-stage")) return "stage"
