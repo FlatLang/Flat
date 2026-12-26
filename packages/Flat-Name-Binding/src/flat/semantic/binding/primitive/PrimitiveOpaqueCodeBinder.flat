@@ -151,6 +151,21 @@ class PrimitiveOpaqueCodeBinder {
                         let backing = computedTextBacking(value, fields)
                         if (!backing) throw Exception("Unsupported interpolation path")
                         value = backing
+                    } else if (path.count == 2 && !field.staticField &&
+                        (field.semanticType.kind() == "generic-instance" || field.semanticType.kind() == "user-class")) {
+                        // Opaque storage must remain a field, not a computed getter.
+                        // Use ordinary lookup for visibility and applied field types.
+                        let access = PrimitiveMemberAccessSyntax(piece.range,
+                            PrimitiveReferenceSyntax(piece.range, field.name), path[1])
+                        let member = PrimitiveClassBinder().bindScopedExpression(access, receiver, fields,
+                            locals, callables, typeResolver: currentTypeResolver,
+                            availableFields: availableFields, hierarchy: currentHierarchy)
+                        if (member.expressionKind() != "member-access") throw Exception("Unsupported interpolation path")
+                        let base = ((BoundMemberAccessExpression)member).receiver
+                        if (base.expressionKind() != "member-access" ||
+                            ((BoundMemberAccessExpression)base).memberIdentity.value != field.identity.value)
+                            throw Exception("Unsupported interpolation path")
+                        value = member
                     } else if (path.count != 1) throw Exception(
                         "Unsupported interpolation path"
                     )

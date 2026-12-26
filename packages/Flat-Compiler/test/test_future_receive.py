@@ -177,6 +177,31 @@ class Topic<T>""").replace('Batch<Channel', 'Items<Channel').replace('subscriber
         self.check_orders(required, error='type.call-no-match')
         self.check_orders(source.replace('return mapFunc', 'after(1)\n        return mapFunc'), expected=trace)
 
+    def test_opaque_completion_field(self):
+        source = """package probe
+class Main {
+    public construct(private Signal<Bool> pending) {}
+    public emit() { external js { if (!#{pending.completed}) { #{pending.completed} = true; #{pending.resolveFunc}(); } } }
+    public static main() {
+        let signal = Signal<Bool>()
+        let op = Main(signal)
+        op.emit()
+        op.emit()
+        external js { console.log(typeof #{signal.completed}, #{signal.completed}); }
+    }
+}
+"""
+        signal = """package probe
+class Signal<T> {
+    visible var Bool completed
+    visible native var Object resolveFunc
+    public construct() { external js { #{resolveFunc} = () => console.log('resolve'); } }
+}
+"""
+        self.check_orders(source, signal, expected=['resolve', 'boolean true'])
+        self.check_orders(source, signal.replace('visible native', 'native'), error='binding.inaccessible-field')
+        self.check_orders(source, signal.replace('visible var Bool', 'var Bool'), error='binding.inaccessible-field')
+
     def test_pending_receive_lifetime(self):
         operation = (CLI.parents[3] / 'Event-Stream/src/flat/eventstream/ConcurrentMapOperation.flat').read_text()
         field = next(line for line in operation.splitlines() if line.endswith(' currentReceive'))

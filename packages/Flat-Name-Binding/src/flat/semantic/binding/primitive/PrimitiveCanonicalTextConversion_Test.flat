@@ -8,6 +8,32 @@ import flat/lexer/Lexer
 
 /** Canonical scalar text evidence, independent of shared partition fixtures. */
 testable class {
+    async test `opaque applied instance field paths retain both declarations`() {
+        var String body = "class Operation { var Signal<Bool> pending; public emit() { external js { if (!"
+        body += '#'
+        body += "{pending.completed}) "
+        body += '#'
+        body += "{pending.completed} = true; } } }"
+        let sources = [defaultSource("probe", "Operation", body),
+            defaultSource("probe", "Signal", "class Signal<T> { visible var Bool completed; public construct() {} }"),
+            defaultSource("probe", "Other", "class Other { visible Int completed; }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Operation" })
+            let signal = units.firstOrNull({ _.identity.name == "Signal" })
+            Object source = owner.functionUnits().firstOrNull({ _.name == "emit" }).statements().first
+            let segments = ((BoundExternalStatement)source).segmentValues().filter({ _.value != null })
+            expect(segments.count).toBe(2)
+            for (segment in segments) {
+                Object member = segment.value
+                let access = (BoundMemberAccessExpression)member
+                expect(access.memberIdentity.value).toBe(signal.fieldUnits().first.identity.value)
+                Object root = access.receiver
+                expect(((BoundMemberAccessExpression)root).memberIdentity.value).toBe(owner.fieldUnits().first.identity.value)
+            }
+        }
+    }
+
     async test `safe inherited reads retain the applied declaring owner and nullable child`() {
         let sources = [defaultSource("probe", "Base", "abstract class Base<A,B> { public construct(visible B payload) {} visible B stepNext => payload }"),
             defaultSource("probe", "Middle", "abstract class Middle extends Base<Bool,Int> { public construct() => super(9) }"),
