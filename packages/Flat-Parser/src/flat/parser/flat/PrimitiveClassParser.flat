@@ -416,7 +416,7 @@ class {
                 if (nameIndex > typeStart && nameIndex + 2 < tokens.count &&
                     tokens[nameIndex].type == Token.Type.IDENTIFIER &&
                     tokens[nameIndex + 1].value == "{" && (lazyGetter || tokens[nameIndex + 2].value == "get")) {
-                    parseBlockProperty(typeStart, nameIndex, methods, staticGetter, lazyGetter)
+                    parseBlockProperty(typeStart, nameIndex, methods, staticGetter, lazyGetter, visibleField)
                     visibleField = false
                     fieldModifierStart = -1
                     continue
@@ -1216,7 +1216,7 @@ class {
         index = end
     }
 
-    parseBlockProperty(Int typeStart, Int nameIndex, PrimitiveFunctionSyntax[] methods, Bool staticGetter, Bool lazyGetter) {
+    parseBlockProperty(Int typeStart, Int nameIndex, PrimitiveFunctionSyntax[] methods, Bool staticGetter, Bool lazyGetter, Bool publicProperty) {
         let start = index
         let writable = tokens[index].value == "var"
         index = typeStart
@@ -1236,9 +1236,9 @@ class {
             let setter = parseScopedBody()
             require("}")
             methods.add(PrimitiveFunctionSyntax(range(start, getterEnd), name,
-                PrimitiveFunctionParameterSyntax[], returnType, getter, staticMethod: staticGetter, propertyGetter: true))
+                PrimitiveFunctionParameterSyntax[], returnType, getter, staticMethod: staticGetter, propertyGetter: true, publicMethod: publicProperty))
             methods.add(PrimitiveFunctionSyntax(range(setterStart, index - 1),
-                name + "=", [parameter], "Unit", setter, staticMethod: staticGetter))
+                name + "=", [parameter], "Unit", setter, staticMethod: staticGetter, publicMethod: publicProperty))
         } else {
             require("}")
             methods.add(PrimitiveFunctionSyntax(range(start, index), name,

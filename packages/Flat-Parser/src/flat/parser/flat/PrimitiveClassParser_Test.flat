@@ -954,6 +954,7 @@ testable class {
         let getter = type.methodValues().first
         let setter = type.methodValues().last
         expect(getter.staticMethod && getter.propertyGetter).toBe(true)
+        expect(getter.publicMethod && setter.publicMethod).toBe(true)
         expect(getter.range.endTokenIndex).toBe(setter.range.startTokenIndex)
         expect(setter.range.start.column).toBe(1)
         expect(setter.staticMethod).toBe(true)
@@ -980,6 +981,7 @@ testable class {
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         expect(syntax.fieldValues().map({ _.name })).toBe(["stored"])
         expect(syntax.methodValues().map({ _.name })).toBe(["value", "value="])
+        expect(syntax.methodValues().any({ _.publicMethod })).toBe(false)
         let setter = syntax.methodValues().last
         expect(setter.range.start.column).toBe(1)
         expect(setter.parameterValues().first.name).toBe("value")
