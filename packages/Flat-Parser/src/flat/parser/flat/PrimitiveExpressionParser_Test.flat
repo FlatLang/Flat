@@ -914,6 +914,22 @@ testable class {
         expectNoAwaitRejected([token("await", Token.Type.IDENTIFIER, 1)], snapshot)
     }
 
+    async test `braced callback member suppression ends before its closing brace`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-dollar"), "one")
+        let stream = Lexer().lex("async { flow.receive()$ }")
+        stream.emit("start")
+        let syntax = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        let block = (PrimitiveLambdaSyntax)syntax
+        let call = (PrimitiveMemberCallSyntax)block.body
+        expect(call.suppressImplicitAwait).toBe(true)
+        expect(call.range.startTokenIndex).toBe(12)
+        expect(call.range.endTokenIndex).toBe(18)
+        expect(block.range.endTokenIndex).toBe(19)
+        let bad = Lexer().lex("async { flow.receive()$$ }")
+        bad.emit("start")
+        expectNoAwaitRejected(bad.consumeAll<Token>("data"), snapshot)
+    }
+
     test `postfix dollar preserves typed call member and reference intent and ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:no-implicit-await"), "one")
         let callTokens = [token("read", Token.Type.IDENTIFIER, 1), token("(", Token.Type.SYMBOL, 5),

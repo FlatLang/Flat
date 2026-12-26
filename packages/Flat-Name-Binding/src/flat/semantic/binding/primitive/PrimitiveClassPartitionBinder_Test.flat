@@ -10,6 +10,38 @@ import flat/io/File
 import flat/io/FileReader
 
 testable class {
+    async test `expression callbacks select Future get before checking their result`() {
+        let sources = [
+            "class Future<T> { public construct(visible T item) {} public async get() -> T { return item; } }",
+            "class Flow { public receive() -> Future<Flow> { return Future<Flow>(this); } public store(async action() -> Flow) {} }",
+            "class Caller { public read(Flow flow) { flow.store(async { flow.receive() }); } }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-receive:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat/future", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let caller = units.firstOrNull({ _.identity.name == "Caller" })
+            Object statement = caller.functionUnits().firstOrNull({ _.name == "read" }).statements().first
+            let effect = (BoundExpressionStatement)statement
+            let store = (BoundCallExpression)effect.expression
+            Object argument = store.argumentValues().first
+            let callback = (BoundLambdaExpression)argument
+            let getCall = (BoundCallExpression)callback.body
+            let producer = (BoundCallExpression)getCall.receiver
+            expect(getCall.target.name).toBe("get")
+            expect(getCall.target.asyncFunction).toBe(true)
+            expect(getCall.range).toBe(producer.range)
+            expect(producer.target.name).toBe("receive")
+            expect(callback.captureValues().count).toBe(1)
+        }
+    }
+
     async test `applied Future calls bind one get unless suppressed`() {
         let sources = [
             "class Future<T> { public construct(visible T item) {} public async get() -> T { return item; } }",

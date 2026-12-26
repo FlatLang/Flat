@@ -582,6 +582,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassBinder: explicit await retains the selected async call and rejects sync contexts
 - bind: primitive/PrimitiveExpressionBinder: explicit await uses the callback contract instead of its enclosing method
 - bind: primitive/PrimitiveClassPartitionBinder: applied Future calls bind one get unless suppressed
+- bind: primitive/PrimitiveClassPartitionBinder: expression callbacks select Future get before checking their result
 - README: Explicit async callback blocks
 - parse: PrimitiveStatementParser: async callback locals preserve name signature and source extent
 - parse: PrimitiveStatementParser: invalid applied and callback locals retain syntax failures
@@ -597,6 +598,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: incomplete async block reports observed end
 - bind: primitive/PrimitiveExpressionBinder: explicit async blocks require async contracts and preserve callback ranges
 - parse: PrimitiveExpressionParser: postfix dollar preserves typed call member and reference intent and ranges
+- parse: PrimitiveExpressionParser: braced callback member suppression ends before its closing brace
 - parse: PrimitiveExpressionParser: postfix dollar rejects literals duplicate suffix and missing operand
 - ir: BoundIR: selected call await suppression and receiver conversion survive lowering
 - node: Es6AsyncExecution: async form lowers to deterministic Promise runtime execution

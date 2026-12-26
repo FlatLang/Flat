@@ -71,6 +71,7 @@ class {
             TypeConversions.classify(updated.semanticType, target.semanticType))
     }
 
+    var FunctionSemanticType? expressionCallback
     var Int implicitParameterIndex
     var TypeHierarchyComponent? currentHierarchy
     var PrimitiveResolvedDeclarationContext? currentDeclarationContext
@@ -1054,11 +1055,15 @@ class {
                 currentHierarchy
             )
             if (!checked.valid) throw Exception(checked.diagnostic.message)
-            return BoundCallExpression(
+            let producer = BoundCallExpression(
                 value.range, checked.semanticType, checked.target, receiver,
                 arguments, checked.argumentConversions(), false,
-                TypeConversions.classify(receiver.semanticType, target.receiverType(), hierarchy: currentHierarchy)
+                TypeConversions.classify(receiver.semanticType, target.receiverType(), hierarchy: currentHierarchy),
+                suppressAwait: expressionCallback && value.suppressImplicitAwait
             )
+            if (!expressionCallback || value.chainNavigation) return producer
+            return PrimitiveClassBinder.implicitFutureResult(value, producer, currentDeclarationContext,
+                callables, currentHierarchy, expressionCallback.asyncFunction)
         }
         if (syntax.class.isOfType(PrimitiveDeclarationValueSyntax.class)) {
             let value = (PrimitiveDeclarationValueSyntax)syntax
@@ -1445,6 +1450,7 @@ class {
             if (expected && parameters.isNotEmpty) completeCallbackInputs(value.range, parameters, expected)
             let previousImplicitParameters = implicitParameters
             let previousImplicitIndex = implicitParameterIndex
+            let previousCallback = expressionCallback
             implicitParameters = LocalBinding[]
             implicitParameterIndex = 0
             if (expected && value.parameterValues().isEmpty) {
@@ -1468,6 +1474,9 @@ class {
             var BoundExpression body
             let statements = BoundStatement[]
             try {
+                // Recursive expression operands share this callback's contract. Statement
+                // callbacks carry theirs through the scoped structural resolver instead.
+                expressionCallback = value.statementValues().isEmpty ? expected : null
                 if (value.statementValues().isNotEmpty) {
                     if (!expected) throw Exception("Statement callback requires contextual function type");
                     // The lexical receiver is a captured value, not the owner of every visible field.
@@ -1504,6 +1513,7 @@ class {
                         fields, availableFields, typeResolver)
             } finally {
                 implicitParameters = previousImplicitParameters
+                expressionCallback = previousCallback
                 implicitParameterIndex = previousImplicitIndex
             }
             if (expected && expected.returnType.kind() == "unit" && body.semanticType.kind() != "unit" &&

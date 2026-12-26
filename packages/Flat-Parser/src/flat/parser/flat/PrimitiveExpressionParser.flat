@@ -41,16 +41,19 @@ class {
                 expression = PrimitiveCallSyntax(suffixRange, call.name, call.argumentValues(),
                     call.namedArgumentValues(), true)
             } else if (expression.class.isOfType(PrimitiveMemberCallSyntax.class)) {
-                let call = (PrimitiveMemberCallSyntax)expression
-                expression = PrimitiveMemberCallSyntax(suffixRange, call.receiver, call.memberName,
-                    call.argumentValues(), call.namedArgumentValues(), call.typeArgumentNames(),
-                    call.safeAccess, true, call.chainNavigation)
+                expression = suppressedMember((PrimitiveMemberCallSyntax)expression, suffixRange)
             } else if (expression.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let reference = (PrimitiveReferenceSyntax)expression
                 expression = PrimitiveReferenceSyntax(suffixRange, reference.name, true)
             } else syntax("Postfix $ requires an identifier or call", tokens.count)
         }
         return expression
+    }
+
+    suppressedMember(PrimitiveMemberCallSyntax call, SourceRange extent) -> PrimitiveMemberCallSyntax {
+        return PrimitiveMemberCallSyntax(extent, call.receiver, call.memberName,
+            call.argumentValues(), call.namedArgumentValues(), call.typeArgumentNames(),
+            call.safeAccess, true, call.chainNavigation)
     }
 
     initialize(Token[] tokenValues, SourceSnapshotIdentity sourceSnapshot, Int offset, SourceRange? enclosing) {
@@ -802,7 +805,12 @@ class {
         }
         if (depth != 0) syntax("Expected closing implicit lambda brace", cursor)
         if (!statementBody) {
-            let body = parseConditional()
+            var PrimitiveExpressionSyntax body = parseConditional()
+            // Unlike a return statement, this expression shares the enclosing token stream.
+            if (index + 1 == cursor && tokens[index].value == "$" && body.class.isOfType(PrimitiveMemberCallSyntax.class)) {
+                index++
+                body = suppressedMember((PrimitiveMemberCallSyntax)body, range(bodyStart, index))
+            }
             if (index == cursor) {
                 index++
                 return PrimitiveLambdaSyntax(range(start, index), parameters, body, explicitAsync: explicitAsync)

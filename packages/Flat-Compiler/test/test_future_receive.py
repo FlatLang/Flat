@@ -45,7 +45,8 @@ class Main {
 
 
 class FutureReceive(unittest.TestCase):
-    def check_orders(self, main=MAIN, future=FUTURE, error=None):
+    def check_orders(self, main=MAIN, future=FUTURE, error=None, expected=None):
+        diagnostic = None
         with tempfile.TemporaryDirectory() as tmp:
             paths = [Path(tmp, name + '.flat') for name in ('Main', 'Future')]
             for path, source in zip(paths, (main, future)):
@@ -60,12 +61,63 @@ class FutureReceive(unittest.TestCase):
                         self.assertFalse(out.exists())
                         batch, = [json.loads(line) for line in run.stdout.splitlines()
                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"')]
-                        self.assertEqual([r['code'] for r in batch['records']], [error], batch)
+                        self.assertFalse(out.with_suffix('.js.flat-incremental.json').exists())
+                        self.assertTrue(batch['complete'] and batch['cleanupSettled'], batch)
+                        self.assertEqual(batch['diagnosticCount'], 1)
+                        record, = batch['records']
+                        self.assertEqual(record['code'], error, batch)
+                        self.assertEqual(Path(record['source']).resolve(), paths[0].resolve())
+                        if diagnostic is not None:
+                            self.assertEqual(record, diagnostic)
+                        diagnostic = record
                         continue
                     self.assertEqual(run.returncode, 0, (run.stdout + run.stderr)[-1500:])
                     result = subprocess.run(['node', '--unhandled-rejections=strict', out], cwd=tmp,
                                             check=True, capture_output=True, text=True, timeout=10)
-                    self.assertEqual(result.stdout.splitlines(), ['receive', 'get', 'tick'] * 2 + ['receive', '42 42 true'])
+                    self.assertEqual(result.stdout.splitlines(), expected or ['receive', 'get', 'tick'] * 2 + ['receive', '42 42 true'])
+
+    def test_callback_receive(self):
+        future = FUTURE.replace('    public async get()', '''    public same() -> Future<T> { external js { console.log('same'); } return this }
+    public async get()''')
+        template = '''package probe
+import flat/future/Future
+class Item {
+    public arg() -> Int { external js { console.log('arg'); } return 7 }
+    public produce(Int n) -> Future<Item> {
+        external js { console.log('produce', #{n}); }
+        return Future<Item>(this)
+    }
+    public store(INNERaction()RESULT) { external js { console.log('store'); globalThis.action = #{action}; } }
+}
+class Main {
+    public static OUTERmain() {
+        let source = Item()
+        let held = Future<Item>(source)
+        STORE
+        external js { Promise.resolve(globalThis.action()).then(x => console.log(x === #{source})); }
+    }
+}
+'''
+        produce = 'source.produce(source.arg())'
+        once = ['store', 'arg', 'produce 7']
+        for sync, body, result, output in [
+            (False, produce, ' -> Item', once + ['get', 'tick', 'true']),
+            (False, 'return ' + produce, ' -> Item', once + ['get', 'tick', 'true']),
+            (False, produce, '', once + ['get', 'tick', 'false']),
+            (True, produce, '', None),
+            (True, 'return ' + produce, ' -> Item', None),
+            (False, produce, ' -> Future<Item>', None),
+            (True, produce + '$', ' -> Future<Item>', once + ['false']),
+            (False, produce + '$', ' -> Future<Item>', once + ['false']),
+            (True, 'held.same()', ' -> Future<Item>', ['store', 'same', 'false']),
+        ]:
+            inner, outer = ('', 'async ') if sync else ('async ', '')
+            for prefix in ('source.store', 'let original = source:store'):
+                with self.subTest(sync=sync, body=body, result=result, prefix=prefix):
+                    store = f'{prefix}({inner}{{ {body} }})'
+                    source = template.replace('STORE', store).replace('RESULT', result)
+                    self.check_orders(source.replace('INNER', inner).replace('OUTER', outer), future,
+                                      error=None if output else 'type.call-no-match', expected=output)
 
     def test_chain(self):
         self.check_orders()
