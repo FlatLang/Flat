@@ -191,6 +191,34 @@ testable class {
         expect(requiredCallable(members.last.implementation()).asyncMethod).toBe(true)
     }
 
+    async test `nullable getters start after a complete expression`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:cursor"), "one")
+        let stream = Lexer().lex("trait<E> { visible Bool ready => flag ? yes : no\n" +
+            "visible E? current => null\nvisible E[]? items => null\nvisible E? next }")
+        stream.emit("start")
+        let members = PrimitiveInterfaceParser().parseImplicit(stream.consumeAll<Token>("data"), snapshot, 17, "Cursor").methodValues()
+        expect(members.map({ _.name })).toBe(["ready", "current", "items", "next"])
+        expect(members.map({ _.returnTypeName })).toBe(["Bool", "E?", "E[]?", "E?"])
+        expect(members.first.range.end.lineNumber).toBe(1)
+        expect(members[1].range.start.lineNumber).toBe(2)
+        expect(members[1].range.startTokenIndex).toBe(31)
+        expect(requiredCallable(members[1].implementation()).propertyGetter).toBe(true)
+        expect(members.last.implementation() == null).toBe(true)
+    }
+
+    async test `missing expression stops at nullable getter`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-cursor"), "one")
+        let stream = Lexer().lex("trait Cursor<E> { visible Bool ready =>\nvisible E? current => null }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-interface-syntax")
+        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
+        expect(failure.diagnostic.range.start.column).toBe(1)
+        expect(failure.diagnostic.range.end.column).toBe(8)
+    }
+
     async test `missing getter value reports the next array header`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-runner"), "one")
         let stream = Lexer().lex("trait Runner { visible Int first =>\nvisible Int[] cases => [1] }")

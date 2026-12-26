@@ -397,6 +397,14 @@ class {
         var Int nameIndex = candidate + 1
         while (nameIndex + 1 < tokens.count && tokens[nameIndex].value == "[" &&
             tokens[nameIndex + 1].value == "]") nameIndex += 2
+        // A bare `condition ? call(...)` still belongs to the expression.
+        // Only a modified nullable getter can also end without an arrow.
+        if (nameIndex < tokens.count && tokens[nameIndex].value == "?") {
+            nameIndex++
+            if (nameIndex + 1 >= tokens.count || tokens[nameIndex].type != Token.Type.IDENTIFIER) return false
+            let following = tokens[nameIndex + 1].value
+            return following == "=>" || (modified && (following == "}" || modifier(following)))
+        }
         return nameIndex + 1 < tokens.count &&
             tokens[nameIndex].type == Token.Type.IDENTIFIER &&
             (tokens[nameIndex + 1].value == "=>" || tokens[nameIndex + 1].value == "(")
