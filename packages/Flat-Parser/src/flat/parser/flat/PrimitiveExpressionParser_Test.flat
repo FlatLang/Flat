@@ -84,10 +84,30 @@ testable class {
         let parameter = callback.parameterValues().first
         expect(parameter.name).toBe("item")
         expect(parameter.omittedLambdaType).toBe(true)
+        expect(parameter.typeName == null).toBe(true)
         expect(parameter.range.startTokenIndex).toBe(29)
         expect(parameter.range.endTokenIndex).toBe(30)
         expect(callback.range.start.column).toBe(16)
         expect(callback.range.end.column).toBe(39)
+    }
+
+    test `only omitted lambda parameters can lack a declared type`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:lambda-type"), "one")
+        let range = SourceRange(snapshot, 5, 6, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 2))
+        var Int rejected
+        try { PrimitiveFunctionParameterSyntax(range, null, "n") }
+        catch (Exception error) { rejected++ }
+        try { PrimitiveFunctionParameterSyntax(range, "Int", "n", omittedLambdaType: true) }
+        catch (Exception error) { rejected++ }
+        try { PrimitiveFunctionParameterSyntax(range, " ", "n") }
+        catch (Exception error) { rejected++ }
+        let implicit = PrimitiveFunctionParameterSyntax(range, null, "n", omittedLambdaType: true)
+        try { implicit.requiredTypeName() }
+        catch (Exception error) { rejected++ }
+        expect(rejected).toBe(4)
+        let explicit = PrimitiveFunctionParameterSyntax(range, "Int", "n")
+        expect(explicit.requiredTypeName()).toBe("Int")
+        expect(explicit.omittedLambdaType).toBe(false)
     }
 
     async test `single name arrow keeps a braced return body`() {
