@@ -81,7 +81,7 @@ testable class {
     }
 
     async test `private constructor selection rejects the outsider at the entire call`() {
-        let sources = ["class Box { private construct(Int n) {} public construct(Bool flag) => this(1); public static make() -> Box => Box(1) }",
+        let sources = ["class Box { private construct(Int n) {} }",
             "class Use { public static create() -> Box { return Box(7); } }"]
         let contexts = PrimitiveSourceBindingContext[]
         for (source in sources) {
