@@ -525,8 +525,11 @@ class {
             if (!boundMethod) throw Exception("Missing bound method in '#{syntax.name}'")
             functions.add(boundMethod)
         }
-        if (resolvedContext && hierarchy && syntax.implementedTypeNames().isNotEmpty) {
-            bindTraitProperties(syntax, type, fields, functions, resolvedContext, hierarchy)
+        // Keep both presence checks valid across the implemented-type lookup.
+        let traitContext = resolvedContext
+        let traitHierarchy = hierarchy
+        if (traitContext && traitHierarchy && syntax.implementedTypeNames().isNotEmpty) {
+            bindTraitProperties(syntax, type, fields, functions, traitContext, traitHierarchy)
         }
         let metadata = BoundMetadataUnit[]
         let locationContext = resolvedContext
