@@ -121,6 +121,30 @@ testable class {
         }
     }
 
+    async test `private constructor default retains the selected declaration and inner range`() {
+        let sources = ["class Box { private construct(Int n) {} }",
+            "class Use { public construct(Box item = Box(7)) {} }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:private-ctor:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("demo", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            var PrimitiveContextBindingException failure
+            try { PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            expect(failure != null).toBe(true)
+            expect(failure.diagnostic.code).toBe("binding.private-constructor")
+            expect(failure.diagnostic.range.snapshot).toBe(contexts.last.snapshot)
+            expect(failure.diagnostic.range.start.column).toBe(41)
+            expect(failure.diagnostic.range.end.column).toBe(47)
+            expect(failure.diagnostic.candidateValues.count).toBe(1)
+        }
+    }
+
     async test `private child indexers keep distinct getter and setter slots`() {
         let sources = [
             "class Base { var Int n = 3; this[Int i] -> Int { get { return n; } set { n = value; } } }",

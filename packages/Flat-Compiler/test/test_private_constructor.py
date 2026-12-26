@@ -116,3 +116,20 @@ class Access {
         Access.check(call, Context(other), owner)
         Access.check(call, null, null)
         Access.check(Call(Signature(false, null)), null, null)''', 'denied\ndenied\n')
+
+    def test_nested_private_call_sites(self):
+        for member, call in [
+            ('public construct(Box item) {}', 'Outer(Box(7))'),
+            ('public construct(Box? item = null) {}', 'Outer(item: Box(value: 7))'),
+            ('public construct(make() -> Box) { let item = make() }', 'Outer({ Box(7) })'),
+            ('visible Box item = Box(7)', 'Outer()'),
+            ('visible static Box item = Box(7)', 'Outer()'),
+            ('public construct(Box item = Box(7)) {}', 'Outer()'),
+        ]:
+            outer = 'class Outer { ' + member + ' }'
+            body = 'let a = ' + call
+            if 'Box(' in outer:
+                site = f'Outer.flat:2:{outer.index("Box(") + 1}'
+            else:
+                site = f'Main.flat:4:{body.index("Box(") + 9}'
+            self.check(dict(Box=BOX, Outer=outer), body, site=site)
