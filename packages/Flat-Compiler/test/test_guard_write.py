@@ -764,6 +764,38 @@ class Base { public construct() { external { console.log('parent'); } } }
         self.check(source, support=item, extra=[('Base.flat', base)],
                    expected='setup\nparent\n2\nbody\n7\n')
 
+    def test_concurrent_map_completion_boxes(self):
+        target = Path(__file__).resolve().parents[2] / 'Event-Stream/src/flat/eventstream/ConcurrentMapOperation.js.flat'
+        declarations = [line.strip() for line in target.read_text().splitlines()
+                        if line.strip().startswith('Object ')]
+        source = '''package probe
+class Future<T> {
+    visible var Bool completed
+    public resolve(T payload) {
+        if (completed) return
+        completed = true
+        external { console.log(typeof #{payload}, typeof #{completed}, #{completed}); }
+    }
+}
+class Main {
+    public static main() {
+        DECLARATIONS
+        let observation = Future<Object>()
+        observation.resolve(noBackpressure)
+        observation.resolve(result)
+        let completion = Future<Object>()
+        completion.resolve(result)
+        let no = (Bool)noBackpressure
+        let yes = (Bool)result
+        external { console.log(#{no}, #{yes}); }
+    }
+}
+'''
+        extra = [('Object.flat', 'package flat\nclass Object {}\n'),
+                 ('Bool.flat', 'package flat/primitive\nclass Bool extends Object { public construct(public Bool value) {} }\n')]
+        self.check(source.replace('DECLARATIONS', '\n        '.join(dict.fromkeys(declarations))),
+                   extra=extra, expected='object boolean true\nobject boolean true\nfalse true\n')
+
     def test_checked_bool_payload(self):
         source = '''package probe
 class Main {

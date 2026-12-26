@@ -3,7 +3,7 @@ package flat/eventstream
 class<In, Out> {
     completeOrderedEmitter() {
         // Future's generic payload is boxed, unlike native JS lifecycle flags.
-        Object result = true
+        Object result = Bool(true)
         native var Object nativeResult
         nativeResult = result
         external {
@@ -15,7 +15,7 @@ class<In, Out> {
     }
 
     signalOutputBackpressure() {
-        Object result = true
+        Object result = Bool(true)
         native var Object nativeResult
         nativeResult = result
         external {
@@ -27,8 +27,8 @@ class<In, Out> {
     }
 
     completeOperation() {
-        Object noBackpressure = false
-        Object result = true
+        Object noBackpressure = Bool(false)
+        Object result = Bool(true)
         native var Object nativeNoBackpressure
         native var Object nativeResult
         nativeNoBackpressure = noBackpressure
