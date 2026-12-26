@@ -250,6 +250,19 @@ testable class {
         }
     }
 
+    async test `structured instance call preserves skipped boolean defaults before nullable member range`() {
+        let sources = [defaultSource("probe", "Site", "class Site { visible Int index; }"),
+            defaultSource("probe", "Lookup", "class Lookup { resolve(Int name, Bool first = false, Bool second = false, Site? memberRange = null) -> Int => name\n public run(Site input, Bool setter) { if (setter) resolve(input.index, memberRange: input); } }")]
+        for (order in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(order == 0 ? sources : sources.reverse()).typeUnits()
+            let lookup = units.firstOrNull({ _.identity.name == "Lookup" })
+            if (!lookup) throw Exception("Missing Lookup")
+            let run = lookup.functionUnits().firstOrNull({ _.name == "run" })
+            if (!run) throw Exception("Missing Lookup.run")
+            expect(run.statements().count).toBe(1)
+        }
+    }
+
     async test `implicit mixed array retains the supplied prefix before interior defaults`() {
         let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
             defaultSource("probe", "Base", "class Base {}"),
