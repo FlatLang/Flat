@@ -90,7 +90,9 @@ testable class {
             [BoundReturnStatement(fixture.range(), intType, fallback, TypeConversions.classify(intType, intType))], fixture.range())
         let statementObject = CollectionControlLoweringPass().lower(function).statements().first
         let returned = (BoundReturnStatement)statementObject
-        let emitted = Es6ExpressionOrchestrator().emit(returned.value)
+        let payload = returned.value
+        if (!payload) throw Exception("Expected a value from the lowered return")
+        let emitted = Es6ExpressionOrchestrator().emit(payload)
         let leftName = Es6NameMangler.mangle(left.symbolIdentity.value)
         let arrayName = Es6NameMangler.mangle(array.symbolIdentity.value)
         let nextName = Es6NameMangler.mangle(next.symbolIdentity.value)
@@ -121,7 +123,9 @@ testable class {
         let lowered = CollectionControlLoweringPass().lower(function)
         let statementObject = lowered.statements().first
         let returned = (BoundReturnStatement)statementObject
-        let emitted = Es6ExpressionOrchestrator().emit(returned.value)
+        let payload = returned.value
+        if (!payload) throw Exception("Expected a value from the lowered return")
+        let emitted = Es6ExpressionOrchestrator().emit(payload)
         let setup = emitted.setup.replace(Es6NameMangler.mangle(receiver.symbolIdentity.value), "read()")
         let code = emitted.code
         let root = File(".flat-es6-safe-field-test-#{Time.currentTimeMillis}")
@@ -148,7 +152,9 @@ testable class {
             [BoundReturnStatement(fixture.range(), boolType, expression, TypeConversions.classify(boolType, boolType))], fixture.range())
         let statementObject = CollectionControlLoweringPass().lower(function).statements().first
         let returned = (BoundReturnStatement)statementObject
-        let emitted = Es6ExpressionOrchestrator().emit(returned.value)
+        let payload = returned.value
+        if (!payload) throw Exception("Expected a value from the lowered return")
+        let emitted = Es6ExpressionOrchestrator().emit(payload)
         let leftName = Es6NameMangler.mangle(left.symbolIdentity.value)
         let rightName = Es6NameMangler.mangle(right.symbolIdentity.value)
         let root = File(".flat-es6-fallback-test-#{Time.currentTimeMillis}")

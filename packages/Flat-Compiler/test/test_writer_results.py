@@ -10,6 +10,43 @@ WRITER = PACKAGE.parent / 'Flat-ES6-Bound-Writer/src/flat/writer/es6/bound'
 
 
 class WriterResults(unittest.TestCase):
+    def test_lowered_return_payload(self):
+        from test_guard_write import GuardWrite
+
+        fixture = (WRITER / 'Es6ExceptionExecution_Test.flat').read_text()
+        blocks = fixture.split('let returned = (BoundReturnStatement)statementObject\n')[1:]
+        self.assertEqual(len(blocks), 3)
+        reads = [block.split('        let emitted = ', 1) for block in blocks]
+        snippets = [prefix + '        let emitted = ' + rest.splitlines()[0] for prefix, rest in reads]
+        self.assertEqual(len(set(snippets)), 1)
+        model = '''package probe
+class Exception { public construct(String message) {} }
+class BoundExpression {}
+class BoundReturnStatement { public construct(visible BoundExpression? value) {} }
+class Es6ExpressionOrchestrator {
+    public emit(BoundExpression expression) -> Int { external js { console.log('emit'); } return 7; }
+}
+'''
+        main = '''package probe
+class Main {
+    public static lower(BoundReturnStatement returned) -> Int {
+BLOCK
+        return emitted
+    }
+    public static main() {
+        let n = lower(BoundReturnStatement(BoundExpression()))
+        external js { console.log(#{n}); }
+        try { lower(BoundReturnStatement(null)) }
+        catch (Object error) { external js { console.log('missing'); } }
+    }
+}
+'''
+        check = GuardWrite.check
+        check(self, main.replace('BLOCK', snippets[0]), support=model, expected='emit\n7\nmissing\n')
+        unsafe = '        let emitted = Es6ExpressionOrchestrator().emit(returned.value)'
+        check(self, main.replace('BLOCK', unsafe),
+              ('type.call-no-match', "No overload of 'emit'", (4, 23, 4, 50)), support=model)
+
     def test_constructor_call_requires_code(self):
         fixture = (WRITER / 'Es6ConstructorPlanExecution_Test.flat').read_text()
         call = next(line.strip() for line in fixture.splitlines() if 'calls.add(expressions.emit(' in line)
