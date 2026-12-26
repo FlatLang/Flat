@@ -572,6 +572,49 @@ testable class {
         }
     }
 
+    async mixedCallbackContexts(String[] sources) -> PrimitiveSourceBindingContext[] {
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mixed-callback:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat/datastruct/list", snapshot, [syntax]))
+        }
+        return contexts
+    }
+
+    async test `mixed array and shorthand arguments retain callback context`() {
+        let sources = ["class Array<E> { public construct(native_array E[] values, Int count) {} }",
+            "class Main { public take(Int[] items, f(Int) -> Int, Bool: silent = true, Int n = 0) -> Int { return f(n); } " +
+            "public run(Bool silent) -> Int { return take([1], (i) => i + 1, silent, n: 4); } }"]
+        let contexts = mixedCallbackContexts(sources)
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+        let method = units.firstOrNull({ _.identity.name == "Main" }).functionUnits().firstOrNull({ _.name == "run" })
+        Object statement = method.statements().first
+        BoundReturnStatement returned = (BoundReturnStatement)statement
+        Object result = returned.value
+        BoundCallExpression call = (BoundCallExpression)result
+        expect(call.argumentValues().first.semanticType.kind()).toBe("generic-instance")
+        expect(call.argumentValues()[1].class.isOfType(BoundLambdaExpression.class)).toBe(true)
+    }
+
+    async test `callback body preserves the required label diagnostic`() {
+        let sources = ["class Array<E> { public construct(native_array E[] values, Int count) {} }",
+            "class Box { public read(Int[] items, Bool: silent, Int n) -> Int { return n; } " +
+            "public invoke(f(Int) -> Int) -> Int { return f(4); } " +
+            "public run() { let result = invoke((i) => this.read([1], false, n: i)); } }"]
+        let contexts = mixedCallbackContexts(sources)
+        var Bool rejected
+        try { PrimitiveClassPartitionBinder().bindContexts(contexts) }
+        catch (PrimitiveContextBindingException error) {
+            expect(error.diagnostic.code).toBe("type.call-label-required")
+            expect(error.diagnostic.range.start.column).toBe(sources.last.indexOf("false") + 1)
+            rejected = error.diagnostic.name.contains("silent")
+        }
+        expect(rejected).toBe(true)
+    }
+
     async test `complete named member calls materialize declared array slots`() {
         let sources = ["class Array<E> { public construct(native_array E[] values, Int count) {} }",
             "class Fixture { public lookup(Int[] locals, Int[] imports) -> Int { return 1; } }",

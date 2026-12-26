@@ -2522,6 +2522,14 @@ class {
             )
             if (bound.diagnostic && bound.diagnostic.code == "type.callback-return")
                 throw PrimitiveExpressionBinder.callbackReturnFailure(bound.diagnostic.range)
+            // This context is already selected. Do not flatten the inner argument
+            // range into an exception on the enclosing method.
+            let failure = bound.diagnostic
+            if (failure && failure.code == "type.call-label-required") {
+                let range = failure.range
+                throw PrimitiveContextBindingException(BindingDiagnostic(failure.code, failure.message,
+                    SyntaxIslandIdentity(range.snapshot, "callback", range.startTokenIndex), range))
+            }
             if (bound.succeeded) {
                 let expected = ((FunctionSemanticType)requiredType).returnType
                 let callback = (BoundLambdaExpression)bound.expression
@@ -2635,7 +2643,7 @@ class {
                 for (candidate in candidates) {
                     let named = candidate.parameterNames()
                     let callbacks = BoundExpression[]
-                    if (instance) {
+                    if (callback && !copyTarget && !value.safeAccess) {
                         // Bind each lambda against this candidate before default or
                         // reorder setup; do not expose sibling argument bindings.
                         let callbackLocals = PrimitiveNullableLocalFlow.clear(locals)

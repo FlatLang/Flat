@@ -438,3 +438,45 @@ class Main {
                 for bad in ('true', 'null'):
                     self.check(source.replace('[1, 2]', f'[{bad}]'),
                                error=('type.array-element-conversion', 'Array element', (10, 27, 10, 31)), declared=False)
+
+    def test_mixed_array_callback(self):
+        source = '''package probe
+class Main {
+    public static main() { Main().run() }
+    public take(Int[] items, f(Bool) -> Bool, Bool: silent = true, Int n = 0) -> Int => 99
+    public take(Int[] items, f(Int) -> Int, Bool: silent = true, Int n = 0) -> Int {
+        let size = f(items.count)
+        external js { console.log(#{size}, #{silent}, #{n}); }
+        return size + n
+    }
+    public run() {
+        let silent = false
+        let delta = 1
+        take([1, 2], (i) => i + delta, silent: false, n: 4)
+        let result = this.take([1], (i) => i + delta, silent, n: 5)
+        this.take([1], (i) => i + delta, n: 6)
+        let other = take([1], (i) => i + delta, silent: false, n: 7)
+        external js { console.log(#{result}, #{other}); }
+    }
+}
+'''
+        self.check(source, expected='3 false 4\n2 false 5\n2 true 6\n2 false 7\n7 9\n')
+
+    def test_required_label_in_callback(self):
+        source = '''package probe
+class Main {
+    public static main() { Main().run() }
+    public invoke(f(Int) -> Int) -> Int => f(4)
+    public take(Int[] items, Bool: silent = true, Int n = 0) -> Int => items.count + n
+    public run() {
+        BODY
+    }
+}
+'''
+        for prefix in ('', 'let result = '):
+            for owner in ('', 'this.'):
+                body = prefix + 'invoke((i) => ' + owner + 'take([1], false, n: i))'
+                col = 9 + body.index('false')
+                with self.subTest(body=body):
+                    self.check(source.replace('BODY', body),
+                               error=('type.call-label-required', "'silent'", (7, col, 7, col + 5)))
