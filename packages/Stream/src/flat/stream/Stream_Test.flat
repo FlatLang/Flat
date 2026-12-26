@@ -208,6 +208,128 @@ testable class {
         ])
     }
 
+    test `map lookahead is lazy and current tracks only successful steps`() {
+        let values = ["a", "b"]
+        let mapped = String[]
+        let source = values.iterator
+        let iter = Stream(source).map({
+            mapped.add(_x)
+            return _x + "!"
+        }).iterator
+
+        expect(iter.hasNext).toBe(true)
+        expect(iter.hasNext).toBe(true)
+        expect(mapped.count).toBe(0)
+        expect(iter.next).toBe("a!")
+        expect(iter.next).toBe("a!")
+        expect(mapped).toBe(["a"])
+        expect(source.next).toBe("a")
+        expect(iter.current).toBe(null)
+        expect(iter.stepNext).toBe("a!")
+        expect(iter.current).toBe("a!")
+        expect(iter.next).toBe("b!")
+        expect(iter.current).toBe("a!")
+        expect(iter.stepNext).toBe("b!")
+        expect(iter.current).toBe("b!")
+        expect(mapped).toBe(["a", "b"])
+    }
+
+    test `direct map steps never map past exhaustion`() {
+        let values = ["a"]
+        var Int calls = 0
+        let iter = values.stream().map({
+            calls++
+            return _x
+        }).iterator
+        expect(iter.stepNext).toBe("a")
+        var Bool threw = false
+        try { iter.stepNext }
+        catch (NoSuchElementException error) { threw = true }
+        expect(threw).toBe(true)
+        expect(calls).toBe(1)
+        expect(iter.next).toBe(null)
+        expect(iter.hasNext).toBe(false)
+        expect(iter.current).toBe("a")
+    }
+
+    test `map probes prepare a filtered source only once`() {
+        let values = [1, 2]
+        let checked = Int[]
+        let iter = values.stream().filter({
+            checked.add(_x)
+            return _x == 2
+        }).map({ _ + 1 }).iterator
+        expect(iter.hasNext).toBe(true)
+        expect(iter.next).toBe(3)
+        expect(iter.hasNext).toBe(true)
+        expect(iter.stepNext).toBe(3)
+        expect(checked).toBe([1, 2])
+    }
+
+    test `flatMap lookahead never steps or prefetches the inner stream`() {
+        let values = ["a", "b"]
+        let mapped = String[]
+        let consumed = String[]
+        let iter = values.stream().flatMap({
+            mapped.add(_x)
+            let pair = [_x, _x + "!"]
+            return pair.stream().peek({ consumed.add(_) })
+        }).iterator
+        expect(mapped.count).toBe(0)
+        expect(iter.next).toBe("a")
+        expect(iter.next).toBe("a")
+        expect(iter.hasNext).toBe(true)
+        expect(mapped).toBe(["a"])
+        expect(consumed.count).toBe(0)
+        expect(iter.current).toBe(null)
+        expect(iter.stepNext).toBe("a")
+        expect(consumed).toBe(["a"])
+        expect(iter.next).toBe("a!")
+        expect(iter.current).toBe("a")
+        expect(iter.stepNext).toBe("a!")
+        expect(iter.current).toBe("a!")
+        expect(mapped).toBe(["a"])
+        expect(consumed).toBe(["a", "a!"])
+    }
+
+    test `flatMap skips leading middle and trailing empty streams once`() {
+        let values = ["", "a", "", "b", ""]
+        let mapped = String[]
+        let iter = values.stream().flatMap({
+            mapped.add(_x)
+            let inner = String[]
+            if (_x != "") inner.add(_x)
+            return inner.stream()
+        }).iterator
+        expect(iter.stepNext).toBe("a")
+        expect(iter.hasNext).toBe(true)
+        expect(iter.hasNext).toBe(true)
+        expect(iter.next).toBe("b")
+        expect(iter.stepNext).toBe("b")
+        expect(iter.hasNext).toBe(false)
+        expect(iter.next).toBe(null)
+        expect(iter.current).toBe("b")
+        var Bool threw = false
+        try { iter.stepNext }
+        catch (NoSuchElementException error) { threw = true }
+        expect(threw).toBe(true)
+        expect(iter.current).toBe("b")
+        expect(mapped).toBe(values)
+    }
+
+    test `flatMap of only empty streams has no element`() {
+        let values = ["a", "b"]
+        let empty = String[]
+        let iter = values.stream().flatMap({ empty.stream() }).iterator
+        expect(iter.hasNext).toBe(false)
+        expect(iter.next).toBe(null)
+        var Bool threw = false
+        try { iter.stepNext }
+        catch (NoSuchElementException error) { threw = true }
+        expect(threw).toBe(true)
+        expect(iter.current).toBe(null)
+    }
+
     test `can flatMap objects`() {
         let array = ["one", "two"]
 
