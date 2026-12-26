@@ -500,6 +500,34 @@ testable class {
         expect(array.stream().take(2).toArray()).toBe(["one", "two"])
     }
 
+    test `base stream iterator always throws without consuming its input`() {
+        let values = [0, 1]
+        let source = values.iterator
+        let empty = StreamIterator<Int, Int>(source)
+        var Int failures = 0
+        try { empty.stepNext }
+        catch (NoSuchElementException error) { failures++ }
+        try { empty.stepNext }
+        catch (NoSuchElementException error) { failures++ }
+        expect(failures).toBe(2)
+        expect(source.next).toBe(0)
+    }
+
+    test `take steps through the base type are required and respect exhaustion`() {
+        let values = [false, true]
+        let source = values.iterator
+        let StreamIterator<Bool, Bool> take = TakeIterator<Bool>(source, 1)
+        let Bool first = take.stepNext
+        expect(first).toBe(false)
+        var Int failures = 0
+        try { take.stepNext }
+        catch (NoSuchElementException error) { failures++ }
+        try { take.stepNext }
+        catch (NoSuchElementException error) { failures++ }
+        expect(failures).toBe(2)
+        expect(source.next).toBe(true)
+    }
+
     test `take probes preserve the remaining budget`() {
         let values = ["one", "two"]
         let source = values.iterator
