@@ -234,6 +234,39 @@ testable class {
         expect(mapped).toBe(["a", "b"])
     }
 
+    test `cached null is an element and does not remap or hide zero`() {
+        let values = [null, 0]
+        var Int calls = 0
+        let iter = values.stream().map({
+            calls++
+            return _x
+        }).iterator
+        expect(iter.next).toBe(null)
+        expect(iter.next).toBe(null)
+        expect(iter.hasNext).toBe(true)
+        expect(iter.stepNext).toBe(null)
+        expect(calls).toBe(1)
+        expect(iter.stepNext).toBe(0)
+        expect(iter.current).toBe(0)
+        expect(iter.hasNext).toBe(false)
+        expect(calls).toBe(2)
+    }
+
+    test `flatMap keeps the outer step pending and preserves false`() {
+        let values = ["a"]
+        let flags = [false]
+        let seen = String[]
+        let iter = values.stream().peek({ seen.add(_) }).flatMap({ flags.stream() }).iterator
+        expect(iter.hasNext).toBe(true)
+        expect(iter.next).toBe(false)
+        expect(iter.next).toBe(false)
+        expect(seen.count).toBe(0)
+        expect(iter.stepNext).toBe(false)
+        expect(iter.hasNext).toBe(false)
+        expect(iter.current).toBe(false)
+        expect(seen).toBe(["a"])
+    }
+
     test `direct map steps never map past exhaustion`() {
         let values = ["a"]
         var Int calls = 0

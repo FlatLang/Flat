@@ -5,14 +5,19 @@ import flat/datastruct/list
 class<In, Out> extends StreamIterator<In, Out> {
     Array<mapFunc(In) -> Out> funcs = Array()
 
-    var Out _next = null
-    var Out _current = null
-    var Bool savedNext = false
+    static class Mapped<T> {
+        public construct(visible T value) {}
+    }
+
+    private var Mapped<Out>? cached
+    var Out? _current
     private var Bool ready = false
 
     public construct(Iterator<In> iterator, func(In) -> Out) => super(iterator) {
         funcs.add(func)
     }
+
+    private apply(mapper(In) -> Out, In input) -> Out => mapper(input)
 
     visible Bool hasNext {
         get {
@@ -27,7 +32,7 @@ class<In, Out> extends StreamIterator<In, Out> {
             let value = next
             iterator.stepNext
             _current = value
-            savedNext = false
+            cached = null
             ready = false
             return value
         }
@@ -35,12 +40,19 @@ class<In, Out> extends StreamIterator<In, Out> {
     visible Out next {
         get {
             if (!hasNext) return null
-            if (!savedNext) {
-                _next = funcs.map({ _(iterator.next) }).first
-                savedNext = true
-            }
-            return _next
+            let saved = cached
+            if (saved != null) return saved.value
+            let mapper = funcs[0]
+            let value = apply(mapper, iterator.next)
+            cached = Mapped<Out>(value)
+            return value
         }
     }
-    override visible Out current => _current
+    visible Out current {
+        get {
+            let value = _current
+            if (value == null) return null
+            return value
+        }
+    }
 }
