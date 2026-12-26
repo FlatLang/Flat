@@ -91,6 +91,119 @@ class Cache {
 '''}
         self.check_cases(program, support, [(hit, None)], expected='check\ntrace\nlookup 1\ncheck\nmiss\ntrue true\n')
 
+    def test_package_manifest_inputs(self):
+        source = (AIRSHIP / 'src/flat/airship/Package.flat').read_text()
+        # Exclude unrelated convenience accessors; keep the constructor and readers together.
+        source = (source[:source.index('    visible PackageSource mainSource')]
+                  + source[source.index('    public construct'):])
+        support = {
+            'Package': source.replace('data class {', 'data class Package {').replace(
+                'import flat/airship/services', 'import flat/airship/services/DependencyService'),
+            'DependencyService': 'package flat/airship/services\nclass DependencyService {}',
+            'Object': 'package flat\nclass Object {}',
+            'String': '''package flat
+class String extends Object {
+    public construct(visible native String text) {}
+    public equals(String other) -> Bool { external { return #{text} === #{other.text}; } return false }
+}''',
+            'Exception': '''package flat/airship
+class Exception { public construct(String message) { external { throw Error(#{message.text}); } } }''',
+            'PackageSource': '''package flat/airship
+import flat/airship/services/DependencyService
+import flat/datastruct/HashMap
+class PackageSource {
+    public construct(DependencyService service, String key, HashMap<String, Object> map) {
+        external { console.log("source"); }
+    }
+}''',
+            'Pair': 'package flat/datastruct\nclass Pair<K,V> { public construct(visible K key, visible V value) {} }',
+            'HashMap': '''package flat/datastruct
+class HashMap<K,V> extends Object {
+    public construct(visible Pair<K,V>? entry = null) {}
+    this[String key] -> Object? {
+        get {
+            external {
+                const k = #{key.text};
+                if (["assets", "scripts", "sources"].includes(k)) console.log(k);
+                return this.items?.[k] ?? null;
+            }
+            return null
+        }
+    }
+    public mapValues<Out>(func(Pair<K, V> x, Int i, HashMap<K, V> map) -> Out) -> HashMap<K, Out> {
+        let result = HashMap<K, Out>()
+        let pair = entry
+        if (pair != null) {
+            let value = func(pair, 0, this)
+            external { #{result}.mapped = #{value}; }
+        }
+        return result
+    }
+}''',
+            'Array': '''package flat/datastruct/list
+class Array<E> extends Object {
+    public construct() { external { this.items = []; this.pos = 0; } }
+    public add(E value) { external { this.items.push(#{value}); } }
+    visible Array<E> iterator => this
+    visible Bool hasNext { get { external { return this.pos < this.items.length; } return false } }
+    visible E stepNext { get { external { return this.items[this.pos++]; } } }
+}''',
+        }
+        program = '''package probe
+import flat/airship/Package
+import flat/airship/services/DependencyService
+import flat/datastruct/HashMap
+import flat/datastruct/Pair
+class Main {
+    public static check(String mode) {
+        let map = HashMap<String, Object>()
+        let scripts = HashMap<String, Object>()
+        let String name = "main"
+        let entries = HashMap<String, Object>(Pair<String, Object>(name, scripts))
+        let paths = Array<Object>()
+        let String a = "a"
+        external {
+            const key = process.argv[2] || #{mode.text};
+            const bad = key.endsWith("0") ? 0 : false;
+            #{paths}.items = [#{a}, #{a}];
+            if (key === "valid") #{map}.items = {assets: #{paths}, scripts: #{scripts}, sources: #{entries}};
+            if (key === "null") #{map}.items = {assets:null, scripts:null, sources:null};
+            if (key.startsWith("sources")) #{map}.items = {sources:bad};
+            if (key.startsWith("assets")) #{map}.items = {assets:bad};
+            if (key.startsWith("scripts")) #{map}.items = {scripts:bad};
+            if (key.startsWith("element")) {
+                #{paths}.items[1] = key === "elementNull" ? null : bad;
+                #{map}.items = {assets: #{paths}};
+            }
+        }
+        let p = Package(DependencyService(), map)
+        let assets = p.assets
+        let commands = p.scripts
+        let sources = p.sources
+        external {
+            #{paths}.items[0] = null;
+            console.log(#{assets}.items.length, #{assets}.items.every(v => v === #{a}),
+                        #{commands} === null, #{commands} === #{scripts}, !!#{sources}.mapped);
+        }
+    }
+    public static main() {
+        check("missing")
+        check("null")
+        check("sourcesFalse")
+        check("sources0")
+        check("valid")
+    }
+}'''
+        reads = 'assets\nscripts\nsources\n'
+        failures = []
+        for suffix in ('False', '0'):
+            failures.extend([('assets' + suffix, 'assets\n', 'Invalid package assets: expected an array'),
+                             ('scripts' + suffix, 'assets\nscripts\n', 'Invalid package scripts: expected an object'),
+                             ('element' + suffix, 'assets\n', 'Invalid package asset: expected a string')])
+        failures.append(('elementNull', 'assets\n', 'Invalid package asset: expected a string'))
+        self.check_cases(program, support, [('', None)], failures=failures,
+                         expected=(reads + '0 true true false false\n') * 4 + reads + 'source\n2 true false true true\n')
+
     def test_default_export_nullable_flag(self):
         source = (AIRSHIP / 'src/flat/airship/DefaultExport.flat').read_text()
         # Keep both delegating constructors intact. Observe the terminal store.

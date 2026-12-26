@@ -49,7 +49,7 @@ data class {
 
     // JSON arrays contain arbitrary objects. Check each path and keep a separate
     // array so later writes through the input cannot invalidate that check.
-    static readAssets(Object input) -> String[] {
+    static readAssets(Object? input) -> String[] {
         let paths = Array<String>()
         if (!input) return paths
         if (!input.class.isOfType(Array.class)) throw Exception("Invalid package assets: expected an array")
@@ -63,12 +63,12 @@ data class {
 
     // JsonDeserializer produces string-keyed objects; command values stay
     // heterogeneous until RunScriptService interprets them.
-    static readScripts(Object input) -> HashMap<String, Object> {
+    static readScripts(Object? input) -> HashMap<String, Object> {
         if (input && !input.class.isOfType(HashMap.class)) throw Exception("Invalid package scripts: expected an object")
         return (HashMap<String, Object>)input
     }
 
-    static readSources(DependencyService service, Object input) -> HashMap<String, PackageSource> {
+    static readSources(DependencyService service, Object? input) -> HashMap<String, PackageSource> {
         if (!input || !input.class.isOfType(HashMap.class)) return HashMap<String, PackageSource>()
         let HashMap<String, Object> entries = (HashMap<String, Object>)input
         return entries.mapValues({ readSource(service, _x.key, _x.value) })
