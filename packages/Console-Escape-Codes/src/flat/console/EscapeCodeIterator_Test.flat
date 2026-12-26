@@ -34,14 +34,17 @@ testable class {
     }
 
     test `can iterate single RESET escape code at end after normal text`() {
-        let iterator = EscapeCodeIterator("hey" + EscapeCode.ESCAPE + EscapeCode.RESET)
+        let code = EscapeCode.ESCAPE + EscapeCode.RESET
+        let iterator = EscapeCodeIterator("hey" + code)
 
         expect(iterator.hasNext).toBe(true, "hasNext should be true")
+        expect(iterator.nextCodeCount).toBe(code.count)
         expect(iterator.next).toBe(3)
+        expect(iterator.nextCodeCount).toBe(code.count)
         expect(iterator.stepNext).toBe(3)
         expect(iterator.position).toBe(3)
-        expect(iterator.positionEnd).toBe(3 + EscapeCode.ESCAPE.count + EscapeCode.RESET.count)
-        expect(iterator.code).toBe(EscapeCode.ESCAPE + EscapeCode.RESET)
+        expect(iterator.positionEnd).toBe(3 + code.count)
+        expect(iterator.code).toBe(code)
         expect(iterator.hasNext).toBe(false, "hasNext should be false")
     }
 
@@ -139,11 +142,29 @@ testable class {
         expect(iterator.positionEnd).toBe(0 + firstCode.count)
         expect(iterator.code).toBe(firstCode)
         expect(iterator.hasNext).toBe(true, "second hasNext should be true")
+        expect(iterator.nextCodeCount).toBe(secondCode.count)
         expect(iterator.next).toBe(firstCode.count + normalText.count)
+        expect(iterator.nextCode).toBe(secondCode)
+        expect(iterator.nextCodeCount).toBe(secondCode.count)
+        expect(iterator.current).toBe(0)
+        expect(iterator.codeCount).toBe(firstCode.count)
         expect(iterator.stepNext).toBe(firstCode.count + normalText.count)
         expect(iterator.position).toBe(firstCode.count + normalText.count)
         expect(iterator.positionEnd).toBe(string.count)
         expect(iterator.code).toBe(secondCode)
+        expect(iterator.previous).toBe(0)
+        expect(iterator.previousCodeCount).toBe(firstCode.count)
+        expect(iterator.codeCount).toBe(secondCode.count)
         expect(iterator.hasNext).toBe(false, "third hasNext should be false")
+        expect(iterator.next).toBe(-1)
+        expect(iterator.nextCodeCount).toBe(-1)
+
+        iterator.reset()
+        expect(iterator.previous).toBe(-1)
+        expect(iterator.current).toBe(-1)
+        expect(iterator.previousCodeCount).toBe(-1)
+        expect(iterator.codeCount).toBe(-1)
+        expect(iterator.nextCodeCount).toBe(firstCode.count)
+        expect(iterator.next).toBe(0)
     }
 }

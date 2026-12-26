@@ -70,7 +70,7 @@ class implements Iterator<Int> {
 
     visible Int codeCount => position != -1 ? positionEnd - position : -1
     visible Int previousCodeCount => prevPosition != -1 ? prevPositionEnd - prevPosition : -1
-    visible Int nextCodeCount => hasNext ? nextPositionEnd - positionEnd : -1
+    visible Int nextCodeCount => hasNext ? nextPositionEnd - nextPosition : -1
 
     static lazy String[] EXACT_ESCAPE_CODES => [
         EscapeCode.RESET,
