@@ -176,7 +176,7 @@ class {
 
     parameterType(PrimitiveFunctionParameterSyntax parameter) -> SemanticType =>
         PrimitiveStructuralTypeResolver().withCallbackNames(
-            typeOf(parameter.typeName), parameter.callbackParameterNames())
+            typeOf(parameter.requiredTypeName()), parameter.callbackParameterNames())
 
     typeOf(String name) -> SemanticType {
         if (name.startsWith("async ") || name.contains("(")) {

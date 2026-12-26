@@ -7,7 +7,7 @@ class {
     var String[] retainedCallbackParameterNames
     public construct(
         visible SourceRange range,
-        visible String typeName,
+        visible String? typeName,
         visible String name,
         visible PrimitiveExpressionSyntax? defaultValue = null,
         visible Bool visibleParameter = false,
@@ -27,10 +27,17 @@ class {
         if (callbackNamesValue) {
             for (callbackName in callbackNamesValue) retainedCallbackParameterNames.add(callbackName)
         }
-        if (!range || (omittedLambdaType != (typeName == null)) || (typeName && typeName.trim().isEmpty) ||
+        let spelling = typeName
+        if (!range || (omittedLambdaType != (spelling == null)) || (spelling != null && spelling.trim().isEmpty) ||
             !name || name.trim().count == 0) {
             throw Exception("Primitive function parameter requires range, type, and name")
         }
+    }
+    // Only contextual lambda binding can supply a missing type.
+    public requiredTypeName() -> String {
+        let spelling = typeName
+        if (spelling == null) throw Exception("Parameter requires a declared type")
+        return spelling
     }
     public callbackParameterNames() -> String[] {
         let result = String[]

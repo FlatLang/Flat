@@ -21,6 +21,40 @@ class GenericLambdaTests(unittest.TestCase):
 
 
 class ParameterContract(unittest.TestCase):
+    def test_contextual_and_declared_callbacks(self):
+        import test_structured_returns
+
+        model = '''package probe
+class Model { public static apply(callback(Int value) -> Int) -> Int { return callback(4) } }
+'''
+        source = '''package probe
+class Main {
+    public static main() {
+        let value = Model.apply(CALLBACK)
+        external js { console.log(#{value}); }
+    }
+}
+'''
+        for callback in ['n => n', '(Int n) => n']:
+            with self.subTest(callback=callback):
+                test_structured_returns.StructuredReturns.check(
+                    self, source.replace('CALLBACK', callback), dict(Model=model), '4\n')
+        for callback, reason in [('(n, m) => n', 'count'), ('(Bool n) => 1', 'type')]:
+            with tempfile.TemporaryDirectory() as tmp:
+                main, dependency = Path(tmp, 'Main.flat'), Path(tmp, 'Model.flat')
+                main.write_text(source.replace('CALLBACK', callback))
+                dependency.write_text(model)
+                for order in [(main, dependency), (dependency, main)]:
+                    with self.subTest(callback=callback, first=order[0].name):
+                        output = Path(tmp, 'out.js')
+                        result = subprocess.run(['node', test_structured_returns.CLI, *order,
+                                                 '-target', 'es6', '-main', 'probe/Main', '-o', output],
+                                                cwd=tmp, capture_output=True, text=True, timeout=60)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(output.exists())
+                        self.assertIn(f'Lambda parameter {reason} does not match expected function',
+                                      result.stdout + result.stderr)
+
     def test_parameter_type_slot(self):
         import test_structured_returns
 

@@ -543,6 +543,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: async constructor callback retains generic storage signature
 - parse: PrimitiveClassParser: constructor callback preserves inputs and default boundaries
 - parse: PrimitiveClassParser: constructor callback missing return type points to equals
+- parse: PrimitiveExpressionParser: only omitted lambda parameters can lack a declared type
 - parse: PrimitiveExpressionParser: single name arrow owns one generic member argument
 - parse: PrimitiveExpressionParser: single name arrow keeps a braced return body
 - parse: PrimitiveExpressionParser: single name arrow rejects missing bodies and nonparameter heads

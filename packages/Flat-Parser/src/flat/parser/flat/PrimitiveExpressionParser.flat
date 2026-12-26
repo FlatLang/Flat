@@ -832,7 +832,7 @@ class {
             while (true) {
                 let parameterStart = index
                 if (index >= tokens.count || tokens[index].type != Token.Type.IDENTIFIER) syntax("Expected lambda parameter type", index)
-                var String typeName = null
+                var String? typeName = null
                 var String name = tokens[index++].value
                 if (index < tokens.count && tokens[index].value == "<") {
                     // Commas inside the generic spelling belong to the type, not the lambda.

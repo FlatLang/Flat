@@ -177,7 +177,7 @@ class {
             })) constructors.add(CallableSignature(
                 SymbolIdentity(constructorIdentity, "constructor"), syntax.name,
                 CallableKind("constructor"),
-                constructorSyntax.parameterValues().map((parameter) => typeOf(parameter.typeName, parameter.nativeArrayStorage, parameter.nativeScalarStorage, parameter.range)),
+                constructorSyntax.parameterValues().map((parameter) => typeOf(parameter.requiredTypeName(), parameter.nativeArrayStorage, parameter.nativeScalarStorage, parameter.range)),
                 type, type,
                 constructorSyntax.parameterValues().filter((input) => input.defaultValue != null ||
                     constructorSyntax.implicitData).count,
@@ -297,7 +297,7 @@ class {
         }
         for (parameter in fieldParameters) {
             let declared = fieldSyntaxValues.firstOrNull({ _.name == parameter.name })
-            if (declared && (declared.typeName != parameter.typeName ||
+            if (declared && (declared.typeName != parameter.requiredTypeName() ||
                 declared.nativeArrayStorage != parameter.nativeArrayStorage ||
                 declared.nativeScalarStorage != parameter.nativeScalarStorage ||
                 declared.staticField || declared.visibleField != parameter.visibleParameter)) {
@@ -1130,7 +1130,7 @@ class {
 
     accessorSignature(PrimitiveArrayOverrideSyntax override, DeclarationIdentity typeIdentity,
         UserClassSemanticType type, Bool setter, SemanticType? inferred = null) -> CallableSignature {
-        let indexType = typeOf(override.indexParameter.typeName)
+        let indexType = typeOf(override.indexParameter.requiredTypeName())
         let elementType = inferred ?: (override.elementTypeName == "inferred"
             ? SemanticTypes.unknownType() : typeOf(override.elementTypeName))
         let ownerGenerics = classParameters.isNotEmpty ? GenericDeclaration(typeIdentity, classParameters, type) : null
@@ -1141,7 +1141,7 @@ class {
         let parameters = SemanticType[]
         parameters.add(indexType)
         let input = override.setterParameter
-        if (setter) parameters.add(input ? typeOf(input.typeName, memberRange: input.range) : elementType)
+        if (setter) parameters.add(input ? typeOf(input.requiredTypeName(), memberRange: input.range) : elementType)
         return CallableSignature(SymbolIdentity(identity, kind), name, CallableKind("instance-method"),
             parameters, setter ? SemanticTypes.unitType() : elementType, type, ownerGenericDeclaration: ownerGenerics)
     }
@@ -1901,7 +1901,7 @@ class {
                 throw Exception("Default constructor parameters must be trailing")
             }
             var SemanticType type = method ? methodTypeResolver(method).resolveParameter(value) :
-                typeOf(value.typeName, value.nativeArrayStorage, value.nativeScalarStorage, value.range)
+                typeOf(value.requiredTypeName(), value.nativeArrayStorage, value.nativeScalarStorage, value.range)
             requireNullableDefault(value, type)
             if (method) type = PrimitiveStructuralTypeResolver(interfaces: interfaces).specializedParameterType(method, index, type)
             var BoundExpression defaultValue
@@ -1994,7 +1994,7 @@ class {
     }
 
     nullableConstructorFieldType(PrimitiveFunctionParameterSyntax parameter) -> SemanticType {
-        let type = typeOf(parameter.typeName, parameter.nativeArrayStorage, parameter.nativeScalarStorage, parameter.range)
+        let type = typeOf(parameter.requiredTypeName(), parameter.nativeArrayStorage, parameter.nativeScalarStorage, parameter.range)
         requireNullableDefault(parameter, type)
         return type
     }
@@ -2265,7 +2265,7 @@ class {
             }
             if (parameters.any({ _.name == name })) return fallbackResult
             if (declared.isNotEmpty && !declared[parameterIndex].omittedLambdaType &&
-                typeOf(declared[parameterIndex].typeName).value() != type.value()) return fallbackResult
+                typeOf(declared[parameterIndex].requiredTypeName()).value() != type.value()) return fallbackResult
             let identity = SymbolIdentity(DeclarationIdentity(
                 SyntaxIslandIdentity(syntax.range.snapshot, "lambda", syntax.range.startTokenIndex),
                 "lambda-parameter", name), "lambda-parameter", parameterIndex)

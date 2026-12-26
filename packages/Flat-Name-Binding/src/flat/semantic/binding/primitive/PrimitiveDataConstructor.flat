@@ -64,7 +64,7 @@ class {
             for (parameter in ancestor.parameterValues()) {
                 if ((entry.implicitData && entry.parameterValues().any({ _.name == parameter.name })) || inputs.any({ _.name == parameter.name }))
                     throw Exception("Duplicate inherited data input '#{parameter.name}'")
-                inputs.add(PrimitiveFunctionParameterSyntax(parameter.range, parameter.typeName, parameter.name,
+                inputs.add(PrimitiveFunctionParameterSyntax(parameter.range, parameter.requiredTypeName(), parameter.name,
                     nativeArrayStorage: parameter.nativeArrayStorage, nativeScalarStorage: parameter.nativeScalarStorage))
                 arguments.add(PrimitiveReferenceSyntax(parameter.range, parameter.name))
             }

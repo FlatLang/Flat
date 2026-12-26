@@ -858,7 +858,7 @@ class {
         if (origin.class.isOfType(PrimitiveReferenceSyntax.class)) {
             let reference = (PrimitiveReferenceSyntax)origin
             let input = keyMethod.parameterValues().firstOrNull({ _.name == reference.name })
-            if (input) return readinessPrimitive(input.typeName)
+            if (input) return readinessPrimitive(input.requiredTypeName())
         }
         if (origin.class.isOfType(PrimitiveLiteralSyntax.class)) {
             let typed = PrimitiveExpressionBinder().bind(origin, declarationContext: keyScope)
@@ -1627,7 +1627,7 @@ class {
         var Int index
         while (index < memberTypes.count) {
             if (!sameOverrideType(qualifyTraitEdge(memberTypes[index], traitParameters, memberContext, member.range),
-                qualifyTraitEdge(methodParameters[index].typeName, classParameters, methodContext, method.range),
+                qualifyTraitEdge(methodParameters[index].requiredTypeName(), classParameters, methodContext, method.range),
                 contract.name, syntax.name, parameters, arguments,
                 memberGenerics, methodGenerics, classGenericNames(syntax))) return false
             index++
@@ -1769,7 +1769,7 @@ class {
                     ))
                 }
                 var SemanticType[] parameterTypes = method.parameterValues().map((parameter) =>
-                    signatureType(parameter.typeName, syntaxes, snapshot, classGeneric, methodGenerics,
+                    signatureType(parameter.requiredTypeName(), syntaxes, snapshot, classGeneric, methodGenerics,
                         syntax, method.range, parameter.nativeArrayStorage, parameter.nativeScalarStorage,
                         lookupRange: parameter.range)
                 )
@@ -1833,7 +1833,7 @@ class {
                                 candidate.name == access.memberName && candidate.visibleParameter)
                             if (field) inferredMethodReturn = signatureType(field.typeName, syntaxes, snapshot,
                                 classGeneric, methodGenerics, syntax, field.range, field.nativeArrayStorage, field.nativeScalarStorage)
-                            else if (parameter) inferredMethodReturn = signatureType(parameter.typeName, syntaxes, snapshot,
+                            else if (parameter) inferredMethodReturn = signatureType(parameter.requiredTypeName(), syntaxes, snapshot,
                                 classGeneric, methodGenerics, syntax, parameter.range, parameter.nativeArrayStorage, parameter.nativeScalarStorage)
                         }
                     }
@@ -1932,7 +1932,7 @@ class {
                 var Bool optionalStarted
                 for (parameter in constructor.parameterValues()) {
                     let parameterType = signatureType(
-                        parameter.typeName, syntaxes, snapshot, classGeneric,
+                        parameter.requiredTypeName(), syntaxes, snapshot, classGeneric,
                         implementationOwner: syntax, implementationRange: parameter.range,
                         nativeArrayStorage: parameter.nativeArrayStorage, nativeScalarStorage: parameter.nativeScalarStorage
                     )
@@ -2048,7 +2048,7 @@ class {
                 // The declaring binder adds private slots to its own local copy.
                 if (override.privateAccessor) continue
                 let indexType = signatureType(
-                    override.indexParameter.typeName, syntaxes, snapshot, classGeneric,
+                    override.indexParameter.requiredTypeName(), syntaxes, snapshot, classGeneric,
                     implementationOwner: syntax, implementationRange: override.range,
                     lookupRange: override.indexParameter.range
                 )
@@ -2091,7 +2091,7 @@ class {
                 }
                 if (override.setterValues().isNotEmpty) {
                     let input = override.setterParameter
-                    let writeType = input ? signatureType(input.typeName, syntaxes, snapshot, classGeneric,
+                    let writeType = input ? signatureType(input.requiredTypeName(), syntaxes, snapshot, classGeneric,
                         implementationOwner: syntax, implementationRange: override.range,
                         lookupRange: input.range) : elementType
                     let identity = DeclarationIdentity(
@@ -2151,7 +2151,7 @@ class {
             for (parameter in constructorFields) {
                 if (syntax.fieldValues().any({ _.name == parameter.name })) continue
                 let parameterRange = parameter.range
-                let parameterType = signatureType(parameter.typeName, syntaxes, snapshot,
+                let parameterType = signatureType(parameter.requiredTypeName(), syntaxes, snapshot,
                     classGeneric, implementationOwner: syntax, implementationRange: parameter.range,
                     nativeArrayStorage: parameter.nativeArrayStorage, nativeScalarStorage: parameter.nativeScalarStorage)
                 PrimitiveClassBinder.requireNullableDefault(parameter, parameterType)

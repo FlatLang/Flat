@@ -68,7 +68,7 @@ class {
                 for (name in contract.genericParameterNames()) parameters.add(GenericParameterSemanticType(owner, name, parameters.count))
                 let original = PrimitiveStructuralTypeResolver(syntaxes: syntaxes, callables: callables,
                     interfaces: interfaces, methodGenericParameters: parameters,
-                    declarationContext: declarationContext, lookupRange: member.range).resolve(implementation.parameterValues()[index].typeName)
+                    declarationContext: declarationContext, lookupRange: member.range).resolve(implementation.parameterValues()[index].requiredTypeName())
                 return original.kind() == "function" ? (FunctionSemanticType)original : null
             }
         }
@@ -81,7 +81,7 @@ class {
         for (contract in interfaces) {
             if (!contract.methodValues().any((member) => member.range && member.range.snapshot == method.range.snapshot &&
                 member.range.startTokenIndex == method.range.startTokenIndex)) continue
-            let name = method.parameterValues()[index].typeName
+            let name = method.parameterValues()[index].requiredTypeName()
             if (!contract.genericParameterNames().contains(name)) return type
             let sameName = contract.methodValues().filter({ _.name == method.name })
             if (sameName.count != 1) return type
@@ -130,7 +130,7 @@ class {
                         if (!target || target.name != call.name || target.returnTypeName != method.returnTypeName) continue
                         var Int index
                         for (parameter in target.parameterValues()) {
-                            if (parameter.typeName == target.returnTypeName && forwardsNull(method.statements(), target.name, index)) return true
+                            if (parameter.requiredTypeName() == target.returnTypeName && forwardsNull(method.statements(), target.name, index)) return true
                             index++
                         }
                     }
@@ -231,7 +231,7 @@ class {
             for (constructor in implementationOwner.constructorValues()) {
                 let promoted = constructor.parameterValues().firstOrNull((parameter) =>
                     parameter.name == name && (parameter.visibleParameter || parameter.privateParameter))
-                if (promoted) return resolveStorage(promoted.typeName, promoted.nativeArrayStorage, promoted.nativeScalarStorage)
+                if (promoted) return resolveStorage(promoted.requiredTypeName(), promoted.nativeArrayStorage, promoted.nativeScalarStorage)
             }
         }
         return constructorResult(expression)
@@ -270,7 +270,7 @@ class {
     }
 
     public resolveParameter(PrimitiveFunctionParameterSyntax parameter) -> SemanticType {
-        return withCallbackNames(resolveStorage(parameter.typeName, parameter.nativeArrayStorage, parameter.nativeScalarStorage),
+        return withCallbackNames(resolveStorage(parameter.requiredTypeName(), parameter.nativeArrayStorage, parameter.nativeScalarStorage),
             parameter.callbackParameterNames())
     }
 
