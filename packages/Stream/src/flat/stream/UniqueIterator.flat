@@ -5,32 +5,48 @@ import flat/datastruct/list
 
 class<Type> extends StreamIterator<Type, Type> {
     HashSet<Type> values = HashSet()
+    private var Type? lastReturned
+    private var Bool ready = false
 
     public construct(Iterator<Type> iterator) => super(iterator) {
     }
 
     visible Bool hasNext {
         get {
-            if (iterator.hasNext) {
-                var Type value = iterator.next
-
-                while (!values.addIfNotExists(value)) {
+            while (!ready && iterator.hasNext) {
+                if (values.addIfNotExists(iterator.next)) {
+                    ready = true
+                } else {
                     iterator.stepNext
-
-                    if (!iterator.hasNext) {
-                        return false
-                    }
-
-                    value = iterator.next
                 }
-
-                return true
             }
-
-            return false
+            return ready
         }
     }
-    override visible Type stepNext => iterator.stepNext
-    override visible Type next => iterator.next
-    override visible Type current => iterator.current
+
+    visible Type next {
+        get {
+            if (!hasNext) return null
+            return iterator.next
+        }
+    }
+
+    visible Type current {
+        get {
+            let value = lastReturned
+            if (value == null) return null
+            return value
+        }
+    }
+
+    override visible Type stepNext => advance()
+
+    private advance() -> Type {
+        if (!hasNext) throw NoSuchElementException()
+        // A peek callback can throw after consuming the pending input.
+        ready = false
+        let Type value = iterator.stepNext
+        lastReturned = value
+        return value
+    }
 }

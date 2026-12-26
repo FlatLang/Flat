@@ -4,6 +4,7 @@ import flat/datastruct/list
 
 class<Type> extends StreamIterator<Type, Type> {
     private var Int position = 0
+    private var Type? lastReturned
 
     public construct(Iterator<Type> iterator, private Int count) => super(iterator) {
     }
@@ -11,14 +12,35 @@ class<Type> extends StreamIterator<Type, Type> {
     visible Bool hasNext {
         get {
             while (position < count && iterator.hasNext) {
+                // Count the discard before a consuming peek can throw.
                 position++
                 iterator.stepNext
             }
-
             return iterator.hasNext
         }
     }
-    override visible Type stepNext => iterator.stepNext
-    override visible Type next => iterator.next
-    override visible Type current => iterator.current
+
+    visible Type next {
+        get {
+            if (!hasNext) return null
+            return iterator.next
+        }
+    }
+
+    visible Type current {
+        get {
+            let value = lastReturned
+            if (value == null) return null
+            return value
+        }
+    }
+
+    override visible Type stepNext => advance()
+
+    private advance() -> Type {
+        if (!hasNext) throw NoSuchElementException()
+        let Type value = iterator.stepNext
+        lastReturned = value
+        return value
+    }
 }
