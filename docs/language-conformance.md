@@ -28,6 +28,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: ImportParser: can parse import declaration
 - parse: ImportParser: only a complete import path publishes an AST node
 - parse: PackageParser: only a complete package path publishes an AST node
+- parse: PrimitiveClassParser: interface member failures retain the owned token offset
 - parse: PrimitiveClassParser: public var retains visibility and modifier range
 - parse: PrimitiveClassParser: static import visibility distinguishes exported and private members
 - bind: primitive/PrimitiveClassPartitionBinder: namespace imports select distinct Widget identities without renaming syntax
