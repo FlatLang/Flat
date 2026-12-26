@@ -57,7 +57,17 @@ class {
             let identity = component.classIdentity(syntax)
             let nullable = fields.filter((field) => field.semanticType.kind() == "nullable" &&
                 field.canonicalOwner().value == identity.value && !field.staticField)
-            if (nullable.isEmpty) continue
+            // A writable block has separate read and write signatures. Do not infer
+            // absence from a read-only override stub (e.g. required advancement).
+            // Keep that evidence on the implementing edge, not the element type.
+            let getters = syntax.methodValues().filter((method) => method.propertyGetter &&
+                method.publicMethod && !method.staticMethod && syntax.methodValues().any((setter) =>
+                    setter.name == (method.name + "=") && setter.publicMethod && !setter.staticMethod &&
+                    setter.parameterValues().count == 1 && setter.parameterValues().first.typeName == method.returnTypeName) &&
+                signatures.any((candidate) =>
+                    candidate.ownerNullFallback && candidate.name == method.name &&
+                    candidate.identity.declaration.value == origin(method.name, method.range).value))
+            if (nullable.isEmpty && getters.isEmpty) continue
             let scope = component.scopeFor(identity)
             let parameters = PrimitiveClassParameters.bind(syntax, identity, scope, signatures)
             var GenericDeclaration? template = null
@@ -71,10 +81,11 @@ class {
                     if (!site) continue
                     let snapshotKey = site.snapshot.value
                     let ordinal = site.startTokenIndex
-                    if (nullable.none((field) => field.name == member.name &&
+                    let observation = getters.any({ _.name == member.name })
+                    if (!observation && nullable.none((field) => field.name == member.name &&
                         field.range.snapshot.value == snapshotKey &&
                         field.range.startTokenIndex == ordinal)) continue
-                    evidence.add(PrimitiveTraitAbsence(origin(member.name, site).value, view, template, site))
+                    evidence.add(PrimitiveTraitAbsence(origin(member.name, site).value, view, template, site, observation))
                 }
             }
         }

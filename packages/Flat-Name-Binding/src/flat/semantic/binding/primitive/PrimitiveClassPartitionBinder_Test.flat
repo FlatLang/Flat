@@ -7958,6 +7958,22 @@ testable class {
         expect(observed.value()).toBe(NullableSemanticType(advanced).value())
     }
 
+    async test `applied endpoint observations retain absence`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-endpoints"), "one")
+        let traitStream = Lexer().lex("trait Endpoints<E> { visible E head visible E item }")
+        traitStream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
+        let stream = Lexer().lex("class Chain<K> implements Endpoints<K> { public construct(visible K item) {}\npublic var K head { get { if (true) return item; return null; } set { accept(value); } }\naccept(K value) {}\npublic observe(Endpoints<Int> input) => input.head\npublic read(Endpoints<Int> input) => input.item }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 100)
+        let context = PrimitiveSourceBindingContext("probe", snapshot, [syntax], [contract])
+        let methods = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first.functionUnits()
+        let observed = methods.firstOrNull({ _.name == "observe" }).returnType
+        let required = methods.firstOrNull({ _.name == "read" }).returnType
+        expect(required.kind()).toBe("primitive")
+        expect(observed.value()).toBe(NullableSemanticType(required).value())
+    }
+
     async test `trait null observations lift applied results but not required advancement`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:observations"), "one")
         let traitStream = Lexer().lex("trait Cursor<E> { visible E stepNext visible E current => null }")

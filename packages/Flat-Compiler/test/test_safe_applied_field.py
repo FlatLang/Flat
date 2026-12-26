@@ -82,6 +82,78 @@ class SafeAppliedField(unittest.TestCase):
                     self.assertEqual(record['range'], dict(startLine=line, endLine=line, startColumn=start,
                                                            endColumn=end, startTokenIndex=i, endTokenIndex=j))
 
+    def test_endpoint_observations(self):
+        contract = """package probe
+trait List<E> { visible E first visible E last }
+class Node<E> { public construct(visible E data) {} }
+"""
+        source = """package probe
+class LinkedList<E> implements List<E> {
+    visible var Node<E>? start
+    visible var Node<E>? current
+    visible var Int writes = 0
+    public var E first {
+        get {
+            let node = start
+            if (node != null) return node.data
+            return null
+        }
+        set {
+            prepend(value)
+        }
+    }
+
+    public var E last {
+        get {
+            let node = current
+            if (node != null) return node.data
+            return null
+        }
+        set {
+            add(value)
+        }
+    }
+
+    prepend(E value) { start = Node<E>(value); writes++; }
+    add(E value) { current = Node<E>(value); writes++; }
+}
+class Effects {
+    visible var Int calls = 0
+    public receiver(LinkedList<Int> list) -> LinkedList<Int> { calls++; return list; }
+    public value() -> Int { calls++; return 0; }
+}
+class Main { public static main() {
+    let list = LinkedList<Int>()
+    let List<Int> view = list
+    let a = list.first
+    let b = view.last
+    let effects = Effects()
+    effects.receiver(list).first = effects.value()
+    list.last = 2
+    let c = view.first
+    let d = list.last
+    let n = list.writes
+    let calls = effects.calls
+    external { console.log(#{calls}, #{a}, #{b}, #{c}, #{d}, #{n}); }
+} }
+"""
+        self.check(source, contract, output='2 null null 0 2 2\n')
+        for value in ('null', 'true', 'a'):
+            self.check(source.replace('list.last = 2', 'list.last = ' + value), contract,
+                       'type.call-no-match', (5, 17 + len(value), 244, 249), line=43)
+        self.check(source.replace('let a =', 'Int a ='), contract,
+                   'binding.local-initializer-type', (5, 23, 212, 218), line=39)
+        self.check(source.replace('let b =', 'Int b ='), contract,
+                   'binding.local-initializer-type', (5, 22, 218, 224), line=40)
+
+    def test_required_cursor_not_widened_by_override_stub(self):
+        source = """package probe
+class Base<In,Out> implements Cursor<Out> { override visible Out stepNext => null }
+class Main { public static advance(Cursor<Int> input) -> Int { return input.stepNext; }
+public static main() {} }
+"""
+        self.check(source, 'package probe\ntrait Cursor<E> { visible E stepNext }\n', output='')
+
     def test_receiver(self):
         self.check(MAIN.replace('getPair(key)?.value', 'entry?.value'))
         self.check(MAIN.replace('getPair(K key) =>', 'getPair(K key) -> Pair<K, V>? =>'))

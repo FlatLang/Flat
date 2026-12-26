@@ -3,11 +3,12 @@ package flat/semantic/binding/primitive
 import flat/compiler/models
 import flat/semantic/types
 
-/** Null-initialized storage belongs to one application of one property. Open
+/** Absence evidence belongs to one application of one property. Open
  * class edges are templates, not permission to widen every owner argument. */
 data class {
     public construct(visible String slot, visible SemanticType view,
-        visible GenericDeclaration? implementation, visible SourceRange range) {}
+        visible GenericDeclaration? implementation, visible SourceRange range,
+        visible Bool ownerObservation = false) {}
 
     public matches(SemanticType receiver) -> Bool {
         if (view.value() == receiver.value()) return true

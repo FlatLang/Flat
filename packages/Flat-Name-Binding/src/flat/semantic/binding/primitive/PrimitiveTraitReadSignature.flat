@@ -20,7 +20,9 @@ class extends CallableSignature {
 
     override public instantiateReceiver(GenericInstanceSemanticType receiver) -> CallableSignature {
         let selected = original.instantiateReceiver(receiver)
-        if (evidence.any({ _.matches(receiver) })) return lift(selected)
+        // As for a concrete owner fallback, preserve open E until specialization.
+        if (evidence.any((entry) => (!entry.ownerObservation || selected.returnType.kind() != "generic-parameter") &&
+            entry.matches(receiver))) return lift(selected)
         return selected
     }
 
