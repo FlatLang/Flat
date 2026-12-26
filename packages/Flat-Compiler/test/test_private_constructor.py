@@ -1,4 +1,5 @@
 """Constructor access follows the selected declaration, not its overload set."""
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -14,7 +15,8 @@ BOX = '''class Box {
 
 
 class PrivateConstructor(unittest.TestCase):
-    def check(self, sources, body, output=None, error='binding.private-constructor', site=None):
+    def check(self, sources, body, output=None, error='binding.private-constructor', site=None,
+              main_span=None):
         sources = dict(sources, Main='class Main {\n    public static main() {\n        ' + body + '\n    }\n}')
         with tempfile.TemporaryDirectory() as tmp:
             files = []
@@ -41,6 +43,38 @@ class PrivateConstructor(unittest.TestCase):
                                              text=True, capture_output=True, timeout=15)
                         self.assertEqual(run.returncode, 0, run.stderr)
                         self.assertEqual(run.stdout, output)
+
+                    if main_span is not None:
+                        report, = (json.loads(line) for line in log.splitlines()
+                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        self.assertTrue(report['complete'], report)
+                        if output is not None:
+                            self.assertEqual(report['diagnosticCount'], 0)
+                            self.assertEqual(report['records'], [])
+                            continue
+                        self.assertEqual(report['diagnosticCount'], 1)
+                        record, = report['records']
+                        self.assertEqual(record['code'], error)
+                        self.assertEqual(Path(record['source']).resolve(), Path(tmp, 'Main.flat').resolve())
+                        span = record['range']
+                        self.assertEqual((span['startLine'], span['startColumn'],
+                                          span['endLine'], span['endColumn']), main_span)
+
+    def test_private_callback_overload(self):
+        box = '''class Box {
+    private construct(Int n) { external js { console.log("private"); } }
+    public construct(Bool flag) { external js { console.log("public"); } }
+}'''
+        # The same callback body selects a different constructor for each candidate.
+        integer = 'public static pick(make(Int n) -> Box) -> Box { return make(1) }'
+        boolean = 'public static pick(make(Bool flag) -> Box) -> Box { return make(true) }'
+        body = 'let b = Chooser.pick((x) => Box(x))'
+        for methods in ((integer,), (boolean,), (integer, boolean), (boolean, integer)):
+            with self.subTest(methods=methods):
+                chooser = 'class Chooser {\n' + '\n'.join(methods) + '\n}'
+                self.check(dict(Box=box, Chooser=chooser), body,
+                           output='public\n' if boolean in methods else None,
+                           main_span=(4, 37, 4, 43))  # Box(x), not the enclosing callback or pick call
 
     def test_transfers_and_subclass(self):
         child = 'class Child extends Box { public construct() => super(7) }'
