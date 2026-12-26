@@ -19,20 +19,25 @@ testable class {
         let tokens = stream.consumeAll<Token>("data")
         var String failure = ""
         try { PrimitiveInterfaceMethodSyntax("broken", String[], "Int", range, bodyDeclarationTokens: tokens).implementation() }
-        catch (Exception error) { failure = error.message }
+        catch (Exception error) { failure = error.message ?: "" }
         expect(failure).toBe("Trait implementation 'broken' token 37: Primitive function syntax error at token 0: Expected function name")
         failure = ""
         try { PrimitiveInterfaceMethodSyntax("broken", String[], "Int", range, signatureTokens: tokens).declaration() }
-        catch (Exception error) { failure = error.message }
+        catch (Exception error) { failure = error.message ?: "" }
         expect(failure).toBe("Interface declaration 'broken' token 37: Primitive function syntax error at token 0: Expected function name")
         failure = ""
         try { PrimitiveInterfaceMethodSyntax("broken", String[], "Int", bodyDeclarationTokens: tokens) }
-        catch (Exception error) { failure = error.message }
+        catch (Exception error) { failure = error.message ?: "" }
         expect(failure).toBe("Interface implementation requires tokens and source range")
         failure = ""
         try { PrimitiveInterfaceMethodSyntax("broken", String[], "Int", signatureTokens: tokens) }
-        catch (Exception error) { failure = error.message }
+        catch (Exception error) { failure = error.message ?: "" }
         expect(failure).toBe("Interface declaration requires tokens and source range")
+    }
+
+    requiredCallable(PrimitiveFunctionSyntax? method) -> PrimitiveFunctionSyntax {
+        if (method == null) throw Exception("Expected interface callable syntax")
+        return method
     }
 
     requiredParent(PrimitiveClassSyntax syntax) -> PrimitiveTypeReferenceSyntax {
@@ -147,8 +152,8 @@ testable class {
         expect(members.first.range.end.lineNumber).toBe(1)
         expect(members[1].range.start.column).toBe(1)
         expect(members[1].returnTypeName).toBe("Case[]")
-        expect(members[1].implementation().propertyGetter).toBe(true)
-        expect(members.last.implementation().asyncMethod).toBe(true)
+        expect(requiredCallable(members[1].implementation()).propertyGetter).toBe(true)
+        expect(requiredCallable(members.last.implementation()).asyncMethod).toBe(true)
     }
 
     async test `missing getter value reports the next array header`() {
@@ -1427,7 +1432,7 @@ testable class {
         let syntax = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let member = syntax.methodValues().first
         expect(member.parameterTypeNames().first).toBe("onResult(Event,Int)")
-        let method = member.declaration()
+        let method = requiredCallable(member.declaration())
         let callback = method.parameterValues().first
         expect(callback.name).toBe("onResult")
         expect(callback.typeName).toBe("func(Event,Int)")
@@ -2113,16 +2118,16 @@ testable class {
         let methods = syntax.methodValues()
         expect(methods.count).toBe(5)
         expect(methods.first.implementation()).toBe(null)
-        let text = methods.first.declaration()
+        let text = requiredCallable(methods.first.declaration())
         expect(text.abstractMethod).toBe(true)
         expect(requiredRange(text.nativeReturnModifierRange).startTokenIndex).toBe(24)
         expect(requiredRange(text.nativeReturnModifierRange).snapshot).toBe(snapshot)
-        let read = methods[1].declaration()
+        let read = requiredCallable(methods[1].declaration())
         expect(read.nativeArrayReturnModifierRange != null).toBe(true)
         expect(read.parameterValues().first.nativeArrayStorage).toBe(true)
         expect(read.parameterValues().last.defaultValue != null).toBe(true)
-        expect(methods[2].declaration().genericParameterNames()).toBe(["T"])
-        expect(methods[3].declaration().returnTypeName).toBe("Unit")
+        expect(requiredCallable(methods[2].declaration()).genericParameterNames()).toBe(["T"])
+        expect(requiredCallable(methods[3].declaration()).returnTypeName).toBe("Unit")
         expect(methods[4].nativeArrayReturnModifierRange != null).toBe(true)
         expect(methods[4].returnTypeName).toBe("E[]")
         expect(methods[4].declaration()).toBe(null)
@@ -2163,7 +2168,7 @@ testable class {
         stream.emit("start")
         let syntax = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
         expect(syntax.methodValues().first.returnTypeName).toBe("Pair<Int,Box<String[]>>?")
-        let declaration = syntax.methodValues().last.declaration()
+        let declaration = requiredCallable(syntax.methodValues().last.declaration())
         expect(declaration.returnTypeName).toBe("Pair<Int,Box<String[]>>?")
         expect(declaration.parameterValues().first.typeName).toBe(declaration.returnTypeName)
         expect(declaration.parameterValues().first.range.snapshot).toBe(snapshot)
@@ -2209,7 +2214,7 @@ testable class {
         stream.emit("start")
         let contract = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
         expect(contract.methodValues().count).toBe(2)
-        let declaration = contract.methodValues().first.declaration()
+        let declaration = requiredCallable(contract.methodValues().first.declaration())
         expect(declaration.parameterValues().count).toBe(2)
         expect(declaration.parameterValues().first.defaultValue != null).toBe(true)
         expect(declaration.parameterValues().last.defaultValue != null).toBe(true)
@@ -2260,17 +2265,17 @@ testable class {
             "public async external_name close(Int handle) -> Int { return handle; } }")
         stream.emit("start")
         let syntax = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot, 31)
-        let declaration = syntax.methodValues().first.declaration()
+        let declaration = requiredCallable(syntax.methodValues().first.declaration())
         expect(declaration.asyncMethod).toBe(true)
         expect(declaration.externalName).toBe("open")
         expect(declaration.abstractMethod).toBe(true)
         expect(declaration.range.startTokenIndex).toBe(34)
         expect(syntax.methodValues().first.implementation()).toBe(null)
-        let implementation = syntax.methodValues().last.implementation()
+        let implementation = requiredCallable(syntax.methodValues().last.implementation())
         expect(implementation.asyncMethod).toBe(true)
         expect(implementation.externalName).toBe("close")
         expect(implementation.abstractMethod).toBe(false)
-        expect(syntax.methodValues().last.declaration().range).toBe(implementation.range)
+        expect(requiredCallable(syntax.methodValues().last.declaration()).range).toBe(implementation.range)
         let invalid = Lexer().lex("trait Runtime { async external_name open(String path) -> }")
         invalid.emit("start")
         var String failure
@@ -2311,9 +2316,9 @@ testable class {
         let stream = Lexer().lex("trait Bridge { native text() -> String => \"ok\" }")
         stream.emit("start")
         let member = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot).methodValues().first
-        expect(member.implementation().nativeReturnModifierRange != null).toBe(true)
-        expect(member.declaration().nativeReturnModifierRange).toBe(member.implementation().nativeReturnModifierRange)
-        expect(member.declaration().abstractMethod).toBe(false)
+        expect(requiredCallable(member.implementation()).nativeReturnModifierRange != null).toBe(true)
+        expect(requiredCallable(member.declaration()).nativeReturnModifierRange).toBe(requiredCallable(member.implementation()).nativeReturnModifierRange)
+        expect(requiredCallable(member.declaration()).abstractMethod).toBe(false)
     }
 
     async test `native return evidence survives method forms and overlays with precise invalid modifier diagnostics`() {
@@ -2870,12 +2875,12 @@ testable class {
         expressionStream.emit("start")
         let expression = PrimitiveInterfaceParser().parse(expressionStream.consumeAll<Token>("data"), snapshot)
         expect(expression.methodValues().first.implementation() != null).toBe(true)
-        expect(expression.methodValues().first.implementation().statements().first.statementKind()).toBe("return")
-        expect(expression.methodValues().first.implementation().inferredReturnType).toBe(true)
+        expect(requiredCallable(expression.methodValues().first.implementation()).statements().first.statementKind()).toBe("return")
+        expect(requiredCallable(expression.methodValues().first.implementation()).inferredReturnType).toBe(true)
         let stream = Lexer().lex("trait Mapper<T> { public async map<Out>(async callback(T x) -> Out) -> Out { return callback(null); } }")
         stream.emit("start")
         let parsed = PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot)
-        let implementation = parsed.methodValues().first.implementation()
+        let implementation = requiredCallable(parsed.methodValues().first.implementation())
         expect(implementation.name).toBe("map")
         expect(implementation.asyncMethod).toBe(true)
         expect(implementation.genericParameterNames()).toBe(["Out"])

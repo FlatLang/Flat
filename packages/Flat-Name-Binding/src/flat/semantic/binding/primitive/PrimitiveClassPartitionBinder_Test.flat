@@ -6595,6 +6595,7 @@ testable class {
         let ownerScope = PrimitiveResolvedDeclarationContext(contexts.first, contexts)
         let scope = PrimitiveResolvedDeclarationContext(contexts[1], contexts)
         let implementation = contract.methodValues().first.implementation()
+        if (implementation == null) throw Exception("Expected a trait implementation")
         let resolver = PrimitiveStructuralTypeResolver(interfaces: [contract],
             implementationOwner: owner, implementationRange: implementation.range,
             declarationContext: scope, lookupRange: implementation.range)
@@ -6628,6 +6629,7 @@ testable class {
         let generic = GenericParameterSemanticType(PrimitiveResolvedDeclarationContext(contexts.first, contexts).classIdentity(owner), "E", 0)
         let members = member.methodValues()
         let implementation = members.first.implementation()
+        if (implementation == null) throw Exception("Expected a trait implementation")
         let resolver = PrimitiveStructuralTypeResolver(genericParameter: generic, interfaces: [member, operator],
             implementationOwner: owner, implementationRange: implementation.range,
             declarationContext: scope, lookupRange: implementation.range)

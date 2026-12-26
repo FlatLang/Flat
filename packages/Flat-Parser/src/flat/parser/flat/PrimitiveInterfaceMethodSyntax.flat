@@ -41,8 +41,8 @@ data class {
         parameterTypes.addAll(parameterTypeNames)
     }
 
-    /** Parses only this owned member on demand; unsupported bodies fail at their source boundary. */
-    public implementation() -> PrimitiveFunctionSyntax {
+    /** Absent for bodyless methods and storage. Malformed bodies fail at their source boundary. */
+    public implementation() -> PrimitiveFunctionSyntax? => null {
         // Property expressions are already parsed. Publish a getter rather
         // than fabricating method tokens or turning a read into stored state.
         let propertyValue = defaultValue
@@ -66,8 +66,8 @@ data class {
         }
     }
 
-    /** Full callable contract, including bodyless declarations; never fabricates a default body. */
-    public declaration() -> PrimitiveFunctionSyntax {
+    /** Includes bodyless signatures; absent when neither a signature nor an implementation exists. */
+    public declaration() -> PrimitiveFunctionSyntax? => null {
         if (implementationTokens.isNotEmpty || declarationTokens.isEmpty) return implementation()
         let implementationRange = range
         if (implementationRange == null) throw Exception("Interface declaration requires a source range")
