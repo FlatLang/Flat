@@ -46,6 +46,11 @@ class<TType> {
         throw Exception("Not implemented for target language or runtime")
     }
 
+    /** Resolve an owned Boolean signal once, without exposing its native resolver. */
+    public static completeBool(CompletableFuture<Bool> signal, Bool value) {
+        if (!signal.completed) signal.complete(value)
+    }
+
     public static create<TType>() => CompletableFuture<TType>()
 
     public static class CompletableFuture<TType> extends Future<TType> {

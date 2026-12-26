@@ -2,11 +2,14 @@ package flat/eventstream
 
 import flat/future
 
-data class<Type> {
-    visible Type value
+class<Type> {
     visible Future<ChannelSendResult> future
 
+    public construct(visible Type value, private Future.CompletableFuture<ChannelSendResult> completion) {
+        future = completion
+    }
+
     public complete(ChannelSendResult result) {
-        throw Exception("Not implemented for target language or runtime")
+        if (!completion.completed) completion.complete(result)
     }
 }

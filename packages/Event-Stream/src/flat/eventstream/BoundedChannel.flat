@@ -51,7 +51,7 @@ class<Type> {
         let completion = Future.create<ChannelSendResult>()
         let pending = PendingChannelSend<Type>(
             value: value,
-            future: completion
+            completion: completion
         )
 
         pendingSends.enqueue(pending)
@@ -84,7 +84,7 @@ class<Type> {
 
         let completion = Future.create<ChannelReceiveResult<Type>>()
         let pending = PendingChannelReceive<Type>(
-            future: completion
+            completion: completion
         )
 
         pendingReceives.enqueue(pending)

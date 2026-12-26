@@ -22,12 +22,14 @@ class<In, Out> {
     visible var Bool finished
     visible var Int blockedOutputSendCount
     visible var Int peakBlockedOutputSendCount
+    var Future.CompletableFuture<Bool> pressureSignal = Future.create<Bool>()
+    var Future.CompletableFuture<Bool> completionSignal = Future.create<Bool>()
     /** Settles true at first output saturation, otherwise false at terminal cleanup. */
-    visible Future<Bool> outputBackpressure = Future.create<Bool>()
+    visible Future<Bool> outputBackpressure
 
     visible BoundedFlow<ConcurrentMapResult<Out>> output
-    visible Future<Bool> completion = Future.create<Bool>()
-    var Future<Bool> orderedEmitterCompletion = Future.create<Bool>()
+    visible Future<Bool> completion
+    var Future.CompletableFuture<Bool> orderedEmitterCompletion = Future.create<Bool>()
 
     var Future.CompletableFuture<Bool> workerProgress = Future.create<Bool>()
     var BoundedChannel<ConcurrentMapResult<Out>> orderedCompletions
@@ -68,6 +70,8 @@ class<In, Out> {
             throw Exception("Concurrent map pending output capacity cannot preserve accepted results")
         }
 
+        outputBackpressure = pressureSignal
+        completion = completionSignal
         output = BoundedFlow<ConcurrentMapResult<Out>>(
             outputCapacity,
             maxPendingOutputSends,
@@ -280,15 +284,17 @@ class<In, Out> {
 
         completeOperation()
     }
+
     completeOrderedEmitter() {
-        throw Exception("Not implemented for target language or runtime")
+        Future.completeBool(orderedEmitterCompletion, true)
     }
 
     signalOutputBackpressure() {
-        throw Exception("Not implemented for target language or runtime")
+        Future.completeBool(pressureSignal, true)
     }
 
     completeOperation() {
-        throw Exception("Not implemented for target language or runtime")
+        Future.completeBool(pressureSignal, false)
+        Future.completeBool(completionSignal, true)
     }
 }

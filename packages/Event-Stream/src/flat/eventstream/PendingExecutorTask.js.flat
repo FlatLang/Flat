@@ -6,15 +6,4 @@ class {
             await #{taskAction}();
         }
     }
-
-    public complete(ExecutorTaskResult result) {
-        native var ExecutorTaskResult nativeResult
-
-        nativeResult = result
-        future.completed = true
-
-        external {
-            #{future.resolveFunc}(#{nativeResult});
-        }
-    }
 }

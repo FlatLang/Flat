@@ -4,6 +4,22 @@ import flat/thread
 import flat/time
 
 testable class {
+    async test `Boolean signals settle synchronously once and preserve cancellation`() {
+        let no = Future.create<Bool>()
+        Future.completeBool(no, false)
+        expect(no.completed).toBe(true)
+        Future.completeBool(no, true)
+        expect(no.get()).toBe(false)
+        let yes = Future.create<Bool>()
+        Future.completeBool(yes, true)
+        Future.completeBool(yes, false)
+        expect(yes.get()).toBe(true)
+        let stopped = Future.create<Bool>()
+        stopped.cancel()
+        Future.completeBool(stopped, true)
+        expect(stopped.cancelled).toBe(true)
+    }
+
     test `cancellation preserves absent empty and supplied messages`() {
         let omitted = CancellationException()
         let absent = CancellationException(null)

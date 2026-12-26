@@ -2,9 +2,12 @@ package flat/eventstream
 
 import flat/future
 
-data class {
-    visible Object taskAction
+class {
     visible Future<ExecutorTaskResult> future
+
+    public construct(visible Object taskAction, private Future.CompletableFuture<ExecutorTaskResult> completion) {
+        future = completion
+    }
 
     public async run() -> ExecutorTaskResult {
         if (future.cancelled) return null
@@ -27,6 +30,6 @@ data class {
     }
 
     public complete(ExecutorTaskResult result) {
-        throw Exception("Not implemented for target language or runtime")
+        if (!completion.completed) completion.complete(result)
     }
 }

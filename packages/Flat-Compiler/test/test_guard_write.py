@@ -765,36 +765,34 @@ class Base { public construct() { external { console.log('parent'); } } }
                    expected='setup\nparent\n2\nbody\n7\n')
 
     def test_concurrent_map_completion_boxes(self):
-        target = Path(__file__).resolve().parents[2] / 'Event-Stream/src/flat/eventstream/ConcurrentMapOperation.js.flat'
-        declarations = [line.strip() for line in target.read_text().splitlines()
-                        if line.strip().startswith('Object ')]
+        packages = Path(__file__).resolve().parents[2]
+        target = packages / 'Future/src/flat/future/Future.js.flat'
+        method = target.read_text().split('    public static completeBool', 1)[1].split('\n    }', 1)[0]
         source = '''package probe
 class Future<T> {
     visible var Bool completed
-    public resolve(T payload) {
-        if (completed) return
-        completed = true
-        external { console.log(typeof #{payload}, typeof #{completed}, #{completed}); }
+    native var Object resolveFunc
+    public construct() {
+        external js { #{resolveFunc} = value => console.log(typeof value, typeof #{completed}, #{completed}); }
+    }
+    public static class CompletableFuture<T> extends Future<T> { public construct() => super() }
+    public static completeBoolMETHOD
     }
 }
 class Main {
     public static main() {
-        DECLARATIONS
-        let observation = Future<Object>()
-        observation.resolve(noBackpressure)
-        observation.resolve(result)
-        let completion = Future<Object>()
-        completion.resolve(result)
-        let no = (Bool)noBackpressure
-        let yes = (Bool)result
-        external { console.log(#{no}, #{yes}); }
+        let observation = Future.CompletableFuture<Bool>()
+        Future.completeBool(observation, false)
+        Future.completeBool(observation, true)
+        let completion = Future.CompletableFuture<Bool>()
+        Future.completeBool(completion, true)
+        Future.completeBool(completion, false)
     }
 }
-'''
+'''.replace('METHOD', method)
         extra = [('Object.flat', 'package flat\nclass Object {}\n'),
-                 ('Bool.flat', 'package flat/primitive\nclass Bool extends Object { public construct(public Bool value) {} }\n')]
-        self.check(source.replace('DECLARATIONS', '\n        '.join(dict.fromkeys(declarations))),
-                   extra=extra, expected='object boolean true\nobject boolean true\nfalse true\n')
+                 ('Bool.flat', 'package flat/primitive\nclass Bool extends Object { public construct(public Bool value) { external js { console.log(#{value}); } } }\n')]
+        self.check(source, extra=extra, expected='false\nobject boolean true\ntrue\nobject boolean true\n')
 
     def test_checked_bool_payload(self):
         source = '''package probe

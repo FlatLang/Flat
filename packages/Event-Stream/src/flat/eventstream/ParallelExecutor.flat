@@ -24,7 +24,7 @@ class extends Executor {
         let completion = Future.create<ExecutorTaskResult>()
         let task = PendingExecutorTask(
             taskAction: action,
-            future: completion
+            completion: completion
         )
 
         if (activeCount < maxParallel) {

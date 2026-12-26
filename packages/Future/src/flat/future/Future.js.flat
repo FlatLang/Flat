@@ -99,6 +99,18 @@ class<TType> {
         return future
     }
 
+    public static completeBool(CompletableFuture<Bool> signal, Bool value) {
+        if (signal.completed) return
+        // The native resolver consumes a generic payload, not a lifecycle flag.
+        Object result = Bool(value)
+        native var Object nativeResult
+        nativeResult = result
+        signal.completed = true
+        external {
+            #{signal.resolveFunc}(#{nativeResult});
+        }
+    }
+
     public static class CompletableFuture<TType> extends Future<TType> {
         public complete(TType value) => value {
             completed = true
