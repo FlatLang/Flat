@@ -1015,8 +1015,9 @@ class {
                             let selected = PrimitiveStringAdapter.call(value.memberName, methods, null, inputs,
                                 context, callables, currentHierarchy, callRange: value.range,
                                 sourceArguments: value.argumentValues(), sourceTextOnly: true)
+                            let scope = expressionCallback
                             return PrimitiveClassBinder.staticCallResult(value, selected, context, callables,
-                                currentHierarchy, expressionCallback && expressionCallback.asyncFunction)
+                                currentHierarchy, scope && scope.asyncFunction)
                         }
                     }
                 }
