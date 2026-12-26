@@ -4,6 +4,41 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `implicit names retain header ranges`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Named.flat"), "one")
+        let parser = PrimitiveInterfaceParser()
+        // Each finite header is the complete owned slice for one parse.
+        let stream = Lexer().lex("trait {}")
+        stream.emit("start")
+        let tokens = stream.consumeAll<Token>("data")
+        let plain = parser.parseImplicit(tokens, snapshot, 17, "Named")
+        expect(plain.name).toBe("Named")
+        expect(plain.range.startTokenIndex).toBe(17)
+        expect(plain.range.endTokenIndex).toBe(20)
+        var ParseFailure? failure = null
+        try { parser.parse(tokens, snapshot, 17) }
+        catch (ParseFailure error) { failure = error }
+        let rejected = failure
+        if (rejected == null) throw Exception("Expected missing interface name")
+        expect(rejected.diagnostic.code).toBe("invalid-interface-syntax")
+        expect(rejected.diagnostic.message).toBe("Primitive interface syntax error at token 18: Expected interface name")
+        let site = requiredRange(rejected.diagnostic.range)
+        expect(site.snapshot).toBe(snapshot)
+        expect(site.startTokenIndex).toBe(18)
+        expect(site.endTokenIndex).toBe(19)
+        expect(site.start.column).toBe(7)
+        expect(site.end.column).toBe(8)
+        let generic = Lexer().lex("interface<T> {}")
+        generic.emit("start")
+        let named = parser.parseImplicit(generic.consumeAll<Token>("data"), snapshot, 23, "Named")
+        expect(named.name).toBe("Named")
+        expect(named.genericParameterNames()).toBe(["T"])
+        expect(named.range.endTokenIndex).toBe(29)
+        let explicit = Lexer().lex("trait Other {}")
+        explicit.emit("start")
+        expect(parser.parse(explicit.consumeAll<Token>("data"), snapshot).name).toBe("Other")
+    }
+
     test `storage without callable syntax publishes neither declaration nor implementation`() {
         let storage = PrimitiveInterfaceMethodSyntax("item", String[], "Int", storageProperty: true)
         expect(storage.implementation() == null).toBe(true)
