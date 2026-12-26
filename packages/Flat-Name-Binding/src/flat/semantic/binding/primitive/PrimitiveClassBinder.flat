@@ -663,7 +663,9 @@ class {
             }
             var SemanticType storage = field.semanticType
             if (view.kind() == "generic-instance") {
-                let parameters = PrimitiveClassParameters.bind(context.classFor(identity), identity, context.scopeFor(identity), constructors)
+                let declaration = context.classFor(identity)
+                if (!declaration) throw Exception("Inherited field requires a declaring class")
+                let parameters = PrimitiveClassParameters.bind(declaration, identity, context.scopeFor(identity), constructors)
                 let applied = (GenericInstanceSemanticType)view
                 storage = GenericSubstitution(parameters, applied.typeArguments()).apply(storage)
             }

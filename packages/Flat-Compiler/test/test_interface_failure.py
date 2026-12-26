@@ -76,6 +76,52 @@ class InterfaceFailure(unittest.TestCase):
                             static=site == 'implementationRange')
         self.replay(self.calls[-1], "Ambiguous interface slot for 'slot'\n", static=True, site='null')
 
+    def test_inherited_field_requires_declaring_class(self):
+        body = BINDER.read_text().split('    inheritedRead(', 1)[1]
+        block = body.split('if (view.kind() == "generic-instance") {', 1)[1].split('let applied =', 1)[0]
+        model = '''package probe
+class PrimitiveClassSyntax { public construct(visible Int id) {} }
+class DeclarationIdentity { public construct(visible Int id) {} }
+class CallableSignature {}
+class PrimitiveResolvedDeclarationContext {
+    public construct(visible PrimitiveClassSyntax? syntax, visible Int id) {}
+    public classFor(DeclarationIdentity identity) -> PrimitiveClassSyntax? {
+        external js { console.log("class", #{identity.id}); }
+        return syntax
+    }
+    public scopeFor(DeclarationIdentity identity) -> PrimitiveResolvedDeclarationContext {
+        external js { console.log("scope", #{identity.id}); }
+        return PrimitiveResolvedDeclarationContext(null, 3)
+    }
+}
+class PrimitiveClassParameters {
+    public static bind(PrimitiveClassSyntax syntax, DeclarationIdentity owner,
+        PrimitiveResolvedDeclarationContext? declarationContext = null,
+        CallableSignature[] callables = CallableSignature[]) -> Int {
+        if (!declarationContext) return 0
+        let scope = declarationContext.id
+        external js { console.log(#{syntax.id}, #{owner.id}, #{scope}); }
+        return syntax.id
+    }
+}
+class Exception { public construct(String message) { external js { console.log(#{message.text}); } } }
+'''
+        main = '''package probe
+class Main {
+    public static read(PrimitiveResolvedDeclarationContext context, DeclarationIdentity identity, CallableSignature[] constructors) {
+        BLOCK
+        external js { console.log(#{parameters}); }
+    }
+    public static main() {
+        let identity = DeclarationIdentity(2)
+        read(PrimitiveResolvedDeclarationContext(PrimitiveClassSyntax(1), 4), identity, CallableSignature[])
+        try { read(PrimitiveResolvedDeclarationContext(null, 4), identity, CallableSignature[]) } catch (Exception e) {}
+    }
+}
+'''.replace('BLOCK', block.strip())
+        self.check(main, support=model, extra=[('String.flat', STRING), PLUS],
+                   expected='class 2\nscope 2\n1 2 3\n1\nclass 2\nInherited field requires a declaring class\n')
+
     def test_inherited_read_diagnostics(self):
         source = BINDER.read_text()
         start = source.index('    public static memberFailure(')
