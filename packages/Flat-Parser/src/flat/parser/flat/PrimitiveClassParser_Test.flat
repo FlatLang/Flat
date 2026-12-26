@@ -36,6 +36,28 @@ testable class {
         expect(input.range.endTokenIndex).toBe(40)
     }
 
+    async test `private constructors retain their own modifier separately from promoted inputs`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:private-entry"), "one")
+        let stream = Lexer().lex("class Box { private construct(Int value) {} public construct(private Bool flag) => this(1) }")
+        stream.emit("start")
+        let parsed = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let entries = parsed.constructorValues()
+        expect(entries.count).toBe(2)
+        expect(parsed.methodValues().count).toBe(0)
+        expect(entries.first.parameterValues().first.privateParameter).toBe(false)
+        expect(entries.last.parameterValues().first.privateParameter).toBe(true)
+    }
+
+    async test `private constructor rejects incomplete parameters`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-private"), "one")
+        let stream = Lexer().lex("class Box { private construct(Int value {} }")
+        stream.emit("start")
+        var ParseFailure failure
+        try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot) }
+        catch (ParseFailure error) { failure = error }
+        expect(failure.diagnostic.code).toBe("invalid-class-syntax")
+    }
+
     async test `nested visibility retains explicit private and static modifiers`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:private-child"), "one")
         let stream = Lexer().lex("class Outer { private static class Secret {} class Child {} }")
