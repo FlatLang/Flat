@@ -10,13 +10,13 @@ class<Type> extends StreamIterator<Type, Type> {
     }
 
     override visible Bool hasNext => iterator.hasNext
-    override visible Type stepNext {
-        get {
-            let value = iterator.stepNext
-            funcs.forEach({ _(value) })
-            return value
-        }
-    }
+    override visible Type stepNext => advance()
     override visible Type next => iterator.next
     override visible Type current => iterator.current
+
+    private advance() -> Type {
+        let value = iterator.stepNext
+        funcs.forEach({ _(value) })
+        return value
+    }
 }
