@@ -986,6 +986,29 @@ testable class {
         expect(method.returnType.value()).toBe("primitive:Double")
     }
 
+    async test `invalid override identifies the child declaration and matched parent`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:override"), "one")
+        let base = Lexer().lex("class Base { public read() -> Int => 1 }")
+        base.emit("start")
+        let parent = PrimitiveClassParser().parse(base.consumeAll<Token>("data"), snapshot)
+        let input = Lexer().lex("class Child extends Base { public read() -> Bool => true }")
+        input.emit("start")
+        let child = PrimitiveClassParser().parse(input.consumeAll<Token>("data"), snapshot, 50)
+        let site = child.methodValues().first.range
+        let inherited = parent.methodValues().first.range
+        let owner = SyntaxIslandIdentity(snapshot, "instance-method", inherited.startTokenIndex)
+        let contract = DeclarationIdentity(owner, "instance-method", "read")
+        var PrimitiveContextBindingException failure
+        try { PrimitiveInheritanceBinder().bind(parent, child, snapshot) }
+        catch (PrimitiveContextBindingException error) { failure = error }
+        let diagnostic = failure.diagnostic
+        expect(diagnostic.code).toBe("type.invalid-override")
+        expect(diagnostic.name.contains("Invalid override 'read'")).toBe(true)
+        expect(diagnostic.range).toBe(site)
+        expect(diagnostic.workIdentity.ordinal).toBe(site.startTokenIndex)
+        expect(diagnostic.candidateValues).toBe([contract.value])
+    }
+
     async test `abstract visitor requires a concrete implementation of the same slot`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:visitor"), "one")
         let stream = Lexer().lex("abstract class Base { public abstract visit(Int node) }")

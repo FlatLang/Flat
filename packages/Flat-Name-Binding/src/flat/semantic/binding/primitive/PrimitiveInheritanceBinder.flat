@@ -4,6 +4,7 @@ import flat/compiler/models
 import flat/parser/flat
 import flat/bound
 import flat/semantic/types
+import flat/semantic/binding/BindingDiagnostic
 
 /** Binds and validates one sealed parent/child inheritance component. */
 class {
@@ -271,9 +272,11 @@ class {
                     result.add(copy(function, function.identity.value))
                     continue
                 }
-                throw Exception("Invalid override '#{function.name}' in '#{childType.value()}': " +
+                let message = "Invalid override '#{function.name}' in '#{childType.value()}': " +
                     "expected result '#{expectedResult.value()}', actual '#{function.returnType.value()}', " +
-                    "matching parameters: #{sameParameters(parent.parameterValues(), function.parameterValues())}")
+                    "matching parameters: #{sameParameters(parent.parameterValues(), function.parameterValues())}"
+                throw PrimitiveContextBindingException(BindingDiagnostic("type.invalid-override", message,
+                    function.identity.syntaxIdentity, function.range, [parent.identity.value]))
             }
             result.add(copy(normalizedFunction, parent.dispatchIdentity))
         }

@@ -133,6 +133,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: abstract visitor stops at its parameter list
 - parse: PrimitiveClassParser: visitor contracts reject incomplete signatures and bodies
 - bind: primitive/PrimitiveInheritanceBinder: constructor stages never supply dispatch slots for source methods
+- bind: primitive/PrimitiveInheritanceBinder: invalid override identifies the child declaration and matched parent
 - bind: primitive/PrimitiveInheritanceBinder: abstract visitor requires a concrete implementation of the same slot
 - parse: PrimitiveClassParser: retains field inputs and method contract on a data base
 - parse: PrimitiveClassParser: data constructor retains initialized visible storage in declaration order

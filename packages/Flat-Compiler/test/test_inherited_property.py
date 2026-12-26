@@ -60,6 +60,55 @@ class InheritedProperty(unittest.TestCase):
                     self.assertEqual((span['startLine'], span['startColumn'], span['endColumn']),
                                      (4, 31, 42 + len(name)))
 
+    def test_invalid_generic_override(self):
+        model = 'package probe\ntrait Read<E> { visible E head }\n'
+        source = '''package probe
+abstract class Base<A,B> {
+    visible var B? stored
+    public var B head { get { return null; } set { stored = value; } }
+}
+abstract class Mid<X,Y> extends Base<Y,X> { public construct(visible X item) {} visible Bool head => true }
+class Child<T> extends Mid<T,Bool> implements Read<T> { public construct(T x) => super(x) }
+class Main { public static main() {
+    let child = Child<Int>(42)
+    let Read<Int> view = child
+    let Int a = child.head
+    let Int b = view.head
+    external { console.log(#{a}, #{b}); }
+} }
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            main, trait = Path(tmp, 'Main.flat'), Path(tmp, 'Cursor.flat')
+            trait.write_text(model)
+            for valid in (False, True):
+                main.write_text(source.replace('Bool head => true', 'X head => item') if valid else source)
+                for order in ((main, trait), (trait, main)):
+                    with self.subTest(valid=valid, first=order[0].name):
+                        out = Path(tmp, f'{valid}-{order[0].stem}.js')
+                        run = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                             cwd=tmp, capture_output=True, text=True, timeout=60)
+                        log = run.stdout + run.stderr
+                        if valid:
+                            self.assertEqual(run.returncode, 0, log[-800:])
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '42 42\n')
+                            continue
+                        self.assertEqual(run.returncode, 1)
+                        self.assertFalse(out.exists())
+                        self.assertFalse(out.with_suffix('.js.flat-incremental.json').exists())
+                        report = next(json.loads(line) for line in log.splitlines() if 'diagnostics.v1' in line)
+                        self.assertTrue(report['complete'], report)
+                        self.assertTrue(report['cleanupSettled'])
+                        self.assertFalse(report['cancelled'])
+                        self.assertIn(":instance-method:17:declaration:instance-method:head]", log)
+                        self.assertEqual(report['diagnosticCount'], 1)
+                        record, = report['records']
+                        self.assertEqual(record['code'], 'type.invalid-override')
+                        self.assertEqual(Path(record['source']).resolve(), main.resolve())
+                        self.assertEqual(record['range'], dict(startLine=6, startColumn=81, endLine=6, endColumn=106,
+                                                               startTokenIndex=61, endTokenIndex=66))
+                        self.assertIn("Invalid override 'head'", record['message'])
+                        self.assertIn(":Mid:0:X', actual 'primitive:Bool', matching parameters: true", record['message'])
+
     def test_inherited_iterator_storage(self):
         base = '''package probe
 class Cursor<E> {
