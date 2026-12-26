@@ -644,6 +644,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassBinder: mixed array and shorthand arguments retain callback context
 - bind: primitive/PrimitiveClassBinder: callback body preserves the required label diagnostic
 - bind: primitive/PrimitiveCanonicalTextConversion: implicit mixed array statements retain the receiver and supplied operands once
+- bind: primitive/PrimitiveCanonicalTextConversion: mixed named source text constructs storage before retaining nullable input
 - bind: primitive/PrimitiveCanonicalTextConversion: implicit mixed array retains the supplied prefix before interior defaults
 - bind: primitive/PrimitiveCanonicalTextConversion: mixed array cannot bypass a local or discard named callback inputs
 - bind: primitive/PrimitiveCanonicalTextConversion: implicit mixed array preserves await suppression through interior defaults

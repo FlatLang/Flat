@@ -156,6 +156,23 @@ testable class {
         }
     }
 
+    async test `mixed named source text constructs storage before retaining nullable input`() {
+        let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
+            defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
+            defaultSource("probe", "Writer", "class Writer { mainUnit(Int[] types, Bool flag = false, String? externalName = null) -> Int { return 1; } run() { let main = mainUnit([1], externalName: \"selectedMain\"); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let writer = units.firstOrNull({ _.identity.name == "Writer" })
+            let method = writer.functionUnits().firstOrNull({ _.name == "run" })
+            Object initializer = textLocal(method.statements().first).initializer
+            let inputs = ((BoundFunctionInvocationExpression)initializer).argumentValues()
+            expect(inputs.count).toBe(3)
+            let text = textCall(inputs.last)
+            expect(text.target.callableKind.value).toBe("constructor")
+            expect(text.argumentValues().first.semanticType.value()).toBe(SemanticTypes.stringType().value())
+        }
+    }
+
     async test `implicit mixed array retains the supplied prefix before interior defaults`() {
         let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
             defaultSource("probe", "Base", "class Base {}"),

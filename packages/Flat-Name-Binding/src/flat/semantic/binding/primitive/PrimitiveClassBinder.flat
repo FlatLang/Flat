@@ -2651,6 +2651,8 @@ class {
                 let checks = CallCheckResult[]
                 let calls = BoundExpression[]
                 var Int adaptationPass
+                let liftedChecks = CallCheckResult[]
+                let liftedCalls = BoundExpression[]
                 var PrimitiveContextBindingException arrayFailure
                 // Prefer every ordinary applicable overload before considering text construction.
                 while (adaptationPass < 2 && checks.isEmpty) {
@@ -2679,6 +2681,7 @@ class {
                         if (callbacks.count != positional) continue
                     }
                     let supplied = BoundExpression[]
+                    var Bool liftedText = false
                     let omitted = copyTarget != null || candidate.parameterNames().skip(value.argumentValues().count)
                         .any((name) => !value.namedArgumentValues().any({ _.name == name }))
                     if (omitted && candidate.lazyParameters().isNotEmpty) continue
@@ -2727,6 +2730,7 @@ class {
                                         input = PrimitiveStringAdapter.storageText(inputSyntax, input, required,
                                             declarationContext, constructors, typeHierarchy)
                                     } catch (Exception error) { break }
+                                    if (input.semanticType.kind() != "string") liftedText = true
                                 }
                             }
                             sourceIndex++
@@ -2815,7 +2819,8 @@ class {
                         let checked = CallTypeChecker.check(candidate, copyTarget ? null : candidateReceiverType,
                             supplied.map({ _.semanticType }), value.range, typeHierarchy, positionalCount: positional)
                         if (checked.valid) {
-                            checks.add(checked)
+                            if (liftedText) liftedChecks.add(checked)
+                            else checks.add(checked)
                             if (reordered || candidate.lazyParameters().isNotEmpty) {
                                 calls.add(namedLazyCall(value.range, checked, adaptText(owner, candidateReceiverType),
                                     supplied, value.argumentValues().count, value.namedArgumentValues(),
@@ -2831,13 +2836,21 @@ class {
                                 let functionType = FunctionSemanticType(inputTypes, checked.semanticType, checked.target.asyncFunction)
                                 let lambda = BoundLambdaExpression(value.range, functionType, parameters,
                                     BoundReferenceExpression[], invocation, statements)
-                                calls.add(BoundFunctionInvocationExpression(value.range, lambda, functionType, inputs,
-                                    suppressAwait: value.suppressImplicitAwait))
+                                let retainedCall = BoundFunctionInvocationExpression(value.range, lambda, functionType, inputs,
+                                    suppressAwait: value.suppressImplicitAwait)
+                                if (liftedText) liftedCalls.add(retainedCall)
+                                else calls.add(retainedCall)
                             } else calls.add(invocation)
                         }
                     }
                 }
                 adaptationPass++
+                }
+                // Array materialization can put a native-text overload in the
+                // same pass. Prefer it without replaying any candidate inputs.
+                if (checks.isEmpty) {
+                    checks.addAll(liftedChecks)
+                    calls.addAll(liftedCalls)
                 }
                 // Ordinary overloads and data copies have priority. An imported
                 // extension consumes the already bound receiver in static slot zero.

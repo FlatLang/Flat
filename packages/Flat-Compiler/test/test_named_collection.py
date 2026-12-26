@@ -260,6 +260,35 @@ class Main {
         for args, result in [('body: arg()', 4), ('gap: 7, body: arg()', 10), ('body: arg(), gap: 7', 10)]:
             self.check(main.replace('body: arg()', args), expected=f'body\n{result}\n')
 
+    def test_mixed_nullable_text_input(self):
+        string = '''package flat
+class String {
+    public construct(native String text) { external js { console.log(#{text}); } }
+}
+'''
+        main = '''package probe
+class Main {
+    public static main() { Main().run("raw") }
+    first() -> Int { external js { console.log('first'); } return 1; }
+    mainUnit(Int[] types, Bool flag = false, String? externalName = null, Int last = 7) -> Int {
+        return types.count + last
+    }
+    run(native String raw) {
+        let n = mainUnit([first()], externalName: "selectedMain")
+        external js { console.log(#{n}); }
+    }
+}
+'''
+        for owner in ('', 'this.'):
+            source = main.replace('= mainUnit(', '= ' + owner + 'mainUnit(')
+            self.check(source, string, expected='first\nselectedMain\n8\n')
+            self.check(source.replace('"selectedMain"', 'null'), string, expected='first\n8\n')
+            native = '    mainUnit(Int[] types, Bool flag = false, native String externalName = "", Int last = 7) -> Int { return 42; }\n'
+            self.check(source.replace('    run(native', native + '    run(native'), string,
+                       expected='first\n42\n')
+            self.check(source.replace('"selectedMain"', 'raw'), string,
+                       error=('type.call-no-match', "'mainUnit'", (9, 17, 9, 55 + len(owner))))
+
     def test_mixed_array_rejects_native_text_reference(self):
         main = '''package probe
 class Main {
