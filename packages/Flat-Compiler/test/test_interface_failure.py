@@ -50,7 +50,6 @@ class InterfaceFailure(unittest.TestCase):
         helper = source[start:source.index('\n    }', start) + 6]
         self.main = MAIN.replace('HELPER', helper)
         self.calls = re.findall(r'throw (interfaceFailure\("[^"]+",\s*"[^"]+", \w+(?:\.range)?\))', source)
-        self.assertEqual(len(self.calls), 7)
 
     def replay(self, call, expected, static=False, site='site', error=None):
         main = self.main.replace('RECEIVER', 'static ' if static else '').replace('OWNER', 'Main' if static else 'Main()')
@@ -58,17 +57,23 @@ class InterfaceFailure(unittest.TestCase):
         self.check(main, error, support=MODEL, extra=[('String.flat', STRING), PLUS], expected=expected)
 
     def test_diagnostics(self):
-        for i, (call, expected) in enumerate(zip(self.calls, [
+        expected_calls = [
             "binding.ambiguous-member Conflicting applications of 'slot'",
-            "type.interface-visibility Missing visible property 'slot'",
+            "type.interface-visibility Missing visible property 'slot'",  # direct
+            "type.interface-visibility Missing visible property 'slot'",  # inherited
             "type.interface-result Invalid interface result for 'slot'",
             "type.interface-ambiguous Ambiguous interface slot for 'slot'",
             "type.interface-signature Incompatible inherited signature for 'slot'",
             "type.interface-result Invalid interface result for 'slot'",
             "type.interface-ambiguous Ambiguous interface slot for 'slot'",
-        ])):
+        ]
+        sites = ['syntax.range', 'syntax.range', 'range', 'range', 'syntax.range'] + ['implementationRange'] * 3
+        self.assertEqual([call.rsplit(', ', 1)[-1][:-1] for call in self.calls], sites)
+        self.assertEqual(len(self.calls), len(expected_calls))
+        for call, expected, site in zip(self.calls, expected_calls, sites):
             with self.subTest(call=call):
-                self.replay(call, expected + ' 23 interface-method 17 17\ncontext\n', static=i >= 4)
+                self.replay(call, expected + ' 23 interface-method 17 17\ncontext\n',
+                            static=site == 'implementationRange')
         self.replay(self.calls[-1], "Ambiguous interface slot for 'slot'\n", static=True, site='null')
 
     def test_required_inputs(self):
