@@ -282,6 +282,34 @@ class Main {
                     self.check_orders(source.replace('INNER', inner).replace('OUTER', outer), future,
                                       error=None if output else 'type.call-no-match', expected=output)
 
+    def test_static_callback_producers(self):
+        source = '''package probe
+import flat/future/Future
+class Factory {
+    public static async later() {
+        external js { console.log('start'); await Promise.resolve(); console.log('finish'); }
+    }
+    public static pending() -> Future<Int> {
+        external js { console.log('produce'); }
+        return Future<Int>(42)
+    }
+}
+class Main {
+    public static invoke(action()) { action() }
+    public static async waitFor(async action()) { action() }
+    public static async main() {
+        CALLS
+    }
+}
+'''
+        for prefix, suffix in [('', ''), ('Main.invoke({ ', ' })')]:
+            with self.subTest(prefix=prefix):
+                calls = [prefix + 'Factory.later()$' + suffix, prefix + 'Factory.pending()$' + suffix,
+                         'Main.waitFor(async { Factory.later() })' if prefix else 'Factory.later()',
+                         'Main.waitFor(async { Factory.pending() })' if prefix else 'Factory.pending()']
+                self.check_orders(source.replace('CALLS', '\n        '.join(calls)), expected=[
+                    'start', 'produce', 'start', 'finish', 'finish', 'produce', 'get', 'tick'])
+
     def test_chain(self):
         self.check_orders()
 

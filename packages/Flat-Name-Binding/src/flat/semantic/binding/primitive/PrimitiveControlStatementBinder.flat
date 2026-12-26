@@ -1847,10 +1847,12 @@ class {
                                 currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
                         }
                         let arguments = value.argumentValues().map({ classExpression(_, receiver, fields, locals, callables) })
-                        return PrimitiveStringAdapter.call(value.memberName, candidates, null, arguments,
+                        let producer = PrimitiveStringAdapter.call(value.memberName, candidates, null, arguments,
                             currentTypeResolver?.declarationContext, callables, currentHierarchy,
                             callRange: value.range, sourceArguments: value.argumentValues(), sourceTextOnly: true,
                             enclosingReceiver: receiver ? currentTypeResolver?.receiverType : null)
+                        return PrimitiveClassBinder.staticCallResult(value, producer, currentTypeResolver?.declarationContext,
+                            callables, currentHierarchy, currentTypeResolver && currentTypeResolver.asyncMethod)
                     }
                 }
             }

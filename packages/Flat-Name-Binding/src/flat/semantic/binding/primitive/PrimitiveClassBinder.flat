@@ -3140,19 +3140,22 @@ class {
                                 throw Exception(resolution.diagnostic.message)
                             }
                             let selected = resolution.selected
-                if (!selected) throw Exception("Callback call has no selected signature")
-                let selectedIdentity = selected.identity.value
-                let result = boundCalls.firstOrNull({ _.target.identity.value == selectedIdentity })
-                if (!result) throw Exception("Resolved callback has no bound invocation")
-                return result
+                            if (!selected) throw Exception("Callback call has no selected signature")
+                            let selectedIdentity = selected.identity.value
+                            let result = boundCalls.firstOrNull({ _.target.identity.value == selectedIdentity })
+                            if (!result) throw Exception("Resolved callback has no bound invocation")
+                            return staticCallResult(value, result, declarationContext, constructors, typeHierarchy,
+                                callbackScope ? callbackScope.asyncFunction : (scopedTypeResolver && scopedTypeResolver.asyncMethod))
                         }
                         let arguments = BoundExpression[]
                         for (argument in value.argumentValues()) {
                             arguments.add(expression(argument, receiver, fields, locals))
                         }
-                        return PrimitiveStringAdapter.call(value.memberName, staticCandidates, null,
+                        let producer = PrimitiveStringAdapter.call(value.memberName, staticCandidates, null,
                             arguments, declarationContext, constructors, typeHierarchy,
                             callRange: value.range, sourceArguments: value.argumentValues(), sourceTextOnly: true)
+                        return staticCallResult(value, producer, declarationContext, constructors, typeHierarchy,
+                            callbackScope ? callbackScope.asyncFunction : (scopedTypeResolver && scopedTypeResolver.asyncMethod))
                     }
                 }
             }
@@ -4920,14 +4923,33 @@ class {
         return PrimitiveContextBindingException(BindingDiagnostic(code, message,
             SyntaxIslandIdentity(site.snapshot, "interface-method", site.startTokenIndex), site))
     }
-    /** A Future is an object, not a promise. Select its ordinary async get on the
-     * already-bound receiver, without re-evaluating the producer or its arguments. */
+    /** Apply the suffix to the selected qualified static call, never its owner or operands. */
+    public static staticCallResult(PrimitiveMemberCallSyntax syntax, BoundCallExpression producer,
+        PrimitiveResolvedDeclarationContext? context, CallableSignature[] callables,
+        TypeHierarchyComponent? hierarchy, Bool asyncScope) -> BoundCallExpression {
+        if (syntax.suppressImplicitAwait) {
+            return BoundCallExpression(producer.range, producer.semanticType, producer.target, producer.receiver,
+                producer.argumentValues(), producer.argumentConversions(), producer.safeAccess,
+                producer.receiverConversion, true, producer.constructorSlots())
+        }
+        if (producer.target.callableKind.value != "static-method" || syntax.safeAccess || syntax.chainNavigation) return producer
+        return futurePayload(syntax, producer, context, callables, hierarchy, asyncScope)
+    }
+
     public static implicitFutureResult(PrimitiveMemberCallSyntax syntax, BoundCallExpression producer,
         PrimitiveResolvedDeclarationContext? context, CallableSignature[] callables,
         TypeHierarchyComponent? hierarchy, Bool asyncScope) -> BoundCallExpression {
+        if (producer.target.callableKind.value != "instance-method") return producer
+        return futurePayload(syntax, producer, context, callables, hierarchy, asyncScope)
+    }
+
+    /** A Future is an object, not a promise. Select its ordinary async get on the
+     * already-bound receiver, without re-evaluating the producer or its arguments. */
+    static futurePayload(PrimitiveMemberCallSyntax syntax, BoundCallExpression producer,
+        PrimitiveResolvedDeclarationContext? context, CallableSignature[] callables,
+        TypeHierarchyComponent? hierarchy, Bool asyncScope) -> BoundCallExpression {
         if (!context || syntax.suppressImplicitAwait || producer.suppressAwait || producer.safeAccess ||
-            producer.target.callableKind.value != "instance-method" || producer.semanticType.kind() != "generic-instance")
-            return producer
+            producer.semanticType.kind() != "generic-instance") return producer
         let result = (GenericInstanceSemanticType)producer.semanticType
         let futures = context.candidates("flat/future/Future")
         if (futures.count != 1 || result.declarationType.declarationIdentity.value != futures.first.value ||
@@ -5567,7 +5589,7 @@ class {
                     target.declarationIdentity.name == name) && candidate.name == value.memberName
         })
         if (!callbackScope || candidates.isEmpty) return candidates
-        if (value.suppressImplicitAwait || value.chainNavigation || value.typeArgumentNames().isNotEmpty ||
+        if (value.chainNavigation || value.typeArgumentNames().isNotEmpty ||
             value.namedArgumentValues().isNotEmpty || ((PrimitiveReferenceSyntax)value.receiver).suppressImplicitAwait)
             throw Exception("Static callback call requires ordinary positional arguments")
         if (!context || !owner) throw Exception("Static callback call requires a resolved owner")

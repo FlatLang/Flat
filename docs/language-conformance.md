@@ -600,6 +600,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveControlStatementBinder: async callback storage recovers erased Object without changing implicit conversions
 - driver: CompilerPackage: async local forwards an erased callback and waits for its completion
 - README: Postfix dollar suffix (`$`)
+- bind: primitive/PrimitivePartitionCallbackBinder: static callback suffix preserves the selected producer
 - Java: annotations/AsyncAnnotation.decodeStatement
 - lex: Lexer: dollar separates identifier suffix with exact adjacent ranges
 - parse: PrimitiveExpressionParser: async callback keeps try catch and finally inside its own range

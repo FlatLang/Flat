@@ -634,6 +634,46 @@ testable class {
         expect(reader.functionUnits().any({ _.name == "run" })).toBe(true)
     }
 
+    async test `static callback suffix preserves the selected producer`() {
+        let sources = [
+            "class Future<T> { public construct(visible T item) {} public async get() -> T { return item; } }",
+            "class Factory { public static async later(Int n) -> Int => n\n public static pending(Int n) -> Future<Int> => Future<Int>(n) }",
+            "class Test { public static expect(func()) { func(); } public static async waitFor(async func()) { func(); } }",
+            "class Reader { public async run() { Test.expect({ Factory.later(5)$ }); Test.expect({ Factory.pending(4)$ }); Test.waitFor(async { Factory.pending(4) }); Factory.later(5)$; } }"
+        ]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-suffix:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("flat/future", snapshot, [syntax]))
+        }
+        for (order in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(order == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            let body = reader.functionUnits().firstOrNull({ _.name == "run" }).statements()
+            Object last = body.last
+            let statement = (BoundExpressionStatement)last
+            let ordinary = (BoundCallExpression)statement.expression
+            expect(ordinary.suppressAwait).toBe(true)
+            for (index in 0..3) {
+                Object entry = body[index]
+                let invocation = (BoundExpressionStatement)entry
+                let call = (BoundCallExpression)invocation.expression
+                Object argument = call.argumentValues().first
+                let callback = (BoundLambdaExpression)argument
+                Object first = callback.statementValues().first
+                let effect = (BoundExpressionStatement)first
+                let result = (BoundCallExpression)effect.expression
+                expect(result.suppressAwait).toBe(index != 2)
+                if (index == 0) expect(result.target.identity.value).toBe(ordinary.target.identity.value)
+                if (index == 1) expect(result.semanticType.kind()).toBe("generic-instance")
+                if (index == 2) expect(result.target.name).toBe("get")
+            }
+        }
+    }
+
     async test `callback nested named constructor`() {
         let sources = [
             "class DateTime { public construct(Int: year = 0, Int: month = 1) {} }",
