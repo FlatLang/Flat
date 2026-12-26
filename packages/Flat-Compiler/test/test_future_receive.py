@@ -169,6 +169,50 @@ class Topic<T>""").replace('Batch<Channel', 'Items<Channel').replace('subscriber
         self.check_orders(source.replace('maxParallel: ', ''), expected=trace)
         self.check_orders(source.replace('maxParallel: bound()', 'maxParallel: false'), error='type.call-no-match')
         self.check_orders(source.replace('maxParallel: bound()', 'missing: bound()'), error='type.call-no-match')
+        self.check_orders(source.replace('maxParallel: bound()', 'maxParallel: bound(), maxParallel: bound()'),
+                          error='invalid-expression-syntax')
+        self.check_orders(source.replace('maxParallel: bound()', 'maxParallel: bound(), missing: 1, unknown: 2'),
+                          error='type.call-no-match')
+        required = source.replace('maxParallel = -1', 'maxParallel').replace('after(Int count) = {}', 'after(Int count)')
+        self.check_orders(required, error='type.call-no-match')
+        self.check_orders(source.replace('return mapFunc', 'after(1)\n        return mapFunc'), expected=trace)
+
+    def test_pending_receive_lifetime(self):
+        operation = (CLI.parents[3] / 'Event-Stream/src/flat/eventstream/ConcurrentMapOperation.flat').read_text()
+        field = next(line for line in operation.splitlines() if line.endswith(' currentReceive'))
+        dispatch = operation.split('if (cancelled) return\n\n', 1)[1].split('if (received.received)', 1)[0]
+        cancel = operation.split('cancelled = true\n', 1)[1].split('activeTasks.copy()', 1)[0]
+        source = '''package probe
+import flat/future/Future
+class ChannelReceiveResult<T> { public construct(visible T value) {} }
+class Flow<T> {
+    public construct(visible Future<ChannelReceiveResult<T>> pending) {}
+    public receive() -> Future<ChannelReceiveResult<T>> => pending
+}
+class Operation<In> {
+FIELD
+    public construct(visible Flow<In> input) {}
+    public cancel() {
+CANCEL
+    }
+    public async read() -> In {
+DISPATCH
+        return received.value
+    }
+}
+class Main { public static async main() {
+    let pending = Future<ChannelReceiveResult<Int>>(ChannelReceiveResult<Int>(42))
+    let operation = Operation<Int>(Flow<Int>(pending))
+    operation.cancel()
+    let value = operation.read()
+    operation.cancel()
+    external js { console.log(#{value}); }
+} }
+'''.replace('FIELD', field).replace('CANCEL', cancel).replace('DISPATCH', dispatch)
+        future = FUTURE.replace('public async get()', "public cancel() { external js { console.log('cancel'); } }\n    public async get()")
+        self.check_orders(source, future, expected=['get', 'tick', '42'])
+        self.check_orders(source.replace('>>? currentReceive', '>> currentReceive'), future,
+                          error='binding.field-assignment-type')
 
     def test_callback_receive(self):
         future = FUTURE.replace('    public async get()', '''    public same() -> Future<T> { external js { console.log('same'); } return this }

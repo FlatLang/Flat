@@ -35,7 +35,7 @@ class<In, Out> {
     var Bool started
     var ConcurrentMapResult<Out>[] reorder = ConcurrentMapResult<Out>[]
     var ConcurrentMapTask<In, Out>[] activeTasks = ConcurrentMapTask<In, Out>[]
-    var Future<ChannelReceiveResult<In>> currentReceive
+    var Future<ChannelReceiveResult<In>>? currentReceive
     var Long nextInputIndex
     var Long nextOutputIndex
     var Exception upstreamFailure
@@ -91,7 +91,8 @@ class<In, Out> {
         if (cancelled || finished) return
 
         cancelled = true
-        if (currentReceive) currentReceive.cancel()
+        let pending = currentReceive
+        if (pending) pending.cancel()
         activeTasks.copy().forEach({ _.cancel() })
         reorder.clear()
         output.close()
@@ -134,8 +135,9 @@ class<In, Out> {
 
             if (cancelled) return
 
-            currentReceive = input.receive()$
-            let received = currentReceive.get()
+            let pending = input.receive()$
+            currentReceive = pending
+            let received = pending.get()
             currentReceive = null
 
             if (received.received) {

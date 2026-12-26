@@ -383,6 +383,23 @@ testable class {
         expect(operation.completion.completed).toBe(true)
     }
 
+    async test `cancellation detaches the replacement receive and leaves input usable`() {
+        let input = BoundedFlow<Int>(capacity: 0)
+        let operation = ConcurrentMap.unordered<Int, Int>(input, (Int value) => intFuture({ value })$, maxParallel: 2, outputCapacity: 1)
+        input.send(7)
+        expectIntResult(operation.output.receive().value, 7)
+        expect(input.pendingReceiveCount).toBe(1)
+        operation.cancel()
+        operation.cancel()
+        expect(input.pendingReceiveCount).toBe(0)
+        operation.completion.get()
+        expect(operation.activeTaskCount).toBe(0)
+        let other = input.receive()$
+        input.send(8)
+        expect(other.get().value).toBe(8)
+        input.close()
+    }
+
     async test `cancelling concurrent map cancels active mapping and cleans task state`() {
         let input = BoundedFlow<Int>(capacity: 1)
         let gate = Future.create<Int>()
