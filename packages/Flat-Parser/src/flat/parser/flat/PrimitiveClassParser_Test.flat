@@ -44,6 +44,10 @@ testable class {
         let entries = parsed.constructorValues()
         expect(entries.count).toBe(2)
         expect(parsed.methodValues().count).toBe(0)
+        expect(requiredRange(entries.first.privateRange).start.column).toBe(13)
+        expect(requiredRange(entries.first.privateRange).end.column).toBe(20)
+        expect(entries.first.range.start.column).toBe(21)
+        expect(entries.last.privateRange).toBe(null)
         expect(entries.first.parameterValues().first.privateParameter).toBe(false)
         expect(entries.last.parameterValues().first.privateParameter).toBe(true)
     }

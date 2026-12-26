@@ -373,7 +373,7 @@ class {
             }
             if (isFunctionModifier(tokens[index].value) &&
                 tokens[index].value != "visible" &&
-                !(tokens[index].value == "public" && index + 2 < tokens.count &&
+                !((tokens[index].value == "public" || tokens[index].value == "private") && index + 2 < tokens.count &&
                     tokens[index + 1].value == "construct" &&
                     tokens[index + 2].value == "(")) {
                 var Int modifierCursor = index
@@ -820,6 +820,7 @@ class {
 
     parseConstructor(String? parentName) -> PrimitiveConstructorSyntax {
         let start = index++
+        let privateRange = start > 0 && tokens[start - 1].value == "private" ? range(start - 1, start) : null
         require("(")
         let parameters = parameters()
         require(")")
@@ -836,7 +837,7 @@ class {
                 let body = PrimitiveStatementParser().parse(tokens.skip(index).take(end - index), snapshot,
                     index + tokenIndexOffset).statements()
                 index = end
-                return PrimitiveConstructorSyntax(range(start, end), parameters, body)
+                return PrimitiveConstructorSyntax(range(start, end), parameters, body, privateRange: privateRange)
             }
             // Both delegation forms use ordinary call argument grammar and ranges.
             let delegationStart = index
@@ -856,17 +857,16 @@ class {
             let call = (PrimitiveCallSyntax)parsed
             if (sameOwner) {
                 let edge = PrimitiveConstructorDelegationSyntax(range(delegationStart, index), call.argumentValues(), call.namedArgumentValues())
-                return PrimitiveConstructorSyntax(range(start, index), parameters, [edge])
+                return PrimitiveConstructorSyntax(range(start, index), parameters, [edge], privateRange: privateRange)
             }
             let trailingBody = index < tokens.count && tokens[index].value == "{"
             let body = trailingBody ? constructorBody() : PrimitiveStatementSyntax[]
             return PrimitiveConstructorSyntax(range(start, index), parameters, body,
-                call.argumentValues(), parentNamed: call.namedArgumentValues(), parentAfterBody: trailingBody)
+                call.argumentValues(), parentNamed: call.namedArgumentValues(), parentAfterBody: trailingBody, privateRange: privateRange)
         }
         if (index >= tokens.count || tokens[index].value != "{") {
             return PrimitiveConstructorSyntax(
-                range(start, index), parameters, PrimitiveStatementSyntax[]
-            )
+                range(start, index), parameters, PrimitiveStatementSyntax[], privateRange: privateRange)
         }
         // A direct super call is the parent edge, not a second body effect.
         // Preserve a terminal call as the existing trailing-parent form.
@@ -897,9 +897,9 @@ class {
             let effects = trailing ? body.take(beforeParent) : body.skip(beforeParent + 1)
             return PrimitiveConstructorSyntax(range(start, index), parameters, effects,
                 parent.argumentValues(), parentNamed: parent.namedArgumentValues(),
-                parentAfterBody: trailing, beforeParentValues: body.take(trailing ? 0 : beforeParent))
+                parentAfterBody: trailing, beforeParentValues: body.take(trailing ? 0 : beforeParent), privateRange: privateRange)
         }
-        return PrimitiveConstructorSyntax(range(start, index), parameters, body)
+        return PrimitiveConstructorSyntax(range(start, index), parameters, body, privateRange: privateRange)
     }
 
     constructorBody() -> PrimitiveStatementSyntax[] {

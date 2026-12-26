@@ -21,7 +21,9 @@ data class {
         visible Bool parentAfterBody = false,
         /** Retain data provenance even when this declaration has no local inputs. */
         visible Bool implicitData = false,
-        PrimitiveStatementSyntax[] beforeParentValues = PrimitiveStatementSyntax[]
+        PrimitiveStatementSyntax[] beforeParentValues = PrimitiveStatementSyntax[],
+        /** Explicit access belongs to this entry, not its promoted fields. */
+        visible SourceRange? privateRange = null
     ) {
         if (!range || !parameterValues || parameterValues.any({ !_ }) ||
             !beforeParentValues || beforeParentValues.any({ !_ }) || (parentAfterBody && beforeParentValues.isNotEmpty) ||
