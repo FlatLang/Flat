@@ -10,6 +10,58 @@ WRITER = PACKAGE.parent / 'Flat-ES6-Bound-Writer/src/flat/writer/es6/bound'
 
 
 class WriterResults(unittest.TestCase):
+    def test_exception_fragments_before_directory(self):
+        from test_guard_write import GuardWrite
+
+        fixture = (WRITER / 'Es6ExceptionExecution_Test.flat').read_text()
+        result = (WRITER / 'Es6EmissionResult.flat').read_text().replace('package flat/writer/es6/bound', 'package probe')
+        model = '''package probe
+class Exception { public construct(String message) {} }
+class Es6BackendDiagnostic {}
+class Es6ArtifactFragment { public construct(visible String code) {} }
+class Es6UnitOrchestrator {
+    public emitType(Bool valid, Int ordinal) -> Es6EmissionResult {
+        external js { console.log('type'); }
+        if (!valid) return Es6EmissionResult(null, Es6BackendDiagnostic())
+        return Es6EmissionResult(Es6ArtifactFragment("type;"))
+    }
+    public emitFunction(Bool valid, Int ordinal) -> Es6EmissionResult {
+        external js { console.log('function'); }
+        if (!valid) return Es6EmissionResult(null, Es6BackendDiagnostic())
+        return Es6EmissionResult(Es6ArtifactFragment("function;"))
+    }
+}
+'''
+        main = '''package probe
+class Main {
+    public static write(Bool lowered, Bool unit) {
+BLOCK
+        external js { console.log('directory'); }
+        let output = CODE
+        external js { console.log(#{output}); }
+    }
+    public static main() {
+        write(true, true)
+        try { write(false, false) }
+        catch (Object error) { external js { console.log('missing'); } }
+    }
+}
+'''
+        for kind, call in [('type', 'emitType(lowered, 0)'), ('function', 'emitFunction(unit, 0)')]:
+            with self.subTest(kind=kind):
+                start = fixture.rindex('\n', 0, fixture.index('Es6UnitOrchestrator().' + call)) + 1
+                section = fixture[start:fixture.index('        let response', start)]
+                block = section.split('        let root =', 1)[0].split('        let call =', 1)[0].rstrip()
+                code = section.split('.commit(destination, ', 1)[1].splitlines()[0].removesuffix(' +').split(' + ')[-1]
+                sample = main.replace('BLOCK', block).replace('CODE', code)
+                extra = [('Es6EmissionResult.flat', result)]
+                GuardWrite.check(self, sample, support=model, extra=extra,
+                                 expected=f'{kind}\ndirectory\n{kind};\n{kind}\nmissing\n')
+                unchecked = sample.replace('.requireFragment()', '.fragment')
+                self.assertNotEqual(sample, unchecked)
+                GuardWrite.check(self, unchecked, ('binding.unresolved-member', "Unknown member 'code'",
+                                                  (6, 22, 6, 35)), support=model, extra=extra)
+
     def test_exception_diagnostic_snapshots(self):
         from test_guard_write import GuardWrite
 

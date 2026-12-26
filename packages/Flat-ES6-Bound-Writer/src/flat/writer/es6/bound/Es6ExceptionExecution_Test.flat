@@ -193,12 +193,12 @@ testable class {
         if (!diagnostic) throw Exception("Expected an unlowered lazy property diagnostic")
         expect(diagnostic.code).toBe("es6.unlowered-lazy-property")
         let lowered = TypeFeatureLowering.lowerLazyProperties(input)
-        let emitted = Es6UnitOrchestrator().emitType(lowered, 0)
+        let fragment = Es6UnitOrchestrator().emitType(lowered, 0).requireFragment()
         let call = Es6NameMangler.mangle(owner.value) + "." + Es6NameMangler.mangle(getter.value) + "()"
         let root = File(".flat-es6-lazy-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "lazy.js")
-        Es6ArtifactCommitter().commit(destination, "globalThis.attempts = 0;\n" + emitted.fragment.code +
+        Es6ArtifactCommitter().commit(destination, "globalThis.attempts = 0;\n" + fragment.code +
             "console.log(globalThis.attempts); try { " + call + "; } catch (e) {}\n" +
             "console.log(globalThis.attempts); console.log(" + call + "); console.log(" + call +
             "); console.log(globalThis.attempts);\n")
@@ -243,11 +243,11 @@ testable class {
             SyntaxIslandIdentity(snapshot, "function", 1), "function", "run"
         )
         let unit = BoundFunctionUnit(identity, "run", SemanticTypes.stringType(), statements, range)
-        let emitted = Es6UnitOrchestrator().emitFunction(unit, 0)
+        let fragment = Es6UnitOrchestrator().emitFunction(unit, 0).requireFragment()
         let root = File(".flat-es6-exception-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         let destination = File(root, "exception.js")
-        Es6ArtifactCommitter().commit(destination, emitted.fragment.code +
+        Es6ArtifactCommitter().commit(destination, fragment.code +
             "console.log(" + Es6NameMangler.mangle(identity.value) + "());\n")
         let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
         if (response.exitCode != 0) throw Exception(response.stderr.join(""))
