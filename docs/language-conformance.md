@@ -450,6 +450,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - type: OverloadResolver: bare owner argument ranks below exact application and above Object on matching receivers
 - type: OverloadResolver: bare owner call requires identical application and does not relax ordinary conversions
 - type: OverloadResolver: exact arity outranks otherwise identical defaulted overload
+- ir: BoundIR: selected calls require a receiver exactly for instance methods
 - ir: BoundIR: selected call snapshots checked arguments and preserves widening through lowering
 - emit: Es6CallEmitter: constructor selection preserves named and default call syntax
 - emit: Es6CallEmitter: emits function and native calls in supplied argument order

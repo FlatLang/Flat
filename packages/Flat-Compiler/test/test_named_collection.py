@@ -282,6 +282,9 @@ class Main {
         for owner in ('', 'this.'):
             source = main.replace('= mainUnit(', '= ' + owner + 'mainUnit(')
             self.check(source, string, expected='first\nselectedMain\n8\n')
+            suppressed = source.replace('    mainUnit(', '    async mainUnit(').replace(
+                '"selectedMain")', '"selectedMain")$').replace('console.log(#{n});', '#{n}.then(value => console.log(value));')
+            self.check(suppressed, string, expected='first\nselectedMain\n8\n')
             self.check(source.replace('"selectedMain"', 'null'), string, expected='first\n8\n')
             native = '    mainUnit(Int[] types, Bool flag = false, native String externalName = "", Int last = 7) -> Int { return 42; }\n'
             self.check(source.replace('    run(native', native + '    run(native'), string,
@@ -302,6 +305,41 @@ class Main {
 '''
         self.check(main.replace('[raw]', '["text"]'), expected='3\n')
         self.check(main, error=('type.call-no-match', "'take'", (6, 17, 6, 37)))
+
+    def test_bound_call_optional_receiver(self):
+        # Exercise the real overload signatures with observable constructor selection.
+        path = CLI.parents[3] / 'Flat-Bound-IR/src/flat/bound/BoundCallExpression.flat'
+        signatures = path.read_text().split('    public construct(')[1:]
+        self.assertEqual(len(signatures), 2)
+        model = '''package probe
+class SourceRange {}
+class SemanticType {}
+class CallableSignature {}
+class TypeConversion {}
+class BoundExpression {}
+class Native extends BoundExpression { public construct(Int n) { external js { console.log(#{n}); } } }
+class BoundCallExpression {
+'''
+        for index, signature in enumerate(signatures):
+            model += '    public construct(' + signature.split(')')[0] + ') { external js { console.log(' + str(index) + '); } }\n'
+        model += '}\n'
+        main = '''package probe
+class Main {
+    public static main() {
+        let target = CallableSignature()
+        let conversion = TypeConversion()
+        let call = BoundCallExpression(SourceRange(), SemanticType(), target, null,
+            [Native(1), Native(2)], [conversion, conversion])
+    }
+}
+'''
+        self.check(main, model, expected='1\n2\n0\n')
+        self.check(main.replace('target, null', 'target'), model, expected='1\n2\n1\n')
+        self.check(main.replace('target, null', 'target, 42'), model,
+                   error=('type.call-no-match', "'BoundCallExpression'", (6, 20, 7, 62)))
+        existing = main.replace('let call =', 'let Native[] items = [Native(1), Native(2)]\n        let call =').replace(
+            '[Native(1), Native(2)],', 'items,')
+        self.check(existing, model, error=('type.call-no-match', "'BoundCallExpression'", (7, 20, 8, 45)))
 
     def test_structured_implicit_signature(self):
         model = '''package probe

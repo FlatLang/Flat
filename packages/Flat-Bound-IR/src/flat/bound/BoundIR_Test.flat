@@ -109,6 +109,25 @@ testable class {
         expect(collectionDeclaration.local.symbolIdentity.value).toBe(local.symbolIdentity.value)
     }
 
+    test `selected calls require a receiver exactly for instance methods`() {
+        let fixture = BoundIR_TestFixture()
+        let type = SemanticTypes.intType()
+        let owner = UserClassSemanticType(fixture.declaration("class", "Owner", 201))
+        let receiver = BoundLiteralExpression(fixture.range(), owner, "owner")
+        let function = CallableSignature(fixture.symbol("function", "read", 202), "read",
+            CallableKind("function"), SemanticType[], type)
+        let method = CallableSignature(fixture.symbol("instance-method", "read", 203), "read",
+            CallableKind("instance-method"), SemanticType[], type, owner)
+        let call = BoundCallExpression(fixture.range(), type, function, null, BoundExpression[], TypeConversion[])
+        expect(call.receiver == null).toBe(true)
+        var Int rejected
+        try { BoundCallExpression(fixture.range(), type, method, null, BoundExpression[], TypeConversion[]) }
+        catch (Exception error) { rejected++ }
+        try { BoundCallExpression(fixture.range(), type, function, receiver, BoundExpression[], TypeConversion[]) }
+        catch (Exception error) { rejected++ }
+        expect(rejected).toBe(2)
+    }
+
     test `selected call rejects missing excessive and unaligned arguments`() {
         let fixture = BoundIR_TestFixture()
         let intType = SemanticTypes.intType()

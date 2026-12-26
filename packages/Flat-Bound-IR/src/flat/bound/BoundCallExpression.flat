@@ -25,7 +25,7 @@ data class extends BoundExpression {
         SourceRange range,
         SemanticType semanticType,
         visible CallableSignature target,
-        visible BoundExpression receiver,
+        visible BoundExpression? receiver,
         BoundExpression[] argumentValues,
         TypeConversion[] argumentConversions,
         visible Bool safeAccess = false,
