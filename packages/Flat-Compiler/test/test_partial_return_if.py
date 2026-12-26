@@ -63,5 +63,39 @@ class PartialReturnTests(unittest.TestCase):
                 self.assertFalse(output.exists())
 
 
+class PartialContract(unittest.TestCase):
+    def test_partial_return_sentinel(self):
+        import test_structured_returns
+
+        parser = Path(__file__).resolve().parents[2] / 'Flat-Parser/src/flat/parser/flat/PrimitiveExpressionParser.flat'
+        text = parser.read_text()
+        start = text.index('    public partialReturn(')
+        method = text[start:text.index('\n    }', start) + 6]
+        source = '''package probe
+class Main {
+    var Int index
+    var Bool statementArms
+    var Tokens tokens
+    initialize(Int values, Int snapshot, Int offset, Int? enclosing) { tokens = Tokens(values) }
+    returnBranch(Int start) -> PrimitiveIfSyntax {
+        statementArms = tokens.count == 1
+        return PrimitiveIfSyntax()
+    }
+''' + method.replace('Token[] values, SourceSnapshotIdentity sourceSnapshot', 'Int values, Int sourceSnapshot') + '''
+    public static main() {
+        let parser = Main()
+        let found = parser.partialReturn(1, 0, 0)
+        let fallback = parser.partialReturn(2, 0, 0)
+        external js { console.log(#{found} != null, #{fallback} === null); }
+    }
+}
+'''
+        model = '''package probe
+class PrimitiveIfSyntax {}
+class Tokens { public construct(visible Int count) {} }
+'''
+        test_structured_returns.StructuredReturns.check(self, source, dict(Model=model), 'true true\n')
+
+
 if __name__ == '__main__':
     unittest.main()

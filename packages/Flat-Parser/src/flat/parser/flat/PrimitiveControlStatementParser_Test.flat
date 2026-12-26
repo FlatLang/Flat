@@ -846,6 +846,44 @@ testable class {
         expect(parsed.last.range.startTokenIndex).toBe(36)
     }
 
+    async test `partial return probe resets after guards and errors and defers exhaustive values`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:return-probe"), "one")
+        let parser = PrimitiveExpressionParser()
+        let guardStream = Lexer().lex("return if (a) { if (b) { return x }\ny } else { z }")
+        guardStream.emit("start")
+        // Each finite fixture is one complete return slice, as supplied by parseReturn.
+        let guarded = parser.partialReturn(guardStream.consumeAll<Token>("data"), snapshot, 10)
+        if (guarded == null) throw Exception("Expected statement arms")
+        expect(guarded.thenValues().map({ _.statementKind() })).toBe(["if", "return"])
+        expect(guarded.thenValues().first.range.startTokenIndex).toBe(16)
+        expect(guarded.thenValues().last.range.startTokenIndex).toBe(24)
+        let invalid = Lexer().lex("return if (a) { return }")
+        invalid.emit("start")
+        var ParseFailure? failure = null
+        try { parser.partialReturn(invalid.consumeAll<Token>("data"), snapshot, 40) }
+        catch (ParseFailure error) { failure = error }
+        let rejected = failure
+        if (rejected == null) throw Exception("Expected empty return rejection")
+        expect(rejected.diagnostic.code).toBe("invalid-expression-syntax")
+        let location = rejected.diagnostic.range
+        if (location == null) throw Exception("Missing return diagnostic range")
+        expect(location.startTokenIndex).toBe(47)
+        expect(location.endTokenIndex).toBe(48)
+        let full = Lexer().lex("return if (a) { x } else { y }")
+        full.emit("start")
+        let values = full.consumeAll<Token>("data")
+        let fallback = parser.partialReturn(values, snapshot, 70)
+        expect(fallback == null).toBe(true)
+        let statement = PrimitiveStatementParser().parse(values, snapshot, 70).statements().first
+        expect(statement.statementKind()).toBe("return")
+        let returned = (PrimitiveReturnSyntax)statement
+        let value = returned.value
+        if (value == null) throw Exception("Expected exhaustive conditional")
+        expect(value.expressionKind()).toBe("conditional")
+        expect(value.range.startTokenIndex).toBe(71)
+        expect(value.range.endTokenIndex).toBe(82)
+    }
+
     async test `partial return if rejects empty and dangling arms`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:partial-invalid"), "one")
         let sources = ["return if (a) { }", "return if (a) { x } else", "return if (a) { throw }"]
