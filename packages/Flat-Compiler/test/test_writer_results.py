@@ -10,6 +10,75 @@ WRITER = PACKAGE.parent / 'Flat-ES6-Bound-Writer/src/flat/writer/es6/bound'
 
 
 class WriterResults(unittest.TestCase):
+    def test_assembly_payloads(self):
+        from test_guard_write import GuardWrite
+
+        fixture = (WRITER / 'Es6FragmentAssembler_Test.flat').read_text()
+        result = (WRITER / 'Es6AssemblyResult.flat').read_text().replace('package flat/writer/es6/bound', 'package probe')
+        helpers = fixture.split('testable class {', 1)[1].split('    test `', 1)[0]
+        model = '''package probe
+class Exception { public construct(String message) {} }
+class Es6BackendDiagnostic { public construct(visible String code) {} }
+'''
+        string = '''package flat
+class String {
+    public construct(visible native String text) {}
+    public startsWith(String prefix) -> Bool {
+        var Bool matches
+        external js { #{matches} = #{text}.startsWith(#{prefix.text}); }
+        return matches
+    }
+}
+'''
+        main = '''package probe
+class Main {
+HELPERS
+    public produce(Es6AssemblyResult value) -> Es6AssemblyResult {
+        external js { console.log("assemble"); }
+        return value
+    }
+    public commit(Int destination, String code) { external js { console.log(#{code.text}); } }
+    public read(Es6AssemblyResult value) {
+BLOCK
+    }
+    public static main() {
+        let success = Es6AssemblyResult("DM(async () => {")
+        let failure = Es6AssemblyResult(null, Es6BackendDiagnostic("es6.type-declaration-cycle"))
+        let probe = Main()
+        probe.read(GOOD)
+        try { probe.read(BAD) }
+        catch (Exception error) { external js { console.log("missing"); } }
+    }
+}
+'''.replace('HELPERS', helpers)
+        producer = 'Es6FragmentAssembler(1).assembleTypeSections([section], "main();")'
+        code = fixture.split('let code = ', 1)[1].splitlines()[0].replace(producer, 'produce(value)')
+        prefix = fixture.split('expect(code.startsWith', 1)[1].split(').toBe', 1)[0]
+        cycle = next(line for line in fixture.splitlines() if 'es6.type-declaration-cycle' in line)
+        diagnostic = cycle.split('expect(', 1)[1].split(').toBe', 1)[0].replace('cycle', 'produce(value)')
+        argument = fixture.split('commit(destination, ', 1)[1].splitlines()[0][:-1].replace('assembled', 'produce(value)')
+        extra = [('String.flat', string), ('Es6AssemblyResult.flat', result)]
+        for unchecked, error in [
+            ('let code = produce(value).code\n        let match = code.startsWith("DM")',
+             ('type.call-no-match', "'startsWith'", (12, 21, 12, 25))),
+            ('let message = produce(value).diagnostic.code',
+             ('binding.unresolved-member', "Unknown member 'code'", (11, 23, 11, 53))),
+            ('commit(1, produce(value).code)', ('type.call-no-match', "'commit'", (11, 9, 11, 39))),
+        ]:
+            program = main.replace(helpers, '\n').replace('BLOCK', '        ' + unchecked)
+            program = program.replace('GOOD', 'success').replace('BAD', 'failure')
+            GuardWrite.check(self, program, error, support=model, extra=extra)
+        for block, output, good, bad in [
+            (f'let code = {code}\n        let match = code.startsWith{prefix}\n        external js {{ console.log(#{{match}}); }}',
+             'true', 'success', 'failure'),
+            (f'let message = {diagnostic}\n        external js {{ console.log(#{{message.text}}); }}',
+             'es6.type-declaration-cycle', 'failure', 'success'),
+            (f'commit(1, {argument})', 'DM(async () => {', 'success', 'failure'),
+        ]:
+            program = main.replace('BLOCK', '        ' + block).replace('GOOD', good).replace('BAD', bad)
+            GuardWrite.check(self, program, support=model, extra=[('String.flat', string), ('Es6AssemblyResult.flat', result)],
+                             expected=f'assemble\n{output}\nassemble\nmissing\n')
+
     def test_floating_literal_payload(self):
         from test_guard_write import GuardWrite
 

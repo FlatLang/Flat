@@ -6,9 +6,21 @@ import flat/system
 import flat/time/Time
 
 testable class {
+    requireAssemblyCode(Es6AssemblyResult result) -> String {
+        let text = result.code
+        if (text != null) return text
+        throw Exception("Expected assembled code")
+    }
+
+    requireAssemblyDiagnostic(Es6AssemblyResult result) -> Es6BackendDiagnostic {
+        let diagnostic = result.diagnostic
+        if (diagnostic) return diagnostic
+        throw Exception("Expected an assembly diagnostic")
+    }
+
     test `async bootstrap charges its wrapper and gates entry after roots`() {
         let section = Es6TypeSections("one", 0, null, "D", "M", "await init();", true)
-        let code = Es6FragmentAssembler(1).assembleTypeSections([section], "main();").code
+        let code = requireAssemblyCode(Es6FragmentAssembler(1).assembleTypeSections([section], "main();"))
         expect(code.startsWith("DM(async () => {")).toBe(true)
         expect(code.indexOf("main();") > code.indexOf("await init();")).toBe(true)
         expect(Es6FragmentAssembler(1, code.count).assembleTypeSections([section], "main();").assembled).toBe(true)
@@ -37,35 +49,35 @@ testable class {
         let second = fixture.declaration("class", "Second", 921)
         let zero = Es6TypeSections(first.value, 0, null, "D", "M", "I")
         let missing = Es6TypeSections(second.value, 1, first, "", "", "")
-        expect(Es6FragmentAssembler(1).assembleTypeSections([zero, missing]).diagnostic.code)
+        expect(requireAssemblyDiagnostic(Es6FragmentAssembler(1).assembleTypeSections([zero, missing])).code)
             .toBe("es6.assembly-capacity")
-        expect(Es6FragmentAssembler(2).assembleTypeSections([zero,
-            Es6TypeSections(first.value, 1, null, "", "", "")]).diagnostic.code).toBe("es6.type-identity")
-        expect(Es6FragmentAssembler(2).assembleTypeSections([zero,
-            Es6TypeSections(second.value, 0, null, "", "", "")]).diagnostic.code).toBe("es6.fragment-order")
-        expect(Es6FragmentAssembler(2).assembleTypeSections([missing]).diagnostic.code).toBe("es6.fragment-order")
+        expect(requireAssemblyDiagnostic(Es6FragmentAssembler(2).assembleTypeSections([zero,
+            Es6TypeSections(first.value, 1, null, "", "", "")])).code).toBe("es6.type-identity")
+        expect(requireAssemblyDiagnostic(Es6FragmentAssembler(2).assembleTypeSections([zero,
+            Es6TypeSections(second.value, 0, null, "", "", "")])).code).toBe("es6.fragment-order")
+        expect(requireAssemblyDiagnostic(Es6FragmentAssembler(2).assembleTypeSections([missing])).code).toBe("es6.fragment-order")
         let orphan = Es6TypeSections(second.value, 0, first, "", "", "")
-        expect(Es6FragmentAssembler(1).assembleTypeSections([orphan]).diagnostic.code).toBe("es6.type-parent-missing")
+        expect(requireAssemblyDiagnostic(Es6FragmentAssembler(1).assembleTypeSections([orphan])).code).toBe("es6.type-parent-missing")
         let a = Es6TypeSections(first.value, 0, second, "", "", "")
         let b = Es6TypeSections(second.value, 1, first, "", "", "")
         let cycle = Es6FragmentAssembler(2).assembleTypeSections([b, a])
-        expect(cycle.diagnostic.code).toBe("es6.type-declaration-cycle")
+        expect(requireAssemblyDiagnostic(cycle).code).toBe("es6.type-declaration-cycle")
         expect(cycle.code).toBe(null)
         expect(Es6FragmentAssembler(1, maxArtifactCharacters: 4).assembleTypeSections([zero], "E").code).toBe("DMIE")
         let oversized = Es6FragmentAssembler(1, maxArtifactCharacters: 3).assembleTypeSections([zero], "E")
-        expect(oversized.diagnostic.code).toBe("es6.artifact-character-capacity")
+        expect(requireAssemblyDiagnostic(oversized).code).toBe("es6.artifact-character-capacity")
         expect(oversized.code).toBe(null)
-        expect(Es6FragmentAssembler(1, maxArtifactCharacters: 1).assembleTypeSections(
-            Es6TypeSections[], "EE").diagnostic.code).toBe("es6.artifact-character-capacity")
+        expect(requireAssemblyDiagnostic(Es6FragmentAssembler(1, maxArtifactCharacters: 1).assembleTypeSections(
+            Es6TypeSections[], "EE")).code).toBe("es6.artifact-character-capacity")
         let declarationOverflow = Es6FragmentAssembler(1, maxArtifactCharacters: 1).assembleTypeSections([
             Es6TypeSections("declarations", 0, null, "DD", "", "")])
         let metadataOverflow = Es6FragmentAssembler(1, maxArtifactCharacters: 1).assembleTypeSections([
             Es6TypeSections("metadata", 0, null, "D", "M", "")])
         let eagerOverflow = Es6FragmentAssembler(1, maxArtifactCharacters: 1).assembleTypeSections([
             Es6TypeSections("eager", 0, null, "", "M", "I")])
-        expect(declarationOverflow.diagnostic.code).toBe("es6.artifact-character-capacity")
-        expect(metadataOverflow.diagnostic.code).toBe("es6.artifact-character-capacity")
-        expect(eagerOverflow.diagnostic.code).toBe("es6.artifact-character-capacity")
+        expect(requireAssemblyDiagnostic(declarationOverflow).code).toBe("es6.artifact-character-capacity")
+        expect(requireAssemblyDiagnostic(metadataOverflow).code).toBe("es6.artifact-character-capacity")
+        expect(requireAssemblyDiagnostic(eagerOverflow).code).toBe("es6.artifact-character-capacity")
         expect(declarationOverflow.code).toBe(null)
         expect(metadataOverflow.code).toBe(null)
         expect(eagerOverflow.code).toBe(null)
@@ -112,7 +124,7 @@ testable class {
         Es6ArtifactFiles.ensureDirectory(root)
         try {
             let destination = File(root, "sections.js")
-            Es6ArtifactCommitter().commit(destination, assembled.code)
+            Es6ArtifactCommitter().commit(destination, requireAssemblyCode(assembled))
             let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
             expect(response.exitCode).toBe(0)
             expect(response.stdout.join("")).toBe("ok\n")
@@ -136,11 +148,11 @@ testable class {
         let duplicate = Es6ArtifactFragment("duplicate", 0, "duplicate")
         let gap = Es6ArtifactFragment("gap", 2, "gap")
 
-        expect(Es6FragmentAssembler(1).assemble([zero, gap]).diagnostic.code)
+        expect(requireAssemblyDiagnostic(Es6FragmentAssembler(1).assemble([zero, gap])).code)
             .toBe("es6.assembly-capacity")
-        expect(Es6FragmentAssembler(2).assemble([zero, duplicate]).diagnostic.code)
+        expect(requireAssemblyDiagnostic(Es6FragmentAssembler(2).assemble([zero, duplicate])).code)
             .toBe("es6.fragment-order")
-        expect(Es6FragmentAssembler(2).assemble([zero, gap]).diagnostic.code)
+        expect(requireAssemblyDiagnostic(Es6FragmentAssembler(2).assemble([zero, gap])).code)
             .toBe("es6.fragment-order")
     }
 }
