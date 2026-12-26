@@ -56,10 +56,11 @@ data class {
         }
         if (implementationTokens.isEmpty) return null
         if (implementationRange == null) throw Exception("Interface implementation requires a source range")
+        let sourceSnapshot = implementationRange.snapshot
         let startTokenIndex = implementationRange.startTokenIndex
         try {
             return PrimitiveFunctionParser().parse(implementationTokens,
-                implementationRange.snapshot, startTokenIndex).functionValues().first
+                sourceSnapshot, startTokenIndex).functionValues().first
         } catch (Exception error) {
             throw Exception("Trait implementation '#name' token #{startTokenIndex}: #{error.message}")
         }
@@ -70,10 +71,11 @@ data class {
         if (implementationTokens.isNotEmpty || declarationTokens.isEmpty) return implementation()
         let implementationRange = range
         if (implementationRange == null) throw Exception("Interface declaration requires a source range")
+        let sourceSnapshot = implementationRange.snapshot
         let startTokenIndex = implementationRange.startTokenIndex
         try {
             return PrimitiveFunctionParser().parse(declarationTokens,
-                implementationRange.snapshot, startTokenIndex,
+                sourceSnapshot, startTokenIndex,
                 allowBodylessDeclaration: true).functionValues().first
         } catch (Exception error) {
             throw Exception("Interface declaration '#name' token #{startTokenIndex}: #{error.message}")
