@@ -16,7 +16,7 @@ class Body {
 }
 class PrimitiveConstructorSyntax {
     public construct(Int span, Int parameters, visible Int effects, visible Int args,
-        visible Int parentNamed, visible Bool parentAfterBody, visible Int beforeParentValues) {}
+        visible Int parentNamed, visible Bool parentAfterBody, visible Int beforeParentValues, Int privateRange) {}
 }
 '''
 MAIN = '''package probe
@@ -26,11 +26,12 @@ class Main {
         let start = 0
         let index = 3
         let parameters = 0
+        let privateRange = range(0, 1)
         let body = Body()
         var PrimitiveCallSyntax? parentCall = null
         if (beforeParent >= 0) parentCall = PrimitiveCallSyntax()
 BLOCK
-        return PrimitiveConstructorSyntax(0, 0, body.count, 0, 0, false, 0)
+        return PrimitiveConstructorSyntax(0, 0, body.count, 0, 0, false, 0, privateRange)
     }
     public static main() {
         let parser = Main()
@@ -56,6 +57,10 @@ class ParserParent(unittest.TestCase):
     check = test_structured_returns.StructuredReturns.check
 
     def test_publish_parent(self):
-        block = PARSER.read_text().split('            parentCall = call\n        }\n', 1)[1].split(
-            '        return PrimitiveConstructorSyntax(range(start, index), parameters, body)', 1)[0]
+        source = PARSER.read_text()
+        method = source.index('\n    parseConstructor(')
+        end = source.index('\n    }', method)
+        start = source.index('        let parent = parentCall\n', method, end)
+        fallback = source.index('\n        return PrimitiveConstructorSyntax(', start, end)
+        block = source[start:fallback]
         self.check(MAIN.replace('BLOCK', block), dict(Model=MODEL), '3 2 1 1 true 2 7 9\n')
