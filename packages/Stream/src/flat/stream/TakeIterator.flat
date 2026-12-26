@@ -8,8 +8,18 @@ class<Type> extends StreamIterator<Type, Type> {
     public construct(Iterator<Type> iterator, private Int count) => super(iterator) {
     }
 
-    visible Bool hasNext => position++ < count && iterator.hasNext
-    override visible Type stepNext => iterator.stepNext
-    override visible Type next => iterator.next
+    override visible Bool hasNext => position < count && iterator.hasNext
+    override visible Type stepNext => advance()
+    override visible Type next => position < count ? iterator.next : null
     override visible Type current => iterator.current
+
+    private advance() -> Type {
+        if (position >= count) {
+            throw NoSuchElementException()
+        }
+
+        let value = iterator.stepNext
+        position++
+        return value
+    }
 }
