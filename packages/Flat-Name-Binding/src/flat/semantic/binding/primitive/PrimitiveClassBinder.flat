@@ -2471,26 +2471,24 @@ class {
             let invocationSyntax = PrimitiveMemberCallSyntax(chain.range,
                 PrimitiveReferenceSyntax(chain.receiver.range, "chainReceiver"), chain.memberName,
                 chain.argumentValues(), chain.namedArgumentValues(), chain.typeArgumentNames(),
-                chain.safeAccess, chain.suppressImplicitAwait)
+                chain.safeAccess)
+            // Postfix $ preserves the promise of the receiver, not the member result.
             let invocation = expression(invocationSyntax, receiver, fields, scoped)
-            // The cascade returns its retained receiver only after the selected call settles.
-            var Bool awaitsCall
-            if (invocation.class.isOfType(BoundCallExpression.class)) {
-                let call = (BoundCallExpression)invocation
-                awaitsCall = call.target.asyncFunction && !call.suppressAwait
-            } else if (invocation.class.isOfType(BoundFunctionInvocationExpression.class)) {
-                let call = (BoundFunctionInvocationExpression)invocation
-                let calleeType = call.functionValue.semanticType
-                let invoked = (FunctionSemanticType)calleeType
-                awaitsCall = invoked.asyncFunction && !call.suppressAwait
+            let scan = PrimitiveCascadeScan()
+            scan.lowerExpression(invocation)
+            let asyncScope = callbackScope ? callbackScope.asyncFunction : (scopedTypeResolver && scopedTypeResolver.asyncMethod)
+            if (scan.suspends && !chain.suppressImplicitAwait && !asyncScope) {
+                throw PrimitiveContextBindingException(BindingDiagnostic("semantic.invalid-await",
+                    "Cascade await requires an async function",
+                    SyntaxIslandIdentity(chain.range.snapshot, "await", chain.range.startTokenIndex), chain.range))
             }
-            let functionType = FunctionSemanticType([owner.semanticType], owner.semanticType, awaitsCall)
+            let functionType = FunctionSemanticType([owner.semanticType], owner.semanticType, scan.suspends)
             let lambda = BoundLambdaExpression(chain.range, functionType,
                 [BoundFunctionParameter("chainReceiver", identity, owner.semanticType)],
                 BoundReferenceExpression[], retained, [BoundExpressionStatement(chain.range, invocation),
                     BoundReturnStatement(chain.range, owner.semanticType, retained,
                         TypeConversions.classify(owner.semanticType, owner.semanticType))])
-            return BoundFunctionInvocationExpression(chain.range, lambda, functionType, [owner])
+            return BoundFunctionInvocationExpression(chain.range, lambda, functionType, [owner], chain.suppressImplicitAwait)
         }
         if (syntax.class.isOfType(PrimitiveMemberAccessSyntax.class) &&
             ((PrimitiveMemberAccessSyntax)syntax).safeAccess) {

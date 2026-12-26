@@ -80,6 +80,57 @@ class GuardWrite(unittest.TestCase):
                     self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
                                      error[2])
 
+    def test_cascade_effects(self):
+        item = '''package probe
+class Item {
+    public async work(Int n, Int offset = 0) -> Int {
+        external js { console.log('begin', #{n}); await Promise.resolve(); console.log('done'); }
+        return n
+    }
+    public save(Int n) { external js { console.log('save', #{n}); } }
+    public async fail() { throw this }
+}
+'''
+        main = '''package probe
+class Main {
+    public static make() -> Item {
+        let item = Item()
+        external js { console.log('make'); globalThis.original = #{item}; }
+        return item
+    }
+    public static async value() -> Int {
+        external js { await Promise.resolve(); console.log('value'); }
+        return 7
+    }
+    public static async main() {
+        let result = CALL
+        external js { console.log('after', typeof #{result}.then); console.log((await #{result}) === globalThis.original); }
+    }
+}
+'''
+        for call, trace in [
+            ('make():work(1)', 'make\nbegin 1\ndone\nafter undefined\ntrue\n'),
+            ('make():work(n: 1)', 'make\nbegin 1\ndone\nafter undefined\ntrue\n'),
+            ('make():save(value())', 'make\nvalue\nsave 7\nafter undefined\ntrue\n'),
+            ('make():work(2)$', 'make\nbegin 2\nafter function\ndone\ntrue\n'),
+        ]:
+            with self.subTest(call=call):
+                self.check(main.replace('CALL', call), support=item, expected=trace)
+        rejection = main.split('        let result')[0] + '''
+        try { let never = make():fail() }
+        catch (Object caught) { external js { console.log('caught', #{caught} === globalThis.original); } }
+    }
+}
+'''
+        self.check(rejection, support=item, expected='make\ncaught true\n')
+
+        sync = main.split('        let result')[0].replace('async main()', 'main()') + '''
+        let result = make():work(1)
+    }
+}
+'''
+        self.check(sync, ('semantic.invalid-await', 'async function', (14, 22, 14, 36)), support=item)
+
     def test_snapshot(self):
         self.check()
 

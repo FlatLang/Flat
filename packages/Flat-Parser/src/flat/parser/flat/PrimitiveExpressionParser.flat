@@ -44,7 +44,7 @@ class {
                 let call = (PrimitiveMemberCallSyntax)expression
                 expression = PrimitiveMemberCallSyntax(suffixRange, call.receiver, call.memberName,
                     call.argumentValues(), call.namedArgumentValues(), call.typeArgumentNames(),
-                    call.safeAccess, true)
+                    call.safeAccess, true, call.chainNavigation)
             } else if (expression.class.isOfType(PrimitiveReferenceSyntax.class)) {
                 let reference = (PrimitiveReferenceSyntax)expression
                 expression = PrimitiveReferenceSyntax(suffixRange, reference.name, true)

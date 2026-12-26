@@ -811,6 +811,12 @@ testable class {
         let call = (PrimitiveMemberCallSyntax)object
         expect(call.chainNavigation).toBe(true)
         expect(call.range.startTokenIndex).toBe(0)
+        let suppressedStream = Lexer().lex("Array<Char>():add('a')$")
+        suppressedStream.emit("start")
+        let suppressedObject = PrimitiveExpressionParser().parse(suppressedStream.consumeAll<Token>("data"), snapshot)
+        let suppressed = (PrimitiveMemberCallSyntax)suppressedObject
+        expect(suppressed.chainNavigation).toBe(true)
+        expect(suppressed.suppressImplicitAwait).toBe(true)
         let dotStream = Lexer().lex("Array<Char>().add('a')")
         dotStream.emit("start")
         let dotObject = (Object)PrimitiveExpressionParser().parse(dotStream.consumeAll<Token>("data"), snapshot)

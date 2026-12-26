@@ -1,0 +1,27 @@
+package flat/semantic/binding/primitive
+
+import flat/bound
+import flat/semantic/types
+
+/** Only effects executed inside the synthetic receiver lambda belong to it. */
+class extends BoundTreeLoweringPass {
+    visible var Bool suspends = false
+    override public name() => "cascade-suspension"
+    override public inputInvariant() => "bound-expressions"
+    override public outputInvariant() => "bound-expressions"
+
+    override public lowerExpression(BoundExpression expression) -> BoundExpression {
+        if (!expression || suspends || expression.class.isOfType(BoundLambdaExpression.class)) return expression
+        if (expression.class.isOfType(BoundCallExpression.class)) {
+            let call = (BoundCallExpression)expression
+            suspends = call.target.asyncFunction && !call.suppressAwait
+        } else if (expression.class.isOfType(BoundFunctionInvocationExpression.class)) {
+            let call = (BoundFunctionInvocationExpression)expression
+            let calleeType = call.functionValue.semanticType
+            let invoked = (FunctionSemanticType)calleeType
+            suspends = invoked.asyncFunction && !call.suppressAwait
+        }
+        if (!suspends) super.lowerExpression(expression)
+        return expression
+    }
+}

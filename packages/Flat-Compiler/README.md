@@ -278,6 +278,7 @@ sink reserves one artifact up to 32 MiB, matching the other Core probes.
 | --- | --- |
 | Virtual `copy()` on a storage-free abstract data root | `test_virtual_data_copy_async_cascade` checks a fresh concrete instance, visible storage without replaying the parsing constructor, and rejection of unsupported copy arguments. Publication requires direct, non-generic data leaves with known storage and no declared copy collision. The result is typed as the root. |
 | Receiver-returning async calls | The same generated Node test checks inferred and explicit map results and that the installed copy is returned only after the async callback completes. |
+| Cascade suspension | `test_cascade_effects` checks both file orders, once-only receiver and argument evaluation, omitted defaults, rejection identity, and synchronous targets with awaited arguments. Postfix `$` preserves the promise of the receiver. An unsuppressed suspending cascade requires an async scope. |
 
 ## Contextual async callback defaults
 
