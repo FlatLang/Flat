@@ -278,3 +278,94 @@ class Main {
         self.check('hidden', 'binding.inaccessible-field')
         self.check('shared', 'binding.unresolved-member')
         self.check('missing', 'binding.unresolved-member')
+
+
+GETTER_MODEL = '''package probe
+class SourceRange {}
+class TypeHierarchyComponent {}
+class SemanticType { public construct(visible String label) {} public kind() -> String => label }
+class GenericInstanceSemanticType extends SemanticType { public construct() { super("generic-instance") } }
+class NullableSemanticType extends SemanticType { public construct(SemanticType base) { super("nullable") } }
+class TypeDiagnostic { public construct(visible String message) {} }
+class TypeConversion {}
+class CallableSignature {
+    public construct(visible SemanticType result) {}
+    public instantiateReceiver(GenericInstanceSemanticType view) -> CallableSignature => this
+    public receiverType() -> SemanticType => result
+}
+class CallCheckResult {
+    public construct(CHECK_SLOTS) {}
+    visible Bool valid => diagnostic == null
+    public argumentConversions() -> TypeConversion[] => TypeConversion[]
+}
+class CallTypeChecker {
+    public static check(CALL_SLOTS) -> CallCheckResult {
+        if (target.result.kind() == "bad") return CallCheckResult(target, TypeConversion[], target.result, TypeDiagnostic("getter mismatch"))
+        return CallCheckResult(target, TypeConversion[], target.result)
+    }
+}
+class TypeConversions {
+    public static classifyReceiver(SemanticType present, SemanticType owner, TypeHierarchyComponent? hierarchy = null) -> TypeConversion {
+        external js { console.log(#{owner.label.text}); }
+        return TypeConversion()
+    }
+}
+class BoundExpression {}
+class BoundCallExpression extends BoundExpression {
+    public construct(BOUND_SLOTS) {
+        external js { console.log(#{semanticType.label.text}, #{safeAccess}); }
+    }
+}
+class Exception {
+    public construct(String? message = "") {
+        let text = message ?: "missing"
+        external js { console.log(#{text.text}); }
+    }
+}
+'''
+GETTER_MAIN = '''package probe
+class Main {
+    read(CallableSignature selected, SemanticType? declaring, Bool guarded, BoundExpression child,
+        SemanticType present, SourceRange range, TypeHierarchyComponent hierarchy) -> BoundExpression? => null {
+        let view = declaring
+        if (!view) return null
+        let getter = selected
+        if (!getter) return null
+TAIL
+    }
+    public static main() {
+        let reader = Main()
+        let site = SourceRange()
+        let graph = TypeHierarchyComponent()
+        let child = BoundExpression()
+        let value = SemanticType("value")
+        reader.read(CallableSignature(value), value, false, child, value, site, graph)
+        reader.read(CallableSignature(value), GenericInstanceSemanticType(), true, child, value, site, graph)
+        reader.read(CallableSignature(SemanticType("unit")), value, true, child, value, site, graph)
+        try { reader.read(CallableSignature(SemanticType("bad")), value, false, child, value, site, graph) } catch (Exception e) {}
+    }
+}
+'''
+
+
+class GetterTail(unittest.TestCase):
+    def test_checked_getter(self):
+        import test_guard_write
+        from test_accessor_signature import STRING
+        from test_array_signatures import BINDER
+
+        packages = BINDER.parents[6]
+        types = packages / 'Flat-Type-System/src/flat/semantic/types'
+        bound = packages / 'Flat-Bound-IR/src/flat/bound/BoundCallExpression.flat'
+        model = GETTER_MODEL
+        for marker, path, start in [('CHECK_SLOTS', types / 'CallCheckResult.flat', 'public construct('),
+                                    ('CALL_SLOTS', types / 'CallTypeChecker.flat', 'public static check('),
+                                    ('BOUND_SLOTS', bound, 'public construct(')]:
+            model = model.replace(marker, path.read_text().split(start, 1)[1].split(')', 1)[0])
+        self.assertIn('public receiverType() -> SemanticType {', (types / 'CallableSignature.flat').read_text())
+        body = BINDER.read_text().split('    inheritedRead(', 1)[1].split('\n    }', 1)[0]
+        tail = body[body.index('        let target = view.kind()'):]
+        self.assertIn('checked.target.receiverType()', tail)
+        test_guard_write.GuardWrite.check(self, GETTER_MAIN.replace('TAIL', tail), support=model,
+                                          extra=[('String.flat', STRING)],
+                                          expected='value\nvalue false\nvalue\nnullable true\nunit\nunit true\ngetter mismatch\n')
