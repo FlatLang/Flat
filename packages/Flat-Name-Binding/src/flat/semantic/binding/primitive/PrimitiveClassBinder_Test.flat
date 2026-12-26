@@ -28,6 +28,20 @@ testable class {
         return contexts
     }
 
+    async test `typed property write uses input rather than getter result`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:typed-write"), "one")
+        let stream = Lexer().lex("class Box { Int stored; visible Bool ready { get { return stored > 0 } set(Int next) { stored = next } } public write() { this.ready = 2 } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let unit = PrimitiveClassBinder().bind(syntax, snapshot).typeUnit
+        let body = unit.functionUnits().firstOrNull({ _.name == "write" }).statements()
+        let write = (BoundExpressionStatement)body.first
+        Object expression = write.expression
+        let call = (BoundCallExpression)expression
+        expect(call.target.name).toBe("ready=")
+        expect(call.target.parameterTypes().first.value()).toBe(SemanticTypes.intType().value())
+    }
+
     async test `omits matching default for applied callback implementation`() {
         let contexts = PrimitiveSourceBindingContext[]
         let sources = [

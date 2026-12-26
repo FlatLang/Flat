@@ -1229,16 +1229,28 @@ class {
         require("get")
         let getter = parseScopedBody()
         let getterEnd = index
-        if (writable) {
+        let typedSetter = !writable && !staticGetter && !lazyGetter &&
+            index < tokens.count && tokens[index].value == "set"
+        if (writable || typedSetter) {
             let setterStart = index
             require("set")
-            let parameter = PrimitiveFunctionParameterSyntax(range(setterStart, index), returnType, "value")
+            var parameter = PrimitiveFunctionParameterSyntax(range(setterStart, index), returnType, "value")
+            if (typedSetter) {
+                require("(")
+                let inputStart = index
+                let inputType = parameterType()
+                let inputName = identifier("Expected setter input name")
+                let inputRange = SourceRange(snapshot, sourceTokenIndexes[inputStart], sourceTokenIndexes[index - 1] + 1,
+                    tokens[inputStart].location, parameterNameRange(index - 1).end)
+                parameter = PrimitiveFunctionParameterSyntax(inputRange, inputType, inputName)
+                require(")")
+            }
             let setter = parseScopedBody()
             require("}")
             methods.add(PrimitiveFunctionSyntax(range(start, getterEnd), name,
-                PrimitiveFunctionParameterSyntax[], returnType, getter, staticMethod: staticGetter, propertyGetter: true, publicMethod: publicProperty))
+                PrimitiveFunctionParameterSyntax[], returnType, getter, staticMethod: staticGetter, propertyGetter: true, publicMethod: publicProperty || typedSetter))
             methods.add(PrimitiveFunctionSyntax(range(setterStart, index - 1),
-                name + "=", [parameter], "Unit", setter, staticMethod: staticGetter, publicMethod: publicProperty))
+                name + "=", [parameter], "Unit", setter, staticMethod: staticGetter, publicMethod: publicProperty || typedSetter))
         } else {
             require("}")
             methods.add(PrimitiveFunctionSyntax(range(start, index), name,

@@ -15,6 +15,27 @@ testable class {
         return range
     }
 
+    async test `visible block setter keeps independent input and source range`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:typed-property"), "one")
+        let stream = Lexer().lex("class Box { visible Box? item { get { return null }\nset(Box next) { stored = next } } }")
+        stream.emit("start")
+        let type = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 10)
+        let getter = type.methodValues().first
+        let setter = type.methodValues().last
+        expect(getter.returnTypeName).toBe("Box?")
+        expect(getter.publicMethod && getter.propertyGetter && setter.publicMethod).toBe(true)
+        expect(getter.range.endTokenIndex).toBe(setter.range.startTokenIndex)
+        expect(setter.name).toBe("item=")
+        expect(setter.returnTypeName).toBe("Unit")
+        let input = setter.parameterValues().first
+        expect(input.typeName).toBe("Box")
+        expect(input.name).toBe("next")
+        expect(input.range.start.column).toBe(5)
+        expect(input.range.end.column).toBe(13)
+        expect(input.range.startTokenIndex).toBe(37)
+        expect(input.range.endTokenIndex).toBe(40)
+    }
+
     async test `nested visibility retains explicit private and static modifiers`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:private-child"), "one")
         let stream = Lexer().lex("class Outer { private static class Secret {} class Child {} }")
