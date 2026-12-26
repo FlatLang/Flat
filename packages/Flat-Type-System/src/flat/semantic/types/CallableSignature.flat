@@ -28,7 +28,8 @@ data class {
         visible Int positionalLimit = -1,
         visible Bool staticGetter = false,
         Bool[] lazySlots = Bool[],
-        visible Bool ownerNullFallback = false
+        visible Bool ownerNullFallback = false,
+        visible Bool privateConstructor = false
     ) {
         if ((staticLazyProperty || staticGetter) && (!callableKind || callableKind.value != "static-method" || !parameterTypes || parameterTypes.isNotEmpty)) {
             throw Exception("Static getters require a zero-parameter static signature")
@@ -51,6 +52,9 @@ data class {
         }
         if (dispatchIdentity != null && callableKind.value != "instance-method") {
             throw Exception("Only instance methods can carry virtual dispatch identity")
+        }
+        if (privateConstructor && callableKind.value != "constructor") {
+            throw Exception("Only constructor declarations can carry private constructor access")
         }
         if (asyncFunction && callableKind.value == "constructor") {
             throw Exception("Constructor callable cannot be asynchronous")
@@ -124,7 +128,7 @@ data class {
                 GenericInstanceSemanticType(owner, typeArguments), owner,
                 optionalParameterCount, parameterNames(), genericParameters(), declaration,
                 asyncFunction: asyncFunction, externalName: externalName, dispatchIdentity: dispatchIdentity,
-                positionalLimit: positionalLimit, lazySlots: lazyParameters())
+                positionalLimit: positionalLimit, lazySlots: lazyParameters(), privateConstructor: privateConstructor)
         } else {
             throw Exception("Constructor instantiation requires aligned owner type arguments")
         }
@@ -176,7 +180,7 @@ data class {
             return CallableSignature(identity, name, callableKind, parameters.map({ substitution.apply(_) }),
                 result, owner, optionalParameterCount, parameterNames(),
                 genericParameters(), declaration, receiver, asyncFunction, externalName, dispatchIdentity, staticLazyProperty,
-                positionalLimit: positionalLimit, staticGetter: staticGetter, lazySlots: lazyParameters())
+                positionalLimit: positionalLimit, staticGetter: staticGetter, lazySlots: lazyParameters(), privateConstructor: privateConstructor)
         } else {
             throw Exception("Receiver instantiation requires matching owner arguments")
         }
