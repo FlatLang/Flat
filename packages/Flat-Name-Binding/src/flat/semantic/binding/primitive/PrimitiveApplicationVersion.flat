@@ -1,0 +1,51 @@
+package flat/semantic/binding/primitive
+
+import flat/compiler/models
+import flat/parser/flat
+
+/** Source authority is supplied by the caller; select a field symbol, never a read by name. */
+data class {
+    public construct(visible SourceIdentity source, visible String version) {
+        if (!source || !version || version.count > 256 || version.trim().isEmpty)
+            throw Exception("Application metadata requires a designated source and bounded version")
+    }
+
+    public select(PrimitiveResolvedDeclarationContext scope) -> SymbolIdentity {
+        let candidates = scope.candidates("flat/App")
+        if (candidates.count != 1) throw Exception("Application version requires one flat/App declaration")
+        let owner = candidates.first
+        let syntax = scope.classFor(owner)
+        if (!syntax || syntax.enclosingPath || syntax.parentName || syntax.genericParameters().isNotEmpty ||
+            syntax.range.snapshot.source.value != source.value)
+            throw Exception("Application version requires the designated Core App class")
+        let fields = syntax.fieldValues().filter({ _.name == "version" })
+        if (fields.count != 1) throw Exception("Application version requires one declared storage field")
+        let field = fields.first
+        let initializer = field.initializer
+        if (field.range.snapshot.value != syntax.range.snapshot.value || !field.visibleField || !field.staticField ||
+            field.mutableField || field.nativeArrayStorage || field.nativeScalarStorage || field.typeName != "String" ||
+            !initializer || !initializer.class.isOfType(PrimitiveLiteralSyntax.class) ||
+            ((PrimitiveLiteralSyntax)initializer).sourceValue != "null")
+            throw Exception("Expected visible static String version = null on Core App")
+        return PrimitiveFieldIdentity.create(owner, field.name, field.range)
+    }
+
+    // Encode data as a single quoted literal lexeme, never as interpolated syntax.
+    public literal() -> String {
+        let value = version
+        var String encoded = "\""
+        let hex = "0123456789abcdef"
+        for (index in 0..value.count) {
+            let character = value[index]
+            if (character == '"') encoded += "\\\""
+            else if (character == '\\') encoded += "\\\\"
+            else if (character < ' ') {
+                Int code = character
+                encoded += "\\u00"
+                encoded += hex[code / 16]
+                encoded += hex[code % 16]
+            } else encoded += character
+        }
+        return encoded + "\""
+    }
+}

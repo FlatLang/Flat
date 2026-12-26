@@ -43,7 +43,8 @@ class {
         visible Int maxTokensPerSource = 131072,
         visible Int maxTypes = 4096,
         visible Int maxFragments = 4096,
-        visible Int maxArtifactCharacters = 33554432
+        visible Int maxArtifactCharacters = 33554432,
+        visible PrimitiveApplicationVersion? applicationVersion = null
     ) {
         if (maxSources <= 0 || maxSourceCharacters <= 0 || maxTokensPerSource <= 0 ||
             maxTypes <= 0 || maxFragments <= 0 || maxArtifactCharacters <= 0) {
@@ -264,7 +265,8 @@ class {
         provider.checkpoint()
         let types = PrimitiveClassPartitionBinder().bindContexts(
             contexts, maxTypes: maxTypes, arrayDeclaration: arrayDeclaration,
-            maxContexts: maxSources, maxImportsPerContext: maxTokensPerSource
+            maxContexts: maxSources, maxImportsPerContext: maxTokensPerSource,
+            applicationVersion: applicationVersion
         ).typeUnits()
         if (types.count > maxFragments) {
             throw Exception("Flat ES6 package exceeds configured fragment capacity")

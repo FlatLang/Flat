@@ -56,9 +56,18 @@ class {
             defaults.add(PrimitiveDefaultImport(value.location, value.staticImport))
             encodedDefaults += "#{value.location.count}:#{value.location}:#{value.staticImport};"
         }
+        let metadata = linker.applicationVersion
+        var String versionKey = ""
+        if (metadata != null) {
+            let owner = metadata.source.value
+            Long units = owner.count
+            configurationBytes += (units + metadata.version.count) * 8 + 128
+            if (configurationBytes > maxBytes) throw Exception("Package snapshot exceeds reuse byte capacity")
+            versionKey = ":core:#{owner.count}:#owner:#{metadata.version.count}:#{metadata.version}"
+        }
         let options = "#{toolFingerprint.count}:#toolFingerprint:#{encodedDefaults.count}:#encodedDefaults:" +
             "es6:default-array:#{linker.maxSources}:#{linker.maxSourceCharacters}:" +
-            "#{linker.maxTokensPerSource}:#{linker.maxTypes}:#{linker.maxFragments}:#{linker.maxArtifactCharacters}"
+            "#{linker.maxTokensPerSource}:#{linker.maxTypes}:#{linker.maxFragments}:#{linker.maxArtifactCharacters}#versionKey"
         var Long bytes = options.count
         bytes *= 4
         Long ownedToolBytes = toolFingerprint.count

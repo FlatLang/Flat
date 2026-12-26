@@ -448,6 +448,11 @@ class {
             args.addAll([value.staticImport ? "-default-static-import" : "-default-import", value.location])
         }
 
+        let forwarded = airship.cliArgs.propagationArgs.values
+        if (forwarded.contains("-core-source") || forwarded.contains("-app-version")) {
+            throw ExecutionFailureException("Core ownership and application version cannot be forwarded")
+        }
+        var String? coreSource = null
         // Installation owns dependency acquisition; command construction must not fetch.
         let response = dependencyService.getCompilationDependencies(source, download: false)
         for (dependency in response.dependencies) {
@@ -459,6 +464,18 @@ class {
                 args.addAll([value.staticImport ? "-default-static-import" : "-default-import", value.location])
             }
             let location = selectedPackage.packageLocation.normalizedLocation + "/" + dependencySource.source
+            if (dependency.class.isOfType(GitDependency.class) && airship.package.version) {
+                let git = (GitDependency)dependency
+                if (git.host == "github.com" && git.ownerName == "FlatLang" && git.repoName == "Flat-Core") {
+                    let directory = selectedPackage.packageLocation.normalizedLocation
+                    if (coreSource != null || sourceLocations.contains(location) || !File(location).isDirectory ||
+                        File(git.getLocation()).getCanonicalFileSync().normalizedLocation != directory ||
+                        File(location).getCanonicalFileSync().normalizedLocation != location) {
+                        throw ExecutionFailureException("Expected one contained Core dependency source")
+                    }
+                    coreSource = location
+                }
+            }
             if (!sourceLocations.contains(location)) {
                 args.addAll(["-l", location])
             }
@@ -475,7 +492,10 @@ class {
         if (excludeSource) {
             args.addAll(["-x", excludeSource])
         }
-        args.addAll(airship.cliArgs.propagationArgs.values)
+        if (coreSource != null) {
+            args.addAll(["-core-source", coreSource, "-app-version", airship.package.version])
+        }
+        args.addAll(forwarded)
         return args
     }
 

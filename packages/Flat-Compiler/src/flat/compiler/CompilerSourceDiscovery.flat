@@ -16,9 +16,13 @@ import flat/regex
 class {
     var File[] selected = File[]
     var Int directoryCount
+    var String? designatedApp = null
+    var Bool selectingCore
+    var Bool admittedApp
 
     public construct(visible Int maxSources = 4096, visible Int maxDirectories = 16384,
-        visible Int maxDepth = 128, visible Int maxDirectoryEntries = 16384) {
+        visible Int maxDepth = 128, visible Int maxDirectoryEntries = 16384,
+        private CoreApplicationVersion? coreVersion = null) {
         if (maxSources <= 0 || maxDirectories <= 0 || maxDepth <= 0 || maxDirectoryEntries <= 0) {
             throw Exception("Source discovery requires positive capacities")
         }
@@ -30,8 +34,25 @@ class {
         selected = File[]
         directoryCount = 0
         checkCancellation(cancelled)
+        designatedApp = null
+        selectingCore = false
+        admittedApp = false
+        if (coreVersion != null) {
+            coreVersion.requireOwner(package.dependencies)
+            let directory = File(coreVersion.sourceRoot)
+            if (!directory.isDirectory || directory.getCanonicalFileSync().normalizedLocation != coreVersion.sourceRoot)
+                throw Exception("Core source must be a canonical dependency directory")
+            let app = File(directory, "flat/App.flat")
+            if (!app.isFile || app.getCanonicalFileSync().normalizedLocation != app.normalizedLocation)
+                throw Exception("Core App must be a contained canonical file")
+            designatedApp = app.normalizedLocation
+        }
         for (root in package.sourceRoots) select(root.location, package.exclusions, cancelled)
-        for (dependency in package.dependencies) select(dependency.sourceLocation, package.exclusions, cancelled)
+        for (dependency in package.dependencies) {
+            selectingCore = coreVersion != null && dependency.sourceLocation == coreVersion.sourceRoot
+            select(dependency.sourceLocation, package.exclusions, cancelled)
+        }
+        if (designatedApp != null && !admittedApp) throw Exception("Core App was not admitted")
         checkCancellation(cancelled)
         return selected.sort((first, second) => Es6SourceSelection.compare(first.normalizedLocation, second.normalizedLocation))
     }
@@ -42,6 +63,13 @@ class {
         if (wildcard < 0) {
             let root = File(location)
             if (!root.isFile && !root.isDirectory) throw Exception("Source does not exist: #location")
+            // IO uses lstat for directory classification. An alias of the Core
+            // directory would otherwise look like a non-source file and vanish.
+            if (designatedApp != null && !selectingCore) {
+                let route = root.getCanonicalFileSync().normalizedLocation
+                if (route == designatedApp || designatedApp.startsWith(route + "/"))
+                    throw Exception("Core App has a competing source root")
+            }
             walk(root, exclusions, String[], 0, cancelled)
             return
         }
@@ -87,6 +115,12 @@ class {
         let canonical = file.getCanonicalFileSync()
         if (pattern && !Glob.matchesGlobPattern(pattern, globBase, canonical)) return
         let identity = canonical.normalizedLocation
+        // Check every route before physical deduplication, including loose/glob roots.
+        if (designatedApp != null && Es6SourceSelection.baseLocation(identity) == designatedApp) {
+            if (!selectingCore || admittedApp || identity != designatedApp || file.normalizedLocation != designatedApp)
+                throw Exception("Core App requires one unaliased dependency owner")
+            admittedApp = true
+        }
         if (selected.any((source) => source.normalizedLocation == identity)) return
         if (selected.count >= maxSources) throw Exception("Source discovery exceeds configured source capacity")
         selected.add(canonical)

@@ -1,0 +1,19 @@
+package flat/project
+
+/** Explicit caller configuration, not proof of dependency authenticity. */
+data class {
+    public construct(visible String sourceRoot, visible String version) {
+        if (!sourceRoot || sourceRoot.count > 4096 || sourceRoot.trim().isEmpty || sourceRoot.contains("*"))
+            throw Exception("Core requires a bounded dependency directory")
+        if (!version || version.count > 256 || version.trim().isEmpty || version.startsWith("-"))
+            throw Exception("Application version requires a bounded non-option value")
+    }
+
+    public requireOwner(ProjectDependency[] dependencies) {
+        var Int count
+        for (dependency in dependencies) {
+            if (dependency.sourceLocation == sourceRoot) count++
+        }
+        if (count != 1) throw Exception("Core source requires exactly one matching dependency")
+    }
+}

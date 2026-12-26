@@ -10,6 +10,8 @@ class {
         let exclusions = SourceExclusion[]
         let defaults = DefaultImport[]
         let properties = HashMap<String, String>()
+        var String? coreSource = null
+        var String? appVersion = null
         var String target = "flat"
         var String? runtime = null
         var String? mainClass = null
@@ -52,6 +54,14 @@ class {
             } else if (argument == "-default-static-import") {
                 index++
                 defaults.add(DefaultImport(requireValue(arguments, index), true))
+            } else if (argument == "-core-source") {
+                if (coreSource != null) throw Exception("Duplicate Core source")
+                index++
+                coreSource = requireValue(arguments, index)
+            } else if (argument == "-app-version") {
+                if (appVersion != null) throw Exception("Duplicate application version")
+                index++
+                appVersion = requireValue(arguments, index)
             } else if (argument == "-app-props") {
                 index++
                 parseProperties(requireValue(arguments, index), properties)
@@ -72,6 +82,12 @@ class {
 
         // Explicit capacity wins over the scheduling hint regardless of token order.
         if (parallel && !explicitConcurrency) concurrency = 2
+        var CoreApplicationVersion? coreVersion = null
+        if (coreSource != null || appVersion != null) {
+            if (coreSource == null || appVersion == null) throw Exception("Core source and application version must be paired")
+            coreVersion = CoreApplicationVersion(coreSource, appVersion)
+            coreVersion.requireOwner(dependencies)
+        }
         let options = CompilerOptions(
             target,
             runtime: runtime,
@@ -80,7 +96,7 @@ class {
             outputFile: outputFile,
             outputDirectory: outputDirectory,
             maxConcurrency: concurrency,
-            applicationProperties: properties
+            applicationProperties: properties, coreVersion: coreVersion
         )
         let package = ProjectPackage(
             properties["name"] ?: "application",

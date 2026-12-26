@@ -205,7 +205,7 @@ jobs:
 
           # Full discovery also requires production-driver.js, not built in this job.
           modules = """
-          test_accessor_signature.py test_adapter_context.py test_annotation_defaults.py test_applied_array.py test_applied_property.py
+          test_accessor_signature.py test_adapter_context.py test_annotation_defaults.py test_application_version.py test_applied_array.py test_applied_property.py
           test_array_signatures.py test_body_fields.py test_bool_text.py
           test_candidate_owner.py test_cast_call.py test_cast_member.py test_constraint_reads.py test_constructor_identity.py test_constructor_text.py
           test_core_identity.py test_declaration_context.py test_declaration_partitions.py test_default_getter.py

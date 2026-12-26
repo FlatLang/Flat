@@ -9,7 +9,8 @@ import flat/semantic/binding/BindingDiagnostic
 /** Binds one reduced class with fields, constructor, and instance methods. */
 class {
     public construct(private PrimitiveInstanceLookup? instanceLookup = null,
-        private BoundTypeUnit? boundParent = null) {}
+        private BoundTypeUnit? boundParent = null,
+        private SymbolIdentity? versionField = null, private PrimitiveApplicationVersion? applicationVersion = null) {}
 
     var BoundFunctionUnit[] constructorSetupUnits = BoundFunctionUnit[]
     var BoundStatement[] constructorFieldStatements = BoundStatement[]
@@ -320,7 +321,12 @@ class {
             let fieldSource = field.initializer
             // Reuse lexical lookup only for an earlier static field on this owner.
             // Other names retain the normal unresolved-reference diagnostic below.
-            if (fieldSource != null && fieldSource.class.isOfType(PrimitiveReferenceSyntax.class) &&
+            if (versionField && versionField.value == identity.value) {
+                let literal = BoundLiteralExpression(fieldRange, SemanticTypes.stringType(), applicationVersion.literal())
+                if (fieldType.kind() != "string" && fieldType.kind() != "user-class")
+                    throw Exception("Application version requires String storage")
+                initializer = adaptText(literal, fieldType)
+            } else if (fieldSource != null && fieldSource.class.isOfType(PrimitiveReferenceSyntax.class) &&
                 fields.any((candidate) => candidate.staticField && candidate.name == ((PrimitiveReferenceSyntax)fieldSource).name)) {
                 let value = expression(fieldSource, null, fields, LocalBinding[], fieldType)
                 initializer = checkedExpression(PrimitiveExpressionBinder.convertBound(value, fieldType, false, typeHierarchy))

@@ -2,6 +2,8 @@ package flat/compiler
 
 import flat/io
 import flat/system
+import flat/compiler/models/SourceIdentity
+import flat/semantic/binding/primitive/PrimitiveApplicationVersion
 import flat/project
 import flat/writer/es6/bound
 import flat/semantic/binding/primitive/PrimitiveDefaultImport
@@ -27,6 +29,7 @@ class CompilerCli {
                 Console.log("flatc <sources...> [-l dependency] [-x exclusion] -target es6 (-library | -main qualified/Class) (-o file | -d directory)\n" +
                     "Node executable and library compilation.\n" +
                     "Aliases: --target, --target-runtime, --exclude, --threads. Runtime: -target-runtime node (optional; Node is the only ES6 runtime). -threads N bounds overlapping source reads, not semantic workers. -t is ambiguous and unsupported.\n" +
+                    "Application version: -core-source canonical-directory -app-version value (requires matching -l).\n" +
                     "Configured defaults: -default-import owner, -default-static-import owner.\n" +
                     "Sources may be files, directories or globs; .flat, .js.flat and .es6.flat are selected in overlay order.\n" +
                     "Artifact staging: --max-artifact-bytes N (default 67108864, maximum 2147483647).\n" +
@@ -76,7 +79,11 @@ class CompilerCli {
             let compilerConcurrency = options.maxConcurrency
             if (options.applicationProperties.count > 0) throw Exception("Application properties are unsupported for ES6 compilation")
             let package = project.packages.first
-            let linker = FlatEs6PackageLinker(maxSources: maxSources, maxTypes: maxTypes, maxFragments: maxTypes)
+            let files = CompilerSourceDiscovery(maxSources, coreVersion: options.coreVersion).discover(package)
+            let metadata = options.coreVersion
+            let version = metadata ? PrimitiveApplicationVersion(SourceIdentity(metadata.sourceRoot + "/flat/App.flat"), metadata.version) : null
+            let linker = FlatEs6PackageLinker(maxSources: maxSources, maxTypes: maxTypes, maxFragments: maxTypes,
+                applicationVersion: version)
             if (package.defaultImports.count > linker.maxTokensPerSource) {
                 throw Exception("Flat ES6 package exceeds configured import capacity")
             }
@@ -85,7 +92,6 @@ class CompilerCli {
                 defaultImports.add(PrimitiveDefaultImport(value.location, value.staticImport))
             }
             let output = Es6ArtifactOutput.from(options)
-            let files = CompilerSourceDiscovery(maxSources).discover(package)
             if (files.count == 0) throw Exception("Compilation requires at least one source")
             let location = output.destination.normalizedLocation
             let slash = location.lastIndexOf("/")
@@ -107,7 +113,7 @@ class CompilerCli {
                 if (observer) observer.invocationAdmitted(diagnosticRevision,
                     output.destination.normalizedLocation, CompilerEvidence.renderPersistent(incremental))
                 if (incremental.reused) {
-                    validateClosure(package, files, maxSources)
+                    validateClosure(package, files, maxSources, options.coreVersion)
                     incremental.validate()
                     terminalBatch = incremental.cachedDiagnostics()
                     persistentEvidence = CompilerEvidence.renderPersistent(incremental)
@@ -131,7 +137,7 @@ class CompilerCli {
                         if (!summary.succeeded || summary.artifactCount != 1) {
                             throw Exception(summary.packageDiagnostic ?: "Package compilation failed; output unchanged")
                         }
-                        validateClosure(package, files, maxSources)
+                        validateClosure(package, files, maxSources, options.coreVersion)
                         incremental.preparePublication(spool.stagedFile(), summary)
                     } catch (Exception error) { failure = error }
                     publishArtifacts(spool, destination, failure)
@@ -178,8 +184,8 @@ class CompilerCli {
         }
     }
 
-    static async validateClosure(ProjectPackage package, File[] admitted, Int maxSources) {
-        let current = CompilerSourceDiscovery(maxSources).discover(package)
+    static async validateClosure(ProjectPackage package, File[] admitted, Int maxSources, CoreApplicationVersion? coreVersion) {
+        let current = CompilerSourceDiscovery(maxSources, coreVersion: coreVersion).discover(package)
         if (current.count != admitted.count) throw Exception("Source closure changed during compilation")
         var Int index
         while (index < admitted.count) {

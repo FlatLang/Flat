@@ -42,6 +42,24 @@ testable class {
         }
     }
 
+    async test `Core version selects one declared field and stays local to its bind`() {
+        let source = "class App { visible static String version = null }"
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:app"), "one")
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let contexts = [PrimitiveSourceBindingContext("flat", snapshot, [syntax])]
+        let binder = PrimitiveClassPartitionBinder()
+        let metadata = PrimitiveApplicationVersion(snapshot.source, "a,b=c")
+        let configured = binder.bindContexts(contexts, applicationVersion: metadata).typeUnits().first.fieldUnits().first
+        expect(((BoundLiteralExpression)configured.initializer).sourceValue).toBe("\"a,b=c\"")
+        let plain = binder.bindContexts(contexts).typeUnits().first.fieldUnits().first
+        expect(((BoundLiteralExpression)plain.initializer).sourceValue).toBe("null")
+        var Bool rejected
+        try { binder.bindContexts(contexts, applicationVersion: PrimitiveApplicationVersion(SourceIdentity("other"), "x")) }
+        catch (Exception error) { rejected = true }
+        expect(rejected).toBe(true)
+    }
     async test `applied Future calls bind one get unless suppressed`() {
         let sources = [
             "class Future<T> { public construct(visible T item) {} public async get() -> T { return item; } }",

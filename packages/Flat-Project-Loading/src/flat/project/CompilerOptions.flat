@@ -3,6 +3,7 @@ package flat/project
 import flat/datastruct/HashMap
 
 data class {
+    visible CoreApplicationVersion? coreVersion
     visible String target
     visible String? runtime
     visible String? mainClass
@@ -20,12 +21,14 @@ data class {
         String? outputFile = null,
         String? outputDirectory = null,
         Int maxConcurrency = 1,
-        HashMap<String, String> applicationProperties = HashMap()
+        HashMap<String, String> applicationProperties = HashMap(),
+        CoreApplicationVersion? coreVersion = null
     ) {
         if (!target || target.trim().count == 0) throw Exception("Compiler target cannot be empty")
         if (library && mainClass) throw Exception("Library compilation cannot define a main class")
         if (!library && !mainClass) throw Exception("Executable compilation requires a main class")
         if (maxConcurrency <= 0) throw Exception("Compiler concurrency must be positive")
+        this.coreVersion = coreVersion
         this.target = target
         this.runtime = runtime
         this.mainClass = mainClass

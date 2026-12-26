@@ -9,6 +9,23 @@ testable class {
         return source
     }
 
+    test `Core designation requires exactly one matching library and paired version`() {
+        let adapter = AirshipCompilerArguments()
+        let args = ["src", "-library", "-l", "/selected", "-core-source", "/selected", "-app-version", "a,b=c"]
+        let configured = adapter.fromArguments(args)
+        expect(configured.options.coreVersion.sourceRoot).toBe("/selected")
+        expect(configured.options.coreVersion.version).toBe("a,b=c")
+        expect(adapter.fromArguments(["src", "-library"]).options.coreVersion == null).toBe(true)
+        expect(configured.options.applicationProperties.count).toBe(0)
+        var Int rejected
+        try { adapter.fromArguments(["src", "-library", "-app-version", "x"]) } catch (Exception error) { rejected++ }
+        try { adapter.fromArguments(["src", "-library", "-core-source", "/selected"]) } catch (Exception error) { rejected++ }
+        try { adapter.fromArguments(["src", "-library", "-core-source", "/selected", "-app-version", "x"]) } catch (Exception error) { rejected++ }
+        args.addAll(["-l", "/selected"])
+        try { adapter.fromArguments(args) } catch (Exception error) { rejected++ }
+        expect(rejected).toBe(4)
+    }
+
     test `optional compiler strings stay absent unless supplied by Airship`() {
         let omitted = AirshipCompilerArguments().fromArguments(["src", "-target", "es6", "-library"]).options
         expect(omitted.runtime == null).toBe(true)

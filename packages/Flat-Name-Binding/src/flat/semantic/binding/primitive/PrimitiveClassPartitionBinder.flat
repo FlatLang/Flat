@@ -222,7 +222,8 @@ class {
         Int maxTypes = 256,
         DeclarationIdentity? arrayDeclaration = null,
         Int maxContexts = 256,
-        Int maxImportsPerContext = 256
+        Int maxImportsPerContext = 256,
+        PrimitiveApplicationVersion? applicationVersion = null
     ) -> PrimitiveClassPartitionBindingResult {
         if (!contexts || contexts.any({ !_ }) || maxTypes <= 0 || maxContexts <= 0 ||
             maxImportsPerContext <= 0 || contexts.count > maxContexts) {
@@ -241,10 +242,12 @@ class {
         }
         // Share only canonical membership, after this component passes capacity checks.
         if (ordered.isEmpty) {
+            if (applicationVersion) throw Exception("Missing designated Core App")
             if (arrayDeclaration) throw Exception("Selected Array declaration is outside the admitted component")
             return PrimitiveClassPartitionBindingResult(BoundTypeUnit[])
         }
         let component = PrimitiveResolvedDeclarationContext(ordered.first, ordered)
+        let versionField = applicationVersion ? applicationVersion.select(component) : null
         let signatures = CallableSignature[]
         let fields = BoundFieldUnit[]
         let effectiveSyntaxes = PrimitiveClassSyntax[]
@@ -502,13 +505,15 @@ class {
                             let parentSyntax = scope.classFor(parentIdentity)
                             if (!parentSyntax) throw Exception("Reduced inheritance requires one declared root parent and matching child")
                             let parentUnit = units[parentIndex]
-                            let inherited = PrimitiveInheritanceBinder(instanceLookup).bind(parentSyntax, syntax,
+                            // The implicit Object parent also takes the child binding path.
+                            let inherited = PrimitiveInheritanceBinder(instanceLookup, versionField, applicationVersion).bind(parentSyntax, syntax,
                                 availableConstructors: signatures, interfaceSyntaxValues: contracts,
                                 boundParent: parentUnit, availableFields: fields, conversionHierarchy: contextHierarchy,
                                 ancestors: selectedOwner.parent,
                                 parentContext: scope.scopeFor(parentIdentity), childContext: scope)
                             units.add(inherited.childType)
-                        } else units.add(PrimitiveClassBinder(instanceLookup).bind(syntax, syntax.range.snapshot,
+                        } else units.add(PrimitiveClassBinder(instanceLookup, versionField: versionField,
+                            applicationVersion: applicationVersion).bind(syntax, syntax.range.snapshot,
                             availableConstructors: signatures, availableFields: fields,
                             interfaceSyntaxValues: contracts, hierarchy: contextHierarchy, resolvedContext: scope).typeUnit)
                     } catch (Exception error) {
