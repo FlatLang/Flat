@@ -2020,6 +2020,21 @@ class {
                     return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                         currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
                 }
+                // The dense structured path has no default syntax. For an
+                // optional instance signature, map labels before binding any
+                // inputs and let the scoped member binder retain source order.
+                if (receiver && currentTypeResolver.declarationContext &&
+                    callables.any((candidate) => candidate.name == value.name &&
+                        candidate.callableKind.value == "instance-method" &&
+                        candidate.optionalParameterCount > 0 &&
+                        candidate.ownerType.value() == receiver.semanticType.value())) {
+                    let member = PrimitiveMemberCallSyntax(value.range,
+                        PrimitiveReferenceSyntax(value.range, "this"), value.name,
+                        value.argumentValues(), value.namedArgumentValues(),
+                        suppressImplicitAwait: value.suppressImplicitAwait)
+                    return currentExpressions.bindScopedExpression(member, receiver, fields, locals, callables,
+                        currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
+                }
                 return bindStructuredNamedCall(value.range, value.name, receiver,
                     value.argumentValues(), value.namedArgumentValues(), receiver, fields, locals, callables)
             }
