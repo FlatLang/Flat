@@ -2802,6 +2802,11 @@ class {
                     let omitted = !trailing && (copyTarget != null || candidate.parameterNames().skip(value.argumentValues().count)
                         .any((name) => !value.namedArgumentValues().any({ _.name == name })))
                     if (omitted && candidate.lazyParameters().isNotEmpty) continue
+                    // Omitted inputs are retained in source order. Otherwise the
+                    // loop visits formal slots, so require an ordered prefix.
+                    let ordered = omitted || value.namedArgumentValues().all((arg, index) => named[positional + index] == arg.name)
+                    var LocalBinding[] eagerInputs = ordered && !copyTarget && !value.safeAccess ?
+                        PrimitiveNullableLocalFlow.eagerInputs(owner, methods, receiverLocals, locals) : locals
                     let retainedIdentity = SymbolIdentity(DeclarationIdentity(
                         SyntaxIslandIdentity(value.range.snapshot, "default-receiver", value.range.startTokenIndex),
                         "local", "defaultReceiver"), "local")
@@ -2840,7 +2845,8 @@ class {
                                     break
                                 }
                             } else {
-                                input = expression(inputSyntax, receiver, fields, locals)
+                                input = expression(inputSyntax, receiver, fields,
+                                    PrimitiveNullableLocalFlow.nestedInputs(inputSyntax, eagerInputs, locals))
                                 let required = candidate.parameterTypes()[slot]
                                 if (adaptationPass == 1 && required.kind() == "nullable" && input.semanticType.kind() == "string") {
                                     try {
@@ -2850,6 +2856,8 @@ class {
                                     if (input.semanticType.kind() != "string") liftedText = true
                                 }
                             }
+                            if (!inputSyntax.class.isOfType(PrimitiveLambdaSyntax.class) &&
+                                !PrimitiveNullableLocalFlow.checkedStable(input)) eagerInputs = locals
                             sourceIndex++
                             let inputIdentity = SymbolIdentity(retainedIdentity.declaration, "argument", inputs.count)
                             let inputName = "defaultInput#{inputs.count}"
@@ -2905,7 +2913,8 @@ class {
                                 complete = false
                                 break
                             }
-                        } else argument = expression(argumentSyntax, receiver, fields, locals)
+                        } else argument = expression(argumentSyntax, receiver, fields,
+                            PrimitiveNullableLocalFlow.nestedInputs(argumentSyntax, eagerInputs, locals))
                         if (adaptationPass == 1 &&
                             !TypeConversions.classify(argument.semanticType,
                                 candidate.parameterTypes()[argumentIndex], hierarchy: typeHierarchy).applicable) {
@@ -2919,6 +2928,8 @@ class {
                                 break
                             }
                         }
+                        if (!omitted && !argumentSyntax.class.isOfType(PrimitiveLambdaSyntax.class) &&
+                            !PrimitiveNullableLocalFlow.checkedStable(argument)) eagerInputs = locals
                         if (omitted) {
                             let parameterIdentity = SymbolIdentity(candidate.identity.declaration, "default-parameter", argumentIndex)
                             let parameterReference = BoundReferenceExpression(argument.range,
@@ -3249,7 +3260,7 @@ class {
                 let checks = CallCheckResult[]
                 let boundCalls = BoundCallExpression[]
                 checkCallbackCalls(value, candidates, explicitTypes, owner, contextOwner, receiver, fields, locals,
-                    checks, boundCalls)
+                    checks, boundCalls, PrimitiveNullableLocalFlow.eagerInputs(owner, methods, receiverLocals, locals))
                 // Never break an ordinary ambiguity by consulting imported extensions.
                 if (checks.isEmpty) {
                     let extensions = PrimitiveExtensionCall.candidatesFor(value, declarationContext, constructors)
@@ -3258,7 +3269,7 @@ class {
                     if (extensions.isNotEmpty) {
                         candidates = extensions
                         checkCallbackCalls(value, candidates, explicitTypes, owner, contextOwner, receiver, fields, locals,
-                            checks, boundCalls)
+                            checks, boundCalls, locals)
                     }
                 }
                 // A callback accepting only a prefix can fit both an override
@@ -3284,16 +3295,21 @@ class {
             let arguments = BoundExpression[]
             let suppliedArguments = value.argumentValues()
             var CallableSignature[] arrayCandidates = CallableSignature[]
-            if (suppliedArguments.any({ _.class.isOfType(PrimitiveArraySyntax.class) })) {
+            if (suppliedArguments.any({ _.class.isOfType(PrimitiveArraySyntax.class) }) ||
+                (receiverLocals.any({ _.declaredType != null }) && suppliedArguments.any({ _.class.isOfType(PrimitiveCallSyntax.class) }))) {
                 if (contextOwner.kind() == "generic-instance") arrayCandidates = appliedInstanceCandidates(
                     (GenericInstanceSemanticType)contextOwner, value.memberName, constructors, typeHierarchy, instanceLookup)
                 else if (contextOwner.kind() == "user-class" && typeHierarchy) arrayCandidates = inheritedInstanceCandidates(
                     contextOwner, value.memberName, constructors, typeHierarchy, declarationContext)
             }
+            var LocalBinding[] eagerLocals = PrimitiveNullableLocalFlow.eagerInputs(owner, arrayCandidates, receiverLocals, locals)
             for (argument in suppliedArguments) {
                 let expected = PrimitiveExpressionBinder.literalArgumentType(argument, arrayCandidates,
                     suppliedArguments.count, arguments.count, typeHierarchy)
-                arguments.add(expression(argument, receiver, fields, locals, expected))
+                let input = expression(argument, receiver, fields,
+                    PrimitiveNullableLocalFlow.nestedInputs(argument, eagerLocals, locals), expected)
+                arguments.add(input)
+                if (!PrimitiveNullableLocalFlow.checkedStable(input)) eagerLocals = locals
             }
             if (owner.semanticType.value() == SemanticTypes.charType().value() &&
                 (value.memberName == "toLowerCase" ||
@@ -6109,7 +6125,7 @@ class {
     /** Shape narrows contextual typing only; the normal checker still selects the overload. */
     checkCallbackCalls(PrimitiveMemberCallSyntax value, CallableSignature[] candidates, SemanticType[] explicitTypes,
         BoundExpression owner, SemanticType contextOwner, BoundReferenceExpression? receiver, BoundFieldUnit[] fields,
-        LocalBinding[] locals, CallCheckResult[] checks, BoundCallExpression[] boundCalls) {
+        LocalBinding[] locals, CallCheckResult[] checks, BoundCallExpression[] boundCalls, LocalBinding[] incomingInputs) {
         for (declaration in candidates) {
             try {
                 let candidate = explicitTypes.isEmpty ? declaration : appliedMethod(declaration, explicitTypes)
@@ -6123,6 +6139,7 @@ class {
                     formals.add(candidate.parameterTypes().first)
                     actuals.add(owner.semanticType)
                 }
+                var LocalBinding[] eagerInputs = incomingInputs
                 var Int index = arguments.count
                 for (argument in value.argumentValues()) {
                     if (argument.class.isOfType(PrimitiveLambdaSyntax.class) ||
@@ -6132,7 +6149,8 @@ class {
                          !fields.any({ _.name == ((PrimitiveReferenceSyntax)argument).name }) &&
                          implicitInstanceCandidates(((PrimitiveReferenceSyntax)argument).name, receiver).isNotEmpty)) arguments.add(null)
                     else {
-                        var BoundExpression bound = expression(argument, receiver, fields, locals)
+                        var BoundExpression bound = expression(argument, receiver, fields,
+                            PrimitiveNullableLocalFlow.nestedInputs(argument, eagerInputs, locals))
                         // A source text literal infers the visible language String contract.
                         // Explicit native expressions keep their storage representation.
                         if (argument.class.isOfType(PrimitiveLiteralSyntax.class) &&
@@ -6145,6 +6163,7 @@ class {
                                 bound = PrimitiveStringAdapter.wrap(bound, UserClassSemanticType(strings.first),
                                     declarationContext, constructors, typeHierarchy)
                         }
+                        if (!PrimitiveNullableLocalFlow.checkedStable(bound)) eagerInputs = locals
                         arguments.add(bound)
                         formals.add(candidate.parameterTypes()[index])
                         actuals.add(bound.semanticType)

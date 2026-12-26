@@ -122,6 +122,53 @@ class Main {
         self.check(main, support=model, extra=[('String.flat', STRING), PLUS],
                    expected='class 2\nscope 2\n1 2 3\n1\nclass 2\nInherited field requires a declaring class\n')
 
+    def test_nested_eager_reads(self):
+        item = 'package probe\nclass Item { public construct(visible Int n) {} }'
+        sink = """package probe
+class Sink {
+    public take(Int n, Int tag = 4) -> Int { external js { console.log('take', #{n}, #{tag}); } return n }
+}
+"""
+        main = """package probe
+class Main {
+    static read(Item item) -> Int { external js { console.log('read'); } return item.n }
+    effect() -> Int { external js { console.log('effect'); } return 8 }
+    getSink(Sink sink) -> Sink => sink
+    public run(Sink sink, Item? item) -> Int {
+        if (!item) return 0
+        return CALL
+    }
+    public static main(String[] args) {
+        let a = Main().run(Sink(), Item(7))
+        let b = Main().run(Sink(), null)
+        external js { console.log(#{a}, #{b}); }
+    }
+}
+"""
+        for call, trace in [('sink.take(read(item), effect())', 'read\neffect\ntake 7 8\n7 0\n'),
+                            ('sink.take(n: read(item), tag: effect())', 'read\neffect\ntake 7 8\n7 0\n'),
+                            ('sink.take(n: read(item))', 'read\ntake 7 4\n7 0\n')]:
+            with self.subTest(call=call):
+                self.check(main.replace('CALL', call), support=item, extra=[('Sink.flat', sink)], expected=trace)
+
+        lazy = sink.replace('take(Int', 'take(lazy Int')
+        competing = sink.replace('    public take', '    public take(Bool n) -> Int => 2\n    public take')
+        for model, call, start, token in [
+                (sink, 'getSink(sink).take(read(item))', 35, 75),
+                (sink, 'sink.take(effect(), read(item))', 36, 76),
+                (sink, 'sink.take(tag: effect(), n: read(item))', 44, 80),
+                (lazy, 'sink.take(read(item))', 26, 72),
+                (competing, 'sink.take(read(item))', 26, 72)]:
+            with self.subTest(call=call, model=model):
+                self.check(main.replace('CALL', call), ('type.call-no-match', "No overload of 'read'",
+                           (8, start, 8, start + 10), (token, token + 4)), support=item, extra=[('Sink.flat', model)])
+        deferred = sink.replace('    public take', '    public later(func() -> Int) -> Int => func()\n    public take')
+        for body, arg, line, token in [(main, 'item', 8, 68),
+                (main.replace('if (!item)', 'var Item? local = item\n        if (!local)'), 'local', 9, 74)]:
+            call = f'sink.later(() => read({arg}))'
+            self.check(body.replace('CALL', call), ('type.call-no-match', "No overload of 'later'",
+                       (line, 16, line, 16 + len(call)), (token, token + 12)), support=item, extra=[('Sink.flat', deferred)])
+
     def test_inherited_read_diagnostics(self):
         source = BINDER.read_text()
         start = source.index('    public static memberFailure(')

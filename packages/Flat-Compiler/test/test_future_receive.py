@@ -127,6 +127,43 @@ class Main {
         StructuredReturns.check(self, main.replace('BODY', invalid), dict(Model=model),
                                 error=('binding.unresolved-member', 13, 37, 69, 88, 91))
 
+    def test_nested_guarded_limit(self):
+        source = """package probe
+import flat/future/Future
+class Result { public construct(visible Int n) {} }
+class Channel<T> {
+    public send(T value) -> Future<Result> {
+        external js { console.log('send', #{value}); }
+        return Future<Result>(Result(42))
+    }
+}
+class Batch<E> {
+    public construct(visible E item) {}
+    public copy() -> Batch<E> { external js { console.log('copy'); } return this }
+    public async mapParallel<Out>(async mapFunc(E x, Int i, Batch<E> batch) -> Out, Int maxParallel = -1, async after(Int count) = {}) -> Out {
+        external js { console.log('limit', #{maxParallel}); }
+        return mapFunc(item, 0, this)
+    }
+}
+class Topic<T> {
+    public construct(visible Batch<Channel<T>> subscribers, visible Int limit) {}
+    bound() -> Int { external js { console.log('bound'); } return limit }
+    static choose(Result access, Int n) -> Int => n
+    public async publish(T value, Result? access) -> Int {
+        if (!access) return 0
+        let result = subscribers.mapParallel({ _.send(value) }, maxParallel: choose(access, bound()))
+        return result.n
+    }
+}
+class Main { public static async main() {
+    let result = Topic<Int>(Batch<Channel<Int>>(Channel<Int>()), 2).publish(7, Result(1))
+    external js { console.log(#{result}); }
+} }
+"""
+        for label in ('maxParallel: ', ''):
+            self.check_orders(source.replace('maxParallel: ', label), expected=['bound', 'limit 2', 'send 7', 'get', 'tick', '42'])
+        self.check_orders(source.replace('subscribers.mapParallel', 'subscribers.copy().mapParallel'), error='type.call-no-match')
+
     def test_named_limit_before_callback_default(self):
         source = """package probe
 import flat/future/Future

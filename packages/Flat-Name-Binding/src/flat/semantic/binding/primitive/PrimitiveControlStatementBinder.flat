@@ -1889,10 +1889,14 @@ class {
             let candidates = instanceCandidates(owner.semanticType, value.memberName, callables)
             let arguments = BoundExpression[]
             let supplied = value.argumentValues()
+            var LocalBinding[] eagerLocals = PrimitiveNullableLocalFlow.eagerInputs(owner, candidates, incomingLocals, locals)
             for (argument in supplied) {
                 let expected = PrimitiveExpressionBinder.literalArgumentType(argument, candidates,
                     supplied.count, arguments.count, currentHierarchy)
-                arguments.add(classExpression(argument, receiver, fields, locals, callables, expected))
+                let input = classExpression(argument, receiver, fields,
+                    PrimitiveNullableLocalFlow.nestedInputs(argument, eagerLocals, locals), callables, expected)
+                arguments.add(input)
+                if (!PrimitiveNullableLocalFlow.checkedStable(input)) eagerLocals = locals
             }
             if (owner.semanticType.kind() == "array" &&
                 value.memberName == "set" && arguments.count == 2) {

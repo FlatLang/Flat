@@ -234,6 +234,21 @@ class {
         return locals
     }
 
+    // Only an unambiguous eager instance call can consume the incoming
+    // proofs in evaluation order. Lambda bodies still bind with cleared facts.
+    public static eagerInputs(BoundExpression owner, CallableSignature[] candidates,
+        LocalBinding[] incoming, LocalBinding[] conservative) -> LocalBinding[] {
+        if (candidates.count != 1 || candidates.first.callableKind.value != "instance-method" ||
+            candidates.first.lazyParameters().isNotEmpty || !checkedStable(owner)) return conservative
+        return incoming
+    }
+
+    // Only the nested call owns ordered evaluation of its own operands.
+    // Do not pass restored proofs into composite expressions such as arrays.
+    public static nestedInputs(PrimitiveExpressionSyntax argument, LocalBinding[] eager,
+        LocalBinding[] conservative) -> LocalBinding[] =>
+        argument.class.isOfType(PrimitiveCallSyntax.class) ? eager : conservative
+
     /** Evidence from already checked nodes: stored field reads do not execute
      * property getters. Calls, writes, closures and unknown nodes remain effects.
      * This preserves lexical proofs only; it never creates a field-read proof. */

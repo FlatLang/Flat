@@ -294,6 +294,13 @@ sink reserves one artifact up to 32 MiB, matching the other Core probes.
 | Receiver-returning async calls | The same generated Node test checks inferred and explicit map results and that the installed copy is returned only after the async callback completes. |
 | Cascade suspension | `test_cascade_effects` checks both file orders, once-only receiver and argument evaluation, omitted defaults, rejection identity, and synchronous targets with awaited arguments. Postfix `$` preserves the promise of the receiver. An unsuppressed suspending cascade requires an async scope. |
 
+## Guarded eager inputs
+
+| Contract | Generated coverage, both source orders |
+| --- | --- |
+| Nested guarded reads in unique eager instance calls | `test_nested_eager_reads` checks positional and named inputs, omitted defaults, once-only order, effectful receivers and prior arguments, competing overloads, lazy inputs and deferred captures. |
+| Applied callback receiver | `test_nested_guarded_limit` checks the guarded limit after callback creation, with the trailing default on the callee. A preceding receiver call invalidates the parameter proof. |
+
 ## Contextual async callback defaults
 
 `Compiler_Test` links a bounded Core fixture and executes `Value.read()` under

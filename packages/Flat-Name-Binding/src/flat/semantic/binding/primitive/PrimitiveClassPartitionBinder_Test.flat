@@ -8831,6 +8831,19 @@ testable class {
         }
     }
 
+    async test `stable eager receiver keeps a guard for nested positional and named reads`() {
+        let inputs = ["read(item), next()", "n: read(item), tag: next()", "n: read(item)"]
+        for (input in inputs) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:eager-nested"), "one")
+            let stream = Lexer().lex("class Box { static read(Box item) -> Int { return 1; } public take(Int n, Int tag = 4) -> Int { return n; } " +
+                "next() -> Int { return 2; } public run(Box sink, Box? item) -> Int { if (!item) return 0; return sink.take(#{input}); } }")
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, [syntax])]).typeUnits()
+            expect(units.first.functionUnits().any({ _.name == "run" })).toBe(true)
+        }
+    }
+
     async test `lexical static reads guarded parameter before later call effects`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-order"), "one")
         let stream = Lexer().lex("class Box { static take(Box item, Int n) -> Int { return n; } " +
