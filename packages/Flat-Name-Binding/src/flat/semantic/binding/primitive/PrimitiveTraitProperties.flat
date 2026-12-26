@@ -7,6 +7,47 @@ import flat/semantic/types
 
 /** One applied view per reachable trait, shared by storage evidence and virtual reads. */
 class {
+    // Storage publication needs only the declaring identity. During binding,
+    // carry the applied view across each edge, including plain intermediates.
+    // Stop before filtering visibility: a private declaration still shadows.
+    public static inheritedOwner(PrimitiveClassSyntax syntax, String name,
+        PrimitiveResolvedDeclarationContext context, SemanticType? receiver = null,
+        TypeHierarchyComponent? hierarchy = null) -> SemanticType? => null {
+        let visited = String[]
+        var PrimitiveClassSyntax current = syntax
+        var SemanticType? view = receiver
+        while (current.parentName) {
+            let identity = context.classIdentity(current)
+            if (visited.contains(identity.value)) return null
+            visited.add(identity.value)
+            let scope = context.scopeFor(identity)
+            let parentIdentity = scope.resolve(current.parentName, current.range)
+            let parent = scope.classFor(parentIdentity)
+            if (!parent || visited.contains(parentIdentity.value)) return null
+            var SemanticType next = UserClassSemanticType(parentIdentity)
+            let edge = current.parentType
+            let source = view
+            if (source && hierarchy && edge && edge.typeArguments().isNotEmpty) {
+                if (source.kind() == "generic-instance") {
+                    let applied = hierarchy.appliedParents((GenericInstanceSemanticType)source).firstOrNull((candidate) =>
+                        owner(candidate).declarationIdentity.value == parentIdentity.value)
+                    if (!applied) throw Exception("Missing applied class parent")
+                    next = applied
+                } else {
+                    let resolver = PrimitiveStructuralTypeResolver(declarationContext: scope,
+                        lookupRange: edge.range, hierarchy: hierarchy)
+                    next = resolver.resolveReference(edge)
+                }
+            }
+            if (parent.methodValues().any((method) => method.name == name && method.propertyGetter && !method.staticMethod) ||
+                parent.fieldValues().any((field) => field.name == name && !field.staticField) ||
+                parent.constructorValues().any((ctor) => ctor.parameterValues().any((slot) =>
+                    slot.name == name && (slot.visibleParameter || slot.privateParameter)))) return next
+            current = parent
+            if (receiver) view = next
+        }
+    }
+
     public static receivers(PrimitiveClassSyntax syntax, PrimitiveResolvedDeclarationContext scope,
         TypeHierarchyComponent hierarchy, GenericParameterSemanticType[] parameters) -> SemanticType[] {
         let result = SemanticType[]

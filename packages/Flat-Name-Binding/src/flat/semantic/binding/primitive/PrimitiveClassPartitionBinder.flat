@@ -1412,20 +1412,6 @@ class {
             nestedPrivateRange: syntax.nestedPrivateRange, dataClass: syntax.dataClass)
     }
 
-    // Do not manufacture a new slot over an explicit parent declaration.
-    // Leave visibility and applied result checking to the property bridge.
-    parentDeclaresRead(PrimitiveClassSyntax syntax, String name) -> Bool {
-        let scope = signatureContext
-        let parentName = syntax.parentName
-        if (!scope || !parentName) return false
-        let parent = scope.classFor(scope.resolve(parentName, syntax.range))
-        if (!parent) return false
-        return parent.methodValues().any((method) => method.name == name && method.propertyGetter && !method.staticMethod) ||
-            parent.fieldValues().any((field) => field.name == name && !field.staticField) ||
-            parent.constructorValues().any((ctor) => ctor.parameterValues().any((slot) =>
-                slot.name == name && (slot.visibleParameter || slot.privateParameter)))
-    }
-
     publishTraitStorage(PrimitiveClassSyntax syntax, String implementedName,
         PrimitiveFieldSyntax[] fields, PrimitiveFunctionSyntax[] methods,
         PrimitiveStructuralTypeResolver resolver, String[] applications, String[] path,
@@ -1458,7 +1444,8 @@ class {
                         (slot.visibleParameter || slot.privateParameter)))) continue
             if (!member.storageProperty && (member.defaultValue || member.parameterTypeNames().isNotEmpty ||
                 member.declaration() != null)) continue
-            if (!member.storageProperty && parentDeclaresRead(syntax, member.name)) continue
+            if (!member.storageProperty && signatureContext && PrimitiveTraitProperties.inheritedOwner(
+                syntax, member.name, signatureContext)) continue
             // Resolve only storage-bearing edges. Compare the original semantic application,
             // not the transported argument spellings or the widened field type.
             if (application.isEmpty) {

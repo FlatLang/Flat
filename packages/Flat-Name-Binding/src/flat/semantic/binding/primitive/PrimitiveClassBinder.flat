@@ -614,17 +614,10 @@ class {
                 } else {
                     range = syntax.range
                     let childReceiver = BoundReferenceExpression(range, selfType(type), "this", SymbolIdentity(type.declarationIdentity, "receiver"))
-                    let inherited = implicitProperties(member.name, childReceiver).filter((candidate) =>
-                        publicGetter(candidate, candidate.ownerType, context))
-                    if (inherited.isEmpty) throw interfaceFailure("type.interface-visibility",
+                    let inherited = inheritedRead(syntax, member.name, childReceiver, range, context, hierarchy)
+                    if (!inherited) throw interfaceFailure("type.interface-visibility",
                         "Missing visible property '#{member.name}'", range)
-                    let resolution = OverloadResolver.resolve(member.name, inherited, childReceiver.semanticType,
-                        SemanticType[], range, hierarchy)
-                    if (!resolution.resolved) throw interfaceFailure("binding.ambiguous-member",
-                        "Ambiguous getter '#{member.name}'", range)
-                    let target = resolution.selected
-                    value = BoundCallExpression(range, target.returnType, target, childReceiver, BoundExpression[], TypeConversion[],
-                        receiverConversion: TypeConversions.classifyReceiver(childReceiver.semanticType, target.receiverType(), hierarchy))
+                    value = inherited
                 }
                 let conversion = TypeConversions.classify(value.semanticType, expected, hierarchy: hierarchy)
                 if (!conversion.applicable || !conversion.implicit || !validPropertyResult(value.semanticType, expected))
@@ -635,6 +628,43 @@ class {
                     [BoundReturnStatement(range, expected, value, conversion)], range, dispatchIdentity: slot))
             }
         }
+    }
+
+    // Direct and virtual reads must select the same declaring slot. Keep the
+    // original receiver and prove its conversion to the applied getter owner.
+    inheritedRead(PrimitiveClassSyntax syntax, String name, BoundExpression child, SourceRange range,
+        PrimitiveResolvedDeclarationContext context, TypeHierarchyComponent hierarchy,
+        PrimitiveMemberAccessSyntax? access = null) -> BoundExpression? => null {
+        let view = PrimitiveTraitProperties.inheritedOwner(syntax, name, context, child.semanticType, hierarchy)
+        if (!view) return null
+        let declaring = PrimitiveTraitProperties.owner(view)
+        let identity = declaring.declarationIdentity
+        let field = publishedFields.firstOrNull((item) => item.name == name && !item.staticField &&
+            item.canonicalOwner().value == identity.value)
+        if (field) {
+            if (!field.visibleField && (!access || !PrimitiveAppliedProperty.canReadPrivate(identity, boundType, context))) {
+                if (!access) return null
+                throw memberFailure(access, "binding.inaccessible-field", "Field '#name' is not visible at #{range.startTokenIndex}")
+            }
+            var SemanticType storage = field.semanticType
+            if (view.kind() == "generic-instance") {
+                let parameters = PrimitiveClassParameters.bind(context.classFor(identity), identity, context.scopeFor(identity), constructors)
+                let applied = (GenericInstanceSemanticType)view
+                storage = GenericSubstitution(parameters, applied.typeArguments()).apply(storage)
+            }
+            return BoundMemberAccessExpression(range, storage, child, name, field.identity)
+        }
+        let getter = propertyCandidates(name).firstOrNull((candidate) => matchesOwner(candidate, declaring.value()) &&
+            publicGetter(candidate, declaring, context))
+        if (!getter) {
+            if (!access) return null
+            throw memberFailure(access, "binding.inaccessible-member", "Getter '#name' is not visible")
+        }
+        let target = view.kind() == "generic-instance" ? getter.instantiateReceiver((GenericInstanceSemanticType)view) : getter
+        let checked = CallTypeChecker.check(target, child.semanticType, SemanticType[], range, hierarchy)
+        if (!checked.valid) throw Exception(checked.diagnostic.message)
+        return BoundCallExpression(range, checked.semanticType, checked.target, child, BoundExpression[], checked.argumentConversions(),
+            receiverConversion: TypeConversions.classifyReceiver(child.semanticType, checked.target.receiverType(), hierarchy))
     }
 
     validPropertyResult(SemanticType actual, SemanticType expected) -> Bool {
@@ -4773,6 +4803,17 @@ class {
             }
             if (projectedReceiver.semanticType.kind() == "user-class") {
                 let receiverType = (UserClassSemanticType)projectedReceiver.semanticType
+                let scope = declarationContext
+                let hierarchy = typeHierarchy
+                if (scope && hierarchy && !access.safeAccess) {
+                    let readOwnerSyntax = scope.classFor(receiverType.declarationIdentity)
+                    if (readOwnerSyntax && readOwnerSyntax.parentName && !publishedFields.any((item) => item.name == access.memberName &&
+                        item.canonicalOwner().value == receiverType.declarationIdentity.value) &&
+                        !propertyCandidates(access.memberName).any((item) => matchesOwner(item, receiverType.value()))) {
+                        let inherited = inheritedRead(readOwnerSyntax, access.memberName, projectedReceiver, access.range, scope, hierarchy, access)
+                        if (inherited) return inherited
+                    }
+                }
                 var BoundFieldUnit field
                 var Int nearest = -1
                 for (candidate in publishedFields) {
