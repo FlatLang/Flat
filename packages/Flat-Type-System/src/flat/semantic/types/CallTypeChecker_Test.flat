@@ -51,8 +51,11 @@ testable class {
             [SemanticTypes.intType()], fixture.range(), hierarchy).valid).toBe(false)
         expect(CallTypeChecker.check(target, NullableSemanticType(SemanticTypes.doubleType()),
             [SemanticTypes.intType()], fixture.range(), hierarchy).valid).toBe(false)
-        expect(CallTypeChecker.check(target, SemanticTypes.doubleType(),
-            [SemanticTypes.stringType()], fixture.range(), hierarchy).diagnostic.code).toBe("type.call-argument")
+        let wrongArgument = CallTypeChecker.check(target, SemanticTypes.doubleType(),
+            [SemanticTypes.stringType()], fixture.range(), hierarchy)
+        let wrongArgumentDiagnostic = wrongArgument.diagnostic
+        if (wrongArgumentDiagnostic == null) throw Exception("Expected type.call-argument")
+        expect(wrongArgumentDiagnostic.code).toBe("type.call-argument")
         expect(TypeConversions.classify(SemanticTypes.doubleType(), owner,
             hierarchy: hierarchy).applicable).toBe(false)
         let direct = TypeConversions.classifyReceiver(SemanticTypes.doubleType(), owner, hierarchy)
@@ -67,7 +70,9 @@ testable class {
         let resolved = OverloadResolver.resolve("toFixed", [target], SemanticTypes.doubleType(),
             [SemanticTypes.intType()], fixture.range(), hierarchy)
         expect(resolved.resolved).toBe(true)
-        expect(resolved.selected.identity.value).toBe(target.identity.value)
+        let selected = resolved.selected
+        if (selected == null) throw Exception("Expected a selected overload for toFixed")
+        expect(selected.identity.value).toBe(target.identity.value)
         var Bool frozen
         try {
             hierarchy.registerPrimitiveDeclaration(SemanticTypes.floatType(), impostor)
@@ -92,8 +97,10 @@ testable class {
         let checked = CallTypeChecker.check(target, null, [child], fixture.range(), hierarchy)
         expect(checked.valid).toBe(true)
         expect(checked.semanticType.value()).toBe(child.value())
-        expect(CallTypeChecker.check(target, null, [unrelated], fixture.range(), hierarchy)
-            .diagnostic.code).toBe("type.generic-constraint")
+        let rejected = CallTypeChecker.check(target, null, [unrelated], fixture.range(), hierarchy)
+        let rejectedDiagnostic = rejected.diagnostic
+        if (rejectedDiagnostic == null) throw Exception("Expected type.generic-constraint")
+        expect(rejectedDiagnostic.code).toBe("type.generic-constraint")
         expect(CallTypeChecker.check(target, null, [child], fixture.range()).valid).toBe(false)
         expect(target.returnType.value()).toBe(parameter.value())
     }
@@ -133,7 +140,9 @@ testable class {
         let selected = OverloadResolver.resolve("match", [rootMethod, childMethod], generic,
             [generic], fixture.range(), hierarchy)
         expect(selected.resolved).toBe(true)
-        expect(selected.selected.identity.value).toBe(rootMethod.identity.value)
+        let rootTarget = selected.selected
+        if (rootTarget == null) throw Exception("Expected a selected overload for match")
+        expect(rootTarget.identity.value).toBe(rootMethod.identity.value)
         let unregistered = OverloadResolver.resolve("match", [rootMethod, childMethod], generic,
             [generic], fixture.range())
         expect(unregistered.resolved).toBe(false)
@@ -149,9 +158,13 @@ testable class {
             CallTypeChecker.check(wide, null, [SemanticTypes.intType()], fixture.range())]
         let result = OverloadResolver.resolveChecked("pick", [wide, exact], checks, fixture.range())
         expect(result.resolved).toBe(true)
-        expect(result.selected.identity.value).toBe(exact.identity.value)
+        let forwardTarget = result.selected
+        if (forwardTarget == null) throw Exception("Expected a selected overload for pick")
+        expect(forwardTarget.identity.value).toBe(exact.identity.value)
         let reversed = OverloadResolver.resolveChecked("pick", [exact, wide], checks.reverse(), fixture.range())
-        expect(reversed.selected.identity.value).toBe(exact.identity.value)
+        let reversedTarget = reversed.selected
+        if (reversedTarget == null) throw Exception("Expected a selected overload for reversed pick")
+        expect(reversedTarget.identity.value).toBe(exact.identity.value)
     }
 
     test `generic calls reject conflicting arguments without mutating declaration`() {
@@ -167,7 +180,9 @@ testable class {
             target, null, [SemanticTypes.intType(), SemanticTypes.stringType()], range
         )
         expect(invalid.valid).toBe(false)
-        expect(invalid.diagnostic.code).toBe("type.generic-inference")
+        let invalidDiagnostic = invalid.diagnostic
+        if (invalidDiagnostic == null) throw Exception("Expected type.generic-inference")
+        expect(invalidDiagnostic.code).toBe("type.generic-inference")
         let valid = CallTypeChecker.check(
             target, null, [SemanticTypes.stringType(), SemanticTypes.stringType()], range
         )
@@ -195,7 +210,9 @@ testable class {
         )
         let failure = CallTypeChecker.check(unresolved, null, SemanticType[], fixture.range())
         expect(failure.valid).toBe(false)
-        expect(failure.diagnostic.code).toBe("type.generic-unresolved")
+        let failureDiagnostic = failure.diagnostic
+        if (failureDiagnostic == null) throw Exception("Expected type.generic-unresolved")
+        expect(failureDiagnostic.code).toBe("type.generic-unresolved")
     }
 
     test `callable signatures preserve owned generic declarations`() {
@@ -281,8 +298,12 @@ testable class {
         )
 
         expect(validInstance.valid).toBe(true)
-        expect(missingReceiver.diagnostic.code).toBe("type.call-receiver-missing")
-        expect(staticWithReceiver.diagnostic.code).toBe("type.call-receiver-unexpected")
+        let missingReceiverDiagnostic = missingReceiver.diagnostic
+        if (missingReceiverDiagnostic == null) throw Exception("Expected type.call-receiver-missing")
+        expect(missingReceiverDiagnostic.code).toBe("type.call-receiver-missing")
+        let staticWithReceiverDiagnostic = staticWithReceiver.diagnostic
+        if (staticWithReceiverDiagnostic == null) throw Exception("Expected type.call-receiver-unexpected")
+        expect(staticWithReceiverDiagnostic.code).toBe("type.call-receiver-unexpected")
         expect(validStatic.valid).toBe(true)
     }
 
@@ -304,8 +325,12 @@ testable class {
 
         expect(valid.valid).toBe(true)
         expect(valid.semanticType).toBe(owner)
-        expect(invalidArgument.diagnostic.code).toBe("type.call-argument")
-        expect(invalidArity.diagnostic.code).toBe("type.call-arity")
+        let invalidArgumentDiagnostic = invalidArgument.diagnostic
+        if (invalidArgumentDiagnostic == null) throw Exception("Expected type.call-argument")
+        expect(invalidArgumentDiagnostic.code).toBe("type.call-argument")
+        let invalidArityDiagnostic = invalidArity.diagnostic
+        if (invalidArityDiagnostic == null) throw Exception("Expected type.call-arity")
+        expect(invalidArityDiagnostic.code).toBe("type.call-arity")
     }
 
     test `optional trailing parameters permit bounded omitted arguments`() {

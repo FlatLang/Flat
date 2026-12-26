@@ -667,6 +667,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: structured assignment retains a checked reference upcast
 - bind: primitive/PrimitiveCanonicalTextConversion: constructor array context survives omitted trailing defaults
 - bind: primitive/PrimitiveCanonicalTextConversion: structured constructor arguments retain array member scope
+- README: Static array literal upcasts
+- bind: primitive/PrimitiveCanonicalTextConversion: static calls widen fresh subtype elements before constructing canonical storage
 - README: Mixed array calls with callbacks
 - bind: primitive/PrimitiveClassBinder: mixed array and shorthand arguments retain callback context
 - bind: primitive/PrimitiveClassBinder: named Unit callback retains captured postfix effect with a fresh array
