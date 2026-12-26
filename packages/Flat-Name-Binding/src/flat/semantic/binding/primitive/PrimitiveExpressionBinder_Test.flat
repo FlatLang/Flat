@@ -55,6 +55,38 @@ testable class {
         }
     }
 
+    async test `explicit await uses the callback contract instead of its enclosing method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:callback-await"), "one")
+        let owner = DeclarationIdentity(SyntaxIslandIdentity(snapshot, "function", 100), "function", "read")
+        let target = CallableSignature(SymbolIdentity(owner, "function"), "read", CallableKind("function"),
+            SemanticType[], SemanticTypes.intType(), asyncFunction: true)
+        let binder = PrimitiveExpressionBinder()
+        let sources = ["async { return await read() }", "{ return await read() }"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let parsed = PrimitiveExpressionParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            let syntax = (PrimitiveLambdaSyntax)parsed
+            let contract = FunctionSemanticType(SemanticType[], SemanticTypes.intType(), syntax.explicitAsync)
+            let outer = PrimitiveStructuralTypeResolver(callables: [target], asyncMethod: !syntax.explicitAsync)
+            let result = binder.bindCallback(syntax, contract, LocalBinding[], [target], typeResolver: outer)
+            expect(result.succeeded).toBe(syntax.explicitAsync)
+            expect(outer.asyncMethod).toBe(!syntax.explicitAsync)
+            if (syntax.explicitAsync) {
+                let callback = (BoundLambdaExpression)result.expression
+                Object statement = callback.statementValues().first
+                let returned = (BoundReturnStatement)statement
+                let call = (BoundCallExpression)returned.value
+                expect(call.target.identity.value).toBe(target.identity.value)
+                expect(call.suppressAwait).toBe(false)
+                expect(call.range.start.column).toBe(16)
+            } else {
+                expect(result.diagnostic.code).toBe("semantic.invalid-await")
+                expect(result.diagnostic.range.start.column).toBe(10)
+            }
+        }
+    }
+
     async test `explicit async blocks require async contracts and preserve callback ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-contract"), "one")
         let sources = ["async { 1 }", "async { return 1 }", "async {}"]

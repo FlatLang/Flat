@@ -292,6 +292,14 @@ class {
 
     public resolveAt(String name, SourceRange range) -> SemanticType => atRange(range).resolve(name)
 
+    /** A callback inherits lexical lookup, but its own signature controls suspension. */
+    public forCallback(FunctionSemanticType contract) -> PrimitiveStructuralTypeResolver {
+        if (contract.asyncFunction == asyncMethod) return this
+        return PrimitiveStructuralTypeResolver(syntaxes, callables, snapshot, genericParameter,
+            receiverType, methodParameters, interfaces, implementationOwner, implementationRange,
+            declarationContext, lookupRange, classParameters, contract.asyncFunction, hierarchy, boundPath)
+    }
+
     atRange(SourceRange range) -> PrimitiveStructuralTypeResolver {
         return PrimitiveStructuralTypeResolver(syntaxes, callables, snapshot, genericParameter,
             receiverType, methodParameters, interfaces, implementationOwner, implementationRange,

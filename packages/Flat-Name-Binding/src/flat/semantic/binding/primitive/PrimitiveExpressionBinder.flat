@@ -1474,10 +1474,11 @@ class {
                     let captured = locals.reverse().firstOrNull({ _.name == "this" })
                     let receiver = captured ? BoundReferenceExpression(value.range, captured.semanticType,
                         captured.name, captured.identity) : null
+                    let scope = typeResolver ?: PrimitiveStructuralTypeResolver(callables: callables)
                     let boundStatements = PrimitiveControlStatementBinder().bind(
                         PrimitiveStatementSyntaxResult(value.statementValues()), value.range.snapshot,
                         lambdaLocals, callables, receiver, fields, availableFields: availableFields,
-                        typeResolver: typeResolver, expressionBinder: this, hierarchy: currentHierarchy).statements()
+                        typeResolver: scope.forCallback(expected), expressionBinder: this, hierarchy: currentHierarchy).statements()
                     let returns = statementReturns(boundStatements)
                     var SemanticType resultType = expected.returnType
                     if (resultType.kind() == "unknown" || resultType.kind() == "generic-parameter") {

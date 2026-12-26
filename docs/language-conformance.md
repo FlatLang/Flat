@@ -575,6 +575,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveExpressionParser: await spans the receiver chain before binary operators
 - parse: PrimitiveControlStatementParser: await starts a statement after a complete initializer and owns its call
 - bind: primitive/PrimitiveClassBinder: explicit await retains the selected async call and rejects sync contexts
+- bind: primitive/PrimitiveExpressionBinder: explicit await uses the callback contract instead of its enclosing method
 - README: Explicit async callback blocks
 - parse: PrimitiveStatementParser: async callback locals preserve name signature and source extent
 - parse: PrimitiveStatementParser: invalid applied and callback locals retain syntax failures

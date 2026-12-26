@@ -91,6 +91,75 @@ class Worker {
                             self.assertEqual(run.stdout.splitlines(), ['execute 41'])
                             self.assertIn('assertion failed', run.stderr)
 
+    def test_callback_await_scope_and_execution(self):
+        item = '''package probe
+class Item {
+    public store(async action() -> Int) {
+        external js { console.log('store'); globalThis.action = #{action}; }
+    }
+    public async read() -> Int {
+        external js { console.log('read'); await Promise.resolve(); }
+        return 7
+    }
+    public read(Int n) -> Int => n
+    public async fail() -> Int { throw this }
+}
+'''
+        main = '''package probe
+class Main {
+    public static make() -> Item {
+        let it = Item()
+        external js { globalThis.original = #{it}; console.log('make'); }
+        return it
+    }
+    public static main() {
+        STORE
+        external js {
+            console.log(#{result} === globalThis.original);
+            globalThis.action().then(x => console.log(x), e => console.log(e === globalThis.original));
+        }
+    }
+}
+'''
+        for cascade in (False, True):
+            store = 'let result = make():store(BLOCK)' if cascade else 'let result = make()\n        result.store(BLOCK)'
+            for case, block, expected in [
+                ('explicit', 'async { return await Item().read() }', 'read 7'),
+                ('implicit', 'async { return Item().read() }', 'read 7'),
+                ('rejection', 'async { return await captured.fail() }', 'true'),
+                ('sync overload', 'async { return await Item().read(1) }', None),
+                ('conflict', 'async { return await Item().read()$ }', None),
+                ('sync callback', '{ return await Item().read() }', None),
+            ]:
+                source = main.replace('STORE', store.replace('BLOCK', block))
+                worker = item
+                if case == 'rejection':
+                    source = source.replace('let result = make()', 'let captured = make()\n        let result = captured')
+                if case == 'sync callback':
+                    source = source.replace('static main()', 'static async main()')
+                    worker = item.replace('async action()', 'action()')
+                for reverse in (False, True):
+                    with self.subTest(cascade=cascade, case=case, reverse=reverse), tempfile.TemporaryDirectory() as tmp:
+                        files = [Path(tmp, 'Main.flat'), Path(tmp, 'Item.flat')]
+                        files[0].write_text(source)
+                        files[1].write_text(worker)
+                        if reverse:
+                            files.reverse()
+                        out = Path(tmp, 'main.js')
+                        result = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                                cwd=tmp, capture_output=True, text=True, timeout=60)
+                        log = result.stdout + result.stderr
+                        if expected is None:
+                            self.assertNotEqual(result.returncode, 0, log)
+                            self.assertRegex(log, r'type\.call-no-match|semantic\.invalid-await|Postfix')
+                            self.assertFalse(out.exists())
+                            continue
+                        self.assertEqual(result.returncode, 0, log)
+                        subprocess.run(['node', '--check', out], check=True, timeout=10)
+                        output = subprocess.check_output(['node', '--unhandled-rejections=strict', out],
+                                                         cwd=tmp, text=True, timeout=10)
+                        self.assertEqual(output.split(), ['make', 'store', 'true', *expected.split()])
+
     def test_invalid_await_does_not_emit(self):
         for before, after, diagnostic in [
             ('async main()', 'main()', 'async function'),
