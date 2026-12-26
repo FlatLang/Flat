@@ -216,7 +216,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - type: TypeHierarchyComponent: plain parents preserve concrete applications without erasure
 - bind: primitive/PrimitiveClassPartitionBinder: trait storage absence belongs to its applied receiver
 - bind: primitive/PrimitiveClassPartitionBinder: trait reads publish nullable results and dispatch to concrete storage
-- bind: primitive/PrimitiveClassPartitionBinder: trait read forwards to an applied parent getter without synthesizing storage
+- bind: primitive/PrimitiveClassPartitionBinder: trait read forwards to an applied ancestor getter without synthesizing storage
 - bind: primitive/PrimitiveClassPartitionBinder: trait read lifting preserves selected dispatch and owner evidence
 - README: Array literal interface dispatch
 - bind: primitive/PrimitiveClassBinder: incompatible ancestor result rejects collection dispatch

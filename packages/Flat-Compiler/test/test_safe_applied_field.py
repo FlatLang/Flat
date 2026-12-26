@@ -988,6 +988,55 @@ class Main { public static main() {
         self.check(hidden, model, 'type.interface-visibility', (1, len(hidden.splitlines()[1]) + 1, 2, 28),
                    line=2, message="Missing visible property 'stepNext'")
 
+    def test_distant_trait_read(self):
+        model = 'package probe\ntrait Cursor<E> { visible E stepNext\n visible E current => null }\n'
+        source = '''package probe
+abstract class Base<A,B> {
+    public construct(visible B payload) {}
+    visible B stepNext => payload
+}
+abstract class Middle extends Base<Bool,Int> { public construct() => super(9) }
+class Empty extends Middle implements Cursor<Int> { public construct() => super() }
+class Main { public static main() {
+    let child = Empty()
+    let Cursor<Int> cursor = child
+    let Int direct = child.stepNext
+    let Int result = cursor.stepNext
+    let absent = cursor.current == null
+    external { console.log(#{direct}, #{result}, #{absent}); }
+} }
+'''
+        field = source.replace('visible B payload', 'visible B stepNext').replace('    visible B stepNext => payload\n', '')
+        for main in (source, field):
+            self.check(main, model, output='9 9 true\n')
+            generic = main.replace('Middle extends Base<Bool,Int> { public construct() => super(9)',
+                                   'Middle<T> extends Base<Bool,T> { public construct(T value) => super(value)')
+            self.check(generic.replace('extends Middle implements', 'extends Middle<Int> implements').replace(
+                '=> super()', '=> super(9)'), model, output='9 9 true\n')
+            self.check(main.replace('super(9) }', 'super(9)\n    visible Int stepNext => 8 }'), model, output='8 8 true\n')
+        # Each edge resolves in its own file. The child's unrelated Base is not the declaring class.
+        base, rest = source.split('abstract class Middle')
+        middle, leaf = rest.split('class Empty')
+        self.check('package probe\nimport mid/Middle\nclass Base {}\nclass Empty' + leaf, model, output='9 9 true\n',
+                   extra=[('Middle.flat', 'package mid\nimport root/Base\nabstract class Middle' + middle),
+                          ('Base.flat', base.replace('package probe', 'package root'))])
+
+    def test_distant_trait_shadow(self):
+        model = 'package probe\ntrait Cursor<E> { visible E stepNext }\n'
+        source = '''package probe
+abstract class Base<A,B> { public construct(visible B stepNext) {} }
+abstract class Near extends Base<Bool,Int> { public construct() => super(9)
+    private Int stepNext => 8 }
+abstract class Middle extends Near { public construct() => super() }
+class Empty extends Middle implements Cursor<Int> { public construct() => super() }
+class Main { public static main() { let Cursor<Int> cursor = Empty() } }
+'''
+        for declaration, code, message in [('private Int stepNext => 8', 'visibility', 'Missing visible property'),
+                                           ('private Int stepNext = 8', 'visibility', 'Missing visible property'),
+                                           ('visible Bool stepNext => true', 'result', 'Invalid interface result for')]:
+            self.check(source.replace('private Int stepNext => 8', declaration), model, 'type.interface-' + code,
+                       (1, 84, 62, 81), line=6, message=message + " 'stepNext'")
+
     def test_inherited_trait_read(self):
         model = 'package probe\ntrait Cursor<E> { visible E stepNext }\n'
         source = '''package probe

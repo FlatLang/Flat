@@ -2448,14 +2448,15 @@ testable class {
         expect(scalar.dispatchIdentity).toBe(bridges.first.dispatchIdentity)
     }
 
-    async test `trait read forwards to an applied parent getter without synthesizing storage`() {
+    async test `trait read forwards to an applied ancestor getter without synthesizing storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-inherited-read"), "one")
         let traitStream = Lexer().lex("trait Read<E> { visible E first }")
         traitStream.emit("start")
         let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
         let classes = PrimitiveClassSyntax[]
         let sources = ["abstract class Base<A,B> { public construct(visible B item) {} visible B first => item }",
-            "class Child extends Base<Bool,Int> implements Read<Int> { public construct() => super(9) }"]
+            "abstract class Middle extends Base<Bool,Int> { public construct() => super(9) }",
+            "class Child extends Middle implements Read<Int> { public construct() => super() }"]
         for (source in sources) {
             let stream = Lexer().lex(source)
             stream.emit("start")
