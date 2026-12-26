@@ -77,7 +77,7 @@ class Main {
         let parameterStart = 0
         let genericName = "T"
         ''' + declaration + '\n' + block + '''
-        return bounds.first.bound != null
+        return bounds[0].bound != null
     }
     public static main() {
         let parser = Main()

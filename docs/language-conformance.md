@@ -373,6 +373,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - node: Es6RepresentationExecution via execute: preserves reified tokens during construction and forwarding
 - README: Named method bounds
 - parse: PrimitiveFunctionParser: bounded method parameters keep their names and bound ranges
+- parse: PrimitiveFunctionParser: unbounded method parameters preserve adjacent bound positions
 - parse: PrimitiveFunctionParser: missing method bound points to closing angle
 - bind: primitive/PrimitiveClassPartitionBinder: method bound retains the declaring owner
 - README: Nested generic class declaration

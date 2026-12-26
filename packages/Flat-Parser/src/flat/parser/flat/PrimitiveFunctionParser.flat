@@ -70,19 +70,22 @@ class {
         }
         let name = requireIdentifier("Expected function name")
         let genericNames = String[]
-        let bounds = PrimitiveTypeReferenceSyntax[]
+        let bounds = PrimitiveClassParameterSyntax[]
         if (index < tokens.count && tokens[index].value == "<") {
             index++
             while (true) {
-                genericNames.add(requireIdentifier("Expected function generic parameter"))
-                var PrimitiveTypeReferenceSyntax bound = null
+                let parameterStart = index
+                let genericName = requireIdentifier("Expected function generic parameter")
+                genericNames.add(genericName)
+                var PrimitiveTypeReferenceSyntax? bound = null
                 if (index < tokens.count && tokens[index].value == "extends") {
                     index++
                     let boundStart = index
                     let boundName = requireIdentifier("Expected function generic bound")
                     bound = PrimitiveTypeReferenceSyntax(range(boundStart, index), boundName)
                 }
-                bounds.add(bound)
+                bounds.add(PrimitiveClassParameterSyntax(genericName, bounds.count,
+                    range(parameterStart, parameterStart + 1), bound: bound))
                 if (index >= tokens.count || tokens[index].value != ",") break
                 index++
             }

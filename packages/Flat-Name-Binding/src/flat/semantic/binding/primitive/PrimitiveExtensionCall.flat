@@ -24,13 +24,11 @@ class {
                 methods.add(method)
                 continue
             }
-            let bounds = PrimitiveTypeReferenceSyntax[]
-            for (genericName in method.genericParameterNames()) bounds.add(method.genericBound(bounds.count))
             methods.add(PrimitiveFunctionSyntax(method.range, method.name, inputs, method.returnTypeName,
                 method.statements(), true, method.inferredReturnType, method.asyncMethod,
                 method.externalName, method.abstractMethod, method.genericParameterNames(), method.lazyProperty,
                 method.nativeReturnModifierRange, method.nativeArrayReturnModifierRange, method.extensionReceiver,
-                method.propertyGetter, method.staticInitializer, bounds, method.publicMethod))
+                method.propertyGetter, method.staticInitializer, method.genericParameters(), method.publicMethod))
         }
         return PrimitiveClassSyntax(owner.range, owner.name, owner.genericParameterName, owner.parentName,
             owner.fieldValues(), owner.constructorValue, methods, owner.implementedTypeNames(), owner.abstractClass,

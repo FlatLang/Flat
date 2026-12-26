@@ -7,7 +7,7 @@ data class {
     var PrimitiveFunctionParameterSyntax[] parameters
     var PrimitiveStatementSyntax[] body
     var String[] genericNames
-    var PrimitiveTypeReferenceSyntax[] bounds
+    var PrimitiveClassParameterSyntax[] bounds
 
     public construct(
         visible SourceRange range,
@@ -27,7 +27,7 @@ data class {
         visible PrimitiveTypeReferenceSyntax? extensionReceiver = null,
         visible Bool propertyGetter = false,
         visible Bool staticInitializer = false,
-        PrimitiveTypeReferenceSyntax[] genericBounds = PrimitiveTypeReferenceSyntax[],
+        PrimitiveClassParameterSyntax[] genericBounds = PrimitiveClassParameterSyntax[],
         visible Bool publicMethod = false,
         visible Bool overrideMethod = false
     ) {
@@ -57,17 +57,24 @@ data class {
         }
         if (!genericBounds || genericBounds.isNotEmpty && genericBounds.count != genericNames.count)
             throw Exception("Method bounds must align with generic parameters")
-        bounds = PrimitiveTypeReferenceSyntax[]:addAll(genericBounds)
+        bounds = PrimitiveClassParameterSyntax[]
+        for (parameter in genericBounds) {
+            if (parameter.position != bounds.count || parameter.name != genericNames[bounds.count])
+                throw Exception("Method bounds must align with generic parameters")
+            bounds.add(parameter)
+        }
         parameters = PrimitiveFunctionParameterSyntax[]
         parameters.addAll(parameterValues)
         body = PrimitiveStatementSyntax[]
         body.addAll(statements)
     }
 
-    public genericBound(Int position) -> PrimitiveTypeReferenceSyntax {
+    public genericBound(Int position) -> PrimitiveTypeReferenceSyntax? => null {
         if (bounds.isEmpty) return null
-        return bounds[position]
+        return bounds[position].bound
     }
+
+    public genericParameters() -> PrimitiveClassParameterSyntax[] => PrimitiveClassParameterSyntax[]:addAll(bounds)
 
     public genericParameterNames() -> String[] {
         let result = String[]
