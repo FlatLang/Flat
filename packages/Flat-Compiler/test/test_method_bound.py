@@ -49,3 +49,42 @@ class MethodBoundTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(diagnostic, result.stdout + result.stderr)
                 self.assertFalse(output.exists())
+
+
+class MethodSlots(unittest.TestCase):
+    def test_optional_bound(self):
+        import test_structured_returns as t
+
+        parser = Path(__file__).resolve().parents[2] / 'Flat-Parser/src/flat/parser/flat'
+        text = (parser / 'PrimitiveFunctionParser.flat').read_text()
+        start = text.index('                var PrimitiveTypeReferenceSyntax')
+        block = text[start:text.index('                if (index >= tokens.count', start)]
+        declaration = next(line.strip() for line in text.splitlines() if 'let bounds =' in line)
+        model = '''package probe
+class Token { public construct(visible String value) {} }
+class PrimitiveTypeReferenceSyntax { public construct(visible Int range, visible String name) {} }
+class PrimitiveClassParameterSyntax {
+    public construct(String name, Int position, Int range, Bool runtimeReified = false,
+        visible PrimitiveTypeReferenceSyntax? bound = null) {}
+}
+'''
+        source = '''package probe
+class Main {
+    var Int index
+    range(Int start, Int end) -> Int => start
+    requireIdentifier(String message) -> String => "Base"
+    public read(Token[] tokens) -> Bool {
+        let parameterStart = 0
+        let genericName = "T"
+        ''' + declaration + '\n' + block + '''
+        return bounds.first.bound != null
+    }
+    public static main() {
+        let parser = Main()
+        let first = parser.read([Token(",")])
+        let second = parser.read([Token("extends")])
+        external js { console.log(#{first}, #{second}); }
+    }
+}
+'''
+        t.StructuredReturns.check(self, source, dict(Model=model), 'false true\n')

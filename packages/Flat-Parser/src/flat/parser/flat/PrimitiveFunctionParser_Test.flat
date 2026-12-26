@@ -12,20 +12,44 @@ testable class {
         let method = PrimitiveFunctionParser().parse(stream.consumeAll<Token>("data"), snapshot).functionValues().first
         expect(method.overrideMethod).toBe(true)
         expect(method.genericParameterNames()).toBe(["NodeType"])
-        expect(method.genericBound(0).name).toBe("Node")
-        expect(method.genericBound(0).range.start.column).toBe(46)
+        let bound = method.genericBound(0)
+        if (bound == null) throw Exception("Expected Node bound")
+        expect(bound.name).toBe("Node")
+        expect(bound.range.start.column).toBe(46)
         expect(method.statements().last.statementKind()).toBe("return")
+    }
+
+    async test `unbounded method parameters preserve adjacent bound positions`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mixed-bounds"), "one")
+        // A finite declaration exercises the complete signature and its token offset.
+        let stream = Lexer().lex("run<A,B extends Node,C>() {}")
+        stream.emit("start")
+        let method = PrimitiveFunctionParser().parse(stream.consumeAll<Token>("data"), snapshot, 20).functionValues().first
+        expect(method.genericParameterNames()).toBe(["A", "B", "C"])
+        expect(method.genericBound(0) == null).toBe(true)
+        let middle = method.genericBound(1)
+        if (middle == null) throw Exception("Expected middle bound")
+        expect(middle.name).toBe("Node")
+        expect(middle.range.startTokenIndex).toBe(26)
+        expect(middle.range.endTokenIndex).toBe(27)
+        expect(middle.range.start.column).toBe(17)
+        expect(middle.range.end.column).toBe(21)
+        expect(method.genericBound(2) == null).toBe(true)
     }
 
     async test `missing method bound points to closing angle`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-bound"), "one")
         let stream = Lexer().lex("run<T extends>() {}")
         stream.emit("start")
-        var ParseFailure failure
+        var ParseFailure? failure = null
         try { PrimitiveFunctionParser().parse(stream.consumeAll<Token>("data"), snapshot) }
         catch (ParseFailure error) { failure = error }
-        expect(failure.diagnostic.range.start.column).toBe(14)
-        expect(failure.diagnostic.code).toBe("invalid-function-syntax")
+        let rejected = failure
+        if (rejected == null) throw Exception("Expected missing bound failure")
+        let location = rejected.diagnostic.range
+        if (location == null) throw Exception("Missing closing angle range")
+        expect(location.start.column).toBe(14)
+        expect(rejected.diagnostic.code).toBe("invalid-function-syntax")
     }
 
     async test `lazy parameter retains its type range and rejects duplicate modifiers`() {
