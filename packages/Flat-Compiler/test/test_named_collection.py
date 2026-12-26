@@ -506,6 +506,40 @@ class Main {
                     self.check(source.replace('[1, 2]', f'[{bad}]'),
                                error=('type.array-element-conversion', 'Array element', (10, 27, 10, 31)), declared=False)
 
+    def test_named_unit_checkpoint(self):
+        source = '''package probe
+class Section {}
+class Exception {}
+class Assembler {
+    public assemble(Section[] sections, String entry = "", checkpoint() = {}) -> Int {
+        checkpoint()
+        checkpoint()
+        return 1
+    }
+}
+class Main {
+    public static main() {
+        let section = Section()
+        var Int checkpoints
+        Assembler().assemble([section], "E", checkpoint: { checkpoints++ })
+        let cancelled = Exception()
+        try {
+            Assembler().assemble([section], checkpoint: {
+                checkpoints++
+                if (checkpoints == 3) throw cancelled
+            })
+        } catch (Exception error) {
+            external js { console.log(#{error} === #{cancelled}, #{checkpoints}); }
+        }
+    }
+}
+'''
+        self.check(source, expected='true 3\n')
+        self.check(source.replace('"E", checkpoint: { checkpoints++ }',
+                                  'checkpoint: { checkpoints++ }, entry: "E"'), expected='true 3\n')
+        self.check(source.replace('checkpoint() = {}', 'checkpoint() -> Bool = { true }'),
+                   error=('type.call-no-match', "'assemble'", (15, 9, 15, 76)))
+
     def test_mixed_array_callback(self):
         source = '''package probe
 class Main {

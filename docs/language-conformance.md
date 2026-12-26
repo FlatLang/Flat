@@ -668,6 +668,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: structured constructor arguments retain array member scope
 - README: Mixed array calls with callbacks
 - bind: primitive/PrimitiveClassBinder: mixed array and shorthand arguments retain callback context
+- bind: primitive/PrimitiveClassBinder: named Unit callback retains captured postfix effect with a fresh array
 - bind: primitive/PrimitiveClassBinder: callback body preserves the required label diagnostic
 - bind: primitive/PrimitiveCanonicalTextConversion: implicit mixed array statements retain the receiver and supplied operands once
 - bind: primitive/PrimitiveCanonicalTextConversion: mixed named source text constructs storage before retaining nullable input

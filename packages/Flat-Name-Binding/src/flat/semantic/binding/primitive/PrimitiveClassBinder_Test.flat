@@ -628,6 +628,19 @@ testable class {
         return contexts
     }
 
+    async test `named Unit callback retains captured postfix effect with a fresh array`() {
+        let sources = ["class Array<E> { public construct(native_array E[] values, Int count) {} }",
+            "class Main { public take(Int[] items, Int n = 0, checkpoint() = {}) { checkpoint() } " +
+            "public run() -> Int { var Int count = 0; this.take([1], 2, checkpoint: { count++ }); return count; } }"]
+        let contexts = mixedCallbackContexts(sources)
+        let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
+        let main = units.firstOrNull({ _.identity.name == "Main" })
+        if (!main) throw Exception("Expected Main")
+        let run = main.functionUnits().firstOrNull({ _.name == "run" })
+        if (!run) throw Exception("Expected run")
+        expect(run.statements().count).toBe(3)
+    }
+
     async test `mixed array and shorthand arguments retain callback context`() {
         let sources = ["class Array<E> { public construct(native_array E[] values, Int count) {} }",
             "class Main { public take(Int[] items, f(Int) -> Int, Bool: silent = true, Int n = 0) -> Int { return f(n); } " +

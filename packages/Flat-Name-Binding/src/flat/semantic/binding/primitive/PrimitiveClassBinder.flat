@@ -2735,7 +2735,8 @@ class {
                     ) : null
                 let candidateReceiverType = declaredString ? declaredString.ownerType : owner.semanticType
                 let positional = value.argumentValues().count
-                let callback = value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) })
+                let callback = value.argumentValues().any({ _.class.isOfType(PrimitiveLambdaSyntax.class) }) ||
+                    value.namedArgumentValues().any({ _.value.class.isOfType(PrimitiveLambdaSyntax.class) })
                 if (callback && candidateReceiverType.kind() == "nullable" && !value.safeAccess)
                     throw PrimitiveContextBindingException(BindingDiagnostic("type.call-receiver",
                         "Cannot call '#{value.memberName}' on a nullable receiver without a guard or safe access",
@@ -2774,10 +2775,14 @@ class {
                         let callbackLocals = PrimitiveNullableLocalFlow.clear(locals)
                         if (receiver) callbackLocals.add(LocalBinding("this", receiver.symbolIdentity,
                             classParameters.isNotEmpty ? GenericInstanceSemanticType(boundType, classParameters) : receiver.semanticType))
-                        for (input in value.argumentValues()) {
-                            let slot = callbacks.count
+                        // Store by source index, but contextualize by the declared slot.
+                        while (callbacks.count < positional + value.namedArgumentValues().count) {
+                            let index = callbacks.count
+                            let input = index < positional ? value.argumentValues()[index] :
+                                value.namedArgumentValues()[index - positional].value
                             if (!input.class.isOfType(PrimitiveLambdaSyntax.class)) callbacks.add(null)
                             else {
+                                let slot = index < positional ? index : named.indexOf(value.namedArgumentValues()[index - positional].name)
                                 let formal = candidate.parameterTypes()[slot]
                                 if (formal.kind() != "function") break
                                 let bound = bindCallback((PrimitiveLambdaSyntax)input, (FunctionSemanticType)formal,
@@ -2787,7 +2792,7 @@ class {
                                 callbacks.add(bound.requireExpression())
                             }
                         }
-                        if (callbacks.count != positional) continue
+                        if (callbacks.count != positional + value.namedArgumentValues().count) continue
                     }
                     let supplied = BoundExpression[]
                     var Bool liftedText = false
@@ -2902,8 +2907,8 @@ class {
                         if (omitted) {
                             argument = inputIndex >= 0 ? inputReferences[inputIndex] :
                                 bindNamedDefault(candidate, argumentSyntax, retained, defaultLocals)
-                        } else if (argumentIndex < callbacks.count && callbacks[argumentIndex]) {
-                            argument = callbacks[argumentIndex]
+                        } else if (inputIndex >= 0 && inputIndex < callbacks.count && callbacks[inputIndex]) {
+                            argument = callbacks[inputIndex]
                         } else if (argumentSyntax.class.isOfType(PrimitiveArraySyntax.class)) {
                             try {
                                 argument = namedArrayInput((PrimitiveArraySyntax)argumentSyntax,
