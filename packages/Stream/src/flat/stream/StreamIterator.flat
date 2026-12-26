@@ -6,7 +6,11 @@ class<In, Out> implements Iterator<Out> {
     public construct(visible Iterator<In> iterator) {}
 
     override visible Bool hasNext => false
-    override visible Out stepNext => null
+    override visible Out stepNext => exhausted()
+
+    private exhausted() -> Out {
+        throw NoSuchElementException()
+    }
     override visible Out next => null
     override visible Out current => null
 }
