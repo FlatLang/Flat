@@ -267,6 +267,67 @@ testable class {
         expect(seen).toBe(["a"])
     }
 
+    test `direct map sees upstream mutation but explicit lookahead keeps its result`() {
+        let item = Int[]
+        let values = [item]
+        let direct = values.stream().peek({ _x.add(1) }).map({ _.count }).iterator
+        expect(direct.hasNext).toBe(true)
+        expect(item.count).toBe(0)
+        expect(direct.stepNext).toBe(1)
+        expect(direct.current).toBe(1)
+
+        var Int calls = 0
+        let observed = values.stream().peek({ _x.add(2) }).map({
+            calls++
+            return _x.count
+        }).iterator
+        expect(observed.next).toBe(1)
+        expect(observed.next).toBe(1)
+        expect(item.count).toBe(1)
+        expect(observed.stepNext).toBe(1)
+        expect(item.count).toBe(2)
+        expect(calls).toBe(1)
+    }
+
+    test `failed peek discards cached map and never maps an unstepped input`() {
+        let values = [1, 2, 3]
+        let mapped = Int[]
+        let iter = values.stream().peek({
+            if (_x < 3) throw Exception("peek")
+        }).map({
+            mapped.add(_x)
+            return _x
+        }).iterator
+        expect(iter.next).toBe(1)
+        var Int failures = 0
+        try { iter.stepNext }
+        catch (Exception error) { failures++ }
+        try { iter.stepNext }
+        catch (Exception error) { failures++ }
+        expect(failures).toBe(2)
+        expect(iter.stepNext).toBe(3)
+        expect(mapped).toBe([1, 3])
+        expect(iter.hasNext).toBe(false)
+    }
+
+    test `failed direct mapper consumes its input without replacing current`() {
+        let values = [0, 1]
+        let seen = Int[]
+        let iter = values.stream().peek({ seen.add(_) }).map({
+            if (_x == 1) throw Exception("map")
+            return _x
+        }).iterator
+        expect(iter.stepNext).toBe(0)
+        var Bool threw = false
+        try { iter.stepNext }
+        catch (Exception error) { threw = true }
+        expect(threw).toBe(true)
+        expect(seen).toBe([0, 1])
+        expect(iter.current).toBe(0)
+        expect(iter.hasNext).toBe(false)
+        expect(iter.next).toBe(null)
+    }
+
     test `direct map steps never map past exhaustion`() {
         let values = ["a"]
         var Int calls = 0
