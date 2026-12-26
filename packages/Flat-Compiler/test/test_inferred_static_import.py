@@ -215,8 +215,19 @@ class ImportSnapshots(unittest.TestCase):
 
     def test_selection(self):
         source = BINDER.read_text()
-        helper = source[source.index('    selectedStatic(OverloadResolution'):].split('    bindNamedStaticDefault(', 1)[0]
-        body = source[source.index('                    let selected = selectedStatic('):].split('\n                }', 1)[0]
+
+        def method(signature):
+            pattern = rf'^([ \t]+){re.escape(signature)}.*?^\1}}$'
+            match = re.search(pattern, source, re.M | re.S)
+            self.assertIsNotNone(match, f'Missing binder method: {signature}')
+            return match.group()
+
+        helper = method('selectedStatic(OverloadResolution ')
+        # bindNamedStaticDefault also selects a signature, but uses indexed calls.
+        imported = method('importedCall(PrimitiveCallSyntax ')
+        start = imported.index('let selected = selectedStatic(')
+        end = imported.index('return invocation', start) + len('return invocation')
+        body = imported[start:end]
         model = MODEL.replace('HELPER', helper).replace('BODY', body)
         self.check(model, '7 7\n', main_source=ENTRY)
         unchecked = model.replace('selected.returnType.kind()', 'resolution.selected.returnType.kind()')
