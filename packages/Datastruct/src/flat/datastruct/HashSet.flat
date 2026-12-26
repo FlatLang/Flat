@@ -15,7 +15,7 @@ class HashSet<T> implements List<T> {
     public T last => null
 
     public construct(Int bucketCount = 5, private Int bucketSize = 5) {
-        buckets = Array(bucketCount).map({ Array<T>(bucketSize) })
+        buckets = Array<Array<T>>(bucketCount).map({ Array<T>(0, bucketSize) })
     }
 
     public construct(T[] values, Int bucketCount = 5, private Int bucketSize = 5) {
@@ -193,48 +193,58 @@ class HashSet<T> implements List<T> {
     class HashSetIterator<K> implements Iterator<K> {
         visible var Int position
 
-        var Iterator<Array<K>> bucketIterator
-        var Iterator<K> valueIterator
+        var Int bucketIndex
+        var Int offset
 
-        visible Bool hasNext => position < set.count && (bucketIterator.hasNext || valueIterator?.hasNext)
-        visible Bool hasPrevious => bucketIterator.hasPrevious || valueIterator?.hasPrevious
+        visible Bool hasNext => position < set.count
+        visible Bool hasPrevious => position > 1
 
         visible K stepNext {
             get {
-                if (valueIterator?.hasNext) {
-                    position++
-                    return valueIterator.stepNext
-                } else if (bucketIterator.hasNext) {
-                    position++
-                    valueIterator = bucketIterator.stepNext.iterator
-                    return valueIterator.stepNext
+                if (hasNext) {
+                    while (bucketIndex < set.buckets.count) {
+                        let bucket = set.buckets[bucketIndex]
+                        if (offset < bucket.count) {
+                            position++
+                            return bucket[offset++]
+                        }
+                        bucketIndex++
+                        offset = 0
+                    }
                 }
-
                 throw NoSuchElementException()
             }
         }
 
-        visible K current => valueIterator?.current
+        visible K current {
+            get {
+                if (position > 0) return set.buckets[bucketIndex][offset - 1]
+                return null
+            }
+        }
         visible K previous {
             get {
-                if (valueIterator?.hasPrevious) {
-                    return valueIterator.previous
-                } else if (bucketIterator.hasPrevious) {
-                    return bucketIterator.previous.last
-                } else {
-                    return null
+                if (offset > 1) return set.buckets[bucketIndex][offset - 2]
+                var Int index = bucketIndex - 1
+                while (index >= 0) {
+                    let bucket = set.buckets[index]
+                    if (bucket.count > 0) return bucket[bucket.count - 1]
+                    index--
                 }
+                return null
             }
         }
         visible K next {
             get {
-                if (valueIterator?.hasNext) {
-                    return valueIterator.next
-                } else if (bucketIterator.hasNext) {
-                    return bucketIterator.next.first
-                } else {
-                    return null
+                var Int index = bucketIndex
+                var Int start = offset
+                while (index < set.buckets.count) {
+                    let bucket = set.buckets[index]
+                    if (start < bucket.count) return bucket[start]
+                    index++
+                    start = 0
                 }
+                return null
             }
         }
 
@@ -244,8 +254,8 @@ class HashSet<T> implements List<T> {
 
         public reset() => this {
             position = 0
-            bucketIterator = set.buckets.iterator
-            valueIterator = bucketIterator.hasNext ? bucketIterator.stepNext.iterator : null
+            bucketIndex = 0
+            offset = 0
         }
     }
 }

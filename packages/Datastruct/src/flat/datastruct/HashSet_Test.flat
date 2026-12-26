@@ -1,6 +1,67 @@
 package flat/datastruct
 
+import flat/datastruct/list/NoSuchElementException
+
 testable class {
+    test `sparse bucket observations do not advance or yield capacity slots`() {
+        let set = HashSet<Int>(8, 2)
+        let empty = set.iterator
+        expect(empty.hasNext).toBe(false)
+        let Int? missing = empty.current
+        expect(missing == null).toBe(true)
+        var Bool threw = false
+        try { empty.stepNext }
+        catch (NoSuchElementException error) { threw = true }
+        expect(threw).toBe(true)
+        expect(empty.position).toBe(0)
+
+        set.add(100003)
+        let single = set.iterator
+        let Int one = single.stepNext
+        expect(one).toBe(100003)
+        expect(single.hasNext).toBe(false)
+        let Int? end = single.next
+        expect(end == null).toBe(true)
+
+        // Buckets 3, 3 and 6, with a gap on either side.
+        set.add(100011)
+        set.add(100006)
+        let cursor = set.iterator
+        let Int? first = cursor.next
+        let Int? again = cursor.next
+        expect(first).toBe(100003)
+        expect(again).toBe(100003)
+        expect(cursor.position).toBe(0)
+        expect(cursor.stepNext).toBe(100003)
+        expect(cursor.hasPrevious).toBe(false)
+        let Int? before = cursor.previous
+        expect(before == null).toBe(true)
+        expect(cursor.stepNext).toBe(100011)
+        let Int? prior = cursor.previous
+        let Int? upcoming = cursor.next
+        let Int? current = cursor.current
+        expect(prior).toBe(100003)
+        expect(upcoming).toBe(100006)
+        expect(current).toBe(100011)
+        expect(cursor.stepNext).toBe(100006)
+        expect(cursor.hasPrevious).toBe(true)
+        let Int? across = cursor.previous
+        expect(across).toBe(100011)
+        expect(cursor.hasNext).toBe(false)
+        threw = false
+        try { cursor.stepNext }
+        catch (NoSuchElementException error) { threw = true }
+        expect(threw).toBe(true)
+        expect(cursor.position).toBe(3)
+        let Int? last = cursor.current
+        expect(last).toBe(100006)
+        cursor.reset()
+        let Int? reset = cursor.current
+        expect(reset == null).toBe(true)
+        expect(cursor.position).toBe(0)
+        expect(cursor.stepNext).toBe(100003)
+    }
+
     test `typed and boxed equality preserve membership`() {
         let left = HashSet<String>()
         let right = HashSet<String>()
