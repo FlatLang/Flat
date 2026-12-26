@@ -34,6 +34,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: namespace missing imports retain canonical diagnostics
 - bind: primitive/PrimitiveClassPartitionBinder: infers owner generic constructor through a source-owned array receiver
 - bind: primitive/PrimitiveClassPartitionBinder: forwarded receiver retains generic owner identity
+- bind: primitive/PrimitiveClassBinder: implicit this result retains the instance receiver and rejects static methods
 - bind: primitive/PrimitiveClassBinder: self arguments preserve declaration identity and order
 - bind: primitive/PrimitiveClassPartitionBinder: explicit static collisions preserve use range and canonical order
 - bind: primitive/PrimitiveClassPartitionBinder: missing static owner and alias imports reject actual metadata ranges
