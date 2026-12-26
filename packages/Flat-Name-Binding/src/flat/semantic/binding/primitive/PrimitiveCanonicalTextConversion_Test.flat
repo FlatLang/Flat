@@ -406,6 +406,26 @@ testable class {
         }
     }
 
+    async test `static calls widen fresh subtype elements before constructing canonical storage`() {
+        let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
+            defaultSource("probe", "Base", "class Base {}"),
+            defaultSource("probe", "Leaf", "class Leaf extends Base {}"),
+            defaultSource("probe", "Types", "class Types { public static make() => Leaf() }"),
+            defaultSource("probe", "Checker", "class Checker { public static check(Base? receiver, Base[] values, Int extra = -1) -> Int => 1 }"),
+            defaultSource("probe", "Main", "class Main { run() { let value = Checker.check(Types.make(), [Types.make()]); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let main = units.firstOrNull({ _.identity.name == "Main" })
+            let method = main.functionUnits().firstOrNull({ _.name == "run" })
+            let call = textCall(textLocal(method.statements().first).initializer)
+            let array = textCall(call.argumentValues()[1])
+            expect(array.semanticType.value()).toBe(call.target.parameterTypes()[1].value())
+            Object storage = array.argumentValues().first
+            Object item = ((BoundArrayExpression)storage).elementValues().first
+            expect(((BoundConversionExpression)item).conversion.conversionKind).toBe("reference-upcast")
+        }
+    }
+
     async test `structured implicit call contextualizes sibling elements in fresh canonical storage`() {
         let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
             defaultSource("probe", "SemanticType", "class SemanticType {}"),

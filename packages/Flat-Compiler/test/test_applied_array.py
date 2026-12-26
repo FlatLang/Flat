@@ -24,6 +24,41 @@ class Main {
 class AppliedArray(unittest.TestCase):
     check = test_structured_returns.StructuredReturns.check
 
+    def test_static_literal_upcast(self):
+        model = '''package probe
+class Base {}
+class Leaf extends Base {}
+class Other {}
+class Types {
+ public static intType() => Leaf()
+ public static doubleType() => Leaf()
+}
+class Checker {
+ public static check(Int target, Base? receiver, Base[] arguments, Int range, Other? hierarchy = null, Int extra = -1) -> Int => arguments.count
+ OVERLOAD
+}
+'''
+        main = '''package probe
+class Main {
+ public static main() {
+  SETUP
+  let checked = Checker.check(1, Types.doubleType(), [Types.intType()], 2, Other())
+  external js { console.log(#{checked}); }
+ }
+}
+'''
+        deps = dict(Model=model.replace('OVERLOAD', ''), Array=ARRAY)
+        fresh = main.replace('  SETUP', '')
+        self.check(fresh, deps, '1\n')
+        self.check(fresh.replace('Types.doubleType()', 'null'), deps, '1\n')
+        overload = ('public static check(Int target, Base? receiver, Leaf[] arguments, Int range, '
+                    'Other? hierarchy = null, Int extra = -1) -> Int => 7')
+        self.check(fresh, dict(Model=model.replace('OVERLOAD', overload), Array=ARRAY), '7\n')
+        stored = main.replace('[Types.intType()]', 'items').replace('SETUP', 'let items = [Types.intType()]')
+        self.check(stored, deps, error=('type.call-no-match', 5, 17, 72, 24, 44))
+        self.check(fresh.replace('[Types.intType()]', '[Other()]'), deps,
+                   error=('type.call-no-match', 5, 17, 76, 14, 38))
+
     def test_empty(self):
         self.check(MAIN, dict(Box=BOX, Array=ARRAY), '0\n')
 

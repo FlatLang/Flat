@@ -49,7 +49,7 @@ class Main {
 class AdapterContext(unittest.TestCase):
     def test_array_storage_scope(self):
         adapter = ADAPTER.read_text()
-        storage = adapter.split('static constructorStorage(', 1)[1].split(' {', 1)[0]
+        storage = adapter.split('static literalStorage(', 1)[1].split(' {', 1)[0]
         materialize = adapter.split('public static materializeArrayLiteral(', 1)[1].split(' {', 1)[0]
         body = adapter.split('var Bool rejected', 1)[1]
         guard = body.split('let contextualArray =', 1)[1].split('try {', 1)[0].splitlines()[-2]
@@ -60,7 +60,7 @@ class SemanticType {}
 class GenericInstanceSemanticType extends SemanticType {}''').split('class PrimitiveStringAdapter')[0]
         main = '''package probe
 class Main {
-    static constructorStorage(STORAGE {
+    static literalStorage(STORAGE {
         external js { console.log("storage"); }
         return argument
     }

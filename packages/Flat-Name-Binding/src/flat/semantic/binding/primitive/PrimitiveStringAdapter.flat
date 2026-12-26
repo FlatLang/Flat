@@ -297,9 +297,9 @@ class {
             [value], checked.argumentConversions())
     }
 
-    // Only positional constructor literals reach this path. Project their already
+    // Project fresh positional literals for constructors and static calls using already
     // bound elements, never an array reference or the syntax producing an effect.
-    static constructorStorage(BoundExpression argument, GenericInstanceSemanticType destination,
+    static literalStorage(BoundExpression argument, GenericInstanceSemanticType destination,
         TypeHierarchyComponent? hierarchy, PrimitiveResolvedDeclarationContext context) -> BoundExpression {
         if (!argument.class.isOfType(BoundArrayExpression.class) || !hierarchy ||
             !context.isArrayDeclaration(destination.declarationType.declarationIdentity) || destination.typeArguments().count != 1)
@@ -369,8 +369,8 @@ class {
                     try {
                         let destination = arrayStorageType(required)
                         var BoundExpression input = argument
-                        if (candidate.callableKind.value == "constructor")
-                            input = constructorStorage(argument, (GenericInstanceSemanticType)destination, hierarchy, scope)
+                        if (candidate.callableKind.value == "constructor" || candidate.callableKind.value == "static-method")
+                            input = literalStorage(argument, (GenericInstanceSemanticType)destination, hierarchy, scope)
                         adapted.add(materializeArrayLiteral(sourceArguments[index], input,
                             destination, callables, hierarchy, scope, enclosingReceiver))
                     } catch (Exception error) {
@@ -432,7 +432,8 @@ class {
                         let storage = (ArraySemanticType)original.semanticType
                         let collection = (GenericInstanceSemanticType)adapted[slot].semanticType
                         let element = collection.typeArguments().first
-                        if (candidate.callableKind.value == "constructor" && storage.elementType.kind() == "user-class" &&
+                        if ((candidate.callableKind.value == "constructor" || candidate.callableKind.value == "static-method") &&
+                            storage.elementType.kind() == "user-class" &&
                             element.kind() == "user-class" && storage.elementType.value() != element.value()) {
                             ranking[slot] = TypeConversions.classify(storage.elementType, element, hierarchy: hierarchy)
                         } else if (hierarchy && storage.elementType.kind() == "generic-instance" && element.kind() == "user-class" &&
