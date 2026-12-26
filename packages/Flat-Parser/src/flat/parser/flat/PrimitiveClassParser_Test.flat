@@ -4,6 +4,12 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    test `storage without callable syntax publishes neither declaration nor implementation`() {
+        let storage = PrimitiveInterfaceMethodSyntax("item", String[], "Int", storageProperty: true)
+        expect(storage.implementation() == null).toBe(true)
+        expect(storage.declaration() == null).toBe(true)
+    }
+
     async test `interface member failures retain the owned token offset`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:broken-member"), "one")
         let range = SourceRange(snapshot, 37, 38, Location(lineNumber: 1, column: 1), Location(lineNumber: 1, column: 2))
