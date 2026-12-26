@@ -17,13 +17,15 @@ testable class {
         for (source in sources) {
             let checked = FloatingLiteralTyping.contextualize(source, SemanticTypes.floatType(), range)
             expect(checked.valid).toBe(true)
-            let literal = BoundLiteralExpression(checked.literal.range, checked.literal.semanticType,
-                checked.literal.sourceValue, canonicalValue: checked.canonicalValue)
+            let typed = checked.literal
+            if (!typed) throw Exception("Expected a contextualized floating literal")
+            let literal = BoundLiteralExpression(typed.range, typed.semanticType,
+                typed.sourceValue, canonicalValue: checked.canonicalValue)
             let lowered = CollectionControlLoweringPass().lowerExpression(CoreLanguageLoweringPass().lowerExpression(literal))
             let emitted = Es6ExpressionOrchestrator().emit(lowered)
             expect(emitted.emitted).toBe(true)
             expect(emitted.code).toBe(checked.canonicalValue)
-            expect(emitted.code.contains("Math.fround")).toBe(false)
+            expect(emitted.requireCode().contains("Math.fround")).toBe(false)
             expect(literal.sourceValue).toBe(source)
             expect(literal.range).toBe(range)
             code += "{const actual=(" + emitted.code + "); const expected=Math.fround(" + source + ");" +

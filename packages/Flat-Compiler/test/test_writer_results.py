@@ -10,6 +10,43 @@ WRITER = PACKAGE.parent / 'Flat-ES6-Bound-Writer/src/flat/writer/es6/bound'
 
 
 class WriterResults(unittest.TestCase):
+    def test_floating_literal_payload(self):
+        from test_guard_write import GuardWrite
+
+        fixture = (WRITER / 'Es6FloatingLiteralExecution_Test.flat').read_text()
+        types = PACKAGE.parent / 'Flat-Type-System/src/flat/semantic/types'
+        result = (types / 'FloatingLiteralResult.flat').read_text().replace('package flat/semantic/types', 'package probe')
+        block = fixture.split('expect(checked.valid).toBe(true)\n', 1)[1].split('            let lowered', 1)[0]
+        model = '''package probe
+class Exception { public construct(String message) {} }
+class TypeDiagnostic {}
+class LiteralType { public construct(visible Int range, visible Int semanticType, visible String sourceValue) {} }
+class BoundLiteralExpression {
+    public construct(visible Int range, visible Int semanticType, visible String sourceValue, visible String? canonicalValue) {
+        external js { console.log(#{range}, #{semanticType}, #{sourceValue}, #{canonicalValue}); }
+    }
+}
+'''
+        main = '''package probe
+class Main {
+    public static bind(FloatingLiteralResult checked) {
+BLOCK
+    }
+    public static main() {
+        bind(FloatingLiteralResult(LiteralType(46, 32, "-0.000e5"), "-0"))
+        try { bind(FloatingLiteralResult(null, null, TypeDiagnostic())) }
+        catch (Exception error) { external js { console.log("missing"); } }
+    }
+}
+'''
+        extra = [('FloatingLiteralResult.flat', result)]
+        GuardWrite.check(self, main.replace('BLOCK', block), support=model, extra=extra,
+                         expected='46 32 -0.000e5 -0\nmissing\n')
+        unchecked = '            let literal = BoundLiteralExpression(checked.literal.range, 32, "-0")'
+        GuardWrite.check(self, main.replace('BLOCK', unchecked),
+                         ('binding.unresolved-member', "Unknown member 'range'", (4, 50, 4, 71), (18, 23)),
+                         support=model, extra=extra)
+
     def test_expression_result_reads(self):
         from test_guard_write import GuardWrite
 
@@ -54,6 +91,9 @@ BLOCK
         let location = {diagnostic}.range
         external js {{ console.log(#{{message.text}}, #{{location}}); }}'''
         check(self, main.replace('BLOCK', read), support=model, extra=extra, expected='unsupported 17\n')
+        floating = (WRITER / 'Es6FloatingLiteralExecution_Test.flat').read_text()
+        contains = next(line for line in floating.splitlines() if '.contains("Math.fround")' in line)
+        check(self, main.replace('BLOCK', contains), support=model, extra=extra, expected='false\n')
         for unchecked, error in [
             ('        expect(emitted.code.contains("instanceof ")).toBe(true)',
              ('type.call-no-match', "'contains'", (7, 16, 7, 28))),
