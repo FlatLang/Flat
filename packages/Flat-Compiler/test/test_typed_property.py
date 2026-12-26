@@ -27,7 +27,7 @@ class Main {
 
 
 class TypedProperty(unittest.TestCase):
-    def check(self, body, model=MODEL, error=None, span=None, *, string=None,
+    def check(self, body, model=MODEL, error=None, span=None, *, string=None, message=None,
               expected='get\nset\nget\ntrue true\n'):
         for reverse in (False, True):
             with self.subTest(body=body, model=model, reverse=reverse), tempfile.TemporaryDirectory() as tmp:
@@ -52,10 +52,12 @@ class TypedProperty(unittest.TestCase):
                 self.assertTrue(report['cleanupSettled'] and report['complete'], report)
                 record, = report['records']
                 self.assertEqual(record['code'], error)
+                self.assertEqual(report['diagnosticCount'], 1)
+                self.assertFalse(report['cancelled'])
+                if message is not None:
+                    self.assertEqual(record['message'], message)
                 if error == 'binding.read-only-property':
                     self.assertEqual(record['message'], "Cannot assign read-only property 'score'")
-                    self.assertEqual(report['diagnosticCount'], 1)
-                    self.assertFalse(report['cancelled'])
                 line, start, end, first, last = span
                 self.assertEqual(Path(record['source']).resolve(), (main if line == 5 else box).resolve())
                 self.assertEqual(record['range'], dict(startLine=line, startColumn=start, endLine=line,
@@ -73,6 +75,31 @@ class TypedProperty(unittest.TestCase):
                        (5, 9, 15 + len(wrong), 17, 20))
             storage = 'package probe\nclass Box { private var ' + modifier + 'Int score = 1 }'
             self.check(f'{owner}.score = 7', storage, 'binding.inaccessible-field', span)
+
+    def test_inherited_getter_only(self):
+        model = '''package probe
+class Base { visible Int score { get { return 3 } } }
+class Box extends Base {}'''
+        self.check('let n = b.score; external { console.log(#{n}); }', model, expected='3\n')
+        self.check('b.score = 7', model, 'binding.read-only-property', (5, 9, 16, 17, 20))
+
+    def test_setter_mismatch_is_not_read_only(self):
+        # The argument matches the getter result, not the setter input.
+        for name, modifier, owner in (('Box', 'visible', 'b'), ('Base', 'visible', 'b'),
+                                      ('Box', 'public var static', 'Box')):
+            model = '''package probe
+class NAME {
+    MODIFIER Int score {
+        get { return 3 }
+        set(Bool next) { external { console.log("set", #{next}); } }
+    }
+}
+'''.replace('NAME', name).replace('MODIFIER', modifier)
+            if name == 'Base':
+                model += 'class Box extends Base {}'
+            self.check(f'{owner}.score = true', model, expected='set true\n')
+            self.check(f'{owner}.score = 7', model, 'type.call-no-match', (5, 9, 19 + len(owner), 17, 22),
+                       message="No overload of 'score=' accepts the supplied receiver and arguments")
 
     def test_independent_types(self):
         self.check('let a = b.item; let x = Item(7); b.item = x; let c = b.item; '
