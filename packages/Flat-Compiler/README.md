@@ -162,6 +162,19 @@ incomplete. Missing output is never interpreted as empty diagnostics. A complete
 semantic batch is not an assertion that artifact publication subsequently succeeded;
 exit status and persistent-publication evidence are separate requirements.
 
+## Focused cancellation checks
+
+With `dist/es6/index.js` built and Node on `PATH`, run from `packages/Flat-Compiler/test`:
+
+```sh
+python3 -B -m unittest test_required_code.ProductionPhase.test_cancellation_phase_invalid
+python3 -B -m unittest test_required_code.ProductionPhase
+```
+
+The first checks the invalid-mode message. The class also checks valid modes
+and the nullable return diagnostic. Each compiles extracted driver methods in
+both file orders; this does not rebuild the production entrypoint.
+
 ## Focused infrastructure diagnosis
 
 The existing test executable accepts an explicit diagnostic selection:

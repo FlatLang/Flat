@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
+import test_guard_write
 from test_constructor_text import CLI, STRING, WRITER
 
 MAIN = '''package flat
@@ -154,9 +155,7 @@ class Main {
 
 
 class ProductionPhase(unittest.TestCase):
-    def test_cancellation_phase(self):
-        from test_guard_write import GuardWrite
-
+    def _phase_fixture(self):
         driver = (CLI.parents[2] / 'src/flat/compiler/CompilerProductionDriver.flat').read_text()
         start = driver.index('    public static reverseOrder(')
         end = driver.index('\n    }', driver.index('    static requireMode(', start))
@@ -209,11 +208,21 @@ class Main {
     }
 }
 '''
-        GuardWrite.check(self, main, support=support, extra=extra,
-                         expected='none false\nnone true\nread false\nread false\nread true\nstage false\nstage false\nstage true\n')
+        return main, support, extra
+
+    def test_cancellation_phase(self):
+        main, support, extra = self._phase_fixture()
+        test_guard_write.GuardWrite.check(self, main, support=support, extra=extra,
+                                          expected='none false\nnone true\nread false\nread false\nread true\nstage false\nstage false\nstage true\n')
+
+    def test_cancellation_phase_invalid(self):
+        main, support, extra = self._phase_fixture()
         invalid = main.replace('show("forward")', 'show("cancel-after-read-unknown")')
-        GuardWrite.check(self, invalid, support=support, extra=extra,
-                         thrown='Unknown production observation scenario')
+        test_guard_write.GuardWrite.check(self, invalid, support=support, extra=extra,
+                                          thrown='Unknown production observation scenario')
+
+    def test_cancellation_phase_required_return(self):
+        _, support, extra = self._phase_fixture()
         misuse = '''package probe
 import flat/compiler/CompilerProductionDriver
 class Main {
@@ -223,5 +232,5 @@ class Main {
     public static main() {}
 }
 '''
-        GuardWrite.check(self, misuse, ('type.return', "Method 'required' cannot return", (5, 16, 5, 64)),
-                         support=support, extra=extra)
+        test_guard_write.GuardWrite.check(self, misuse, ('type.return', "Method 'required' cannot return", (5, 16, 5, 64)),
+                                          support=support, extra=extra)
