@@ -1181,6 +1181,20 @@ testable class {
         }
     }
 
+    async test `named limit leaves trailing callback default on callee`() {
+        let sources = [defaultSource("probe", "Result", "class Result { public construct(visible Int x) {} }"),
+            defaultSource("probe", "Batch", "class Batch<E> { public construct(visible E item) {} public async apply<Out>(async fn(E x) -> Out, Int limit = -1, async after(Int count) = {}) -> Out { return fn(item); } }"),
+            defaultSource("probe", "Reader", "class Reader { public async read(Batch<Int> items, Int n) -> Result { return items.apply({ Result(n) }, limit: 2); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "read" })
+            let call = (BoundCallExpression)textReturn(method.statements().last).value
+            expect(call.argumentValues().count).toBe(2)
+            expect(call.semanticType.value()).toBe(method.returnType.value())
+        }
+    }
+
     async test `while guard proves each fresh generic cursor read`() {
         let sources = [defaultSource("probe", "Node", "class Node<E> { public construct(visible E data, visible Node<E>? next) {} }"),
             defaultSource("probe", "Reader", "class Reader<E> { public count(Node<E>? start) -> Int { var Node<E>? cur = start; var Int n = 0; while (cur != null) { let next = cur.next; n++; cur = next; } return n; } }")]

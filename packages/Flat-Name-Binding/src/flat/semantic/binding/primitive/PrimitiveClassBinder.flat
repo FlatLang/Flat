@@ -2787,8 +2787,16 @@ class {
                     }
                     let supplied = BoundExpression[]
                     var Bool liftedText = false
-                    let omitted = copyTarget != null || candidate.parameterNames().skip(value.argumentValues().count)
-                        .any((name) => !value.namedArgumentValues().any({ _.name == name }))
+                    // Leave a trailing callback default in its declaration scope
+                    // when the supplied inputs already form an ordered prefix.
+                    let suppliedEnd = positional + value.namedArgumentValues().count
+                    let trailing = callback && !copyTarget && !value.safeAccess &&
+                        suppliedEnd >= (named.count - candidate.optionalParameterCount) &&
+                        suppliedEnd < named.count && candidate.parameterTypes()[suppliedEnd].kind() == "function" &&
+                        value.namedArgumentValues().all((argument, index) => named[positional + index] == argument.name)
+                    let argumentEnd = trailing ? suppliedEnd : named.count
+                    let omitted = !trailing && (copyTarget != null || candidate.parameterNames().skip(value.argumentValues().count)
+                        .any((name) => !value.namedArgumentValues().any({ _.name == name })))
                     if (omitted && candidate.lazyParameters().isNotEmpty) continue
                     let retainedIdentity = SymbolIdentity(DeclarationIdentity(
                         SyntaxIslandIdentity(value.range.snapshot, "default-receiver", value.range.startTokenIndex),
@@ -2852,7 +2860,7 @@ class {
                     var Bool complete = true
                     var Bool reordered = false
                     var Int argumentIndex
-                    while (argumentIndex < candidate.parameterTypes().count) {
+                    while (argumentIndex < argumentEnd) {
                         var PrimitiveExpressionSyntax? argumentSyntax
                         if (argumentIndex < value.argumentValues().count) {
                             argumentSyntax = value.argumentValues()[argumentIndex]
@@ -2934,7 +2942,9 @@ class {
                             }
                             let invocation = BoundCallExpression(value.range, checked.semanticType, checked.target,
                                 copyTarget ? null : (omitted ? retained : adaptText(owner, candidateReceiverType)),
-                                supplied, checked.argumentConversions(), suppressAwait: value.suppressImplicitAwait)
+                                supplied, checked.argumentConversions(), suppressAwait: value.suppressImplicitAwait,
+                                receiverConversion: instance ? TypeConversions.classifyReceiver(candidateReceiverType,
+                                    checked.target.receiverType(), typeHierarchy) : null)
                             if (omitted) {
                                 statements.add(BoundReturnStatement(value.range, checked.semanticType, invocation,
                                     TypeConversions.classify(checked.semanticType, checked.semanticType)))
