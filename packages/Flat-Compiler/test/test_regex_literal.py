@@ -74,3 +74,32 @@ class RegexLiteral(unittest.TestCase):
         self.check(client=MAIN.replace('import lib/Pattern', ''),
                    error='binding.type-unresolved', span=(21, 27, 14, 20))
         self.check(owner=PATTERN.replace('String', 'Int'), error='type.call-no-match', span=(21, 27, 18, 24))
+
+    def test_unterminated(self):
+        self.check(client=MAIN.replace('b/;', 'b;'), error='invalid-expression-syntax', span=(21, 22, 18, 19))
+
+    def test_required_regex_result(self):
+        import test_structured_returns
+
+        parser = CLI.parents[3] / 'Flat-Parser/src/flat/parser/flat/PrimitiveExpressionParser.flat'
+        text = parser.read_text()
+        start = text.index('    parseRegex() ->')
+        method = text[start:text.index('\n    }', start) + 6]
+        # Keep the production signature and terminal path; reduce the scan to one success.
+        tail = method[method.rindex('\n        }') + len('\n        }'):]
+        source = '''package probe
+class Main {
+    public ''' + method.splitlines()[0].strip() + '''
+        let start = 0
+        if (true) return PrimitiveExpressionSyntax()
+''' + tail + '''
+    syntax(String message, Int index) { throw ParseFailure() }
+    syntaxFailure(String message, Int index) -> ParseFailure => ParseFailure()
+    public static main() {
+        let result = Main().parseRegex()
+        external js { console.log(#{result} != null); }
+    }
+}
+'''
+        model = 'package probe\nclass PrimitiveExpressionSyntax {}\nclass ParseFailure {}\n'
+        test_structured_returns.StructuredReturns.check(self, source, dict(Model=model), 'true\n')

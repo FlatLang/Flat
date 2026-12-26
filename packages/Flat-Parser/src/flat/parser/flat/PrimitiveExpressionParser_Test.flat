@@ -390,14 +390,31 @@ testable class {
         expect(regex.patternSource).toBe("a b")
         expect(regex.flagSource).toBe("")
         expect(regex.range.endTokenIndex).toBe(15)
+        let parser = PrimitiveExpressionParser()
+        // Each finite fixture supplies the original token slice, including regex trivia.
         let invalid = Lexer().lex("/[a/b]")
         invalid.emit("start")
-        var ParseFailure failure
-        try { PrimitiveExpressionParser().parse(invalid.consumeAll<Token>("data"), snapshot, 10) }
+        var ParseFailure? failure = null
+        try { parser.parse(invalid.consumeAll<Token>("data"), snapshot, 10) }
         catch (ParseFailure error) { failure = error }
-        expect(failure.diagnostic.code).toBe("invalid-expression-syntax")
-        expect(failure.diagnostic.range.startTokenIndex).toBe(10)
-        expect(failure.diagnostic.range.endTokenIndex).toBe(11)
+        let rejected = failure
+        if (rejected == null) throw Exception("Expected unterminated regex rejection")
+        expect(rejected.diagnostic.code).toBe("invalid-expression-syntax")
+        expect(rejected.diagnostic.message).toBe("Primitive expression syntax error at token 10: Unterminated regex literal")
+        let location = rejected.diagnostic.range
+        if (location == null) throw Exception("Missing opening delimiter range")
+        expect(location.startTokenIndex).toBe(10)
+        expect(location.endTokenIndex).toBe(11)
+        expect(location.start.column).toBe(1)
+        expect(location.end.column).toBe(2)
+        let next = Lexer().lex("/ok/i")
+        next.emit("start")
+        let recovered = parser.parse(next.consumeAll<Token>("data"), snapshot, 30)
+        let literal = (PrimitiveRegexSyntax)recovered
+        expect(literal.patternSource).toBe("ok")
+        expect(literal.flagSource).toBe("i")
+        expect(literal.range.startTokenIndex).toBe(30)
+        expect(literal.range.endTokenIndex).toBe(34)
     }
 
     async test `braced if initializer parses both branch values`() {
