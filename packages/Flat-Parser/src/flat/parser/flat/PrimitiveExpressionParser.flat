@@ -357,8 +357,7 @@ class {
             }
             pattern += token.value
         }
-        syntax("Unterminated regex literal", start)
-        return null
+        throw syntaxFailure("Unterminated regex literal", start)
     }
 
     // Parse the false arm recursively without consuming postfixes belonging to the whole chain.
@@ -975,8 +974,12 @@ class {
     }
 
     syntax(String message, Int tokenIndex) {
+        throw syntaxFailure(message, tokenIndex)
+    }
+
+    syntaxFailure(String message, Int tokenIndex) -> ParseFailure {
         let sourceIndex = tokenIndex + tokenIndexOffset
-        throw ParseFailure.atTokens("invalid-expression-syntax",
+        return ParseFailure.atTokens("invalid-expression-syntax",
             "Primitive expression syntax error at token #sourceIndex: #message",
             snapshot, tokens, tokenIndex, tokenIndexOffset, containingRange)
     }
