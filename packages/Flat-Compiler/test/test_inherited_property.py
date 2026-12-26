@@ -157,7 +157,8 @@ class Main {
     def test_real_take_iterator(self):
         packages = CLI.parents[3]
         stream = packages / 'Stream/src/flat/stream'
-        production = [packages / 'Flat-Core/src/flat/datastruct/list/Iterator.flat',
+        core = packages / 'Flat-Core/src/flat/datastruct/list'
+        production = [core / 'Iterator.flat', core / 'NoSuchElementException.flat',
                       stream / 'StreamIterator.flat', stream / 'TakeIterator.flat']
         source = '''package flat/stream
 import flat/datastruct/list
@@ -177,7 +178,9 @@ class Main {
 '''
         with tempfile.TemporaryDirectory() as tmp:
             main = Path(tmp) / 'Main.flat'
-            files = [main, *production]
+            base = Path(tmp) / 'Exception.flat'
+            base.write_text('package flat/exception\nclass Exception { public construct(String message) {} }\n')
+            files = [main, *production, base]
             fixed = source.replace('Source<T> implements Iterator<T>', 'Source implements Iterator<Int>').replace(
                 'visible T ', 'visible Int ').replace('Source<Int>', 'Source')
             for variant, error in [(source, None), (fixed, None),
