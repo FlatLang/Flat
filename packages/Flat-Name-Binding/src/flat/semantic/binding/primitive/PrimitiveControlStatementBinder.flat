@@ -112,6 +112,8 @@ class {
             if (previousStatement && !previousStatement.class.isOfType(PrimitiveIfSyntax.class))
                 scopeLocals = PrimitiveNullableLocalFlow.statementLocals(previousStatement, scopeLocals)
             previousStatement = statement
+            // Foreach acquires its collection once, before any loop effects.
+            let entryLocals = scopeLocals
             // A member store may run a getter or setter, but cannot replace a lexical let.
             if (statement.class.isOfType(PrimitiveMemberAssignmentSyntax.class))
                 scopeLocals = PrimitiveNullableLocalFlow.afterCall(scopeLocals)
@@ -336,7 +338,7 @@ class {
                 let collectionSource = value.collection
                 if (collectionSource != null) {
                     let collectionExpression = classExpression(
-                        collectionSource, receiver, fields, scopeLocals, callables
+                        collectionSource, receiver, fields, entryLocals, callables
                     )
                     if (collectionExpression.semanticType.kind() != "array") {
                         let acquired = protocolProperty(collectionExpression, "iterator", value.range, callables)
