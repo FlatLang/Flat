@@ -31,11 +31,11 @@ class<In, Out> extends StreamIterator<In, Out> {
                     break
                 }
                 // Empty streams have no output to consume their outer element.
-                if (pendingOuter) {
-                    iterator.stepNext
-                    pendingOuter = false
-                }
                 inner = null
+                if (pendingOuter) {
+                    pendingOuter = false
+                    iterator.stepNext
+                }
                 if (!iterator.hasNext) return false
                 inner = mapNext()
                 pendingOuter = true
@@ -49,13 +49,17 @@ class<In, Out> extends StreamIterator<In, Out> {
             if (!hasNext) throw NoSuchElementException()
             let Stream<Out>? active = inner
             if (active == null) throw NoSuchElementException()
+            // Either step may consume and then throw. Recheck the inner on retry,
+            // but retain it only once the corresponding outer step succeeds.
+            ready = false
             if (pendingOuter) {
-                iterator.stepNext
                 pendingOuter = false
+                inner = null
+                iterator.stepNext
+                inner = active
             }
             let Out value = active.iterator.stepNext
             _currentValue = value
-            ready = false
             return value
         }
     }
