@@ -17,10 +17,17 @@ class {
         let call = (BoundCallExpression)value
         let target = call.target
         if (!target.privateConstructor) return
-        let owner = target.ownerType.declarationIdentity
+        let declaringType = target.ownerType
+        if (!declaringType) throw Exception("Private constructor requires a declaring type")
+        let owner = declaringType.declarationIdentity
         let lexical = context?.lexicalType
-        if (lexical ? context.classIdentity(lexical).value == owner.value :
-            lexicalOwner && lexicalOwner.declarationIdentity.value == owner.value) return
+        if (let syntax = lexical) {
+            if (let scope = context) {
+                if (scope.classIdentity(syntax).value == owner.value) return
+            }
+        } else if (let fallback = lexicalOwner) {
+            if (fallback.declarationIdentity.value == owner.value) return
+        }
         let range = call.range
         throw PrimitiveContextBindingException(BindingDiagnostic("binding.private-constructor",
             "Constructor '#{target.name}' is private", SyntaxIslandIdentity(range.snapshot,
