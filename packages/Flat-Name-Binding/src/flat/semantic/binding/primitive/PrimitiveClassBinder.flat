@@ -680,7 +680,8 @@ class {
         }
         let target = view.kind() == "generic-instance" ? getter.instantiateReceiver((GenericInstanceSemanticType)view) : getter
         let checked = CallTypeChecker.check(target, present, SemanticType[], range, hierarchy)
-        if (!checked.valid) throw Exception(checked.diagnostic.message)
+        let diagnostic = checked.diagnostic
+        if (diagnostic) throw Exception(diagnostic.message)
         let result = guarded && checked.semanticType.kind() != "nullable" && checked.semanticType.kind() != "unit" ?
             NullableSemanticType(checked.semanticType) : checked.semanticType
         return BoundCallExpression(range, result, checked.target, child, BoundExpression[], checked.argumentConversions(),
