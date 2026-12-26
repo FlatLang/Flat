@@ -235,11 +235,11 @@ class {
         get {
             let value = Array<PackageSource>()
 
-            if (package.mainSource) {
-                value.add(package.mainSource)
+            if (let main = package.mainSource) {
+                value.add(main)
             }
-            if (package.testSource) {
-                value.add(package.testSource)
+            if (let test = package.testSource) {
+                value.add(test)
             }
 
             return value
@@ -461,8 +461,9 @@ class {
                 package.sources[_x.key] = _x.value
             })
 
-        let main = package.mainSource
-        if (main) {
+        let sourceMain = package.mainSource
+        if (sourceMain) {
+            let PackageSource main = sourceMain
             package.sources
                 .filter({ _.key != "main" })
                 .forEach({

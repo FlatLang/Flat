@@ -91,10 +91,73 @@ class Cache {
 '''}
         self.check_cases(program, support, [(hit, None)], expected='check\ntrace\nlookup 1\ncheck\nmiss\ntrue true\n')
 
+    def test_package_source_selection(self):
+        package = (AIRSHIP / 'src/flat/airship/Package.flat').read_text()
+        props = package[package.index('    visible PackageSource? mainSource'):package.index('    public construct')]
+        airship = (AIRSHIP / 'src/flat/airship/Airship.flat').read_text()
+        listing = airship[airship.index('    visible PackageSource[] sources {'):airship.index('    public static clearCache')]
+        support = {
+            'Package': 'package probe\nclass Package {\n    public construct(visible Store sources) {}\n' + props + '}',
+            'Airship': 'package probe\nclass Airship {\n    public construct(visible Package package) {}\n' + listing + '}',
+            'PackageSource': 'package probe\nclass PackageSource { public construct(visible Int id) {} }',
+            'String': 'package flat\nclass String { public construct(visible native String text) {} }',
+            'Array': '''package flat/datastruct/list
+class Array<E> {
+    public construct() { external { this.items = []; } }
+    public add(E item) { external { this.items.push(#{item}); } }
+}''',
+            'Store': '''package probe
+class Store {
+    public construct() { external { this.data = {}; } }
+    public containsKey(String key) -> Bool {
+        external { console.log("has", #{key.text}); return #{key.text} in this.data; }
+        return false
+    }
+    this[String key] -> PackageSource? {
+        get { external { console.log("get", #{key.text}); return this.data[#{key.text}] ?? null; } return null }
+        set(PackageSource value) { external { console.log("set", #{key.text}); this.data[#{key.text}] = #{value}; } }
+    }
+}''',
+        }
+        program = '''package probe
+class Main {
+    public static main() {
+        let p = Package(Store())
+        let a = p.mainSource
+        let b = p.defaultSource
+        BODY
+        let t = PackageSource(2)
+        let m = PackageSource(1)
+        p.testSource = t
+        let c = p.defaultSource
+        let cached = Airship(p)
+        let first = cached.sources
+        p.mainSource = m
+        let d = p.defaultSource
+        let both = cached.sources
+        external {
+            console.log(#{a} === null, #{b} === null, #{c} === #{t}, #{d} === #{m},
+                        #{first}.items.length === 1 && #{first}.items[0] === #{t},
+                        #{both}.items.length === 2 && #{both}.items[0] === #{m} && #{both}.items[1] === #{t});
+        }
+    }
+}'''
+        cases = [('', None)]
+        for name in ('mainSource', 'testSource'):
+            cases.append(('let x = p.' + name + '.id',
+                          ('binding.unresolved-member', "Unknown member 'id' on 'nullable:", 7, 32, 35, 40, 17)))
+            for rhs, end, last in [('null', 28, 37), ('Store()', 31, 39)]:
+                cases.append(('p.' + name + ' = ' + rhs,
+                              ('type.call-no-match', f"No overload of '{name}='", 7, end, 32, last, 9)))
+        self.check_cases(program, support, cases,
+                         expected=('get main\nhas main\nhas test\nset test\nhas main\nhas test\nget test\n'
+                                   'get main\nget test\nset main\nhas main\nget main\nget main\nget test\n'
+                                   'true true true true true true\n'))
+
     def test_package_manifest_inputs(self):
         source = (AIRSHIP / 'src/flat/airship/Package.flat').read_text()
         # Exclude unrelated convenience accessors; keep the constructor and readers together.
-        source = (source[:source.index('    visible PackageSource mainSource')]
+        source = (source[:source.index('    visible PackageSource? mainSource')]
                   + source[source.index('    public construct'):])
         support = {
             'Package': source.replace('data class {', 'data class Package {').replace(

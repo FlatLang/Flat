@@ -423,8 +423,8 @@ class {
         validateFlatCompilerTarget()
         let args = String[]
         let sourceLocations = String[]
-        if (airship.package.mainSource) {
-            sourceLocations.add(airship.packageLocation.normalizedLocation + "/" + airship.package.mainSource.source)
+        if (let main = airship.package.mainSource) {
+            sourceLocations.add(airship.packageLocation.normalizedLocation + "/" + main.source)
         }
         let selectedLocation = airship.packageLocation.normalizedLocation + "/" + source.source
         if (!sourceLocations.contains(selectedLocation)) sourceLocations.add(selectedLocation)

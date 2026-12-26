@@ -14,8 +14,14 @@ data class {
     visible HashMap<String, Object> scripts
     visible HashMap<String, PackageSource> sources
 
-    visible PackageSource mainSource <=> sources["main"]
-    visible PackageSource testSource <=> sources["test"]
+    visible PackageSource? mainSource {
+        get { return sources["main"] }
+        set(PackageSource value) { sources["main"] = value }
+    }
+    visible PackageSource? testSource {
+        get { return sources["test"] }
+        set(PackageSource value) { sources["test"] = value }
+    }
     visible PackageSource? defaultSource {
         get {
             if (sources.containsKey("main")) return mainSource
