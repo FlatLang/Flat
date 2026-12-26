@@ -32,6 +32,21 @@ testable class {
         }
     }
 
+    async test `known callback inputs materialize canonical literals at the argument range`() {
+        let sources = [defaultSource("flat", "String", "class String { public construct(native String text) {} }"),
+            defaultSource("flat", "Reader", "class Reader { public report(fail(String message, Int position) -> Int) -> Int { return fail(\"bad\", 3); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            Object statement = reader.functionUnits().firstOrNull({ _.name == "report" }).statements().first
+            let returned = (BoundReturnStatement)statement
+            let invocation = (BoundFunctionInvocationExpression)returned.value
+            let inputs = invocation.argumentValues()
+            expect(inputs.first.semanticType.value()).toBe(units.firstOrNull({ _.identity.name == "String" }).semanticType.value())
+            expect(inputs.first.range.endTokenIndex).toBe(inputs.first.range.startTokenIndex + 1)
+            expect(inputs.last.semanticType.value()).toBe(SemanticTypes.intType().value())
+        }
+    }
     async test `cascade awaits argument effects and preserves the receiver promise`() {
         let item = defaultSource("probe", "Item", "class Item { public save(Int n) {} public async work(Int n, Int offset = 0) -> Int => n }")
         let main = defaultSource("probe", "Main", "class Main { public async value() -> Int { return 7 } public async run() { Item():save(value()); Item():work(n: 1)$; } }")
