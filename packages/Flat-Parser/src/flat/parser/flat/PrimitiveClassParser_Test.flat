@@ -528,6 +528,20 @@ testable class {
         }
     }
 
+    async test `visible block reads retain visibility without publishing mutable accessors`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:block-visibility"), "one")
+        let stream = Lexer().lex("class Cursor<E> { visible E stepNext { get { return item; } } var Int value { get { return 1; } set { hidden = value; } } }")
+        stream.emit("start")
+        let methods = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot).methodValues()
+        expect(methods.count).toBe(3)
+        expect(methods.first.name).toBe("stepNext")
+        expect(methods.first.propertyGetter).toBe(true)
+        expect(methods.first.staticMethod).toBe(false)
+        expect(methods.first.publicMethod).toBe(true)
+        expect(methods[1].publicMethod).toBe(false)
+        expect(methods.last.publicMethod).toBe(false)
+    }
+
     async test `static block getter retains static dispatch and body`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:getter"), "one")
         let stream = Lexer().lex("class Clock { visible static Long ticks { get { return 1; } } }")

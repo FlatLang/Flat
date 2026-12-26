@@ -886,6 +886,22 @@ class Main { public static main() {
 '''
         self.check(source, model, output='true false 1 0\n')
 
+    def test_visible_block_trait_read(self):
+        model = 'package probe\ntrait Cursor<E> { visible E stepNext }\n'
+        source = '''package probe
+class Steps<E> implements Cursor<E> { public construct(visible E item) {} visible E stepNext { get { return item; } } }
+class Main { public static main() {
+    Cursor<Int> cursor = Steps<Int>(42)
+    let Int value = cursor.stepNext
+    external { console.log(#{value}); }
+} }
+'''
+        hidden = source.replace('visible E stepNext { get { return item; } }',
+                                'var E stepNext { get { return item; } set { item = value; } }')
+        self.check(hidden, model, 'type.interface-visibility', (1, len(hidden.splitlines()[1]) + 1, 2, 41),
+                   line=2, message="Missing visible property 'stepNext'")
+        self.check(source, model, output='42\n')
+
     def test_applied_observation(self):
         contract = PAIR + '''trait Cursor<E> {
     visible E stepNext

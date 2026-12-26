@@ -1243,7 +1243,7 @@ class {
             require("}")
             methods.add(PrimitiveFunctionSyntax(range(start, index), name,
                 PrimitiveFunctionParameterSyntax[], returnType, getter, staticMethod: staticGetter,
-                lazyProperty: lazyGetter, propertyGetter: true))
+                lazyProperty: lazyGetter, propertyGetter: true, publicMethod: true))
         }
     }
 
