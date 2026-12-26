@@ -95,8 +95,14 @@ BLOCK        return read.statements().first
                       support=FIXTURE)
 
     def test_mixed_array_fixture(self):
+        self.check_mixed_fixture('implicit mixed array retains the supplied prefix before interior defaults')
+
+    def test_mixed_nullable_text_fixture(self):
+        self.check_mixed_fixture('mixed named source text constructs storage before retaining nullable input')
+
+    def check_mixed_fixture(self, title):
         source = PARTITION.with_name('PrimitiveCanonicalTextConversion_Test.flat').read_text()
-        fixture = source.split('`implicit mixed array retains the supplied prefix before interior defaults`', 1)[1]
+        fixture = source.split(f'`{title}`', 1)[1]
         block = fixture.split('.typeUnits()\n', 1)[1].split('            Object initializer', 1)[0]
         main = '''package probe
 class Main {

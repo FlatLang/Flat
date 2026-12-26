@@ -214,7 +214,9 @@ testable class {
         for (index in 0..2) {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
             let writer = units.firstOrNull({ _.identity.name == "Writer" })
+            if (!writer) throw Exception("Missing Writer")
             let method = writer.functionUnits().firstOrNull({ _.name == "run" })
+            if (!method) throw Exception("Missing Writer.run")
             Object initializer = textLocal(method.statements().first).initializer
             let inputs = ((BoundFunctionInvocationExpression)initializer).argumentValues()
             expect(inputs.count).toBe(3)
