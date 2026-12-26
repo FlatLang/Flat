@@ -49,27 +49,25 @@ class Stack<E> {
         return copy
     }
 
-    public peek(var Int offset = 0) -> E {
-        if (!top) return null
-
+    public peek(var Int offset = 0) -> E => null {
         var current = top
-        while (current && offset-- > 0) {
-            current = current.next
+        while (current != null) {
+            let item = current
+            if (offset-- <= 0) return item.data
+            current = item.next
         }
-
-        return current?.data
+        return null
     }
 
     public copy() => Stack<E>(toArray())
 
     public toArray() -> E[] {
-        let array = Array<E>(count)
+        let array = Array<E>(0, count)
         var current = top
-
         while (current != null) {
-            array.unshift(current.data)
-
-            current = current.next
+            let item = current
+            array.unshift(item.data)
+            current = item.next
         }
 
         return array
