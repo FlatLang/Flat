@@ -120,6 +120,11 @@ jobs:
           LOGGING_DEFAULT_LOGGING_LEVEL: INFO
         run: python3 -IB packages/Airship/test/dependency_paths.py -v
 
+      - name: Test optional PackageSource lookups with the Flat compiler
+        env:
+          LOGGING_DEFAULT_LOGGING_LEVEL: INFO
+        run: python3 -IB packages/Airship/test/package_source_inputs.py -v
+
       - name: Test offline toolchain with production artifacts
         run: FLAT_LOCAL_WORKSPACE="${GITHUB_WORKSPACE:?}" python3 -IB -m unittest discover -s tools -p test_offline_toolchain.py -v
 

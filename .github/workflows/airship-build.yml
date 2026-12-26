@@ -91,6 +91,10 @@ jobs:
         if: matrix.target == 'es6'
         run: node packages/Airship/test/script_argv.cjs
 
+      - name: Test PackageSource JSON handling
+        if: matrix.target == 'es6'
+        run: node packages/Airship/test/package_source_json.cjs
+
       - name: Run Airship Tests
         run: |
           node packages/Airship/dist/airship.js --use-links -f packages/Airship run test -t ${{ matrix.target }}
