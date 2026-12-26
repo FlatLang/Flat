@@ -7945,6 +7945,19 @@ testable class {
         expect(failure.diagnostic.range.startTokenIndex).toBe(syntax.methodValues().first.range.startTokenIndex)
     }
 
+    async test `concrete generic observations retain explicit absence after substitution`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:concrete-observation"), "one")
+        let stream = Lexer().lex("class Walk<K> { visible var K item\nvisible K current { get { if (true) return item; return null; } }\nvisible K stepNext => item\npublic observe(Walk<Int> cursor) => cursor.current\npublic advance(Walk<Int> cursor) => cursor.stepNext }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let context = PrimitiveSourceBindingContext("probe", snapshot, [syntax])
+        let methods = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first.functionUnits()
+        let observed = methods.firstOrNull({ _.name == "observe" }).returnType
+        let advanced = methods.firstOrNull({ _.name == "advance" }).returnType
+        expect(advanced.kind()).toBe("primitive")
+        expect(observed.value()).toBe(NullableSemanticType(advanced).value())
+    }
+
     async test `trait null observations lift applied results but not required advancement`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:observations"), "one")
         let traitStream = Lexer().lex("trait Cursor<E> { visible E stepNext visible E current => null }")

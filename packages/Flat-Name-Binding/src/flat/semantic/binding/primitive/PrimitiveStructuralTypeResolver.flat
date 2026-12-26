@@ -140,6 +140,11 @@ class {
         return false
     }
 
+    // A concrete getter may implement an optional observation with a block
+    // rather than an arrow default. Keep its open parameter until application.
+    public hasOwnerNullResult(PrimitiveFunctionSyntax method) -> Bool =>
+        hasNullFallback(method) || (method.propertyGetter && !method.staticMethod && hasNullReturn(method.statements()))
+
     public hasNullFallback(PrimitiveFunctionSyntax method) -> Bool {
         return method.statements().any((statement) =>
             statement.class.isOfType(PrimitiveReturnSyntax.class) &&

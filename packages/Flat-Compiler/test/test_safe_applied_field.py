@@ -1037,3 +1037,34 @@ class Main { public static main() {
         # The bare self parameter must also reject the original erased argument.
         raw = source.replace('Bag<T> other', 'Bag other').replace('let element', 'Object element')
         self.check(raw, model, 'type.call-no-match', line=7, span=(16, 21, 43, 44))
+
+    def test_concrete_set_iterator(self):
+        packages = Path(__file__).resolve().parents[2]
+        data = packages / 'Datastruct/src/flat/datastruct/HashSet.flat'
+        core = packages / 'Flat-Core/src/flat/datastruct/list/Iterator.flat'
+        model = core.read_text().replace('package flat/datastruct/list', 'package probe').replace(
+            'trait<E>', 'trait Iterator<E>') + '\nclass NoSuchElementException {}\n'
+        # Keep the actual nested cursor and supply a deterministic sparse layout.
+        source = '''package probe
+class HashSet<T> {
+    public construct(private T[][] buckets, visible Int count) {}
+    visible HashSetIterator<T> iterator => HashSetIterator(this)
+'''
+        text = data.read_text()
+        source += text[text.index('    class HashSetIterator'):]
+        source += '''class Main { public static main() {
+    let set = HashSet<Int>([Int[], [0, 2], Int[], [3]], 3)
+    let cursor = set.iterator
+    let before = cursor.current
+    let first = cursor.next
+    let Int zero = cursor.stepNext
+    let second = cursor.stepNext
+    let last = cursor.stepNext
+    let prev = cursor.previous
+    let after = cursor.next
+    external { console.log(#{before}, #{first}, #{zero}, #{second}, #{last}, #{prev}, #{after}); }
+} }
+'''
+        self.check(source, model, output='null 0 0 2 3 2 null\n')
+        self.check(source.replace('let before', 'let Int before'), model,
+                   'binding.local-initializer-type', line=77, span=(5, 36, 372, 379))

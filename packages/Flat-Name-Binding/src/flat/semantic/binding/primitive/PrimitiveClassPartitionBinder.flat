@@ -1891,7 +1891,7 @@ class {
                 staticGetter: method.staticMethod && method.propertyGetter,
                 lazySlots: method.parameterValues().map({ _.lazyParameter }),
                 ownerNullFallback: returnType.kind() == "generic-parameter" &&
-                    classGeneric.any({ _.value() == returnType.value() }) && resultResolver.hasNullFallback(method)
+                    classGeneric.any({ _.value() == returnType.value() }) && resultResolver.hasOwnerNullResult(method)
                 ))
                 ordinal++
             }
