@@ -577,6 +577,49 @@ testable class {
         expect(falses.current).toBe(false)
     }
 
+    test `unique retries an equal input after a consuming peek fails`() {
+        let values = [1, 1, 2, 2, 3, 3]
+        let seen = Int[]
+        let delivered = Int[]
+        let iter = values.stream().peek({
+            seen.add(_x)
+            if (seen.count == 3) throw Exception("peek")
+        }).unique().iterator
+        expect(iter.next).toBe(1)
+        expect(seen.count).toBe(0)
+        delivered.add(iter.stepNext)
+        expect(iter.hasNext).toBe(true)
+        expect(iter.next).toBe(2)
+        expect(iter.next).toBe(2)
+        expect(seen).toBe([1, 1])
+        var Bool failed = false
+        try { iter.stepNext }
+        catch (Exception error) { failed = true }
+        expect(failed).toBe(true)
+        expect(iter.current).toBe(1)
+        expect(iter.next).toBe(2)
+        expect(seen).toBe([1, 1, 2])
+        delivered.add(iter.stepNext)
+        delivered.add(iter.stepNext)
+        expect(delivered).toBe([1, 2, 3])
+        var Int exhausted = 0
+        try { iter.stepNext }
+        catch (NoSuchElementException error) { exhausted++ }
+        try { iter.stepNext }
+        catch (NoSuchElementException error) { exhausted++ }
+        expect(exhausted).toBe(2)
+        expect(iter.next).toBe(null)
+        expect(iter.current).toBe(3)
+        expect(seen).toBe(values)
+    }
+
+    test `unique retains zero and false across intervening values`() {
+        let numbers = [0, 0, 1, 0, 1]
+        let flags = [false, false, true, false, true]
+        expect(numbers.stream().unique().toArray()).toBe([0, 1])
+        expect(flags.stream().unique().toArray()).toBe([false, true])
+    }
+
     test `unique probes reserve one unseen value without stepping it`() {
         let values = [0, 0, 2, 2]
         let source = values.iterator
