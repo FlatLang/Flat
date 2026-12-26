@@ -4333,10 +4333,12 @@ class {
                 candidate.callableKind.value == "constructor" && candidate.name == value.name &&
                 supplied.count <= candidate.parameterTypes().count &&
                 supplied.count >= candidate.parameterTypes().count - candidate.optionalParameterCount)
-            // Only positional constructors consume incoming proofs in source
-            // order. Other calls retain their existing contextual/lazy policy.
             let orderedConstructor = constructorCall && possibleInstanceCandidates.isEmpty && contextualStaticCandidates.isEmpty
-            var LocalBinding[] operandLocals = orderedConstructor ? receiverLocals : locals
+            // A later operand cannot invalidate an earlier eager read. Keep the
+            // conservative snapshot for deferred and competing call shapes.
+            let orderedStatic = !constructorCall && possibleInstanceCandidates.isEmpty && alternatives.count == 1 &&
+                contextualStaticCandidates.count == 1 && contextualStaticCandidates.first.lazyParameters().isEmpty
+            var LocalBinding[] operandLocals = orderedConstructor || orderedStatic ? receiverLocals : locals
             var Int suppliedIndex
             for (argument in supplied) {
                 var SemanticType? nested = null
@@ -4395,8 +4397,6 @@ class {
                             rejected.diagnostic.message + ": " + failure.name, failure.workIdentity,
                             argument.range, failure.candidateValues))
                     }
-                    if (orderedConstructor && !PrimitiveNullableLocalFlow.checkedStable(boundArgument))
-                        operandLocals = PrimitiveNullableLocalFlow.afterCall(operandLocals)
                     if (possibleInstanceCandidates.isEmpty && contextualStaticCandidates.count == 1 &&
                         suppliedIndex < contextualStaticCandidates.first.parameterTypes().count) {
                         let staticRequiredType = contextualStaticCandidates.first.parameterTypes()[suppliedIndex]
@@ -4410,6 +4410,8 @@ class {
                                 staticRequiredType, declarationContext, constructors, typeHierarchy)
                         }
                     }
+                    if ((orderedConstructor || orderedStatic) && !PrimitiveNullableLocalFlow.checkedStable(boundArgument))
+                        operandLocals = PrimitiveNullableLocalFlow.afterCall(operandLocals)
                     arguments.add(boundArgument)
                 }
                 suppliedIndex++

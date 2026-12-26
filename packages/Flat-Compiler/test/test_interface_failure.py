@@ -76,6 +76,63 @@ class InterfaceFailure(unittest.TestCase):
                             static=site == 'implementationRange')
         self.replay(self.calls[-1], "Ambiguous interface slot for 'slot'\n", static=True, site='null')
 
+    def test_inherited_read_diagnostics(self):
+        source = BINDER.read_text()
+        start = source.index('    public static memberFailure(')
+        helper = source[start:source.index('\n    }', start) + 6]
+        body = source.split('    inheritedRead(', 1)[1].split('\n    }', 1)[0]
+        calls = re.findall(r'throw memberFailure\(access, .*', body)
+        self.assertEqual(len(calls), 2)
+        model = MODEL + '''class PrimitiveMemberAccessSyntax { public construct(visible SourceRange range) {} }
+'''
+        integer = ('Int.flat', '''package flat/primitive/number
+class Int {
+    public static toString(Int value) -> String {
+        native var String raw
+        external js { #{raw} = "" + #{value}; }
+        return String(raw)
+    }
+}
+''')
+        main = '''package probe
+class Main {
+HELPER
+    inheritedRead(String name, SourceRange range, PrimitiveMemberAccessSyntax? access = null) -> Member? => null {
+        if (!access) return null
+        THROW
+    }
+    public static main() {
+        let site = PrimitiveMemberAccessSyntax(SourceRange(23, 17))
+        let reader = Main()
+        reader.inheritedRead("slot", SourceRange(11, 9), null)
+        try { reader.inheritedRead("slot", SourceRange(11, 9), site) } catch (Exception e) {}
+    }
+}
+'''.replace('HELPER', helper)
+        for call, message in zip(calls, ["binding.inaccessible-field Field 'slot' is not visible at 9",
+                                         "binding.inaccessible-member Getter 'slot' is not visible"]):
+            with self.subTest(call=call):
+                self.check(main.replace('THROW', call), support=model, extra=[('String.flat', STRING), PLUS, integer],
+                           expected=message + ' 23 member-access 17 17\ncontext\n')
+
+    def test_inherited_read_requires_current_proof(self):
+        main = '''package probe
+class Main {
+    static fail(Int n, Member access, String message) -> Exception => Exception(message)
+    effect() -> Int => 1
+    run(Member? access, String name) {
+        GUARD
+        throw fail(ARG, access, "Getter '#name' is not visible")
+    }
+    public static main() {}
+}
+'''
+        for guard, arg in [('', '1'), ('if (!access) return', 'effect()')]:
+            with self.subTest(arg=arg):
+                self.check(main.replace('GUARD', guard).replace('ARG', arg),
+                           ('type.call-no-match', "No overload of 'fail'", (7, 15, 7, 62 + len(arg))),
+                           support=MODEL, extra=[('String.flat', STRING), PLUS])
+
     def test_required_inputs(self):
         for args, end in [('raw, member.name, range', 61), ('name, raw, range', 54), ('name, name, member', 56)]:
             with self.subTest(args=args):

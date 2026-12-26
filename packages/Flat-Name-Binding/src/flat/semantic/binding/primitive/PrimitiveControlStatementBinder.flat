@@ -2019,7 +2019,7 @@ class {
                 !callables.any((candidate) => candidate.name == value.name &&
                     candidate.callableKind.value == "constructor") &&
                 instanceCandidates(receiver.semanticType, value.name, callables).isEmpty) {
-                return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
+                return currentExpressions.bindScopedExpression(syntax, receiver, fields, incomingLocals, callables,
                     currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
             }
             if (!receiver && currentTypeResolver && !locals.any({ _.name == value.name }) &&

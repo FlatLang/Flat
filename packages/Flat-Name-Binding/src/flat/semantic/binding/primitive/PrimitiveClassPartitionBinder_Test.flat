@@ -8807,6 +8807,16 @@ testable class {
         }
     }
 
+    async test `lexical static reads guarded parameter before later call effects`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-order"), "one")
+        let stream = Lexer().lex("class Box { static take(Box item, Int n) -> Int { return n; } " +
+            "next() -> Int { return 42; } public run(Box? item) -> Int { if (!item) return 0; return take(item, next()); } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, [syntax])]).typeUnits()
+        expect(units.first.functionUnits().any({ _.name == "run" })).toBe(true)
+    }
+
     async test `simple interpolation argument retains guard proof until call`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:guard-text"), "one")
         let stream = Lexer().lex("class Box { public render(String label, Box other) -> Int { return 42; } " +
