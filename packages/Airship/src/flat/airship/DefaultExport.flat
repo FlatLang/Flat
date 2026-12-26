@@ -24,8 +24,11 @@ data class {
             var Bool staticImport = false
 
             if (map.containsKey("static")) {
-                let staticValue = (Bool)map["static"]
-                staticImport = (Bool)staticValue
+                let staticValue = map["static"]
+                if (staticValue != null) {
+                    let flag = (Bool)staticValue
+                    staticImport = flag
+                }
             }
 
             this(location, staticImport)

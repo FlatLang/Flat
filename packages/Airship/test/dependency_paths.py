@@ -52,22 +52,23 @@ class DependencyPaths(unittest.TestCase):
         hit = source.split('cliArgs.useLinksArg.enabled}"', 1)[1].split('        } else {', 1)[0]
         program = '''package probe
 class Main {
-    public static read(Cache packageCache) -> Int {
+    public static read(Cache packageCache) -> Payload? {
         let cacheKey = 1
         let flatJsonFile = Manifest()
         let log = Logger()
-        var Int package
+        var Payload? package
 BODY
         } else {
             external { console.log("miss"); }
-            package = 0
+            package = null
         }
         return package
     }
     public static main() {
-        let hit = read(Cache(Airship(42)))
+        let original = Payload()
+        let hit = read(Cache(Airship(original)))
         let miss = read(Cache(null))
-        external { console.log(#{hit}, #{miss}); }
+        external { console.log(#{hit} === #{original}, #{miss} === null); }
     }
 }
 '''
@@ -75,7 +76,8 @@ BODY
 class Exception { public construct(String message) {} }
 class Manifest { visible String normalizedLocation => "local" }
 class Logger { public trace(String message) { external { console.log("trace"); } } }
-class Airship { public construct(visible Int package) {} }
+class Payload {}
+class Airship { public construct(visible Payload package) {} }
 class Cache {
     public construct(visible Airship? entry) {}
     public containsKey(Int key) -> Bool { external { console.log("check"); } return entry != null }
@@ -87,7 +89,73 @@ class Cache {
     }
 }
 '''}
-        self.check_cases(program, support, [(hit, None)], expected='check\ntrace\nlookup 1\ncheck\nmiss\n42 0\n')
+        self.check_cases(program, support, [(hit, None)], expected='check\ntrace\nlookup 1\ncheck\nmiss\ntrue true\n')
+
+    def test_default_export_nullable_flag(self):
+        source = (AIRSHIP / 'src/flat/airship/DefaultExport.flat').read_text()
+        # Keep both delegating constructors intact. Observe the terminal store.
+        source = source.replace('data class {', 'data class DefaultExport {').replace(
+            '    ) {}', '    ) { external { console.log("delegate"); } }', 1)
+        support = {
+            'DefaultExport': source,
+            'Object': 'package flat\nclass Object {}',
+            'Bool': 'package flat/primitive\nclass Bool extends Object { public construct(public Bool value) {} }',
+            'Exception': '''package flat/airship
+class Exception { public construct(String message) { external { throw Error("invalid export"); } } }
+''',
+            'String': '''package flat
+class String extends Object {
+    public construct(visible native String text) {}
+    public equals(String other) -> Bool { external { return #{text} === #{other.text}; } return false }
+}
+''',
+            'HashMap': '''package flat/datastruct
+class HashMap<K, V> extends Object {
+    public construct(visible String path, visible Object? item, visible Bool present, visible Bool located = true) {}
+    public containsKey(String key) -> Bool { return key == "location" ? located : present }
+    this[String key] -> Object? {
+        get {
+            external { console.log(#{key.text}); }
+            if (key == "location") return path
+            return item
+        }
+    }
+}
+''',
+        }
+        program = '''package probe
+import flat/airship/DefaultExport
+import flat/datastruct/HashMap
+class Main {
+    public static show(DefaultExport x) {
+        let flag = x.staticImport
+        let location = x.location
+        external { console.log(#{location.text}, #{flag}); }
+    }
+    public static via(Object value) -> DefaultExport => DefaultExport(value)
+    public static wrong() -> Bool { external { return process.argv[2] === "wrong"; } return false }
+    public static missing() -> Bool { external { return process.argv[2] === "missing"; } return false }
+    public static main() {
+        let String plain = "plain"
+        if (wrong()) show(via(HashMap<String, Object>("wrong", plain, true)))
+        if (missing()) show(via(HashMap<String, Object>("missing", null, false, false)))
+        show(DefaultExport(HashMap<String, Object>("absent", null, false)))
+        show(via(HashMap<String, Object>("false", Bool(false), true)))
+        show(via(HashMap<String, Object>("true", Bool(true), true)))
+        show(via(HashMap<String, Object>("sentinel", null, true)))
+        show(via(plain))
+        show(DefaultExport("direct", true))
+    }
+}
+'''
+        self.check_cases(program, support, [('', None)],
+                         expected=('location\ndelegate\nabsent false\n'
+                                   'location\nstatic\ndelegate\nfalse false\n'
+                                   'location\nstatic\ndelegate\ntrue true\n'
+                                   'location\nstatic\ndelegate\nsentinel false\n'
+                                   'delegate\nplain false\ndelegate\ndirect true\n'),
+                         failures=[('wrong', 'location\nstatic\n', 'Invalid checked reference cast'),
+                                   ('missing', '', 'invalid export')])
 
     def test_map_result(self):
         actual = next(line.strip() for line in SERVICE.read_text().splitlines() if 'return paths.map' in line)
