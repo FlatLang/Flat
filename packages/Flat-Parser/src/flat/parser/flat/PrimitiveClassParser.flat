@@ -409,14 +409,16 @@ class {
             }
             if (tokens[index].value == "visible" || tokens[index].value == "var") {
                 let staticGetter = index + 1 < tokens.count && tokens[index + 1].value == "static"
-                let modifierEnd = index + (staticGetter ? 2 : 1)
-                let lazyGetter = tokens[index].value == "visible" && lazyHeaderAt(modifierEnd)
+                let visibleVar = tokens[index].value == "visible" && index + 1 < tokens.count && tokens[index + 1].value == "var"
+                let modifierEnd = index + (staticGetter || visibleVar ? 2 : 1)
+                let lazyGetter = !visibleVar && tokens[index].value == "visible" && lazyHeaderAt(modifierEnd)
                 let typeStart = modifierEnd + (lazyGetter ? 1 : 0)
                 let nameIndex = fieldTypeEnd(typeStart)
                 if (nameIndex > typeStart && nameIndex + 2 < tokens.count &&
                     tokens[nameIndex].type == Token.Type.IDENTIFIER &&
                     tokens[nameIndex + 1].value == "{" && (lazyGetter || tokens[nameIndex + 2].value == "get")) {
-                    parseBlockProperty(typeStart, nameIndex, methods, staticGetter, lazyGetter, visibleField)
+                    parseBlockProperty(typeStart, nameIndex, methods, staticGetter, lazyGetter,
+                        visibleField || tokens[index].value == "visible", visibleVar || tokens[index].value == "var")
                     visibleField = false
                     fieldModifierStart = -1
                     continue
@@ -1217,9 +1219,9 @@ class {
         index = end
     }
 
-    parseBlockProperty(Int typeStart, Int nameIndex, PrimitiveFunctionSyntax[] methods, Bool staticGetter, Bool lazyGetter, Bool publicProperty) {
+    parseBlockProperty(Int typeStart, Int nameIndex, PrimitiveFunctionSyntax[] methods,
+        Bool staticGetter, Bool lazyGetter, Bool publicProperty, Bool writable) {
         let start = index
-        let writable = tokens[index].value == "var"
         index = typeStart
         let returnType = PrimitiveFunctionParser().parseTypeTokens(
             tokens.skip(index).take(nameIndex - index), snapshot, tokenIndexOffset + index
@@ -1230,13 +1232,13 @@ class {
         require("get")
         let getter = parseScopedBody()
         let getterEnd = index
-        let typedSetter = !writable && !staticGetter && !lazyGetter &&
-            index < tokens.count && tokens[index].value == "set"
-        if (writable || typedSetter) {
+        // Visible instance properties without var require an explicit input. Mutable
+        // properties may instead use the implicit value parameter, even when static.
+        if (writable || (!staticGetter && !lazyGetter && index < tokens.count && tokens[index].value == "set")) {
             let setterStart = index
             require("set")
             var parameter = PrimitiveFunctionParameterSyntax(range(setterStart, index), returnType, "value")
-            if (typedSetter) {
+            if (!writable || (index < tokens.count && tokens[index].value == "(")) {
                 require("(")
                 let inputStart = index
                 let inputType = parameterType()
@@ -1249,9 +1251,10 @@ class {
             let setter = parseScopedBody()
             require("}")
             methods.add(PrimitiveFunctionSyntax(range(start, getterEnd), name,
-                PrimitiveFunctionParameterSyntax[], returnType, getter, staticMethod: staticGetter, propertyGetter: true, publicMethod: publicProperty || typedSetter))
+                PrimitiveFunctionParameterSyntax[], returnType, getter, staticMethod: staticGetter,
+                propertyGetter: true, publicMethod: publicProperty))
             methods.add(PrimitiveFunctionSyntax(range(setterStart, index - 1),
-                name + "=", [parameter], "Unit", setter, staticMethod: staticGetter, publicMethod: publicProperty || typedSetter))
+                name + "=", [parameter], "Unit", setter, staticMethod: staticGetter, publicMethod: publicProperty))
         } else {
             require("}")
             methods.add(PrimitiveFunctionSyntax(range(start, index), name,

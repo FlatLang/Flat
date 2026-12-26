@@ -108,6 +108,21 @@ class Box {
             for rhs, end, last in [('null', 28, 22), ('Box()', 29, 24)]:
                 self.check(f'b.{prop} = {rhs}', model, 'type.call-no-match', (5, 9, end, 17, last), string=string)
 
+    def test_mutable_block_writes(self):
+        for modifier in ('var', 'visible var', 'public var', 'var static', 'public var static'):
+            target = 'Box' if 'static' in modifier else 'b'
+            for setter, name in [('set', 'value'), ('set(Int next)', 'next')]:
+                model = f'''package probe
+class Box {{
+    {modifier} Int score {{
+        get {{ return 1 }}
+        {setter} {{ external js {{ console.log('set', #{{{name}}}); }} }}
+    }}
+    public assign(Box b) {{ {target}.score = 3 }}
+}}
+'''
+                self.check(f'b.assign(b); {target}.score = 7', model, expected='set 3\nset 7\n')
+
     def test_headers(self):
         setter = MODEL.splitlines()[6].strip()
         for header, span in [('set() {}', (7, 9, 16, 36, 40)), ('set(Item) {}', (7, 9, 20, 36, 41)),
@@ -119,7 +134,15 @@ class Box {
         for modifier in ('visible lazy', 'visible static'):
             self.check('', MODEL.replace('visible Item?', modifier + ' Item?'),
                        'invalid-class-syntax', (7, 9, 12, 37, 38))
-        self.check('', MODEL.replace('visible Item?', 'var Item?'), 'invalid-class-syntax', (7, 12, 13, 37, 38))
+        for modifier, first in [('var', 36), ('visible var', 37), ('public var static', 38)]:
+            model = MODEL.replace('visible Item?', modifier + ' Item?')
+            target = 'b'
+            if 'static' in modifier:
+                target = 'Box'
+                model = model.replace('return stored', 'return null').replace('stored = next', '')
+            self.check(f'{target}.item = null', model, 'type.call-no-match', (5, 9, 21 + len(target), 17, 22))
+            self.check('', model.replace('set(Item next)', 'set(Item)'), 'invalid-braced-member',
+                       (7, 9, 20, first, first + 5))
 
 
 if __name__ == '__main__':

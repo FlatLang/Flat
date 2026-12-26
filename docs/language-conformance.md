@@ -307,6 +307,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: mutable alias rejects a literal at its target
 - README: Mutable block property
 - parse: PrimitiveClassParser: visible block setter keeps independent input and source range
+- parse: PrimitiveClassParser: mutable block setter spelling does not change accessor visibility
 - bind: primitive/PrimitiveClassBinder: typed property write uses input rather than getter result
 - parse: PrimitiveClassParser: mutable static block property publishes two static methods and no storage
 - parse: PrimitiveClassParser: mutable static block property requires a setter after get

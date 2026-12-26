@@ -15,6 +15,28 @@ testable class {
         return range
     }
 
+    async test `mutable block setter spelling does not change accessor visibility`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:mutable-setter"), "one")
+        let modifiers = ["var", "visible var", "public var", "var static", "public var static"]
+        let headers = ["set", "set(Int next)"]
+        for (modifier in modifiers) {
+            for (header in headers) {
+                let stream = Lexer().lex("class Box { #{modifier} Int score { get { return 1 }\n#{header} {} } Int after; }")
+                stream.emit("start")
+                let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+                expect(syntax.methodValues().count).toBe(2)
+                for (method in syntax.methodValues()) {
+                    expect(method.publicMethod).toBe(modifier.contains("public") || modifier.contains("visible"))
+                    expect(method.staticMethod).toBe(modifier.contains("static"))
+                }
+                let setter = syntax.methodValues().last
+                expect(setter.parameterValues().first.name).toBe(header == "set" ? "value" : "next")
+                expect(setter.range.start.column).toBe(1)
+                expect(syntax.fieldValues().first.visibleField).toBe(false)
+            }
+        }
+    }
+
     async test `visible block setter keeps independent input and source range`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:typed-property"), "one")
         let stream = Lexer().lex("class Box { visible Box? item { get { return null }\nset(Box next) { stored = next } } }")
