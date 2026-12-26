@@ -68,6 +68,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: PrimitiveClassParser: nullable indexed result retains suffix
 - parse: PrimitiveClassParser: consecutive getters retain array headers and separate defaults
 - parse: PrimitiveClassParser: missing getter value reports the next array header
+- README: Adjacent nullable trait getters
+- parse: PrimitiveClassParser: nullable getters start after a complete expression
+- parse: PrimitiveClassParser: missing expression stops at nullable getter
 - driver: CompilerPackage: consecutive getters execute inherited scalar and array defaults
 
 - README: Abstract methods with implicit Unit

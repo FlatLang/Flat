@@ -58,6 +58,8 @@ class NullableTraitGetter(unittest.TestCase):
                     report, = (json.loads(line) for line in log.splitlines()
                                if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
                     self.assertTrue(report['complete'])
+                    self.assertIs(report['cleanupSettled'], True)
+                    self.assertIs(report['cancelled'], False)
                     self.assertEqual(report['diagnosticCount'], 1)
                     record, = report['records']
                     source, code, message, span = error

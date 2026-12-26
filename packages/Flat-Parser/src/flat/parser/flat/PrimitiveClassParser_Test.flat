@@ -191,6 +191,8 @@ testable class {
         expect(requiredCallable(members.last.implementation()).asyncMethod).toBe(true)
     }
 
+    // Both tests consume one fixed trait fixture: the parser needs the following
+    // header and closing brace to distinguish a new getter from an expression prefix.
     async test `nullable getters start after a complete expression`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:cursor"), "one")
         let stream = Lexer().lex("trait<E> { visible Bool ready => flag ? yes : no\n" +
@@ -210,13 +212,16 @@ testable class {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bad-cursor"), "one")
         let stream = Lexer().lex("trait Cursor<E> { visible Bool ready =>\nvisible E? current => null }")
         stream.emit("start")
-        var ParseFailure failure
+        var ParseFailure? failure = null
         try { PrimitiveInterfaceParser().parse(stream.consumeAll<Token>("data"), snapshot) }
         catch (ParseFailure error) { failure = error }
-        expect(failure.diagnostic.code).toBe("invalid-interface-syntax")
-        expect(failure.diagnostic.range.start.lineNumber).toBe(2)
-        expect(failure.diagnostic.range.start.column).toBe(1)
-        expect(failure.diagnostic.range.end.column).toBe(8)
+        let rejected = failure
+        if (!rejected) throw Exception("Missing getter expression was accepted")
+        let location = requiredRange(rejected.diagnostic.range)
+        expect(rejected.diagnostic.code).toBe("invalid-interface-syntax")
+        expect(location.start.lineNumber).toBe(2)
+        expect(location.start.column).toBe(1)
+        expect(location.end.column).toBe(8)
     }
 
     async test `missing getter value reports the next array header`() {
