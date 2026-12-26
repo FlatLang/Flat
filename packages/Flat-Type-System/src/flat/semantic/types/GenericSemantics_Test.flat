@@ -315,6 +315,47 @@ testable class {
         expect(conversion.conversionKind).toBe("reference-upcast")
     }
 
+    test `applied diamonds require agreement and do not project nested arguments`() {
+        let fixture = TypeSystem_TestFixture()
+        let root = fixture.userType("Root", 201)
+        let left = fixture.userType("Left", 202)
+        let right = fixture.userType("Right", 203)
+        let leaf = fixture.userType("Leaf", 204)
+        let missing = fixture.userType("Missing", 205)
+        let identity = fixture.functionIdentity("project", 206)
+        let input = GenericParameterSemanticType(identity, "U", 0)
+        let declaration = GenericDeclaration(identity, [input], input)
+        let formal = GenericInstanceSemanticType(root, [input])
+        let source = GenericInstanceSemanticType(leaf, [SemanticTypes.intType()])
+        let range = fixture.range()
+        for (variant in 0..2) {
+            let conflict = variant == 1
+            let hierarchy = TypeHierarchyComponent()
+            let l = GenericParameterSemanticType(left.declarationIdentity, "L", 0)
+            let r = GenericParameterSemanticType(right.declarationIdentity, "R", 0)
+            let e = GenericParameterSemanticType(leaf.declarationIdentity, "E", 0)
+            hierarchy.add(TypeHierarchyDeclaration(root, "interface", UserClassSemanticType[],
+                genericParameters: [GenericParameterSemanticType(root.declarationIdentity, "T", 0)]))
+            hierarchy.add(TypeHierarchyDeclaration(left, "interface", [root], genericParameters: [l],
+                genericParents: [GenericInstanceSemanticType(root, [l])]))
+            hierarchy.add(TypeHierarchyDeclaration(right, "interface", [root], genericParameters: [r],
+                genericParents: [GenericInstanceSemanticType(root, [r])]))
+            var SemanticType argument = e
+            if (conflict) argument = SemanticTypes.boolType()
+            hierarchy.add(TypeHierarchyDeclaration(leaf, "class", [left, right], genericParameters: [e],
+                genericParents: [GenericInstanceSemanticType(left, [e]), GenericInstanceSemanticType(right, [argument])]))
+            hierarchy.seal()
+            let result = GenericInference.infer(declaration, [formal], [source], range, hierarchy)
+            expect(result.inferred).toBe(!conflict)
+            if (conflict) expect(result.diagnostic.code).toBe("type.generic-inference")
+            else expect(result.substitution.apply(input).value()).toBe("primitive:Int")
+            let absent = GenericInstanceSemanticType(missing, [input])
+            expect(GenericInference.inferPartial(declaration, [absent], [source], range, hierarchy).inferred).toBe(false)
+            expect(GenericInference.infer(declaration, [GenericInstanceSemanticType(root, [formal])],
+                [GenericInstanceSemanticType(root, [source])], range, hierarchy).inferred).toBe(false)
+        }
+    }
+
     test `partial inference preserves unresolved callback result`() {
         let fixture = TypeSystem_TestFixture()
         let identity = fixture.functionIdentity("map", 30)

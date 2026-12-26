@@ -54,8 +54,9 @@ class {
                 let target = (GenericInstanceSemanticType)formal
                 let source = (GenericInstanceSemanticType)actual
                 if (source.declarationType.value() != target.declarationType.value()) {
-                    actual = projectedArgument(source, target.declarationType, hierarchy)
-                    if (!actual || actual.kind() == "error") return failed("type.generic-inference", "Cannot infer generic arguments", range)
+                    let projected = projectedArgument(source, target.declarationType, hierarchy)
+                    if (projected == null) return failed("type.generic-inference", "Cannot infer generic arguments", range)
+                    actual = projected
                 }
             }
             if (!unify(formal, actual, parameters, inferred, resolved)) {
@@ -91,14 +92,28 @@ class {
     // application; never infer from whichever parent happens to be first.
     static projectedArgument(GenericInstanceSemanticType source, UserClassSemanticType target,
         TypeHierarchyComponent hierarchy) -> SemanticType? => null {
-        if (source.declarationType.value() == target.value()) return source
+        // Each application is expanded once per argument, even through repeated
+        // diamonds. Declaration identity alone would hide inconsistent arguments.
+        let pending = GenericInstanceSemanticType[]
+        let seen = String[]
+        pending.add(source)
+        seen.add(source.value())
         var SemanticType? found = null
-        for (parent in hierarchy.appliedParents(source)) {
-            let matchType = projectedArgument((GenericInstanceSemanticType)parent, target, hierarchy)
-            if (!matchType) continue
-            if (matchType.kind() == "error" || (found && found.value() != matchType.value()))
-                return SemanticTypes.errorType()
-            found = matchType
+        var Int index = 0
+        while (index < pending.count) {
+            let current = pending[index]
+            index++
+            if (current.declarationType.value() == target.value()) {
+                if (found != null) return null
+                found = current
+                continue
+            }
+            for (parent in hierarchy.appliedParents(current)) {
+                let key = parent.value()
+                if (seen.contains(key)) continue
+                seen.add(key)
+                pending.add((GenericInstanceSemanticType)parent)
+            }
         }
         return found
     }

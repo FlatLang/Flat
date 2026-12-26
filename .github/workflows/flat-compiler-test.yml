@@ -219,7 +219,7 @@ jobs:
           test_return_this.py test_runtime_location.py test_safe_applied_field.py
           test_same_type.py test_scan_guards.py test_scoped_default.py test_selected_edge.py test_self_type.py test_stack_context.py
           test_source_text_addition.py test_statement_consumers.py test_static_property_default.py
-          test_structured_returns.py test_trait_binding_gate.py test_typed_property.py test_unit_delegation.py test_writer_results.py
+          test_structured_returns.py test_trait_binding_gate.py test_typed_property.py test_unit_delegation.py test_writer_results.py test_zip_callback.py
           """.split()
           if not modules or len(modules) != len(set(modules)):
               raise SystemExit('Empty or duplicate compiler test selection')

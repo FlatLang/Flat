@@ -98,3 +98,140 @@ class ZipCallback(unittest.TestCase):
     }
 """
         self.check(BODY, '3:4:9\nchecked', model=MODEL.replace('    public zip', overload + '    public zip'))
+
+
+class ProjectionSnapshot(unittest.TestCase):
+    def test_required_assignment(self):
+        # Compile the actual admission edge, not a hand-written equivalent.
+        types = CLI.parents[3] / 'Flat-Type-System/src/flat/semantic/types'
+        source = (types / 'GenericInference.flat').read_text()
+        start = source.index('var SemanticType actual = actualTypes[index]')
+        edge = source[start:source.index('            if (!unify(formal, actual,', start)]
+        model = '''package probe
+class SemanticType {
+    public construct(visible Int id) {}
+    public kind() -> String => "generic-instance"
+    visible SemanticType declarationType => this
+    public value() -> Int => id
+}
+class Hierarchy { public construct(visible SemanticType? result) {} }
+'''
+        main = '''package probe
+class Main {
+    static projectedArgument(SemanticType source, SemanticType target, Hierarchy h) -> SemanticType? => h.result
+    static failed(String code, String reason, Int range) -> Int => -1
+    static check(SemanticType sourceValue, SemanticType formal, Hierarchy hierarchy) -> Int {
+        let range = 1
+        EDGE
+        return actual.id
+    }
+    public static main() {
+        let a = SemanticType(1)
+        let b = SemanticType(2)
+        let missing = check(a, b, Hierarchy(null))
+        let present = check(a, b, Hierarchy(b))
+        external js { console.log(#{missing}, #{present}); }
+    }
+}
+'''.replace('EDGE', edge.replace('actualTypes[index]', 'sourceValue').replace('(GenericInstanceSemanticType)', ''))
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [Path(tmp, name + '.flat') for name in ('Main', 'Model')]
+            for path, text in zip(paths, (main, model)):
+                path.write_text(text)
+            for i, order in enumerate((paths, paths[::-1])):
+                with self.subTest(order=i):
+                    out = Path(tmp, f'out{i}.js')
+                    result = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                            cwd=tmp, capture_output=True, text=True, timeout=90)
+                    self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-800:])
+                    self.assertEqual(subprocess.check_output(['node', out], cwd=tmp, text=True, timeout=10), '-1 2\n')
+
+    def test_diamond(self):
+        model = '''package probe
+trait Base<T> {}
+trait Left<T> implements Base<T> {}
+trait Right<T> implements Base<T> {}
+class Leaf<T> implements Left<T>, Right<T> {}
+class Missing<T> {}
+class Probe {
+    public combine<T>(Base<T> input, callback(Int i) -> Int) -> Int { return callback(7) }
+}
+'''
+        main = '''package probe
+class Main {
+    public static main() {
+        let n = Probe().combine(Leaf<Int>(), i => i)
+        external js { console.log(#{n}); }
+    }
+}
+'''
+        for case, source, dependency in [('agree', main, model),
+                ('missing', main.replace('Leaf<Int>', 'Missing<Int>'), model),
+                ('conflict', main, model.replace('Left<T>, Right<T>', 'Left<T>, Right<Bool>'))]:
+            with tempfile.TemporaryDirectory() as tmp:
+                files = [Path(tmp, name + '.flat') for name in ('Main', 'Model')]
+                for path, text in zip(files, (source, dependency)):
+                    path.write_text(text)
+                for i, order in enumerate((files, files[::-1])):
+                    with self.subTest(case=case, order=i):
+                        out = Path(tmp, f'out{i}.js')
+                        r = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                           cwd=tmp, capture_output=True, text=True, timeout=90)
+                        if case == 'agree':
+                            self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-800:])
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), '7\n')
+                        else:
+                            self.assertNotEqual(r.returncode, 0)
+                            self.assertFalse(out.exists())
+                            batch, = [json.loads(line) for line in r.stdout.splitlines()
+                                      if line.startswith('{"schema":"flat.compiler.diagnostics.v1"')]
+                            record, = batch['records']
+                            self.assertEqual(record['code'], 'type.call-no-match', record)
+                            self.assertEqual(record['range']['startLine'], 4)
+
+    def test_nullable_scope_snapshot(self):
+        binder = CLI.parents[3] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive/PrimitiveControlStatementBinder.flat'
+        text = binder.read_text()
+        start = text.index('let scope = currentTypeResolver?.declarationContext', text.index('    classExpression('))
+        guard = text[start:text.index('return currentExpressions.bindScopedExpression', start)]
+        model = '''package probe
+class Scope {
+    public visibleCandidates(Int name, Int site) -> Result => Result()
+    public staticDefaultOwners(Int name, Int site) -> Result => Result()
+    public hasStaticImports() -> Bool => false
+}
+class Result { visible Bool isEmpty = true; visible Bool isNotEmpty = true }
+class Resolver { public construct(visible Scope? declarationContext) {} }
+class Application {
+    visible Bool bareApplication = true
+    visible Int typeName = 1
+    visible Int range = 2
+    public namedArgumentValues() -> Result => Result()
+}
+'''
+        main = '''package probe
+class Main {
+    public static check(Resolver? currentTypeResolver) -> Bool {
+        let application = Application()
+        GUARD return true
+        return false
+    }
+    public static main() {
+        let absent = check(null)
+        let empty = check(Resolver(null))
+        let present = check(Resolver(Scope()))
+        external js { console.log(#{absent}, #{empty}, #{present}); }
+    }
+}
+'''.replace('GUARD', guard.replace('!locals.any({ _.name == application.typeName }) &&', ''))
+        with tempfile.TemporaryDirectory() as tmp:
+            files = [Path(tmp, name + '.flat') for name in ('Main', 'Model')]
+            for path, text in zip(files, (main, model)):
+                path.write_text(text)
+            for i, order in enumerate((files, files[::-1])):
+                with self.subTest(order=i):
+                    out = Path(tmp, f'out{i}.js')
+                    r = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                       cwd=tmp, capture_output=True, text=True, timeout=90)
+                    self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-800:])
+                    self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'false false true\n')
