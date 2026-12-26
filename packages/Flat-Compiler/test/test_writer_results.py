@@ -10,6 +10,58 @@ WRITER = PACKAGE.parent / 'Flat-ES6-Bound-Writer/src/flat/writer/es6/bound'
 
 
 class WriterResults(unittest.TestCase):
+    def test_expression_result_reads(self):
+        from test_guard_write import GuardWrite
+
+        fixture = (WRITER / 'Es6ExpressionEmitter_Test.flat').read_text()
+        result = (WRITER / 'Es6CodeResult.flat').read_text().replace('package flat/writer/es6/bound', 'package probe')
+        string = '''package flat
+class String {
+    public construct(visible native String text) {}
+    public contains(String needle) -> Bool {
+        var Bool found
+        external js { #{found} = #{text}.includes(#{needle.text}); }
+        return found
+    }
+}
+'''
+        model = '''package probe
+class Exception { public construct(String message) {} }
+class Es6BackendDiagnostic { public construct(visible String code, visible Int range) {} }
+class Check { public toBe(Bool wanted) {} }
+'''
+        main = '''package probe
+class Main {
+    public static expect(Bool value) -> Check { external js { console.log(#{value}); } return Check(); }
+    public static main() {
+        let emitted = Es6CodeResult("instanceof NumericFamily")
+        let rejected = Es6CodeResult(null, Es6BackendDiagnostic("unsupported", 17))
+BLOCK
+    }
+}
+'''
+        extra = [('String.flat', string), ('Es6CodeResult.flat', result)]
+        section = fixture.split('`numeric family unbox dispatch preserves resolved Double projection`', 1)[1]
+        success = section.split('expect(emitted.emitted).toBe(true)\n', 1)[1].split('        expect(', 2)
+        block = success[0] + '        expect(' + success[1].replace(
+            '"instanceof " + Es6NameMangler.mangle(number.declarationIdentity.value)', '"instanceof "')
+        check = GuardWrite.check
+        check(self, main.replace('BLOCK', block), support=model, extra=extra, expected='true\n')
+        failure = section.split('expect(rejected.emitted).toBe(false)\n', 1)[1]
+        snapshot, assertion = failure.split('        expect(', 1)
+        diagnostic = assertion.split('.code).toBe', 1)[0]
+        read = snapshot + f'''        let message = {diagnostic}.code
+        let location = {diagnostic}.range
+        external js {{ console.log(#{{message.text}}, #{{location}}); }}'''
+        check(self, main.replace('BLOCK', read), support=model, extra=extra, expected='unsupported 17\n')
+        for unchecked, error in [
+            ('        expect(emitted.code.contains("instanceof ")).toBe(true)',
+             ('type.call-no-match', "'contains'", (7, 16, 7, 28))),
+            ('        let code = rejected.diagnostic.code',
+             ('binding.unresolved-member', "Unknown member 'code'", (7, 20, 7, 44))),
+        ]:
+            check(self, main.replace('BLOCK', unchecked), error, support=model, extra=extra)
+
     def test_exception_fragments_before_directory(self):
         from test_guard_write import GuardWrite
 

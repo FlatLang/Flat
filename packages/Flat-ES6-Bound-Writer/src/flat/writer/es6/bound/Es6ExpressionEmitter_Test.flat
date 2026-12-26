@@ -55,26 +55,31 @@ testable class {
             TypeConversions.classify(SemanticTypes.doubleType(), SemanticTypes.doubleType()))
         let emitted = Es6ExpressionOrchestrator().emit(expression)
         expect(emitted.emitted).toBe(true)
-        expect(emitted.code.contains("instanceof " + Es6NameMangler.mangle(number.declarationIdentity.value))).toBe(true)
-        expect(emitted.code.contains("value." + Es6NameMangler.mangle(projection.identity.declaration.value) + "()")).toBe(true)
-        expect(emitted.code.contains("Number(")).toBe(false)
-        expect(emitted.code.contains("isFinite")).toBe(false)
+        let code = emitted.requireCode()
+        expect(code.contains("instanceof " + Es6NameMangler.mangle(number.declarationIdentity.value))).toBe(true)
+        expect(code.contains("value." + Es6NameMangler.mangle(projection.identity.declaration.value) + "()")).toBe(true)
+        expect(code.contains("Number(")).toBe(false)
+        expect(code.contains("isFinite")).toBe(false)
         let inputFailure = Es6CodeResult(diagnostic: Es6BackendDiagnostic("test.failure", "upstream failure", fixture.range()))
-        expect(Es6ExpressionEmitter().emitNumericUnbox(expression, inputFailure).diagnostic.code).toBe("test.failure")
+        let upstream = Es6ExpressionEmitter().emitNumericUnbox(expression, inputFailure).diagnostic
+        if (!upstream) throw Exception("Expected upstream failure")
+        expect(upstream.code).toBe("test.failure")
         let integral = BoundNumericUnboxExpression(fixture.range(), SemanticTypes.intType(), value,
             number, projection, TypeConversions.classify(value.semanticType, SemanticTypes.intType(), explicit: true),
             TypeConversions.classify(SemanticTypes.doubleType(), SemanticTypes.intType(), explicit: true))
         let narrowed = Es6ExpressionOrchestrator().emit(integral)
         expect(narrowed.emitted).toBe(true)
-        expect(narrowed.code.contains("return Math.trunc(value." +
+        expect(narrowed.requireCode().contains("return Math.trunc(value." +
             Es6NameMangler.mangle(projection.identity.declaration.value) + "())")).toBe(true)
         let inconsistent = BoundNumericUnboxExpression(fixture.range(), SemanticTypes.intType(), value,
             number, projection, TypeConversions.classify(value.semanticType, SemanticTypes.intType(), explicit: true),
             TypeConversion(SemanticTypes.doubleType(), SemanticTypes.intType(), "identity", true, false, false, 0))
         let rejected = Es6ExpressionOrchestrator().emit(inconsistent)
         expect(rejected.emitted).toBe(false)
-        expect(rejected.diagnostic.code).toBe("es6.numeric-unbox-unsupported")
-        expect(rejected.diagnostic.range).toBe(inconsistent.range)
+        let unsupported = rejected.diagnostic
+        if (!unsupported) throw Exception("Expected numeric unboxing diagnostic")
+        expect(unsupported.code).toBe("es6.numeric-unbox-unsupported")
+        expect(unsupported.range).toBe(inconsistent.range)
     }
     test `numeric unbox rejects unsupported projection evidence and unresolved casts for every target`() {
         let fixture = Es6BoundWriter_TestFixture()
@@ -89,13 +94,17 @@ testable class {
             let unresolved = Es6ExpressionOrchestrator().emit(BoundConversionExpression(
                 fixture.range(), target, source, conversion))
             expect(unresolved.emitted).toBe(false)
-            expect(unresolved.diagnostic.code).toBe("es6.unlowered-numeric-unboxing")
+            let unlowered = unresolved.diagnostic
+            if (!unlowered) throw Exception("Expected numeric unboxing diagnostic")
+            expect(unlowered.code).toBe("es6.unlowered-numeric-unboxing")
             let expression = BoundNumericUnboxExpression(fixture.range(), target, source, number, projection,
                 conversion, TypeConversion(projection.returnType, target, "unresolved-projection", true, false, false, 0))
             let rejected = Es6ExpressionOrchestrator().emit(expression)
             expect(rejected.emitted).toBe(false)
-            expect(rejected.diagnostic.code).toBe("es6.numeric-unbox-unsupported")
-            expect(rejected.diagnostic.range).toBe(expression.range)
+            let unsupported = rejected.diagnostic
+            if (!unsupported) throw Exception("Expected numeric unboxing diagnostic")
+            expect(unsupported.code).toBe("es6.numeric-unbox-unsupported")
+            expect(unsupported.range).toBe(expression.range)
         }
     }
 
@@ -152,8 +161,8 @@ testable class {
         let conversion = TypeConversions.classify(source.semanticType, SemanticTypes.intType(), explicit: true)
         let local = BoundReferenceExpression(fixture.range(), SemanticTypes.intType(), "value", fixture.symbol("local", "value", 1))
         let emitter = Es6StatementOrchestrator()
-        expect(emitter.emit(BoundAssignmentStatement(fixture.range(), local, source, conversion)).code.contains("Math.trunc(-9.5)")).toBe(true)
-        expect(emitter.emit(BoundLocalDeclarationStatement(fixture.range(), local, source, conversion)).code.contains("Math.trunc(-9.5)")).toBe(true)
+        expect(emitter.emit(BoundAssignmentStatement(fixture.range(), local, source, conversion)).requireCode().contains("Math.trunc(-9.5)")).toBe(true)
+        expect(emitter.emit(BoundLocalDeclarationStatement(fixture.range(), local, source, conversion)).requireCode().contains("Math.trunc(-9.5)")).toBe(true)
         expect(emitter.emit(BoundReturnStatement(fixture.range(), SemanticTypes.intType(), source, conversion)).code).toBe("return Math.trunc(-9.5);\n")
     }
     test `emits numeric cast to Int with truncation`() {
@@ -281,7 +290,9 @@ testable class {
         )
         expect(unresolvedUnboxing.emitted).toBe(false)
         expect(unresolvedUnboxing.code).toBe(null)
-        expect(unresolvedUnboxing.diagnostic.code).toBe("es6.unlowered-numeric-unboxing")
+        let unboxingDiagnostic = unresolvedUnboxing.diagnostic
+        if (!unboxingDiagnostic) throw Exception("Expected numeric unboxing diagnostic")
+        expect(unboxingDiagnostic.code).toBe("es6.unlowered-numeric-unboxing")
         let one = BoundLiteralExpression(
             fixture.range(), SemanticTypes.intType(), "1"
         )
