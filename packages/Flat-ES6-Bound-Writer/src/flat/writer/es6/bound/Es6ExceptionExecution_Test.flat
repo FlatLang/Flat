@@ -116,7 +116,9 @@ testable class {
             "box", fixture.symbol("local", "box", 2))
         let access = BoundMemberAccessExpression(fixture.range(), NullableSemanticType(SemanticTypes.intType()),
             receiver, "count", field, safeAccess: true)
-        expect(Es6ExpressionEmitter().emitMemberAccess(access, Es6CodeResult(code: "read()")).diagnostic.code).toBe("es6.unlowered-safe-field")
+        let diagnostic = Es6ExpressionEmitter().emitMemberAccess(access, Es6CodeResult(code: "read()")).diagnostic
+        if (!diagnostic) throw Exception("Expected an unlowered safe field diagnostic")
+        expect(diagnostic.code).toBe("es6.unlowered-safe-field")
         let function = BoundFunctionUnit(fixture.declaration("function", "readSafe", 3), "readSafe",
             access.semanticType, [BoundReturnStatement(fixture.range(), access.semanticType, access,
                 TypeConversions.classify(access.semanticType, access.semanticType))], fixture.range())
@@ -187,7 +189,9 @@ testable class {
         let method = BoundFunctionUnit(getter, "value", boolType, body, fixture.range(),
             staticFunction: true, lazyProperty: true)
         let input = BoundTypeUnit(owner, UserClassSemanticType(owner), [method], fixture.range())
-        expect(Es6UnitOrchestrator().emitType(input, 0).diagnostic.code).toBe("es6.unlowered-lazy-property")
+        let diagnostic = Es6UnitOrchestrator().emitType(input, 0).diagnostic
+        if (!diagnostic) throw Exception("Expected an unlowered lazy property diagnostic")
+        expect(diagnostic.code).toBe("es6.unlowered-lazy-property")
         let lowered = TypeFeatureLowering.lowerLazyProperties(input)
         let emitted = Es6UnitOrchestrator().emitType(lowered, 0)
         let call = Es6NameMangler.mangle(owner.value) + "." + Es6NameMangler.mangle(getter.value) + "()"

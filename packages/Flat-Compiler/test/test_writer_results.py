@@ -10,6 +10,62 @@ WRITER = PACKAGE.parent / 'Flat-ES6-Bound-Writer/src/flat/writer/es6/bound'
 
 
 class WriterResults(unittest.TestCase):
+    def test_exception_diagnostic_snapshots(self):
+        from test_guard_write import GuardWrite
+
+        fixture = (WRITER / 'Es6ExceptionExecution_Test.flat').read_text()
+        results = [(name + '.flat', (WRITER / (name + '.flat')).read_text().replace(
+            'package flat/writer/es6/bound', 'package probe')) for name in ('Es6CodeResult', 'Es6EmissionResult')]
+        model = '''package probe
+class Exception { public construct(String message) {} }
+class Es6BackendDiagnostic { public construct(visible String code) {} }
+class Es6ArtifactFragment {}
+class Es6ExpressionEmitter {
+    public emitMemberAccess(Bool access, Es6CodeResult source) -> Es6CodeResult {
+        external js { console.log('emit'); }
+        if (!access) return source
+        return Es6CodeResult(null, Es6BackendDiagnostic("es6.unlowered-safe-field"))
+    }
+}
+class Es6UnitOrchestrator {
+    public emitType(Bool input, Int ordinal) -> Es6EmissionResult {
+        external js { console.log('emit'); }
+        if (!input) return Es6EmissionResult(Es6ArtifactFragment())
+        return Es6EmissionResult(null, Es6BackendDiagnostic("es6.unlowered-lazy-property"))
+    }
+}
+class Assertion {
+    public construct(visible String actual) {}
+    public toBe(String wanted) { if (actual != wanted) throw Exception("wrong diagnostic") }
+}
+'''
+        main = '''package probe
+class Main {
+    public static expect(String actual) -> Assertion => Assertion(actual)
+    public static check(Bool access, Bool input) {
+BLOCK
+    }
+    public static main() {
+        check(true, true)
+        try { check(false, false) }
+        catch (Object error) { external js { console.log('missing'); } }
+    }
+}
+'''
+        for before, code in [('receiver, "count", field, safeAccess: true)', 'es6.unlowered-safe-field'),
+                             ('[method], fixture.range())', 'es6.unlowered-lazy-property')]:
+            with self.subTest(code=code):
+                end = f'.toBe("{code}")'
+                block = fixture.split(before + '\n', 1)[1].split(end, 1)[0] + end
+                GuardWrite.check(self, main.replace('BLOCK', block), support=model, extra=results,
+                                 expected='emit\nemit\nmissing\n')
+                # Keep the named constructor and expect call intact, removing only the guard.
+                unsafe = '\n'.join(line for line in block.splitlines() if 'if (!diagnostic)' not in line)
+                self.assertNotEqual(block, unsafe)
+                GuardWrite.check(self, main.replace('BLOCK', unsafe),
+                                 ('binding.unresolved-member', "Unknown member 'code'", (6, 16, 6, 31)),
+                                 support=model, extra=results)
+
     def test_lowered_return_payload(self):
         from test_guard_write import GuardWrite
 
