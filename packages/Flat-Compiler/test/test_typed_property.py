@@ -27,20 +27,24 @@ class Main {
 
 
 class TypedProperty(unittest.TestCase):
-    def check(self, body, model=MODEL, error=None, span=None):
+    def check(self, body, model=MODEL, error=None, span=None, *, string=None,
+              expected='get\nset\nget\ntrue true\n'):
         for reverse in (False, True):
             with self.subTest(body=body, model=model, reverse=reverse), tempfile.TemporaryDirectory() as tmp:
                 main, box, out = (Path(tmp, name) for name in ('Main.flat', 'Box.flat', 'out.js'))
                 main.write_text(MAIN.replace('BODY', body))
                 box.write_text(model)
                 files = [box, main] if reverse else [main, box]
+                if string:
+                    text = Path(tmp, 'String.flat')
+                    text.write_text(string)
+                    files.insert(0 if reverse else len(files), text)
                 run = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main', '-o', out],
                                      cwd=tmp, text=True, capture_output=True, timeout=90)
                 log = run.stdout + run.stderr
                 if not error:
                     self.assertEqual(run.returncode, 0, log[-700:])
-                    self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
-                                     'get\nset\nget\ntrue true\n')
+                    self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), expected)
                     continue
                 self.assertEqual(run.returncode, 1, log[-700:])
                 self.assertFalse(list(Path(tmp).glob('out.js*')))
@@ -61,6 +65,48 @@ class TypedProperty(unittest.TestCase):
         self.check('let x = b.item.id', error='binding.unresolved-member', span=(5, 17, 26, 20, 25))
         self.check('b.item = null', error='type.call-no-match', span=(5, 9, 22, 17, 22))
         self.check('b.item = Box()', error='type.call-no-match', span=(5, 9, 23, 17, 24))
+
+    def test_package_source_fallback(self):
+        source = (CLI.parents[3] / 'Airship/src/flat/airship/Package.flat').read_text()
+        start = source.index('    visible HashMap<String, PackageSource> sources\n')
+        props = source[source.index('\n', start):source.index('    public construct', start)]
+        model = '''package probe
+class PackageSource {}
+class Store {
+    public construct() { external { this.entries = {}; } }
+    public containsKey(String key) -> Bool {
+        external { return #{key.text} in this.entries; }
+        return false
+    }
+    this[String key] -> PackageSource? {
+        get { external { return this.entries[#{key.text}] ?? null; } return null }
+        set(PackageSource value) { external { console.log("set", #{key.text}); this.entries[#{key.text}] = #{value}; } }
+    }
+}
+class Box {
+    visible Store sources = Store()
+''' + props + '}'
+        string = 'package flat\nclass String { public construct(visible native String text) {} }'
+        self.check('''let empty = b.defaultSource
+        let missingMain = b.mainSource
+        let m = PackageSource()
+        let t = PackageSource()
+        b.mainSource = m
+        let missingTest = b.testSource
+        let mainOnly = b.defaultSource
+        b.testSource = t
+        let both = b.defaultSource
+        let test = b.testSource
+        let other = Box()
+        other.testSource = t
+        let testOnly = other.defaultSource
+        external {
+            console.log(#{empty} === null, #{missingMain} === null, #{missingTest} === null,
+                        #{mainOnly} === #{m}, #{both} === #{m}, #{test} === #{t}, #{testOnly} === #{t});
+        }''', model, string=string, expected='set main\nset test\nset test\ntrue true true true true true true\n')
+        for prop in ('mainSource', 'testSource'):
+            for rhs, end, last in [('null', 28, 22), ('Box()', 29, 24)]:
+                self.check(f'b.{prop} = {rhs}', model, 'type.call-no-match', (5, 9, end, 17, last), string=string)
 
     def test_headers(self):
         setter = MODEL.splitlines()[6].strip()
