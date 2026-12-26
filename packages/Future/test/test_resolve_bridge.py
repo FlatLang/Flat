@@ -7,7 +7,9 @@ import unittest
 PACKAGE = Path(__file__).resolve().parents[1]
 CLI = PACKAGE.parent / 'Flat-Compiler/dist/es6/index.js'
 OVERLAY = (PACKAGE / 'src/flat/future/Future.js.flat').read_text()
-METHOD = OVERLAY[OVERLAY.index('    public static fromResolve<'):OVERLAY.index('    public static class CompletableFuture')]
+START = OVERLAY.index('    public static fromResolve<')
+END = OVERLAY.index('\n    }\n', START) + len('\n    }\n')
+METHOD = OVERLAY[START:END]
 FUTURE = '''package probe
 class Exception {}
 class Future<TType> {
