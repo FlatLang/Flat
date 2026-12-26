@@ -6,6 +6,7 @@ from test_array_signatures import BINDER
 from test_constructor_text import STRING
 from test_interpolated_constructor import PLUS
 import test_guard_write
+import test_native_scope
 
 MODEL = '''package probe
 class SourceRange { public construct(visible Int snapshot, visible Int startTokenIndex) {} }
@@ -48,12 +49,12 @@ class InterfaceFailure(unittest.TestCase):
         start = source.index('    static interfaceFailure(')
         helper = source[start:source.index('\n    }', start) + 6]
         self.main = MAIN.replace('HELPER', helper)
-        self.calls = re.findall(r'throw ((?:PrimitiveClassBinder\.)?interfaceFailure\("[^"]+",\s*"[^"]+", \w+(?:\.range)?\))', source)
+        self.calls = re.findall(r'throw (interfaceFailure\("[^"]+",\s*"[^"]+", \w+(?:\.range)?\))', source)
         self.assertEqual(len(self.calls), 7)
 
     def replay(self, call, expected, static=False, site='site', error=None):
         main = self.main.replace('RECEIVER', 'static ' if static else '').replace('OWNER', 'Main' if static else 'Main()')
-        main = main.replace('SITE', site).replace('CALL', call.replace('PrimitiveClassBinder.', 'Main.'))
+        main = main.replace('SITE', site).replace('CALL', call)
         self.check(main, error, support=MODEL, extra=[('String.flat', STRING), PLUS], expected=expected)
 
     def test_diagnostics(self):
@@ -73,5 +74,82 @@ class InterfaceFailure(unittest.TestCase):
     def test_required_inputs(self):
         for args, end in [('raw, member.name, range', 61), ('name, raw, range', 54), ('name, name, member', 56)]:
             with self.subTest(args=args):
-                self.replay(f'Main.interfaceFailure({args})', None,
-                            error=('type.call-no-match', "No overload of 'interfaceFailure'", (12, 15, 12, end)))
+                for prefix in ('Main.', ''):
+                    self.replay(f'{prefix}interfaceFailure({args})', None,
+                                error=('type.call-no-match', "No overload of 'interfaceFailure'",
+                                       (12, 15, 12, end - 5 + len(prefix))))
+
+    def test_argument_order(self):
+        self.main = self.main.replace('    RECEIVERrun(', """    mark(String text) -> String {
+        external js { console.log(#{text.text}); }
+        return text
+    }
+    RECEIVERrun(""")
+        self.replay('interfaceFailure(mark("one"), mark("two"), syntax.range)',
+                    'one\ntwo\none two 23 interface-method 17 17\ncontext\n')
+
+    def test_instance_and_callback_precedence(self):
+        main = '''package probe
+class Main {
+    static pick(Int n) -> Exception => Exception("static")
+    pick(Bool b) -> Exception => Exception("instance")
+    run() { throw pick(true) }
+    shadow(pick(Int) -> Exception) { throw pick(4) }
+    public static main() {
+        try { Main().run() } catch (Exception e) {}
+        try { Main().shadow((n) => Exception("callback")) } catch (Exception e) {}
+    }
+}
+'''
+        self.check(main, support=MODEL, extra=[('String.flat', STRING), PLUS], expected='instance\ncallback\n')
+
+
+TRAIT_MODEL = '''package probe
+class GenericInstanceSemanticType { public construct(visible Int id) {} }
+class CallableSignature { public construct(visible Int id) {} }
+class PrimitiveInstanceLookup {}
+class TypeHierarchyComponent {}
+class SourceRange {}
+class Syntax { public construct(visible String name, visible SourceRange range) {} }
+class PrimitiveClassBinder {
+    public construct(private PrimitiveInstanceLookup? instanceLookup = null) {}
+    var TypeHierarchyComponent? typeHierarchy
+    var GenericInstanceSemanticType[] appliedTraits = GenericInstanceSemanticType[]
+    var CallableSignature[] constructors
+    HELPER {
+        return callables
+    }
+    public read(Syntax syntax, GenericInstanceSemanticType edge, CallableSignature[] entries) -> Int {
+        appliedTraits.add(edge)
+        constructors = entries
+        var Int result = 0
+LOOP
+                    result = result * 10 + signature.id
+                }
+            }
+        return result
+    }
+}
+'''
+TRAIT_MAIN = '''package probe
+class Main { public static main() {
+    let result = PrimitiveClassBinder().read(Syntax("get", SourceRange()), GenericInstanceSemanticType(9), [CallableSignature(4), CallableSignature(2)])
+    external { console.log(#{result}); }
+} }
+'''
+
+
+class TraitCall(unittest.TestCase):
+    check = test_native_scope.NativeScope.check
+
+    def test_applied_call(self):
+        source = BINDER.read_text()
+        start = source.index('public static appliedInstanceCandidates(')
+        helper = source[start:source.index(' {', start)]
+        loop = source.split('if (!syntax.staticMethod && publishedSignature) {', 1)[1].split('if (signature.identity.declaration.value', 1)[0]
+        self.assertIn('in appliedInstanceCandidates(applied, syntax.name,', loop)
+        self.assertIn('instanceLookup, syntax.range', loop)
+        model = TRAIT_MODEL.replace('HELPER', helper).replace('LOOP', loop)
+        self.check(model, '42\n', main_source=TRAIT_MAIN)
+        self.check(model.replace('instanceLookup, syntax.range', 'instanceLookup, edge'), None,
+                   "No overload of 'appliedInstanceCandidates'", main_source=TRAIT_MAIN)
