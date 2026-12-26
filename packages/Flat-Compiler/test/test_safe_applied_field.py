@@ -958,6 +958,66 @@ class Main { public static main() {
 '''
         self.check(source, model, output='true false 1 0\n')
 
+    def test_trait_read_defaults_and_aliases(self):
+        model = '''package probe
+trait Cursor<E> {
+    visible E stepNext
+    visible E current => null
+}
+'''
+        source = '''package probe
+class Empty implements Cursor<Int> {}
+class Main { public static main() {
+    let Cursor<Int> cursor = Empty()
+    let Int result = cursor.stepNext
+    let absent = cursor.current == null
+    external { console.log(#{result}, #{absent}); }
+} }
+'''
+        self.check(source, model, output='0 true\n')
+        missing = source.replace('Cursor<Int>', 'Cursor<Entry>').replace('class Main', 'class Entry {}\nclass Main')
+        missing = missing.replace('let Int result', 'let Entry result')
+        self.check(missing, model, 'binding.local-initializer-type', (5, 39, 34, 41), line=6)
+        self.check(missing.replace('Entry result', 'Entry? result'), model, output='null true\n')
+        alias = source.replace('class Empty implements Cursor<Int> {}',
+                               'class Box<T> implements Cursor<T> { public construct(visible T input) {} public T stepNext <=> input }')
+        alias = alias.replace('Empty()', 'Box<Int>(42)')
+        self.check(alias, model)
+        self.check(alias.replace('visible T input', 'visible var T input').replace('public T stepNext', 'visible var T stepNext'), model)
+        hidden = alias.replace('public T stepNext', 'private T stepNext')
+        self.check(hidden, model, 'type.interface-visibility', (1, len(hidden.splitlines()[1]) + 1, 2, 28),
+                   line=2, message="Missing visible property 'stepNext'")
+
+    def test_inherited_trait_read(self):
+        model = 'package probe\ntrait Cursor<E> { visible E stepNext }\n'
+        source = '''package probe
+abstract class Base<A,B> {
+    public construct(visible B payload) {}
+    visible B stepNext => payload
+}
+class Empty extends Base<Bool,Int> implements Cursor<Int> { public construct() => super(9) }
+class Main { public static main() {
+    let Cursor<Int> cursor = Empty()
+    let Int result = cursor.stepNext
+    external { console.log(#{result}); }
+} }
+'''
+        self.check(source, model, output='9\n')
+        self.check(source.replace(' B payload', ' B stepNext').replace('    visible B stepNext => payload\n', ''),
+                   model, output='9\n')
+        reference = source.replace('Int>', 'Entry>').replace('super(9)', 'super(Entry())')
+        reference = reference.replace('class Main', 'class Entry { visible Int n = 9 }\nclass Main')
+        self.check(reference.replace('cursor.stepNext', 'cursor.stepNext.n'), model, output='9\n')
+        bad = source.replace('Bool,Int', 'Bool,Bool').replace('super(9)', 'super(true)')
+        self.check(bad, model, 'type.interface-result', (1, len(bad.splitlines()[5]) + 1, 26, 51),
+                   line=6, message="Invalid interface result for 'stepNext'")
+        hidden = source.replace('visible B stepNext', 'private B stepNext')
+        self.check(hidden, model, 'type.interface-visibility', (1, len(hidden.splitlines()[5]) + 1, 26, 51),
+                   line=6, message="Missing visible property 'stepNext'")
+        shadow = source.replace('public construct() => super(9)', 'public construct() { super(9); } private Int stepNext => 8')
+        self.check(shadow, model, 'type.interface-visibility', (1, len(shadow.splitlines()[5]) + 1, 26, 58),
+                   line=6, message="Missing visible property 'stepNext'")
+
     def test_visible_block_trait_read(self):
         model = 'package probe\ntrait Cursor<E> { visible E stepNext }\n'
         source = '''package probe

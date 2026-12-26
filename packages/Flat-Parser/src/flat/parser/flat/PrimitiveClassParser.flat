@@ -545,7 +545,8 @@ class {
                     range(propertyStart, end), propertyName,
                     PrimitiveFunctionParameterSyntax[], returnType,
                     [PrimitiveReturnSyntax(range(expressionStart, expressionEnd), value)],
-                    extensionReceiver: receiver, publicMethod: receiver != null && propertyStart > 0 && tokens[propertyStart - 1].value == "public"
+                    extensionReceiver: receiver, propertyGetter: !receiver && tokens[propertyStart + 2].value == "<=>",
+                    publicMethod: propertyStart > 0 && tokens[propertyStart - 1].value == "public"
                 ))
                 index = end
                 visibleField = false
@@ -1206,7 +1207,7 @@ class {
         let storage = tokens[target].value
         let getter = PrimitiveReturnSyntax(targetRange, PrimitiveReferenceSyntax(targetRange, storage))
         methods.add(PrimitiveFunctionSyntax(range(start, end), name,
-            PrimitiveFunctionParameterSyntax[], typeName, [getter], propertyGetter: true))
+            PrimitiveFunctionParameterSyntax[], typeName, [getter], propertyGetter: true, publicMethod: true))
         let arrow = range(nameIndex + 1, target)
         let input = storage == "value" ? "newValue" : "value"
         let parameter = PrimitiveFunctionParameterSyntax(arrow, typeName, input)

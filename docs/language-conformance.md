@@ -216,6 +216,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - type: TypeHierarchyComponent: plain parents preserve concrete applications without erasure
 - bind: primitive/PrimitiveClassPartitionBinder: trait storage absence belongs to its applied receiver
 - bind: primitive/PrimitiveClassPartitionBinder: trait reads publish nullable results and dispatch to concrete storage
+- bind: primitive/PrimitiveClassPartitionBinder: trait read forwards to an applied parent getter without synthesizing storage
 - bind: primitive/PrimitiveClassPartitionBinder: trait read lifting preserves selected dispatch and owner evidence
 - README: Array literal interface dispatch
 - bind: primitive/PrimitiveClassBinder: incompatible ancestor result rejects collection dispatch
@@ -296,6 +297,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - driver: CompilerPackage: static blocks run dependencies before effects once across cycles and propagate failure
 - README: Mutable property alias
 - parse: PrimitiveClassParser: mutable array alias publishes accessors without duplicate storage
+- parse: PrimitiveClassParser: forwarding aliases retain public and private getter visibility
 - parse: PrimitiveClassParser: mutable alias rejects a literal at its target
 - README: Mutable block property
 - parse: PrimitiveClassParser: visible block setter keeps independent input and source range

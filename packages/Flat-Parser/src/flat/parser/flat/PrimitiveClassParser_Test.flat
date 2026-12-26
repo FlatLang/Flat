@@ -926,9 +926,22 @@ testable class {
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         expect(syntax.fieldValues().map({ _.name })).toBe(["_tokens"])
         expect(syntax.methodValues().map({ _.name })).toBe(["tokens", "tokens=", "ready"])
+        expect(syntax.methodValues().first.publicMethod).toBe(true)
         let setter = syntax.methodValues()[1]
         expect(setter.statements().first.range.start.column).toBe(32)
         expect(setter.range.endTokenIndex).toBe(syntax.methodValues().last.range.startTokenIndex)
+    }
+
+    async test `forwarding aliases retain public and private getter visibility`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:alias-visibility"), "one")
+        let stream = Lexer().lex("class Box<T> { T item; public T first <=> item\nprivate T last <=> item }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        let aliases = syntax.methodValues()
+        expect(aliases.map({ _.name })).toBe(["first", "last"])
+        expect(aliases.all({ _.propertyGetter })).toBe(true)
+        expect(aliases.first.publicMethod).toBe(true)
+        expect(aliases.last.publicMethod).toBe(false)
     }
 
     async test `mutable alias rejects a literal at its target`() {

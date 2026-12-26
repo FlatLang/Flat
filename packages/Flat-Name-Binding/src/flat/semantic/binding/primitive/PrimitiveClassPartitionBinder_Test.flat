@@ -2448,6 +2448,34 @@ testable class {
         expect(scalar.dispatchIdentity).toBe(bridges.first.dispatchIdentity)
     }
 
+    async test `trait read forwards to an applied parent getter without synthesizing storage`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-inherited-read"), "one")
+        let traitStream = Lexer().lex("trait Read<E> { visible E first }")
+        traitStream.emit("start")
+        let contract = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot)
+        let classes = PrimitiveClassSyntax[]
+        let sources = ["abstract class Base<A,B> { public construct(visible B item) {} visible B first => item }",
+            "class Child extends Base<Bool,Int> implements Read<Int> { public construct() => super(9) }"]
+        for (source in sources) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            classes.add(PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 100 + classes.count * 100))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([
+            PrimitiveSourceBindingContext("probe", snapshot, classes, [contract])]).typeUnits()
+        let child = units.last
+        expect(child.fieldUnits().isEmpty).toBe(true)
+        let bridges = child.functionUnits().filter({ _.identity.declarationKind == "trait-read" })
+        expect(bridges.count).toBe(1)
+        let first = bridges.first.statements().first
+        let statement = (BoundReturnStatement)first
+        let expression = statement.value
+        if (!expression) throw Exception("Missing inherited read")
+        let call = (BoundCallExpression)expression
+        expect(call.target.receiverType().kind()).toBe("generic-instance")
+        expect(call.semanticType.value()).toBe(SemanticTypes.intType().value())
+    }
+
     async test `trait reads publish nullable results and dispatch to concrete storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:trait-property-read"), "one")
         let edges = ["Storage", "Storage<Entry>"]

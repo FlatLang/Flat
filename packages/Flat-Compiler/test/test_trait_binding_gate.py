@@ -28,6 +28,7 @@ SIGNATURE
         PrimitiveResolvedDeclarationContext? resolvedContext = null) {
         let type = UserClassSemanticType()
         let fields = BoundFieldUnit[]
+        let parentFields = BoundFieldUnit[]
         let functions = BoundFunctionUnit[]
 BLOCK
     }
@@ -62,12 +63,12 @@ class TraitBindingGate(unittest.TestCase):
     def test_each_parameter_loses_presence_across_names_call(self):
         source = BINDER.read_text()
         signature = trait_signature(source)
-        for parameter, snapshot, end in [('resolvedContext', 'selected', 86), ('hierarchy', 'graph', 89)]:
+        for parameter, snapshot, end in [('resolvedContext', 'selected', 100), ('hierarchy', 'graph', 103)]:
             with self.subTest(snapshot=parameter):
                 gate = '''        if (resolvedContext && hierarchy && syntax.implementedTypeNames().isNotEmpty) {
-            bindTraitProperties(syntax, type, fields, functions, resolvedContext, hierarchy)
+            bindTraitProperties(syntax, type, fields, functions, resolvedContext, hierarchy, parentFields)
         }'''
                 block = f'        let {snapshot} = {parameter}\n' + gate.replace(parameter, snapshot)
                 main = MAIN.replace('SIGNATURE', signature).replace('BLOCK', block)
                 self.check(main, ('type.call-no-match', "No overload of 'bindTraitProperties'",
-                                  (15, 13, 15, end), (91, 105)), support=MODEL)
+                                  (16, 13, 16, end), (102, 118)), support=MODEL)

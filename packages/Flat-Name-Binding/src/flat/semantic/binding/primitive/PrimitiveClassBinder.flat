@@ -536,7 +536,7 @@ class {
         let traitContext = resolvedContext
         let traitHierarchy = hierarchy
         if (traitContext && traitHierarchy && syntax.implementedTypeNames().isNotEmpty) {
-            bindTraitProperties(syntax, type, fields, functions, traitContext, traitHierarchy)
+            bindTraitProperties(syntax, type, fields, functions, traitContext, traitHierarchy, parentFields)
         }
         let metadata = BoundMetadataUnit[]
         let locationContext = resolvedContext
@@ -565,7 +565,7 @@ class {
      * Keep the field symbol class-owned; only the accessor shares the trait slot. */
     bindTraitProperties(PrimitiveClassSyntax syntax, UserClassSemanticType type,
         BoundFieldUnit[] fields, BoundFunctionUnit[] functions, PrimitiveResolvedDeclarationContext context,
-        TypeHierarchyComponent hierarchy) {
+        TypeHierarchyComponent hierarchy, BoundFieldUnit[] parentFields) {
         let slots = String[]
         for (view in PrimitiveTraitProperties.receivers(syntax, context, hierarchy, classParameters)) {
             let traitType = PrimitiveTraitProperties.owner(view)
@@ -582,12 +582,14 @@ class {
                 if (slots.contains(slot)) throw interfaceFailure("binding.ambiguous-member",
                     "Conflicting applications of '#{member.name}'", syntax.range)
                 slots.add(slot)
-                let field = fields.firstOrNull((item) => item.name == member.name && !item.staticField && item.visibleField)
+                // An inaccessible local declaration shadows any parent implementation.
+                let localField = fields.firstOrNull((item) => item.name == member.name && !item.staticField)
                 let getter = syntax.methodValues().firstOrNull((item) => item.name == member.name &&
-                    item.propertyGetter && item.publicMethod && !item.staticMethod)
-                if (!field && !getter) {
+                    item.propertyGetter && !item.staticMethod)
+                let field = localField ?: (getter ? null : parentFields.firstOrNull((item) =>
+                    item.name == member.name && !item.staticField))
+                if ((field && !field.visibleField) || (!field && getter && !getter.publicMethod))
                     throw interfaceFailure("type.interface-visibility", "Missing visible property '#{member.name}'", syntax.range)
-                }
                 if (functions.any({ _.dispatchIdentity == slot })) continue
                 var SemanticType expected = signature.returnType
                 if (view.kind() == "generic-instance") {
@@ -599,8 +601,7 @@ class {
                 if (field) {
                     range = field.range
                     value = BoundMemberAccessExpression(range, field.semanticType, receiver(range, type.declarationIdentity, type), field.name, field.identity)
-                } else {
-                    if (!getter) throw Exception("Missing visible property implementation")
+                } else if (getter) {
                     let getterRange = getter.range
                     range = getterRange
                     let getterSnapshot = getterRange.snapshot.value
@@ -610,6 +611,20 @@ class {
                         candidate.identity.declaration.syntaxIdentity.ordinal == getterOrdinal)
                     if (!selected) throw Exception("Missing property implementation '#{member.name}'")
                     value = BoundCallExpression(range, selected.returnType, selected, receiver(range, type.declarationIdentity, type), BoundExpression[], TypeConversion[])
+                } else {
+                    range = syntax.range
+                    let childReceiver = BoundReferenceExpression(range, selfType(type), "this", SymbolIdentity(type.declarationIdentity, "receiver"))
+                    let inherited = implicitProperties(member.name, childReceiver).filter((candidate) =>
+                        publicGetter(candidate, candidate.ownerType, context))
+                    if (inherited.isEmpty) throw interfaceFailure("type.interface-visibility",
+                        "Missing visible property '#{member.name}'", range)
+                    let resolution = OverloadResolver.resolve(member.name, inherited, childReceiver.semanticType,
+                        SemanticType[], range, hierarchy)
+                    if (!resolution.resolved) throw interfaceFailure("binding.ambiguous-member",
+                        "Ambiguous getter '#{member.name}'", range)
+                    let target = resolution.selected
+                    value = BoundCallExpression(range, target.returnType, target, childReceiver, BoundExpression[], TypeConversion[],
+                        receiverConversion: TypeConversions.classifyReceiver(childReceiver.semanticType, target.receiverType(), hierarchy))
                 }
                 let conversion = TypeConversions.classify(value.semanticType, expected, hierarchy: hierarchy)
                 if (!conversion.applicable || !conversion.implicit || !validPropertyResult(value.semanticType, expected))
