@@ -4,11 +4,14 @@ import flat/datastruct/list/Iterator
 import flat/datastruct/list/NoSuchElementException
 
 class LinkedListIterator<E> implements Iterator<E> {
+    // position is the next unread node; previousNode is the last one returned.
     visible var ListNode<E>? position
     visible var ListNode<E>? previousNode
 
+    var ListNode<E>? priorNode
+
     visible Bool hasNext => position != null
-    visible Bool hasPrevious => previousNode != null
+    visible Bool hasPrevious => priorNode != null
 
     visible E stepNext {
         get {
@@ -16,6 +19,7 @@ class LinkedListIterator<E> implements Iterator<E> {
             if (node != null) {
                 E data = node.data
 
+                priorNode = previousNode
                 previousNode = node
                 position = node.next
 
@@ -26,9 +30,27 @@ class LinkedListIterator<E> implements Iterator<E> {
         }
     }
 
-    visible E current => position?.data
-    visible E next => position?.next?.data
-    visible E previous => previousNode?.data
+    visible E current {
+        get {
+            let node = previousNode
+            if (node != null) return node.data
+            return null
+        }
+    }
+    visible E next {
+        get {
+            let node = position
+            if (node != null) return node.data
+            return null
+        }
+    }
+    visible E previous {
+        get {
+            let node = priorNode
+            if (node != null) return node.data
+            return null
+        }
+    }
 
     public construct(private LinkedList<E> list) {
         reset()
@@ -37,5 +59,6 @@ class LinkedListIterator<E> implements Iterator<E> {
     public reset() => this {
         position = list.start
         previousNode = null
+        priorNode = null
     }
 }

@@ -3,8 +3,62 @@ package flat/datastruct
 import flat/datastruct/list/ListNode
 import flat/datastruct/list/LinkedList
 import flat/datastruct/list/Stack
+import flat/datastruct/list/NoSuchElementException
 
 testable class {
+    test `linked observations follow the last successful step without advancing`() {
+        let list = LinkedList<Int>()
+        let cursor = list.iterator
+        expect(cursor.hasNext).toBe(false)
+        expect(cursor.hasPrevious).toBe(false)
+        let Int? emptyPrevious = cursor.previous
+        expect(emptyPrevious == null).toBe(true)
+        let Int? emptyCurrent = cursor.current
+        expect(emptyCurrent == null).toBe(true)
+        let Int? emptyNext = cursor.next
+        expect(emptyNext == null).toBe(true)
+        var Bool exhausted = false
+        try { cursor.stepNext }
+        catch (NoSuchElementException error) { exhausted = true }
+        expect(exhausted).toBe(true)
+        list.add(0)
+        list.add(7)
+        list.add(9)
+        cursor.reset()
+        let Int? before = cursor.current
+        expect(before == null).toBe(true)
+        expect(cursor.next).toBe(0)
+        expect(cursor.next).toBe(0)
+        expect(cursor.stepNext).toBe(0)
+        expect(cursor.hasPrevious).toBe(false)
+        let Int? firstPrevious = cursor.previous
+        expect(firstPrevious == null).toBe(true)
+        expect(cursor.current).toBe(0)
+        expect(cursor.next).toBe(7)
+        expect(cursor.stepNext).toBe(7)
+        expect(cursor.previous).toBe(0)
+        expect(cursor.hasPrevious).toBe(true)
+        expect(cursor.current).toBe(7)
+        expect(cursor.next).toBe(9)
+        expect(cursor.stepNext).toBe(9)
+        expect(cursor.hasNext).toBe(false)
+        let Int? end = cursor.next
+        expect(end == null).toBe(true)
+        exhausted = false
+        try { cursor.stepNext }
+        catch (NoSuchElementException error) { exhausted = true }
+        expect(exhausted).toBe(true)
+        expect(cursor.previous).toBe(7)
+        expect(cursor.current).toBe(9)
+        cursor.reset()
+        expect(cursor.hasPrevious).toBe(false)
+        let Int? resetPrevious = cursor.previous
+        expect(resetPrevious == null).toBe(true)
+        let Int? resetCurrent = cursor.current
+        expect(resetCurrent == null).toBe(true)
+        expect(cursor.stepNext).toBe(0)
+    }
+
     test `terminal link defaults to null and cloning retains the next node`() {
         let tail = ListNode<String>("tail")
         let head = ListNode<String>("head", tail)
