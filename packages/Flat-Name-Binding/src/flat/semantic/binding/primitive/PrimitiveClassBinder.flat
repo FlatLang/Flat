@@ -1736,7 +1736,8 @@ class {
         for (statement in statements) {
             if (statement.class.isOfType(BoundReturnStatement.class)) {
                 let returned = (BoundReturnStatement)statement
-                if (returned.value) return returned.value.semanticType
+                let value = returned.value
+                if (value) return value.semanticType
             } else if (statement.class.isOfType(BoundIfStatement.class)) {
                 let conditional = (BoundIfStatement)statement
                 let thenType = firstReturnType(conditional.thenValues())

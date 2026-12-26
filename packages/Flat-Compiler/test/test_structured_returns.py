@@ -340,3 +340,75 @@ class Main {
             self.check(TEXT.replace('"this"', bad), deps, error=('type.return', 5, 29, 29 + len(bad), 26))
         native = TEXT.replace('"this"', 'raw').replace('if (present)', 'native String raw = "wrong"\n        if (present)')
         self.check(native, deps, error=('type.return', 6, 29, 32, 31))
+
+    def test_first_return(self):
+        from test_array_signatures import BINDER
+        from test_guard_write import GuardWrite
+
+        source = BINDER.read_text()
+        start = source.index('    firstReturnType(')
+        method = source[start:source.index('\n    }', start) + 6]
+        model = '''package probe
+class SemanticType { public construct(visible Int id) {} }
+class BoundExpression { public construct(visible SemanticType semanticType) {} }
+class BoundStatement {}
+class BoundReturnStatement extends BoundStatement { public construct(visible BoundExpression? value) {} }
+class BoundIfStatement extends BoundStatement {
+    public construct(visible BoundStatement[] yes, visible BoundStatement[] no) {}
+    public thenValues() -> BoundStatement[] => yes
+    public elseValues() -> BoundStatement[] => no
+}
+class Case { public construct(visible BoundStatement[] items) {} public statementValues() -> BoundStatement[] => items }
+class BoundSwitchStatement extends BoundStatement {
+    public construct(visible Case[] cases) {}
+    public caseValues() -> Case[] => cases
+}
+class BoundForEachStatement extends BoundStatement {
+    public construct(visible BoundStatement[] items) {}
+    public body() -> BoundStatement[] => items
+}
+class BoundWhileStatement extends BoundStatement {
+    public construct(visible BoundStatement[] items) {}
+    public bodyValues() -> BoundStatement[] => items
+}
+'''
+        main = '''package probe
+class Main {
+METHOD
+    public show(BoundStatement[] items) {
+        let result = firstReturnType(items)
+        if (result) {
+            let id = result.id
+            external js { console.log(#{id}); }
+        } else { external js { console.log("none"); } }
+    }
+    public static main() {
+        let owner = Main()
+        let empty = BoundReturnStatement(null)
+        let a = BoundReturnStatement(BoundExpression(SemanticType(1)))
+        let b = BoundReturnStatement(BoundExpression(SemanticType(2)))
+        owner.show(BoundStatement[])
+        owner.show([empty])
+        owner.show([empty, a, b])
+        owner.show([BoundIfStatement([a], [b]), b])
+        owner.show([BoundIfStatement([empty], [b]), a])
+        owner.show([BoundSwitchStatement([Case([empty]), Case([b]), Case([a])]), a])
+        owner.show([BoundForEachStatement([BoundWhileStatement([empty, a])]), b])
+    }
+}
+'''.replace('METHOD', method)
+        GuardWrite.check(self, main, support=model, expected='none\nnone\n1\n1\n2\n2\n1\n')
+        for expression in ('if (returned.value) return returned.value.semanticType',
+                           'return returned.value.semanticType'):
+            with self.subTest(expression=expression):
+                invalid = '''package probe
+class Main {
+    read(BoundReturnStatement returned) -> SemanticType => null {
+        EXPR
+    }
+    public static main() {}
+}
+'''.replace('EXPR', expression)
+                column = 9 + expression.index('returned.value.semanticType', expression.index('return '))
+                GuardWrite.check(self, invalid, ('binding.unresolved-member', "Unknown member 'semanticType'",
+                                                (4, column, 4, column + 27)), support=model)
