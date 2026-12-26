@@ -41,14 +41,14 @@ data class {
         )
     }
 
-    static readExclusions(Object input) -> ExcludedSource[] {
+    static readExclusions(Object? input) -> ExcludedSource[] {
         if (!input) return Array<ExcludedSource>()
         if (!input.class.isOfType(Array.class)) throw Exception("Invalid package excluded: expected an array")
         let Object[] values = (Array<Object>)input
         return values.map({ ExcludedSource(_) })
     }
 
-    static readExports(Object input) -> DefaultExport[] {
+    static readExports(Object? input) -> DefaultExport[] {
         if (!input) return Array<DefaultExport>()
         if (!input.class.isOfType(Array.class)) throw Exception("Invalid package defaultExports: expected an array")
         let Object[] values = (Array<Object>)input
@@ -56,7 +56,7 @@ data class {
     }
 
     // JSON objects have string keys, not necessarily string values.
-    static readDependencies(Object input) -> Dependency[] {
+    static readDependencies(Object? input) -> Dependency[] {
         let result = Array<Dependency>()
         if (!input) return result
         if (!input.class.isOfType(HashMap.class)) throw Exception("Invalid package dependencies: expected an object")
@@ -70,7 +70,7 @@ data class {
         return DependencyService.getDependencyFromKeyValue(key, (String)value)
     }
 
-    static readBinaries(Object input) -> PackageBinary[] {
+    static readBinaries(Object? input) -> PackageBinary[] {
         let result = Array<PackageBinary>()
         if (input && input.class.isOfType(HashMap.class)) {
             let HashMap<String, Object> entries = (HashMap<String, Object>)input
