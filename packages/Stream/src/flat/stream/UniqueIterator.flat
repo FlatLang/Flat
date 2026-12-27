@@ -14,7 +14,9 @@ class<Type> extends StreamIterator<Type, Type> {
     visible Bool hasNext {
         get {
             while (!ready && iterator.hasNext) {
-                if (values.addIfNotExists(iterator.next)) {
+                let candidate = iterator.next
+                if (candidate == null) throw NoSuchElementException()
+                if (values.get(candidate) == null) {
                     ready = true
                 } else {
                     iterator.stepNext
@@ -46,6 +48,7 @@ class<Type> extends StreamIterator<Type, Type> {
         // A peek callback can throw after consuming the pending input.
         ready = false
         let Type value = iterator.stepNext
+        values.addIfNotExists(value)
         lastReturned = value
         return value
     }
