@@ -4,6 +4,38 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    test `string segments distinguish empty source and absent payloads`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:segment"), "one")
+        let site = SourceRange(snapshot, 17, 18, Location(lineNumber: 2, column: 3), Location(lineNumber: 2, column: 7))
+        let value = PrimitiveReferenceSyntax(site, "item")
+        let text = PrimitiveInterpolatedStringSegmentSyntax(site, "", null)
+        let hole = PrimitiveInterpolatedStringSegmentSyntax(site, null, value)
+        expect(text.literal()).toBe(true)
+        expect(text.requireLiteralSourceValue()).toBe("")
+        expect(text.expression == null).toBe(true)
+        expect(hole.literal()).toBe(false)
+        expect(hole.literalSourceValue == null).toBe(true)
+        expect(hole.requireExpression()).toBe(value)
+        expect(text.range).toBe(site)
+        expect(hole.range).toBe(site)
+        var String failure = ""
+        try { PrimitiveInterpolatedStringSegmentSyntax(site, "", value) }
+        catch (Exception error) { failure = error.message ?: "" }
+        expect(failure).toBe("Interpolated string segment requires exactly one literal or expression")
+        failure = ""
+        try { PrimitiveInterpolatedStringSegmentSyntax(site, null, null) }
+        catch (Exception error) { failure = error.message ?: "" }
+        expect(failure).toBe("Interpolated string segment requires exactly one literal or expression")
+        failure = ""
+        try { text.requireExpression() }
+        catch (Exception error) { failure = error.message ?: "" }
+        expect(failure).toBe("A literal segment has no expression")
+        failure = ""
+        try { hole.requireLiteralSourceValue() }
+        catch (Exception error) { failure = error.message ?: "" }
+        expect(failure).toBe("An expression segment has no literal source")
+    }
+
     async test `optional declaration types preserve inference and reject missing local storage`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:optional-declaration"), "one")
         let stream = Lexer().lex("42")
