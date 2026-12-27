@@ -6,6 +6,7 @@ import flat/datastruct/list
 class<Type> extends StreamIterator<Type, Type> {
     HashSet<Type> values = HashSet()
     private var Type? lastReturned
+    private var Bool seenNull = false
     private var Bool ready = false
 
     public construct(Iterator<Type> iterator) => super(iterator) {
@@ -15,12 +16,12 @@ class<Type> extends StreamIterator<Type, Type> {
         get {
             while (!ready && iterator.hasNext) {
                 let candidate = iterator.next
-                if (candidate == null) throw NoSuchElementException()
-                if (values.get(candidate) == null) {
-                    ready = true
+                if (candidate == null) {
+                    ready = !seenNull
                 } else {
-                    iterator.stepNext
+                    ready = values.get(candidate) == null
                 }
+                if (!ready) iterator.stepNext
             }
             return ready
         }
@@ -48,7 +49,11 @@ class<Type> extends StreamIterator<Type, Type> {
         // A peek callback can throw after consuming the pending input.
         ready = false
         let Type value = iterator.stepNext
-        values.addIfNotExists(value)
+        if (value == null) {
+            seenNull = true
+        } else {
+            values.addIfNotExists(value)
+        }
         lastReturned = value
         return value
     }

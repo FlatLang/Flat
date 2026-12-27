@@ -577,6 +577,47 @@ testable class {
         expect(falses.current).toBe(false)
     }
 
+    test `unique delivers a nullable element once without hashing absence`() {
+        let values = [null, 0, null, 0, 1]
+        let iter = Stream<Int?>(values.iterator).unique().iterator
+        expect(iter.hasNext).toBe(true)
+        expect(iter.next).toBe(null)
+        expect(iter.hasNext).toBe(true)
+        expect(iter.stepNext).toBe(null)
+        expect(iter.stepNext).toBe(0)
+        expect(iter.stepNext).toBe(1)
+        expect(iter.hasNext).toBe(false)
+        var Bool exhausted = false
+        try { iter.stepNext }
+        catch (NoSuchElementException error) { exhausted = true }
+        expect(exhausted).toBe(true)
+        expect(iter.current).toBe(1)
+    }
+
+    test `unique retries null after a consuming peek failure`() {
+        let values = [null, 0, null, 0, 1]
+        var Int calls = 0
+        let iter = Stream<Int?>(values.iterator).peek({
+            calls++
+            if (calls == 1) throw Exception("peek")
+        }).unique().iterator
+        var Bool failed = false
+        try { iter.stepNext }
+        catch (Exception error) { failed = true }
+        expect(failed).toBe(true)
+        expect(calls).toBe(1)
+        expect(iter.stepNext).toBe(0)
+        expect(iter.next).toBe(null)
+        expect(iter.hasNext).toBe(true)
+        expect(iter.current).toBe(0)
+        expect(calls).toBe(2)
+        expect(iter.stepNext).toBe(null)
+        expect(iter.current).toBe(null)
+        expect(iter.stepNext).toBe(1)
+        expect(iter.hasNext).toBe(false)
+        expect(calls).toBe(5)
+    }
+
     test `unique retries an equal input after a consuming peek fails`() {
         let values = [1, 1, 2, 2, 3, 3]
         let seen = Int[]
