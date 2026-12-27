@@ -578,9 +578,9 @@ testable class {
         let parsed = (PrimitiveInterpolatedStringSyntax)syntax
         let segments = parsed.segmentValues()
         expect(segments.count).toBe(3)
-        expect(segments.first.literalSourceValue).toBe("\"[\\n\"")
-        expect(segments.last.literalSourceValue).toBe("\"\\n]\"")
-        let call = (PrimitiveMemberCallSyntax)segments[1].expression
+        expect(segments.first.requireLiteralSourceValue()).toBe("\"[\\n\"")
+        expect(segments.last.requireLiteralSourceValue()).toBe("\"\\n]\"")
+        let call = (PrimitiveMemberCallSyntax)segments[1].requireExpression()
         expect(call.memberName).toBe("indent")
         expect(call.range.start.lineNumber).toBe(3)
         expect(call.range.start.column).toBe(19)
@@ -608,19 +608,19 @@ testable class {
         let parsed = (PrimitiveInterpolatedStringSyntax)syntax
         let segments = parsed.segmentValues()
         expect(segments.count).toBe(5)
-        expect(segments[0].literalSourceValue).toBe("\"\"")
-        let firstExpression = segments[1].expression
+        expect(segments[0].requireLiteralSourceValue()).toBe("\"\"")
+        let firstExpression = segments[1].requireExpression()
         let firstReference = (PrimitiveInterpolationPathSyntax)firstExpression
-        let secondExpression = segments[3].expression
+        let secondExpression = segments[3].requireExpression()
         let secondReference = (PrimitiveInterpolationPathSyntax)secondExpression
         expect(firstReference.pathValues()).toBe(["first"])
-        expect(segments[2].literalSourceValue).toBe("\"\\n\\n\"")
+        expect(segments[2].requireLiteralSourceValue()).toBe("\"\\n\\n\"")
         expect(secondReference.pathValues()).toBe(["second"])
-        expect(segments[4].literalSourceValue).toBe("\"\"")
-        expect(segments[1].expression.range.start.lineNumber).toBe(2)
-        expect(segments[1].expression.range.start.column).toBe(4)
-        expect(segments[3].expression.range.start.lineNumber).toBe(3)
-        expect(segments[3].expression.range.start.column).toBe(4)
+        expect(segments[4].requireLiteralSourceValue()).toBe("\"\"")
+        expect(segments[1].requireExpression().range.start.lineNumber).toBe(2)
+        expect(segments[1].requireExpression().range.start.column).toBe(4)
+        expect(segments[3].requireExpression().range.start.lineNumber).toBe(3)
+        expect(segments[3].requireExpression().range.start.column).toBe(4)
     }
     test `interpolation binary operands retain local locations within one source token`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:binary-interpolation"), "one")
@@ -631,7 +631,7 @@ testable class {
             token(source, Token.Type.STRING, 1)
         ], snapshot, 70)
         let interpolation = (PrimitiveInterpolatedStringSyntax)parsed
-        let binary = (PrimitiveBinarySyntax)interpolation.segmentValues()[1].expression
+        let binary = (PrimitiveBinarySyntax)interpolation.segmentValues()[1].requireExpression()
         let product = (PrimitiveBinarySyntax)binary.right
         expect(binary.operator).toBe("+")
         expect(product.operator).toBe("*")
@@ -660,7 +660,7 @@ testable class {
                 token(source, Token.Type.STRING, 1)
             ], snapshot, 100)
             let interpolation = (PrimitiveInterpolatedStringSyntax)parsed
-            let body = interpolation.segmentValues()[0].expression
+            let body = interpolation.segmentValues()[0].requireExpression()
             var PrimitiveBinarySyntax binary
             if (body.class.isOfType(PrimitiveConditionalSyntax.class)) {
                 let conditional = (PrimitiveConditionalSyntax)body
@@ -722,7 +722,7 @@ testable class {
                 token(source, Token.Type.STRING, 1)
             ], snapshot, 20)
             let interpolation = (PrimitiveInterpolatedStringSyntax)parsed
-            let expression = interpolation.segmentValues()[0].expression
+            let expression = interpolation.segmentValues()[0].requireExpression()
             let binary = (PrimitiveBinarySyntax)expression
             expect(binary.operator).toBe("==")
             let literal = (PrimitiveLiteralSyntax)binary.right
@@ -760,7 +760,7 @@ testable class {
         source += "\"}\"}\""
         let parsed = PrimitiveExpressionParser().parse([token(source, Token.Type.STRING, 1)], snapshot)
         let interpolation = (PrimitiveInterpolatedStringSyntax)parsed
-        let expression = interpolation.segmentValues()[0].expression
+        let expression = interpolation.segmentValues()[0].requireExpression()
         let binary = (PrimitiveBinarySyntax)expression
         expect(binary.operator).toBe("==")
         expect(binary.right.expressionKind()).toBe("literal")
@@ -1322,12 +1322,12 @@ testable class {
 
         expect(segments.count).toBe(5)
         expect(segments.map({ _.literal() })).toBe([true, false, true, false, true])
-        expect(segments[0].literalSourceValue).toBe("\"Hello \"")
-        expect(segments[1].expression.expressionKind()).toBe("interpolation-path")
-        expect(((PrimitiveInterpolationPathSyntax)segments[1].expression).pathValues()).toBe(
+        expect(segments[0].requireLiteralSourceValue()).toBe("\"Hello \"")
+        expect(segments[1].requireExpression().expressionKind()).toBe("interpolation-path")
+        expect(((PrimitiveInterpolationPathSyntax)segments[1].requireExpression()).pathValues()).toBe(
             ["this", "class", "name"]
         )
-        expect(((PrimitiveInterpolationPathSyntax)segments[3].expression).pathValues()).toBe(
+        expect(((PrimitiveInterpolationPathSyntax)segments[3].requireExpression()).pathValues()).toBe(
             ["hashCode"]
         )
         expect(interpolation.range.startTokenIndex).toBe(12)
@@ -1362,8 +1362,8 @@ testable class {
         let expression = PrimitiveExpressionParser().parse(other.consumeAll<Token>("data"), snapshot)
         let parts = ((PrimitiveInterpolatedStringSyntax)expression).segmentValues()
         expect(parts.count).toBe(2)
-        expect(parts.first.literalSourceValue).toBe(prefix + "\\\\\"")
-        expect(parts.last.expression.expressionKind()).toBe("interpolation-path")
+        expect(parts.first.requireLiteralSourceValue()).toBe(prefix + "\\\\\"")
+        expect(parts.last.requireExpression().expressionKind()).toBe("interpolation-path")
         expect(parts.last.range.start.column).toBe(10)
     }
 
@@ -1734,7 +1734,7 @@ testable class {
         var PrimitiveInterpolatedStringSyntax parsed
         parsed = (PrimitiveInterpolatedStringSyntax)parsedExpression
         var PrimitiveConditionalSyntax expression
-        expression = (PrimitiveConditionalSyntax)parsed.segmentValues()[1].expression
+        expression = (PrimitiveConditionalSyntax)parsed.segmentValues()[1].requireExpression()
         var PrimitiveMemberCallSyntax call
         call = (PrimitiveMemberCallSyntax)expression.whenTrue
 

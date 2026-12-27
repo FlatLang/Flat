@@ -2670,10 +2670,10 @@ class {
             for (segment in value.segmentValues()) {
                 if (segment.literal()) {
                     segments.add(BoundInterpolatedStringSegment(
-                        segment.range, segment.literalSourceValue, null
+                        segment.range, segment.requireLiteralSourceValue(), null
                     ))
-                } else if (segment.expression.class.isOfType(PrimitiveInterpolationPathSyntax.class)) {
-                    let path = (PrimitiveInterpolationPathSyntax)segment.expression
+                } else if (segment.requireExpression().class.isOfType(PrimitiveInterpolationPathSyntax.class)) {
+                    let path = (PrimitiveInterpolationPathSyntax)segment.requireExpression()
                     let parts = path.pathValues()
                     var BoundExpression boundValue
                     if (parts.count == 3 && parts[0] == "this" &&
@@ -2696,7 +2696,7 @@ class {
                 } else {
                     segments.add(BoundInterpolatedStringSegment(
                         segment.range, null,
-                        expression(segment.expression, receiver, fields, locals)
+                        expression(segment.requireExpression(), receiver, fields, locals)
                     ))
                 }
             }

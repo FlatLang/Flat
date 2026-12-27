@@ -660,7 +660,7 @@ class {
         }
         if (syntax.class.isOfType(PrimitiveInterpolatedStringSyntax.class)) {
             return ((PrimitiveInterpolatedStringSyntax)syntax).segmentValues().any((segment) =>
-                !segment.literal() && referencesName(segment.expression, name))
+                !segment.literal() && referencesName(segment.requireExpression(), name))
         }
         if (syntax.class.isOfType(PrimitiveThrowArmSyntax.class)) {
             return referencesName(((PrimitiveThrowArmSyntax)syntax).operand, name)
@@ -1198,10 +1198,10 @@ class {
             for (segment in value.segmentValues()) {
                 if (segment.literal()) {
                     segments.add(BoundInterpolatedStringSegment(
-                        segment.range, segment.literalSourceValue, null
+                        segment.range, segment.requireLiteralSourceValue(), null
                     ))
-                } else if (segment.expression.class.isOfType(PrimitiveInterpolationPathSyntax.class)) {
-                    let path = (PrimitiveInterpolationPathSyntax)segment.expression
+                } else if (segment.requireExpression().class.isOfType(PrimitiveInterpolationPathSyntax.class)) {
+                    let path = (PrimitiveInterpolationPathSyntax)segment.requireExpression()
                     if (path.pathValues().count != 1) {
                         throw Exception("Generic interpolation binding supports local roots")
                     }
@@ -1217,7 +1217,7 @@ class {
                     ))
                 } else {
                     segments.add(BoundInterpolatedStringSegment(
-                        segment.range, null, bindSyntax(segment.expression, locals, callables)
+                        segment.range, null, bindSyntax(segment.requireExpression(), locals, callables)
                     ))
                 }
             }

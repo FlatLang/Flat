@@ -1265,9 +1265,9 @@ class {
             let segments = BoundInterpolatedStringSegment[]
             for (segment in value.segmentValues()) {
                 if (segment.literal()) {
-                    segments.add(BoundInterpolatedStringSegment(segment.range, segment.literalSourceValue, null))
-                } else if (segment.expression.class.isOfType(PrimitiveInterpolationPathSyntax.class)) {
-                    let path = (PrimitiveInterpolationPathSyntax)segment.expression
+                    segments.add(BoundInterpolatedStringSegment(segment.range, segment.requireLiteralSourceValue(), null))
+                } else if (segment.requireExpression().class.isOfType(PrimitiveInterpolationPathSyntax.class)) {
+                    let path = (PrimitiveInterpolationPathSyntax)segment.requireExpression()
                     let parts = path.pathValues()
                     if (parts.count == 3 && parts[0] == "this" && parts[1] == "class" && parts[2] == "name") {
                         if (!receiver) throw Exception("Static method cannot interpolate this")
@@ -1285,7 +1285,7 @@ class {
                     }
                 } else {
                     segments.add(BoundInterpolatedStringSegment(segment.range, null,
-                        classExpression(segment.expression, receiver, fields, locals, callables)))
+                        classExpression(segment.requireExpression(), receiver, fields, locals, callables)))
                 }
             }
             return BoundInterpolatedStringExpression(value.range, segments)

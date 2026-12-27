@@ -416,6 +416,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - parse: FlatSourceTypePartitioner: adjacent implicit and named types consume distinct headers at capacity
 - parse: FlatSourceTypePartitioner: bare method defaults survive an adjacent expression body call
 - README: Contextual `range` calls
+- parse: PrimitiveExpressionParser: string segments distinguish empty source and absent payloads
 - parse: PrimitiveExpressionParser: range distinguishes ordinary arguments from a single canonical operand
 - parse: PrimitiveExpressionParser: parses range safe access and match canonical forms
 - README: Mixed argument shorthand

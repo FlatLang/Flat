@@ -6,8 +6,8 @@ import flat/compiler/models
 data class {
     public construct(
         visible SourceRange range,
-        visible String literalSourceValue,
-        visible PrimitiveExpressionSyntax expression
+        visible String? literalSourceValue,
+        visible PrimitiveExpressionSyntax? expression
     ) {
         if (!range || (literalSourceValue == null && !expression) ||
             (literalSourceValue != null && expression)) {
@@ -16,4 +16,16 @@ data class {
     }
 
     public literal() -> Bool => literalSourceValue != null
+
+    public requireLiteralSourceValue() -> String {
+        let source = literalSourceValue
+        if (source != null) return source
+        throw Exception("An expression segment has no literal source")
+    }
+
+    public requireExpression() -> PrimitiveExpressionSyntax {
+        let value = expression
+        if (value != null) return value
+        throw Exception("A literal segment has no expression")
+    }
 }

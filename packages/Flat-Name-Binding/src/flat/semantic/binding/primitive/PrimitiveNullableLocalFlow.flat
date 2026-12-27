@@ -88,7 +88,7 @@ class {
             // Both expression binders visit segments in source order. They do
             // not return updated local facts between segments, so an effectful
             // interpolation must not inherit mutable refinements.
-            return value.segmentValues().all((segment) => segment.literal() || stable(segment.expression)) ?
+            return value.segmentValues().all((segment) => segment.literal() || stable(segment.requireExpression())) ?
                 locals : afterCall(locals)
         }
         if (syntax.class.isOfType(PrimitiveCallSyntax.class)) {
