@@ -1,19 +1,15 @@
 package flat/eventstream
 
+import flat/future/Future
+
 class<In, Out> {
     async execute() -> Out {
-        // In and Out are already generic payloads. Preserve them verbatim;
-        // only the producer knows the concrete primitive/reference type and
-        // must box it before resolution. Runtime typeof cannot distinguish
-        // Int from Long/Float or preserve nullable/reference contracts.
+        // Resolve the getter in Flat. Pass generic payloads through unchanged and
+        // publish the exact Future for cancellation before the only wait.
+        let mapper(In value) -> Future<Out> = mapFuncs.first
         external {
-            #{mappingFuture} = #{mapFuncs.first}(#{input});
+            #{mappingFuture} = #{mapper}(#{input});
         }
-
         return mappingFuture.get()
-    }
-
-    public cancel() {
-        if (mappingFuture) mappingFuture.cancel()
     }
 }

@@ -29,6 +29,6 @@ data class<In, Out> {
     }
 
     public cancel() {
-        throw Exception("Not implemented for target language or runtime")
+        if (mappingFuture) mappingFuture.cancel()
     }
 }

@@ -273,6 +273,39 @@ class Signal<T> {
         self.check_orders(source, signal.replace('visible native', 'native'), error='binding.inaccessible-field')
         self.check_orders(source, signal.replace('visible var Bool', 'var Bool'), error='binding.inaccessible-field')
 
+    def test_task_mapper_snapshot(self):
+        directory = Path(__file__).resolve().parents[2] / 'Event-Stream/src/flat/eventstream'
+        target = directory / 'ConcurrentMapTask.js.flat'
+        task = target.read_text()
+        execute = task.split('async execute() -> Out {', 1)[1].split('\n    }', 1)[0]
+        source = '''package probe
+import flat/future/Future
+class Item {}
+class Array<E> {
+    var E stored
+    visible E first => stored
+    public add(E value) { stored = value }
+}
+class Task<In, Out> {
+    visible Future<Out> mappingFuture
+    public construct(visible In input, visible Array<mapFunc(In) -> Future<Out>> mapFuncs) {}
+    public async execute() -> Out {BODY
+    }
+}
+class Main {
+    public static async main() {
+        let item = Item()
+        let pending = Future<Item>(item)
+        let funcs = Array<mapFunc(Item) -> Future<Item>>()
+        funcs.add((Item x) => pending)
+        let task = Task<Item, Item>(item, funcs)
+        let value = task.execute()
+        external js { console.log(#{value} === #{item}, #{task.mappingFuture} === #{pending}); }
+    }
+}
+'''.replace('BODY', execute)
+        self.check_orders(source, expected=['get', 'tick', 'true true'])
+
     def test_pending_receive_lifetime(self):
         operation = (CLI.parents[3] / 'Event-Stream/src/flat/eventstream/ConcurrentMapOperation.flat').read_text()
         field = next(line for line in operation.splitlines() if line.endswith(' currentReceive'))
