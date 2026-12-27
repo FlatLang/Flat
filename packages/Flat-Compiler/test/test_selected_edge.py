@@ -46,10 +46,30 @@ class SelectedEdge(unittest.TestCase):
         branch = source.split('    namedConstructorEdge(String name,', 1)[1].split('\n    }', 1)[0]
         body = branch[branch.index('let selected = resolution.selected'):]
         self.check(MODEL.replace('BODY', body), 'true\n', main_source=MAIN)
-        callbacks = re.findall(r'let selected = resolution.selected\s+if \(!selected\) throw Exception\("Callback call has no selected signature"\).*?return result', source, re.S)
-        self.assertEqual(len(callbacks), 2)
-        for index, callback in enumerate(callbacks):
-            with self.subTest(callback=index):
+        # Extract only the checked lookup. The static path adapts the edge after selection.
+        guard = 'if (!selected) throw Exception("Callback call has no selected signature")'
+        lines = [line.strip() for line in source.splitlines()]
+        starts = [i - 1 for i, line in enumerate(lines) if line == guard]
+        self.assertEqual(len(starts), 2)
+        lookup = [
+            'let selected = resolution.selected',
+            guard,
+            'let selectedIdentity = selected.identity.value',
+            'let result = boundCalls.firstOrNull({ _.target.identity.value == selectedIdentity })',
+            'if (!result) throw Exception("Resolved callback has no bound invocation")',
+        ]
+        returns = [
+            ['return staticCallResult(value, result, declarationContext, constructors, typeHierarchy,',
+             'callbackScope ? callbackScope.asyncFunction : (scopedTypeResolver && scopedTypeResolver.asyncMethod))'],
+            ['return result'],
+        ]
+        for start, tail in zip(starts, returns):
+            with self.subTest(callback=tail[0]):
+                end = start + len(lookup)
+                block = lines[start:end]
+                self.assertEqual(block, lookup)
+                self.assertEqual(lines[end:end + len(tail)], tail)
+                callback = '\n'.join([*block, 'return result'])
                 self.check(MODEL.replace('BODY', callback.replace('boundCalls.', 'edges.')), 'true\n', main_source=MAIN)
 
     def test_unchecked(self):
