@@ -73,6 +73,40 @@ testable class {
         }
     }
 
+    async test `a hidden constructor cannot suppress a static factory callback`() {
+        let sources = ["class Main { public static Make() -> Box<Int> => Box<Int>()\n public static run() { let value = Store<Box<Int>>().ensure({ Make() }); } }",
+            "class Store<V> { public ensure(make() -> V) -> V => make() }",
+            "class Box<T> { public construct() {} }",
+            "class Make<T> { public construct() {} }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:static-factory:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            // Each finite fixture is one complete class; the parser needs its closing brace.
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext(contexts.count == 3 ? "foreign" : "app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let caller = units.firstOrNull({ _.identity.name == "Main" })
+            if (caller == null) throw Exception("Missing Main unit")
+            let method = caller.functionUnits().firstOrNull({ _.name == "run" })
+            if (method == null) throw Exception("Missing Main.run method")
+            Object statement = method.statements().first
+            BoundLocalDeclarationStatement local = (BoundLocalDeclarationStatement)statement
+            let result = local.initializer
+            if (result == null) throw Exception("Missing factory initializer")
+            BoundCallExpression call = (BoundCallExpression)result
+            Object argument = call.argumentValues().first
+            BoundLambdaExpression callback = (BoundLambdaExpression)argument
+            Object body = callback.body
+            BoundCallExpression factory = (BoundCallExpression)body
+            expect(factory.target.callableKind.value).toBe("static-method")
+            expect(factory.target.name).toBe("Make")
+        }
+    }
+
     async test `nested listener specializes the applied instance callback before binding its body`() {
         let sources = ["class Tokenizer { public tokenize(EventStream input) => EventStream().on(\"start\", (_, stream) => { input.on<String>(\"data\", (data) => { stream.record(data); }); }) }",
             "class EventStream { public on<T>(String name, action(T data, EventStream stream)) => this\n public record(String data) {} }"]

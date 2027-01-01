@@ -108,6 +108,30 @@ class Main {
         check(self, source.replace('other/Bucket', 'expected/Bucket'), deps, '')
         check(self, source, deps, error=('type.call-no-match', 5, 11, 44, 18, 33))
 
+    def test_factory_callable_precedes_hidden_constructor(self):
+        import test_structured_returns
+
+        check = test_structured_returns.StructuredReturns.check
+        deps = dict(Store='package probe\nclass Store<V> { public ensure(make() -> V) -> V => make() }\n',
+                    Box='package probe\nclass Box<T> { public construct() {} }\n',
+                    A='package a\nclass Make<T> { public construct() {} }\n')
+        source = """package probe
+IMPORTS
+class Main {
+ public static Make() -> Box<Int> { external js { console.log("static"); } return Box<Int>() }
+ public static main() {
+  let value = Store<Box<Int>>().ensure({ Make() })
+ }
+}
+"""
+        hidden = source.replace('IMPORTS', '')
+        check(self, hidden, deps, 'static\n')
+        local = hidden.replace('  let value', '  let Make = () => Box<Int>()\n  let value')
+        check(self, local, deps, '')
+        ambiguous = source.replace('IMPORTS', 'import a/Make\nimport b/Make')
+        check(self, ambiguous, dict(deps, B=deps['A'].replace('package a', 'package b')),
+              error=('binding.import-ambiguous', 2, 1, 14, 4, 9))
+
     def test_parameter_type_slot(self):
         import test_structured_returns
 
