@@ -715,11 +715,15 @@ class {
         let candidates = callables.filter((candidate) => candidate.name == syntax.name &&
             (candidate.callableKind.value == "function" || candidate.callableKind.value == "static-method" ||
              candidate.callableKind.value == "constructor"))
-        // Expected arguments specialize a visible constructor, never select
-        // an otherwise hidden class with the same short name.
+        // Constructor visibility is not a prerequisite for a lexical callable.
+        // Defer a missing or ambiguous type diagnostic until no callable applies.
         let scope = currentDeclarationContext
-        let owner = scope && requiredType && requiredType.kind() == "generic-instance" &&
-            candidates.any({ _.callableKind.value == "constructor" }) ? scope.resolve(syntax.name, syntax.range) : null
+        var DeclarationIdentity[]? owners
+        if (scope != null && requiredType != null && requiredType.kind() == "generic-instance" &&
+            candidates.any({ _.callableKind.value == "constructor" })) {
+            owners = scope.visibleCandidates(syntax.name, syntax.range)
+        }
+        let visible = owners
         let checks = CallCheckResult[]
         let calls = BoundCallExpression[]
         var PrimitiveExpressionDiagnostic? unresolvedType
@@ -727,8 +731,12 @@ class {
         // to infer its owner arguments. Use the substituted result slot only
         // for matching constructors; explicit type arguments bind separately.
         for (declaration in candidates) {
-            if (owner && declaration.callableKind.value == "constructor" &&
-                declaration.ownerType.declarationIdentity.value != owner.value) continue
+            if (visible != null && declaration.callableKind.value == "constructor") {
+                if (visible.count != 1) continue
+                let owner = declaration.ownerType
+                if (owner == null) throw Exception("Constructor signature requires an owner")
+                if (owner.declarationIdentity.value != visible.first.value) continue
+            }
             let candidate = PrimitiveClassBinder.contextualConstructor(declaration, requiredType)
             if (syntax.argumentValues().count > candidate.parameterTypes().count ||
                 syntax.argumentValues().count < candidate.parameterTypes().count - candidate.optionalParameterCount) continue
@@ -764,6 +772,9 @@ class {
                 if (error.class.isOfType(PrimitivePendingImport.class)) throw error
                 // A candidate owns its contextual failure; other overloads remain independent.
             }
+        }
+        if (checks.isEmpty && visible != null && visible.count != 1 && scope != null) {
+            scope.resolve(syntax.name, syntax.range)
         }
         let resolution = OverloadResolver.resolveChecked(syntax.name, candidates, checks, syntax.range)
         if (!resolution.resolved) {

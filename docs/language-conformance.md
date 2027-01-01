@@ -250,6 +250,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - driver: CompilerPackage: full Core character bridges preserve String boxed and native storage
 - driver: Compiler: package linker executes a dotted generic call after a call with constructor defaults
 - README: Bare constructors in generic factory callbacks
+- bind: primitive/PrimitivePartitionCallbackBinder: a hidden constructor cannot suppress a static factory callback
 - bind: primitive/PrimitivePartitionCallbackBinder: a bare callback constructor receives the applied result before chaining
 - README: Named generic constructor arguments
 - bind: primitive/PrimitiveClassPartitionBinder: a nested receiver call reads condition capture before effects
