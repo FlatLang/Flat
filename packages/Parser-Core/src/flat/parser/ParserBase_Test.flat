@@ -7,6 +7,40 @@ import flat/compiler/models/Token
 import flat/io/File
 
 testable class {
+    test `parser snapshots preserve metadata and unwind without changing the caller`() {
+        let context = ParseContext()
+        expect(context.currentParser).toBe(null)
+        expect(context.currentParentParser).toBe(null)
+        let parent = TestParser()
+        let child = TestParser()
+        let token = Token(type: Token.Type.IDENTIFIER, value: "test")
+        context.parserStack.push(parent)
+        expect(Object.referenceEquals(context.currentParser, parent)).toBe(true)
+        expect(context.currentParentParser).toBe(null)
+        let annotation = AnnotationNode()
+        context.addMetadata(annotation)
+        context.addMetadata(FieldNode())
+
+        child.context = context
+        child.match(token)
+        let nested = child.context
+        expect(Object.referenceEquals(nested.currentParser, child)).toBe(true)
+        expect(Object.referenceEquals(nested.currentParentParser, parent)).toBe(true)
+        expect(nested.annotations.count).toBe(1)
+        expect(Object.referenceEquals(nested.annotations.first, annotation)).toBe(true)
+        expect(context.parserStack.count).toBe(1)
+        child.reset()
+        child.match(token)
+        expect(child.context.parserStack.count).toBe(2)
+        nested.parserStack.pop()
+        expect(Object.referenceEquals(nested.currentParser, parent)).toBe(true)
+        expect(nested.currentParentParser).toBe(null)
+        nested.parserStack.pop()
+        expect(nested.currentParser).toBe(null)
+        expect(nested.currentParentParser).toBe(null)
+        child.release()
+        expect(Object.referenceEquals(context.currentParser, parent)).toBe(true)
+    }
     test `can generate node from TokenPattern node type`() {
         let testParser = TestParser()
         testParser.match(Token(type: Token.Type.IDENTIFIER, value: "test"))

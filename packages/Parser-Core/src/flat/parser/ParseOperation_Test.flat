@@ -121,9 +121,10 @@ testable class {
 
     async test `invalid syntax publishes an immutable source ranged diagnostic`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:invalid"), "content:invalid")
+        let context = ParseContext()
         let operation = Parser().operation(
             PackageParser(),
-            ParseContext(),
+            context,
             snapshot,
             inputCapacity: 1,
             outputCapacity: 2
@@ -143,6 +144,8 @@ testable class {
         operation.completion.get()
 
         expect(diagnostic.received).toBe(true)
+        expect(context.currentParser).toBe(null)
+        expect(context.currentParentParser).toBe(null)
         expect(diagnostic.value.code).toBe("parser.invalid-token")
         expect(diagnostic.value.snapshot).toBe(snapshot)
         expect(diagnostic.value.range.startTokenIndex).toBe(0)
