@@ -8300,13 +8300,16 @@ testable class {
 
     async test `applied child reads inherited field and getter through substituted parent`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-property"), "one")
-        let stream = Lexer().lex("class Base<A,B> {\nvisible var B item\nvisible var Bool completed\nvisible B result => item\n}\nclass Child<T> extends Base<Bool,T> {}\nclass Use { read(Child<Int> child) -> Int { return child.item; } status(Child<Int> child) -> Bool { return child.completed; } getResult(Child<Int> child) -> Int { return child.result; } }")
+        let traitStream = Lexer().lex("trait Ready<E> { visible Bool completed => false }")
+        traitStream.emit("start")
+        let ready = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot, 500)
+        let stream = Lexer().lex("class Base<A,B> {\nvisible var B item\nvisible var Bool completed\nvisible B result => item\n}\nclass Child<T> extends Base<Bool,T> implements Ready<T> {}\nclass Use { read(Child<Int> child) -> Int { return child.item; } status(Child<Int> child) -> Bool { return child.completed; } getResult(Child<Int> child) -> Int { return child.result; } }")
         stream.emit("start")
         let classes = PrimitiveClassSyntax[]
         for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
             classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
         }
-        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes)]).typeUnits()
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes, [ready])]).typeUnits()
         let methods = units.firstOrNull({ _.identity.name == "Use" }).functionUnits()
         let read = methods.firstOrNull({ _.name == "read" }).statements().first
         let returnedItem = (BoundReturnStatement)read
@@ -8314,6 +8317,12 @@ testable class {
         let item = units.firstOrNull({ _.identity.name == "Base" }).fieldUnits().firstOrNull({ _.name == "item" })
         expect(access.memberIdentity.value).toBe(item.identity.value)
         expect(access.semanticType.value()).toBe(SemanticTypes.intType().value())
+        let status = methods.firstOrNull({ _.name == "status" }).statements().first
+        let returnedStatus = (BoundReturnStatement)status
+        expect(returnedStatus.value.expressionKind()).toBe("member-access")
+        let storage = (BoundMemberAccessExpression)returnedStatus.value
+        let completed = units.firstOrNull({ _.identity.name == "Base" }).fieldUnits().firstOrNull({ _.name == "completed" })
+        expect(storage.memberIdentity.value).toBe(completed.identity.value)
         let getResult = methods.firstOrNull({ _.name == "getResult" }).statements().first
         let returnedResult = (BoundReturnStatement)getResult
         let call = (BoundCallExpression)returnedResult.value

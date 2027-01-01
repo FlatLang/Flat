@@ -1208,6 +1208,40 @@ class Main { public static main() { let Cursor<Int> cursor = Empty() } }
             self.check(source.replace('private Int stepNext => 8', declaration), model, 'type.interface-' + code,
                        (1, 84, 62, 81), line=6, message=message + " 'stepNext'")
 
+    def test_field_beside_trait_default(self):
+        model = 'package probe\ntrait Ready<E> { visible Bool ready => false }\n'
+        source = '''package probe
+class Base<E> {
+    visible var Bool ready = true
+    public advance() { ready = false }
+}
+class Child<E> extends Base<E> implements Ready<E> {}
+class Main { public static main() {
+    let child = Child<Int>()
+    let Base<Int> base = child
+    let Ready<Int> view = child
+    let Child<Int>? maybe = child
+    let a = child.ready
+    let b = base.ready
+    let c = view.ready
+    let d = maybe?.ready
+    external js { console.log(#{a}, #{b}, #{c}, #{d}); }
+    child.advance()
+    let x = child.ready
+    let y = base.ready
+    let z = view.ready
+    external js { console.log(#{x}, #{y}, #{z}); }
+} }
+'''
+        # Storage does not override a trait getter with a body.
+        self.check(source, model, output='true true false true\nfalse false false\n')
+        local = source.replace('class Base<E> {', 'class Base<E> implements Ready<E> {').replace(
+            'extends Base<E> implements Ready<E>', 'extends Base<E>')
+        self.check(local, model, output='true true false true\nfalse false false\n')
+        getter = source.replace('implements Ready<E> {}',
+                                'implements Ready<E> { override visible Bool ready => false }')
+        self.check(getter, model, output='false true false false\nfalse false false\n')
+
     def test_inherited_trait_read(self):
         model = 'package probe\ntrait Cursor<E> { visible E stepNext }\n'
         source = '''package probe

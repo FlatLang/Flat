@@ -366,6 +366,7 @@ guard, unguarded nullable dereference and nullable-to-nonnullable argument use.
 | Safe inherited read | Generated coverage (both input orders) |
 | --- | --- |
 | Concrete child of an applied base | `test_safe_inherited_cursor` and `test_safe_inherited_visibility_and_type` check nearest getters, aliases, fields, trait views, once-only evaluation, null lifting, visibility and incompatible destinations. |
+| Inherited field beside a trait default | `test_field_beside_trait_default` checks ordinary and safe concrete reads, base and trait views, mutation and explicit getter precedence. A field alone does not override a default getter. |
 
 The safe-call fixture defaults `Item?` to null. Its `Rnull`, `RAPtrue`, `RAPfalse`
 trace checks receiver evaluation (`R`), argument effects (`A`), method entry (`P`)

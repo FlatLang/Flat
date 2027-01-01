@@ -640,6 +640,27 @@ class {
         }
     }
 
+    // A copied trait default supplies the virtual slot, not a class declaration.
+    // Only a concrete read may prefer storage; keep explicit child members first.
+    inheritedStorageBeforeDefault(PrimitiveMemberAccessSyntax access, BoundExpression child,
+        SemanticType present) -> BoundExpression? => null {
+        let scope = declarationContext
+        let hierarchy = typeHierarchy
+        if (!scope || !hierarchy) return null
+        let owner = PrimitiveTraitProperties.owner(present)
+        let syntax = scope.classFor(owner.declarationIdentity)
+        if (!syntax || !syntax.parentName || syntax.implementedTypeNames().isEmpty) return null
+        let name = access.memberName
+        if (syntax.methodValues().any((method) => method.name == name && !method.staticMethod &&
+            method.parameterValues().isEmpty) || publishedFields.any((field) => !field.staticField &&
+            field.name == name && field.canonicalOwner().value == owner.declarationIdentity.value)) return null
+        if (!propertyCandidates(name).any((candidate) => matchesOwner(candidate, owner.value()))) return null
+        let declaring = PrimitiveTraitProperties.inheritedOwner(syntax, name, scope)
+        if (!declaring || !publishedFields.any((field) => !field.staticField && field.name == name &&
+            field.canonicalOwner().value == PrimitiveTraitProperties.owner(declaring).declarationIdentity.value)) return null
+        return inheritedRead(syntax, name, child, access.range, scope, hierarchy, access)
+    }
+
     // Direct and virtual reads must select the same declaring slot. Keep the
     // original receiver and prove its conversion to the applied getter owner.
     inheritedRead(PrimitiveClassSyntax syntax, String name, BoundExpression child, SourceRange range,
@@ -2566,6 +2587,10 @@ class {
             let owner = expression(access.receiver, receiver, fields, locals)
             let ownerType = owner.semanticType.kind() == "nullable" ?
                 ((NullableSemanticType)owner.semanticType).underlyingType : owner.semanticType
+            if (ownerType.kind() == "generic-instance" || ownerType.kind() == "user-class") {
+                let storage = inheritedStorageBeforeDefault(access, owner, ownerType)
+                if (storage) return storage
+            }
             let candidates = BoundFieldUnit[]
             candidates.addAll(fields)
             candidates.addAll(publishedFields)
@@ -4812,6 +4837,8 @@ class {
             // Prefer the nearest class implementation to a parallel trait
             // declaration, including when a generic intermediate adds depth.
             if (projectedReceiver.semanticType.kind() == "generic-instance" || projectedReceiver.semanticType.kind() == "user-class") {
+                let storage = inheritedStorageBeforeDefault(access, projectedReceiver, projectedReceiver.semanticType)
+                if (storage) return storage
                 let receiverType = PrimitiveTraitProperties.owner(projectedReceiver.semanticType)
                 let scope = declarationContext
                 let hierarchy = typeHierarchy
