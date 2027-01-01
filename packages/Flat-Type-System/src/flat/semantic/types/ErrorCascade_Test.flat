@@ -20,7 +20,11 @@ testable class {
 
         expect(results.all({ _.semanticType.kind() == "error" })).toBe(true)
         expect(results.all({ _.diagnostic == null })).toBe(true)
-        expect(results.all({ _.conversion.suppressesCascade })).toBe(true)
+        for (result in results) {
+            let conversion = result.conversion
+            if (conversion == null) throw Exception("Expected an error recovery conversion")
+            expect(conversion.suppressesCascade).toBe(true)
+        }
     }
 
     test `error arguments suppress call and overload diagnostics`() {
