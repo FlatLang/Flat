@@ -711,14 +711,18 @@ class {
 
     /** Candidate-local contextual binding; defaults expand only after unique selection. */
     bindDeclaredFunctionCall(PrimitiveCallSyntax syntax, LocalBinding[] locals,
-        CallableSignature[] callables) -> BoundExpression {
+        CallableSignature[] callables, SemanticType? requiredType) -> BoundExpression {
         let candidates = callables.filter((candidate) => candidate.name == syntax.name &&
             (candidate.callableKind.value == "function" || candidate.callableKind.value == "static-method" ||
              candidate.callableKind.value == "constructor"))
         let checks = CallCheckResult[]
         let calls = BoundCallExpression[]
         var PrimitiveExpressionDiagnostic? unresolvedType
-        for (candidate in candidates) {
+        // A bare constructor in a factory body can have no inputs from which
+        // to infer its owner arguments. Use the substituted result slot only
+        // for matching constructors; explicit type arguments bind separately.
+        for (declaration in candidates) {
+            let candidate = PrimitiveClassBinder.contextualConstructor(declaration, requiredType)
             if (syntax.argumentValues().count > candidate.parameterTypes().count ||
                 syntax.argumentValues().count < candidate.parameterTypes().count - candidate.optionalParameterCount) continue
             try {
@@ -1636,7 +1640,7 @@ class {
             let local = value.name == "_" && implicitParameters.isNotEmpty ?
                 nextImplicitParameter() : locals.reverse().firstOrNull({ _.name == value.name })
             if (!local && callables.any((candidate) => candidate.name == value.name))
-                return bindDeclaredFunctionCall(value, locals, callables)
+                return bindDeclaredFunctionCall(value, locals, callables, requiredType)
             let arguments = BoundExpression[]
             for (argument in value.argumentValues()) {
                 arguments.add(bindSyntax(argument, locals, callables))

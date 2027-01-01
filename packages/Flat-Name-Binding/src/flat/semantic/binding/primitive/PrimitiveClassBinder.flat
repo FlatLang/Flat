@@ -6099,7 +6099,7 @@ class {
         return ((PrimitiveCallSyntax)syntax).name == context.declarationType.declarationIdentity.name
     }
 
-    contextualConstructor(CallableSignature candidate, SemanticType requiredType) -> CallableSignature {
+    public static contextualConstructor(CallableSignature candidate, SemanticType? requiredType) -> CallableSignature {
         if (candidate.callableKind.value == "constructor" && candidate.ownerGenericDeclaration &&
             candidate.returnType.kind() == "user-class" && requiredType && requiredType.kind() == "generic-instance") {
             Object contextSource = requiredType
