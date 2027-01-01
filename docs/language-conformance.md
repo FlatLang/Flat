@@ -606,6 +606,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: applied Future calls bind one get unless suppressed
 - bind: primitive/PrimitiveClassPartitionBinder: expression callbacks select Future get before checking their result
 - README: Explicit async callback blocks
+- parse: PrimitiveStatementParser: inferred locals omit the type without losing native storage or initializer ranges
 - parse: PrimitiveStatementParser: async callback locals preserve name signature and source extent
 - parse: PrimitiveStatementParser: invalid applied and callback locals retain syntax failures
 - bind: primitive/PrimitiveControlStatementBinder: async callback storage recovers erased Object without changing implicit conversions

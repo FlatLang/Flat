@@ -225,7 +225,7 @@ class {
         if (assignment < end && assignment + 1 >= end) {
             syntax("Primitive local initializer requires a value", start, end)
         }
-        var String declaredTypeName
+        var String? declaredTypeName = null
         var String name
         if (assignment == declarationStart + 2) {
             name = tokens[declarationStart + 1].value
@@ -236,7 +236,7 @@ class {
             let callback = PrimitiveFunctionParser().parseCallbackLocal(tokens.skip(first).take(assignment - first), snapshot,
                 first + tokenIndexOffset)
             name = callback.name
-            declaredTypeName = callback.typeName
+            declaredTypeName = callback.requiredTypeName()
         } else {
             declaredTypeName = typeName(declarationStart + 1, assignment - 1)
             if (tokens[assignment - 1].type != Token.Type.IDENTIFIER) {
@@ -244,13 +244,13 @@ class {
             }
             name = tokens[assignment - 1].value
         }
-        var PrimitiveExpressionSyntax initializer
+        var PrimitiveExpressionSyntax? initializer = null
         if (assignment < end) initializer = expression(assignment + 1, end)
         return PrimitiveLocalDeclarationSyntax(
             range(start, end), mutable, name,
             initializer, declaredTypeName, externalLocalName: externalLocalName, nativeArrayStorage: nativeArrayStorage,
             nativeScalarStorage: nativeModifier && !nativeArrayStorage &&
-                (!declaredTypeName || !declaredTypeName.endsWith("[]"))
+                (declaredTypeName == null || !declaredTypeName.endsWith("[]"))
         )
     }
 
