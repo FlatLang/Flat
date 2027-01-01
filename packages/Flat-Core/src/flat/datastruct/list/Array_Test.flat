@@ -47,6 +47,24 @@ testable class {
         expect(legacy.steps).toBe(1)
     }
 
+    test `legacy observation distinguishes zero from unavailable null without stepping`() {
+        let zero = Legacy<Int>(0)
+        let Iterator<Int> cursor = zero
+        let pending = cursor.observe()
+        expect(pending != null && pending.value == 0).toBe(true)
+        expect(zero.reads).toBe(1)
+        expect(zero.steps).toBe(0)
+        expect(cursor.stepNext).toBe(0)
+        expect(cursor.observe() == null).toBe(true)
+        expect(zero.reads).toBe(1)
+
+        let unavailable = Legacy<Int?>(null)
+        expect(unavailable.observe() == null).toBe(true)
+        expect(unavailable.reads).toBe(1)
+        expect(unavailable.steps).toBe(0)
+        expect(unavailable.hasNext).toBe(true)
+    }
+
     test `array observation distinguishes a pending null from exhaustion`() {
         let values = [null, 0]
         let source = values.iterator

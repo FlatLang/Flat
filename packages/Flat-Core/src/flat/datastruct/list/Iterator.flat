@@ -18,7 +18,7 @@ trait<E> {
     public observe() -> IteratorObservation<E>? => null {
         if (!hasNext) return null
         let snapshot = next
-        if (snapshot != null) return IteratorObservation<E>(snapshot)
+        if ((E?)snapshot != null) return IteratorObservation<E>(snapshot)
         return null
     }
 }
