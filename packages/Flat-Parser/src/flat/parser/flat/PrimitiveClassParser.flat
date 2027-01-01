@@ -139,7 +139,7 @@ class {
         if (index < tokens.count && tokens[index].value == "implements") {
             index++
             while (true) {
-                implementedTypeNames.add(implementedTypeName())
+                implementedTypeNames.add(implementedTypeName(false))
                 if (index >= tokens.count || tokens[index].value != ",") break
                 index++
             }
@@ -1086,14 +1086,14 @@ class {
         return cursor
     }
 
-    implementedTypeName() -> String {
+    implementedTypeName(Bool argument) -> String {
         var String name = identifier("Expected implemented type name")
         if (index < tokens.count && tokens[index].value == "<") {
             index++
-            name += "<" + implementedTypeName()
+            name += "<" + implementedTypeName(true)
             while (index < tokens.count && tokens[index].value == ",") {
                 index++
-                name += "," + implementedTypeName()
+                name += "," + implementedTypeName(true)
             }
             require(">")
             name += ">"
@@ -1102,6 +1102,10 @@ class {
             index++
             require("]")
             name += "[]"
+        }
+        if (argument && index < tokens.count && tokens[index].value == "?") {
+            index++
+            name += "?"
         }
         return name
     }

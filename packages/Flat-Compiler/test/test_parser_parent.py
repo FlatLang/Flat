@@ -64,3 +64,44 @@ class ParserParent(unittest.TestCase):
         fallback = source.index('\n        return PrimitiveConstructorSyntax(', start, end)
         block = source[start:fallback]
         self.check(MAIN.replace('BLOCK', block), dict(Model=MODEL), '3 2 1 1 true 2 7 9\n')
+
+    def test_nullable_implemented_argument(self):
+        iterator = 'package probe\ntrait<E> { visible E stepNext }\n'
+        direct = '''package probe
+class implements Iterator<Int?> {
+    override visible Int? stepNext => null
+}
+'''
+        named = '''package probe
+class Named implements Iterator<Int?> {
+    override visible Int? stepNext => 42
+}
+'''
+        main = '''package probe
+class Main {
+    public static main() {
+        let Iterator<Int?> a = Direct()
+        let Iterator<Int?> b = Named()
+        let Int? missing = a.stepNext
+        let Int? present = b.stepNext
+        external js { console.log(#{missing} === null, #{present}); }
+    }
+}
+'''
+        self.check(main, dict(Iterator=iterator, Direct=direct, Named=named), 'true 42\n')
+        self.check(named.replace('Int? stepNext => 42', 'Bool? stepNext => false') + main.split('\n', 1)[1],
+                   dict(Iterator=iterator, Direct=direct), error=('type.interface-result', 3, 5, 45, 11, 18))
+
+    def test_nullable_extended_argument(self):
+        main = '''package probe
+class Main {
+    public static main() {
+        let a = Direct().read(null)
+        let b = Named().read(42)
+        external js { console.log(#{a} === null, #{b}); }
+    }
+}
+'''
+        self.check(main, dict(Base='package probe\nclass Base<T> { public read(T item) -> T { return item } }\n',
+                              Direct='package probe\nclass extends Base<Int?> {}\n',
+                              Named='package probe\nclass Named extends Base<Int?> {}\n'), 'true 42\n')

@@ -2974,6 +2974,39 @@ testable class {
         }
     }
 
+    async test `nullable arguments stay inside implemented types`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:Direct.flat"), "one")
+        // Each lexer stream is one complete, bounded header fixture.
+        let headers = ["class Direct", "class"]
+        for (header in headers) {
+            let source = header + " extends Base<Int?> implements Iterator<Int?>, Pair<Int?, Box<Int[]?>?> {}"
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let tokens = stream.consumeAll<Token>("data")
+            let parsed = PrimitiveClassParser().parse(tokens, snapshot, 7, "Direct")
+            expect(parsed.name).toBe("Direct")
+            expect(requiredParent(parsed).typeArguments().first.nullableType).toBe(true)
+            expect(parsed.implementedTypeNames()).toBe(["Iterator<Int?>", "Pair<Int?,Box<Int[]?>?>"])
+            expect(parsed.range.startTokenIndex).toBe(7)
+            expect(parsed.range.endTokenIndex).toBe(7 + tokens.filter((value) => value.type != Token.Type.WHITESPACE).count)
+            expect(parsed.range.end.column).toBe(source.count + 1)
+        }
+        let suffixs = ["I<?> { }", "I<Int? { }", "I<Int? ,> { }", "I<Int? ?> { }", "I<Int>? { }"]
+        for (suffix in suffixs) {
+            let stream = Lexer().lex("class A implements " + suffix)
+            stream.emit("start")
+            var ParseFailure? failure = null
+            try { PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 7) }
+            catch (ParseFailure error) { failure = error }
+            let rejected = failure
+            if (rejected == null) throw Exception("Accepted malformed implemented type: #suffix")
+            expect(rejected.diagnostic.code).toBe("invalid-class-syntax")
+            let site = requiredRange(rejected.diagnostic.range)
+            expect(site.snapshot).toBe(snapshot)
+            expect(site.endTokenIndex).toBe(site.startTokenIndex + 1)
+        }
+    }
+
     async test `preserves nested implemented types`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:array-header"), "one")
         let stream = Lexer().lex("class<E> implements List<E>, OrderedList<E>, PlusOperator<Array<E>, Array<E>>, PlusEqualsOperator<Array<E>, Array<E>> {}")
