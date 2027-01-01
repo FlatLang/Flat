@@ -6,6 +6,63 @@ import flat/datastruct/list
 import flat/exception/UnimplementedOperationException
 
 testable class {
+    class LegacyStream<T> extends StreamIterator<T, T> {
+        public construct(Iterator<T> source) => super(source) {}
+        override visible Bool hasNext => iterator.hasNext
+        override visible T next => iterator.next
+        override visible T stepNext => iterator.stepNext
+    }
+
+    test `legacy stream subclass observes zero and false without stepping`() {
+        let numbers = [0]
+        let source = numbers.iterator
+        let legacy = LegacyStream<Int>(source)
+        let Iterator<Int> cursor = legacy
+        let direct = legacy.observe()
+        let via = cursor.observe()
+        expect(direct != null && direct.value == 0).toBe(true)
+        expect(via != null && via.value == 0).toBe(true)
+        expect(source.position).toBe(0)
+        expect(cursor.stepNext).toBe(0)
+        expect(legacy.observe() == null).toBe(true)
+        expect(cursor.observe() == null).toBe(true)
+
+        let flags = [false]
+        let input = flags.iterator
+        let adapter = LegacyStream<Bool>(input)
+        let Iterator<Bool> view = adapter
+        let flag = adapter.observe()
+        let again = view.observe()
+        expect(flag != null && flag.value == false).toBe(true)
+        expect(again != null && again.value == false).toBe(true)
+        var Int calls = 0
+        let filtered = Stream<Bool>(view).filter({
+            calls++
+            return !_x
+        }).iterator
+        expect(filtered.hasNext).toBe(true)
+        expect(filtered.next).toBe(false)
+        expect(input.position).toBe(0)
+        expect(filtered.stepNext).toBe(false)
+        expect(input.position).toBe(1)
+        expect(calls).toBe(1)
+    }
+
+    test `legacy pending null remains unsupported until explicitly stepped`() {
+        let values = [null, 0]
+        let input = values.iterator
+        let cursor = LegacyStream<Int?>(input)
+        expect(cursor.observe() == null).toBe(true)
+        expect(cursor.hasNext).toBe(true)
+        var Bool failed = false
+        try { Stream<Int?>(cursor).filter({ true }).iterator.hasNext }
+        catch (UnimplementedOperationException error) { failed = true }
+        expect(failed).toBe(true)
+        expect(input.position).toBe(0)
+        expect(cursor.stepNext).toBe(null)
+        expect(input.position).toBe(1)
+    }
+
     class StepOnly implements Iterator<Int> {
         visible var Int steps
         visible Bool hasNext => steps == 0

@@ -17,7 +17,8 @@ class<Type> extends StreamIterator<Type, Type> {
             while (pending == null && iterator.hasNext) {
                 let input = iterator.observe()
                 if (input == null) throw UnimplementedOperationException("Stream lookahead requires an observable iterator")
-                if (funcs.all((check) => check(input.value))) {
+                let candidate = input.value
+                if (funcs.all((check) => check(candidate))) {
                     pending = input
                 } else {
                     iterator.stepNext
