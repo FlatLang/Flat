@@ -167,6 +167,28 @@ testable class {
         expect(reversedTarget.identity.value).toBe(exact.identity.value)
     }
 
+    test `null in a nullable slot contributes no generic evidence and retains its conversion`() {
+        let fixture = TypeSystem_TestFixture()
+        let identity = fixture.symbolIdentity("choose", "function")
+        let parameter = GenericParameterSemanticType(identity.declaration, "Type", 0)
+        let number = SemanticTypes.intType()
+        let flag = SemanticTypes.boolType()
+        let payload = ArraySemanticType(number)
+        let target = CallableSignature(identity, "choose", CallableKind("function"),
+            [number, NullableSemanticType(number), parameter, flag], parameter, genericParameterValues: [parameter])
+        let range = fixture.range()
+        let absent = SemanticTypes.nullType()
+        let result = CallTypeChecker.check(target, null, [number, absent, payload, flag], range)
+        expect(result.valid).toBe(true)
+        expect(result.semanticType.value()).toBe(payload.value())
+        expect(result.argumentConversions()[1].conversionKind).toBe("null")
+        expect(CallTypeChecker.check(target, null, [number, absent, payload, number], range).valid).toBe(false)
+        expect(CallTypeChecker.check(target, null, [absent, absent, payload, flag], range).valid).toBe(false)
+        let unresolved = CallableSignature(identity, "choose", CallableKind("function"),
+            [NullableSemanticType(parameter)], parameter, genericParameterValues: [parameter])
+        expect(CallTypeChecker.check(unresolved, null, [absent], range).valid).toBe(false)
+    }
+
     test `generic calls reject conflicting arguments without mutating declaration`() {
         let fixture = TypeSystem_TestFixture()
         let identity = fixture.symbolIdentity("choose", "function")

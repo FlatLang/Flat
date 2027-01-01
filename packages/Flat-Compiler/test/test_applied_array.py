@@ -100,6 +100,18 @@ class Main {
         self.check(main.replace('1, null, ', '').replace('], 3)', '], true)'),
                    dict(Array=ARRAY, Model=pair), '1\n2\n9\n')
 
+        generic = 'public static check<T>(Int target, SemanticType? receiver, T args, Bool range) -> Int => 9'
+        competing = generic.replace('SemanticType?', 'Primitive?').replace('=> 9', '=> 8')
+        for second, end, effects in [('stringType', 113, '1\n2\n'), ('intType', 110, '1\n1\n')]:
+            source = main.replace('stringType()', second + '()').replace('], 3)', '], true)')
+            deps = dict(Array=ARRAY, Model=model.replace('OVERLOAD', generic))
+            self.check(source, deps, effects + '9\n')
+            self.check(source.replace('], true)', '], null)'), deps,
+                       error=('type.call-no-match', 4, 22, end, 14, 38))
+            ambiguous = model.replace('OVERLOAD', generic + '\n    ' + competing)
+            self.check(source, dict(Array=ARRAY, Model=ambiguous),
+                       error=('type.call-ambiguous', 4, 22, end, 14, 38))
+
     def test_static_widen_twice_and_second_slot(self):
         model = '''package probe
 class Root {}

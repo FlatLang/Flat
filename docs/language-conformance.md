@@ -682,6 +682,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: static calls widen fresh subtype elements before constructing canonical storage
 - bind: primitive/PrimitiveCanonicalTextConversion: static calls check sibling elements against each viable canonical array slot
 - bind: primitive/PrimitiveCanonicalTextConversion: later argument can select a generic fallback after sibling literal widening
+- type: CallTypeChecker: null in a nullable slot contributes no generic evidence and retains its conversion
 - README: Mixed array calls with callbacks
 - bind: primitive/PrimitiveClassBinder: mixed array and shorthand arguments retain callback context
 - bind: primitive/PrimitiveClassBinder: named Unit callback retains captured postfix effect with a fresh array

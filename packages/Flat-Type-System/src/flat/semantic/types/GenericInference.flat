@@ -48,6 +48,13 @@ class {
         while (index < formalTypes.count) {
             let formal = formalTypes[index]
             var SemanticType actual = actualTypes[index]
+            // A null literal fits a nullable slot but supplies no type evidence.
+            // Skip only this top-level pair; substitution and call checking still
+            // require every parameter to resolve and every argument to convert.
+            if (formal.kind() == "nullable" && actual.kind() == "null") {
+                index++
+                continue
+            }
             // Only project a top-level argument. Nested application arguments stay
             // invariant; the final call check still ranks the original operand.
             if (hierarchy && formal.kind() == "generic-instance" && actual.kind() == "generic-instance") {
