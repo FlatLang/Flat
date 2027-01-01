@@ -1,8 +1,42 @@
 package flat/eventstream
 
-import flat/future/CancellationException
+import flat/future
 
 testable class {
+    pending(async action()) -> PendingExecutorTask {
+        let completion = Future.create<ExecutorTaskResult>()
+        return PendingExecutorTask(taskAction: action, completion: completion)
+    }
+
+    async test `cancellation before run returns no result and skips the action`() {
+        var started = false
+        let task = pending({ started = true })
+        task.future.cancel()
+
+        let result = task.run()
+        expect(result == null).toBe(true)
+        expect(started).toBe(false)
+        expectAsync(async { task.future.get() }).toThrow(CancellationException.class)
+    }
+
+    async test `cancellation during execution does not replace the action result or resettle the future`() {
+        let gate = Future.create<Bool>()
+        let executor = ControlledExecutor(1)
+        let completion = executor.submit({ gate.get() })$
+        let running = Future.from<ExecutorTaskResult>(async { return executor.runNext() })$
+
+        expect(executor.queuedCount).toBe(0)
+        completion.cancel()
+        expect(running.completed).toBe(false)
+        gate.complete(true)
+        let result = running.get()
+        expect(result != null).toBe(true)
+        expect(result.completed).toBe(true)
+        expectAsync(async { completion.get() }).toThrow(CancellationException.class)
+        expect(executor.runNext() == null).toBe(true)
+        expect(executor.runAll().count).toBe(0)
+    }
+
     async test `inline executor starts work immediately`() {
         let executor = InlineExecutor()
         var started = false

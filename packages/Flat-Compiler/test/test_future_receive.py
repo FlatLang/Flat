@@ -273,6 +273,51 @@ class Signal<T> {
         self.check_orders(source, signal.replace('visible native', 'native'), error='binding.inaccessible-field')
         self.check_orders(source, signal.replace('visible var Bool', 'var Bool'), error='binding.inaccessible-field')
 
+    def test_executor_absence(self):
+        directory = CLI.parents[3] / 'Event-Stream/src/flat/eventstream'
+        pending = (directory / 'PendingExecutorTask.flat').read_text()
+        controlled = (directory / 'ControlledExecutor.flat').read_text()
+        # Keep both real early returns and the forwarding call; model the queue with one slot.
+        run = pending[pending.index('    public async run()'):pending.index('        var ExecutorTaskResult result')]
+        next_task = controlled[controlled.index('    public async runNext()'):controlled.index('    public async runAll()')]
+        drain = controlled[controlled.index('let results = ExecutorTaskResult[]') + len('let results = ExecutorTaskResult[]'):controlled.index('        return results')]
+        source = '''package probe
+class ExecutorTaskResult {}
+class Results {
+    public add(ExecutorTaskResult result) { external js { console.log('added', #{result} != null); } }
+}
+class PendingExecutorTask {
+    public construct(visible Handle future) {}
+RUN
+        external js { console.log('executed'); }
+        return ExecutorTaskResult()
+    }
+}
+class Queue {
+    public construct(visible var Bool isEmpty, visible PendingExecutorTask task) {}
+    public remove(Int index) -> PendingExecutorTask { isEmpty = true; return task }
+}
+class Main {
+    public construct(visible Queue tasks) {}
+NEXT
+    public async drain() {
+        let results = Results()
+DRAIN
+    }
+    public static async main() {
+        let cancelled = PendingExecutorTask(Handle(true))
+        let ready = PendingExecutorTask(Handle(false))
+        let empty = Main(Queue(true, ready)).runNext()
+        let skipped = Main(Queue(false, cancelled)).runNext()
+        let ran = Main(Queue(false, ready)).runNext()
+        Main(Queue(false, ready)).drain()
+        external js { console.log(#{empty} === null, #{skipped} === null, #{ran} != null); }
+    }
+}
+'''.replace('RUN', run).replace('NEXT', next_task).replace('DRAIN', drain)
+        handle = 'package probe\nclass Handle { public construct(visible Bool cancelled) {} }\n'
+        self.check_orders(source, handle, expected=['executed', 'executed', 'added true', 'true true true'])
+
     def test_task_mapper_snapshot(self):
         directory = Path(__file__).resolve().parents[2] / 'Event-Stream/src/flat/eventstream'
         target = directory / 'ConcurrentMapTask.js.flat'

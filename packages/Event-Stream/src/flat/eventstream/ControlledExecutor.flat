@@ -31,7 +31,7 @@ class extends Executor {
         return completion
     }
 
-    public async runNext() -> ExecutorTaskResult {
+    public async runNext() -> ExecutorTaskResult? => null {
         if (tasks.isEmpty) return null
 
         let task = tasks.remove(0)
@@ -40,10 +40,14 @@ class extends Executor {
 
     public async runAll() -> ExecutorTaskResult[] {
         let results = ExecutorTaskResult[]
-        var ExecutorTaskResult result
 
-        while (result = runNext()) {
-            results.add(result)
+        while (true) {
+            let result = runNext()
+            if (result != null) {
+                results.add(result)
+            } else {
+                break
+            }
         }
 
         return results

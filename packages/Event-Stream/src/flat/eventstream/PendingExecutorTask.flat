@@ -9,7 +9,7 @@ class {
         future = completion
     }
 
-    public async run() -> ExecutorTaskResult {
+    public async run() -> ExecutorTaskResult? => null {
         if (future.cancelled) return null
 
         var ExecutorTaskResult result
