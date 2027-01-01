@@ -85,6 +85,29 @@ class Main {
         test_structured_returns.StructuredReturns.check(
             self, source.replace('EXPR', wrong), deps, error=('type.call-no-match', 6, 3, 38, 39, 54))
 
+    def test_factory_result_respects_imported_owner(self):
+        import test_structured_returns
+
+        bucket = 'class Bucket<T> { public construct() {} }\n'
+        deps = dict(Expected='package expected\n' + bucket, Other='package other\n' + bucket,
+                    Store="""package probe
+import expected/Bucket
+class Store<K> {
+ public ensure(make() -> Bucket<Object?>) -> Bucket<Object?> => make()
+}
+""")
+        source = """package probe
+import other/Bucket
+class Main {
+ public static main() {
+  let v = Store<Int>().ensure({ Bucket() })
+ }
+}
+"""
+        check = test_structured_returns.StructuredReturns.check
+        check(self, source.replace('other/Bucket', 'expected/Bucket'), deps, '')
+        check(self, source, deps, error=('type.call-no-match', 5, 11, 44, 18, 33))
+
     def test_parameter_type_slot(self):
         import test_structured_returns
 

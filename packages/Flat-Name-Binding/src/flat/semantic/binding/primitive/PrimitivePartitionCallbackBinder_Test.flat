@@ -48,18 +48,23 @@ testable class {
             let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:factory:#{contexts.count}"), "one")
             let stream = Lexer().lex(source)
             stream.emit("start")
+            // The parser needs the complete token array for one finite fixture class;
+            // a prefix cannot establish the closing brace or the full method body.
             let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
             contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
         }
         for (index in 0..2) {
             let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
             let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            if (reader == null) throw Exception("Missing Reader unit")
             let method = reader.functionUnits().firstOrNull({ _.name == "read" })
+            if (method == null) throw Exception("Missing Reader.read method")
             Object statement = method.statements().first
             BoundExpressionStatement action = (BoundExpressionStatement)statement
             Object expression = action.expression
             BoundCallExpression append = (BoundCallExpression)expression
-            Object receiver = append.receiver
+            let receiver = append.receiver
+            if (receiver == null) throw Exception("Missing factory call receiver")
             BoundCallExpression lookup = (BoundCallExpression)receiver
             Object argument = lookup.argumentValues().last
             BoundLambdaExpression factory = (BoundLambdaExpression)argument
