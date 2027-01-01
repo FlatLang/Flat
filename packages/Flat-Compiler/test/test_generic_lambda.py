@@ -55,6 +55,36 @@ class Main {
                         self.assertIn(f'Lambda parameter {reason} does not match expected function',
                                       result.stdout + result.stderr)
 
+    def test_factory_result_uses_applied_owner(self):
+        import test_structured_returns
+
+        deps = dict(Array=(PACKAGE / 'test-fixtures/nested-empty-array/Array.flat').read_text(),
+                    Store="""package probe
+class Store<K,V> {
+ public ensure(K key, make() -> V) -> V => make()
+}
+""")
+        source = """package probe
+import flat/datastruct/list/Array
+class Main {
+ Store<String, Array<Object?>> items = Store()
+ public save(String key, Object? data) {
+  EXPR
+ }
+ public static main() {
+  Main().save("a", null)
+ }
+}
+"""
+        lookup = 'items.ensure(key, { Array() })'
+        for expr in ['let v = ' + lookup, 'let v = ' + lookup + '\n  v.add(data)',
+                     lookup + '.add(data)', 'Array<Object?>().add(data)']:
+            with self.subTest(expr=expr):
+                test_structured_returns.StructuredReturns.check(self, source.replace('EXPR', expr), deps, '')
+        wrong = 'items.ensure(key, { Array<Int>() }).add(data)'
+        test_structured_returns.StructuredReturns.check(
+            self, source.replace('EXPR', wrong), deps, error=('type.call-no-match', 6, 3, 38, 39, 54))
+
     def test_parameter_type_slot(self):
         import test_structured_returns
 

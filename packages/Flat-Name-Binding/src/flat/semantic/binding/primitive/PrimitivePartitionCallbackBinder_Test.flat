@@ -39,6 +39,35 @@ testable class {
         }
     }
 
+    async test `a bare callback constructor receives the applied result before chaining`() {
+        let sources = ["class Reader { public read(Store<Int, Bucket<Object?>> store, Object? data) { store.ensure(1, { Bucket() }).add(data); } }",
+            "class Store<K, V> { public ensure(K key, make() -> V) -> V => make() }",
+            "class Bucket<T> { public construct() {} public add(T value) {} }"]
+        let contexts = PrimitiveSourceBindingContext[]
+        for (source in sources) {
+            let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:factory:#{contexts.count}"), "one")
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            contexts.add(PrimitiveSourceBindingContext("app", snapshot, [syntax]))
+        }
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? contexts : contexts.reverse()).typeUnits()
+            let reader = units.firstOrNull({ _.identity.name == "Reader" })
+            let method = reader.functionUnits().firstOrNull({ _.name == "read" })
+            Object statement = method.statements().first
+            BoundExpressionStatement action = (BoundExpressionStatement)statement
+            Object expression = action.expression
+            BoundCallExpression append = (BoundCallExpression)expression
+            Object receiver = append.receiver
+            BoundCallExpression lookup = (BoundCallExpression)receiver
+            Object argument = lookup.argumentValues().last
+            BoundLambdaExpression factory = (BoundLambdaExpression)argument
+            expect(factory.body.semanticType.value()).toBe(lookup.semanticType.value())
+            expect(append.target.parameterTypes().first.kind()).toBe("nullable")
+        }
+    }
+
     async test `nested listener specializes the applied instance callback before binding its body`() {
         let sources = ["class Tokenizer { public tokenize(EventStream input) => EventStream().on(\"start\", (_, stream) => { input.on<String>(\"data\", (data) => { stream.record(data); }); }) }",
             "class EventStream { public on<T>(String name, action(T data, EventStream stream)) => this\n public record(String data) {} }"]

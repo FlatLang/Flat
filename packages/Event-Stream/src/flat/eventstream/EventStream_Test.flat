@@ -19,6 +19,29 @@ testable class {
         expect(absent).toBe(2)
     }
 
+    test `replay retains false zero and payload identity across repeated emissions`() {
+        let stream = EventStream(backlogMissedEvents: true)
+        let marker = EventStream()
+        stream.emit("flag", false)
+        stream.emit("number", 0)
+        stream.emit("item", marker)
+        stream.emit("item", marker)
+        var Int delivered = 0
+        stream.on<Bool>("flag", {
+            expect(_data).toBe(false)
+            delivered++
+        })
+        stream.on<Int>("number", {
+            expect(_data).toBe(0)
+            delivered++
+        })
+        stream.on<EventStream>("item", {
+            expect(referenceEquals(_data, marker)).toBe(true)
+            delivered++
+        })
+        expect(delivered).toBe(4)
+    }
+
     test `can send event to nobody`() {
         let stream = EventStream()
 
