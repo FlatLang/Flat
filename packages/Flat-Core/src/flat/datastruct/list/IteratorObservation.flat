@@ -1,0 +1,6 @@
+package flat/datastruct/list
+
+/// Immutable snapshot of one pending value, not a copy of the element.
+class<E> {
+    public construct(visible E value) {}
+}

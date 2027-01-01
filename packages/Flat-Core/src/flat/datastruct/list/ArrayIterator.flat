@@ -31,4 +31,9 @@ class<E> implements Iterator<E> {
     public reset() => this {
         position = 0
     }
+
+    override public observe() -> IteratorObservation<E>? => null {
+        if (!hasNext) return null
+        return IteratorObservation<E>(array.get(position))
+    }
 }

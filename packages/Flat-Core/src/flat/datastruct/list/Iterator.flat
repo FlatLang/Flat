@@ -8,4 +8,17 @@ trait<E> {
     visible E current => null
     visible E previous => null
     visible E next => null
+
+    /// Observe the pending element without stepping or updating current.
+    /// A wrapper can contain null. No wrapper means exhaustion when hasNext
+    /// is false, or unavailable lookahead when a legacy next returns null.
+    /// The default reads next once and never falls back to stepNext. Sources
+    /// that can identify a pending null should override this method.
+    /// This does not change next, current, previous or the throwing stepNext.
+    public observe() -> IteratorObservation<E>? => null {
+        if (!hasNext) return null
+        let snapshot = next
+        if (snapshot != null) return IteratorObservation<E>(snapshot)
+        return null
+    }
 }

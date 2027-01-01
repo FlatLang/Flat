@@ -1396,6 +1396,9 @@ class Main { public static main() {
         core = packages / 'Flat-Core/src/flat/datastruct/list/Iterator.flat'
         model = core.read_text().replace('package flat/datastruct/list', 'package probe').replace(
             'trait<E>', 'trait Iterator<E>') + '\nclass NoSuchElementException {}\n'
+        observation = core.with_name('IteratorObservation.flat').read_text()
+        model += observation.replace('package flat/datastruct/list', '').replace(
+            'class<E>', 'class IteratorObservation<E>')
         # Keep the actual nested cursor and supply a deterministic sparse layout.
         source = '''package probe
 class HashSet<T> {

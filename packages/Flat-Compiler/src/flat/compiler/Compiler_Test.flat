@@ -1888,6 +1888,7 @@ testable class {
             source.identity == "flat/String.flat" || source.identity == "flat/String.js.flat")) {
             identities.addAll([
                 "flat/datastruct/list/Iterable.flat", "flat/datastruct/list/Iterator.flat",
+                "flat/datastruct/list/IteratorObservation.flat",
                 "flat/datastruct/list/List.flat", "flat/datastruct/list/OrderedList.flat",
                 "flat/async/Async.flat", "flat/async/Async.js.flat"
             ])
@@ -1948,6 +1949,7 @@ testable class {
             "flat/operators/MultiplyEqualsOperator.flat",
             "flat/datastruct/list/Iterable.flat",
             "flat/datastruct/list/Iterator.flat",
+            "flat/datastruct/list/IteratorObservation.flat",
             "flat/datastruct/list/List.flat",
             "flat/datastruct/list/OrderedList.flat",
             "flat/datastruct/list/Array.flat",

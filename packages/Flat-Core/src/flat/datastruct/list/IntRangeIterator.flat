@@ -50,4 +50,9 @@ class implements Iterator<Int> {
     public reset() => this {
         position = range.start
     }
+
+    override public observe() -> IteratorObservation<Int>? => null {
+        if (!hasNext) return null
+        return IteratorObservation<Int>(position)
+    }
 }

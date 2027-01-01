@@ -1,6 +1,88 @@
 package flat/datastruct/list
 
 testable class {
+    class Minimal<T> implements Iterator<T> {
+        public construct(visible T item) {}
+        visible T stepNext => item
+        visible Bool hasNext => true
+    }
+
+    class Legacy<T> implements Iterator<T> {
+        public construct(visible T item) {}
+        visible var Int reads
+        visible var Int steps
+        visible Bool hasNext => steps == 0
+        visible T next {
+            get {
+                reads++
+                return item
+            }
+        }
+        visible T stepNext {
+            get {
+                if (!hasNext) throw NoSuchElementException()
+                steps++
+                return item
+            }
+        }
+    }
+
+    test `legacy observation reads once without stepping or inventing an element`() {
+        let Iterator<Int> minimal = Minimal<Int>(42)
+        expect(minimal.observe() == null).toBe(true)
+        expect(minimal.hasNext).toBe(true)
+        expect(minimal.stepNext).toBe(42)
+
+        let legacy = Legacy<Bool>(false)
+        let Iterator<Bool> cursor = legacy
+        let first = legacy.observe()
+        let again = cursor.observe()
+        expect(first != null && first.value == false).toBe(true)
+        expect(again != null && again.value == false).toBe(true)
+        expect(legacy.reads).toBe(2)
+        expect(legacy.steps).toBe(0)
+        expect(cursor.stepNext).toBe(false)
+        expect(cursor.observe() == null).toBe(true)
+        expect(legacy.reads).toBe(2)
+        expect(legacy.steps).toBe(1)
+    }
+
+    test `array observation distinguishes a pending null from exhaustion`() {
+        let values = [null, 0]
+        let source = values.iterator
+        let Iterator<Int?> cursor = source
+        let first = source.observe()
+        let again = cursor.observe()
+        expect(first != null && first.value == null).toBe(true)
+        expect(again != null && again.value == null).toBe(true)
+        expect(source.position).toBe(0)
+        expect(cursor.current == null).toBe(true)
+        expect(cursor.stepNext).toBe(null)
+        let zero = cursor.observe()
+        expect(zero != null && zero.value != null && zero.value == 0).toBe(true)
+        expect(source.position).toBe(1)
+        expect(cursor.stepNext).toBe(0)
+        expect(source.observe() == null).toBe(true)
+        expect(cursor.observe() == null).toBe(true)
+        expect(cursor.current).toBe(0)
+        expect(source.position).toBe(2)
+    }
+
+    test `range observation leaves zero pending and preserves current at exhaustion`() {
+        let source = IntRangeIterator(IntRange(0, 1))
+        let Iterator<Int> cursor = source
+        let first = source.observe()
+        let again = cursor.observe()
+        expect(first != null && first.value == 0).toBe(true)
+        expect(again != null && again.value == 0).toBe(true)
+        expect(source.position).toBe(0)
+        expect(cursor.stepNext).toBe(0)
+        expect(cursor.observe() == null).toBe(true)
+        expect(source.observe() == null).toBe(true)
+        expect(cursor.current).toBe(0)
+        expect(source.position).toBe(1)
+    }
+
     class DisplayValue {
         visible var Int textCalls
         override public toString() -> String {

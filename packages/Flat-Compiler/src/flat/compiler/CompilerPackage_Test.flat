@@ -1331,6 +1331,7 @@ testable class {
             "flat/operators/MinusOperator.flat", "flat/operators/MinusEqualsOperator.flat",
             "flat/operators/MultiplyOperator.flat", "flat/operators/MultiplyEqualsOperator.flat",
             "flat/datastruct/list/Iterable.flat", "flat/datastruct/list/Iterator.flat",
+            "flat/datastruct/list/IteratorObservation.flat",
             "flat/datastruct/list/List.flat", "flat/datastruct/list/OrderedList.flat",
             "flat/datastruct/list/Array.flat", "flat/datastruct/list/Array.js.flat",
             "flat/datastruct/list/ArrayIterator.flat", "flat/datastruct/list/StringCharArray.flat",

@@ -158,7 +158,8 @@ class Main {
         packages = CLI.parents[3]
         stream = packages / 'Stream/src/flat/stream'
         core = packages / 'Flat-Core/src/flat/datastruct/list'
-        production = [core / 'Iterator.flat', core / 'NoSuchElementException.flat',
+        production = [core / 'Iterator.flat', core / 'IteratorObservation.flat',
+                      core / 'NoSuchElementException.flat',
                       stream / 'StreamIterator.flat', stream / 'TakeIterator.flat']
         source = '''package flat/stream
 import flat/datastruct/list
@@ -372,3 +373,114 @@ class GetterTail(unittest.TestCase):
         test_guard_write.GuardWrite.check(self, GETTER_MAIN.replace('TAIL', tail), support=model,
                                           extra=[('String.flat', STRING)],
                                           expected='value\nvalue false\nvalue\nnullable true\nunit\nunit true\ngetter mismatch\n')
+
+
+class IteratorObservation(unittest.TestCase):
+    core = CLI.parents[3] / 'Flat-Core/src'
+
+    def compile_probe(self, root, files):
+        return subprocess.run(['node', CLI, *files, '-target', 'es6', '-main',
+                               'flat/datastruct/list/Main', '-o', root / 'program.js'],
+                              cwd=root, text=True, capture_output=True, timeout=1800)
+
+    def test_observe_real_core(self):
+        # Array.get is supplied by the actual indexer, not a stand-in method.
+        core = sorted(p for p in self.core.rglob('*.flat')
+                      if '_Test' not in p.name and not p.name.endswith(('.java.flat', '.c.flat')))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            main = root / 'Main.flat'
+            main.write_text('''package flat/datastruct/list
+class Minimal<T> implements Iterator<T> {
+    public construct(visible T item) {}
+    visible T stepNext => item
+    visible Bool hasNext => true
+}
+class Legacy<T> implements Iterator<T> {
+    public construct(visible T item) {}
+    visible T stepNext => item
+    visible T next => item
+    visible Bool hasNext => true
+}
+class Main { public static main() {
+    let Iterator<Int> old = Minimal<Int>(42)
+    let unsupported = old.observe() == null && old.hasNext
+    let item = old.stepNext
+    let Iterator<Bool> legacy = Legacy<Bool>(false)
+    let flag = legacy.observe()
+    if (flag != null) {
+        let Bool value = flag.value
+        external js { console.log(#{unsupported}, #{item}, #{value} === false); }
+    }
+    let Int? missing = null
+    let Int? zero = 0
+    let Int?[] values = [missing, zero]
+    let src = ArrayIterator<Int?>(values)
+    let Iterator<Int?> it = src
+    let a = src.observe()
+    let b = it.observe()
+    if (a != null) {
+        let Int? x = a.value
+        external js { console.log(#{x} === null); }
+    }
+    if (b != null) {
+        let Int? y = b.value
+        external js { console.log(#{y} === null); }
+    }
+    let before = src.position
+    let first = it.stepNext
+    let c = it.observe()
+    if (c != null) {
+        let Int? v = c.value
+        external js { console.log(#{v} === 0); }
+    }
+    let middle = src.position
+    let second = src.stepNext
+    let done = it.observe() == null && src.observe() == null
+    let after = src.position
+    let current = it.current
+    external js { console.log(#{before}, #{first} === null, #{middle}, #{second} === 0, #{done}, #{after}, #{current} === 0); }
+} }
+''')
+            files = [main, *core]
+            for i, order in enumerate((files, files[::-1])):
+                with self.subTest(first=order[0].name):
+                    dest = root / str(i)
+                    dest.mkdir()
+                    result = self.compile_probe(dest, order)
+                    self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-1200:])
+                    output = subprocess.check_output(['node', dest / 'program.js'], text=True, timeout=15)
+                    self.assertEqual(output, 'true 42 true\ntrue\ntrue\ntrue\n0 true 1 true true 2 true\n')
+
+    def test_nullable_payload_stays_optional(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            main = root / 'Main.flat'
+            main.write_text('''package flat/datastruct/list
+class Main { public static main() {
+    let IteratorObservation<Int?>? pending = IteratorObservation<Int?>(null)
+    if (pending != null) {
+        let Int required = pending.value
+    }
+} }
+''')
+            files = [main, self.core / 'flat/datastruct/list/IteratorObservation.flat']
+            for order in (files, files[::-1]):
+                for prior in (None, b'previous\r\n\x00\xff'):
+                    with self.subTest(first=order[0].name, prior=prior), tempfile.TemporaryDirectory() as dest:
+                        target = Path(dest).resolve()
+                        out = target / 'program.js'
+                        if prior is not None:
+                            out.write_bytes(prior)
+                        result = self.compile_probe(target, order)
+                        log = result.stdout + result.stderr
+                        self.assertEqual(result.returncode, 1, log[-1200:])
+                        report, = (json.loads(line) for line in log.splitlines()
+                                   if line.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        record, = report['records']
+                        self.assertEqual(record['code'], 'binding.local-initializer-type')
+                        self.assertEqual(record['range']['startLine'], 5)
+                        self.assertTrue(report['cleanupSettled'])
+                        self.assertEqual(list(target.iterdir()), [] if prior is None else [out])
+                        if prior is not None:
+                            self.assertEqual(out.read_bytes(), prior)
