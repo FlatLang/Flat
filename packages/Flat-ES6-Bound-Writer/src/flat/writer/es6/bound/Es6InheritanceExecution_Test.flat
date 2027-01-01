@@ -21,9 +21,9 @@ testable class {
         let code = assembly.code
         if (code == null) throw Exception("Failed to assemble inheritance fixture")
         let childName = Es6NameMangler.mangle(binding.childType.identity.value)
-        let slot = Es6NameMangler.mangle(
-            binding.parentType.functionUnits().last.dispatchIdentity
-        )
+        let dispatch = binding.parentType.functionUnits().last.dispatchIdentity
+        if (dispatch == null) throw Exception("Expected a parent dispatch identity")
+        let slot = Es6NameMangler.mangle(dispatch)
         let root = File(".flat-es6-inheritance-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         try {
@@ -66,9 +66,9 @@ testable class {
         let code = assembly.code
         if (code == null) throw Exception("Failed to assemble inheritance fixture")
         let childName = Es6NameMangler.mangle(binding.childType.identity.value)
-        let slot = Es6NameMangler.mangle(
-            binding.parentType.functionUnits().last.dispatchIdentity
-        )
+        let dispatch = binding.parentType.functionUnits().last.dispatchIdentity
+        if (dispatch == null) throw Exception("Expected a parent dispatch identity")
+        let slot = Es6NameMangler.mangle(dispatch)
         let root = File(".flat-es6-parent-constructor-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         try {
