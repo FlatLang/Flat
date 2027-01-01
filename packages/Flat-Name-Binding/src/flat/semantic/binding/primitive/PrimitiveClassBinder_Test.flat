@@ -1047,6 +1047,17 @@ testable class {
         expect(evaluation.value).toBe(store.target)
     }
 
+    async test `nested bare return still requires a value in a typed method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:required-return"), "one")
+        let stream = Lexer().lex("class Box { read(Bool ready) -> Int { if (ready) { return } return 7; } }")
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        var String failure = ""
+        try { PrimitiveClassBinder().bind(syntax, snapshot) }
+        catch (Exception error) { failure = error.message }
+        expect(failure.contains("Method 'read' requires a return value")).toBe(true)
+    }
+
     async test `nested bare return needs no conversion in a unit method`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bare-return"), "one")
         let stream = Lexer().lex("class Box { run(Bool ready) { if (ready) { return } } }")

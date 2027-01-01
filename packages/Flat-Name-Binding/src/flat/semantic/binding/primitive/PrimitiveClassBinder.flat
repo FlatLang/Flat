@@ -1771,26 +1771,27 @@ class {
         for (statement in statements) {
             if (statement.class.isOfType(BoundReturnStatement.class)) {
                 let returned = (BoundReturnStatement)statement
-                if (!returned.value) {
+                let value = returned.value
+                if (!value) {
                     result.add(BoundReturnStatement(returned.range, returnType))
                     continue
                 }
-                let returnedValue = adaptText(returned.value, returnType)
+                let returnedValue = adaptText(value, returnType)
                 var TypeConversion conversion = TypeConversions.classify(
                     returnedValue.semanticType, returnType, hierarchy: typeHierarchy
                 )
                 if (!conversion.applicable &&
-                    returned.value.semanticType.kind() == "null" &&
+                    value.semanticType.kind() == "null" &&
                     legacyNullReturn(returnType)) {
                     conversion = TypeConversion(
-                        returned.value.semanticType, returnType,
+                        value.semanticType, returnType,
                         "null-reference-return", true, true, false, 1
                     )
                 }
                 if (!conversion.applicable &&
-                    returned.value.semanticType.kind() == "unknown") {
+                    value.semanticType.kind() == "unknown") {
                     conversion = TypeConversion(
-                        returned.value.semanticType, returnType,
+                        value.semanticType, returnType,
                         "deferred-inferred-return", true, false, true, 1000
                     )
                 }

@@ -412,3 +412,46 @@ class Main {
                 column = 9 + expression.index('returned.value.semanticType', expression.index('return '))
                 GuardWrite.check(self, invalid, ('binding.unresolved-member', "Unknown member 'semanticType'",
                                                 (4, column, 4, column + 27)), support=model)
+
+    def test_retype_returns(self):
+        from test_array_signatures import BINDER
+        from test_guard_write import GuardWrite
+
+        # Replay the real guard, loop exit and required argument without the IR registry.
+        branch = BINDER.read_text().split('\n    retypeReturns(', 1)[1].split(
+            'let returned = (BoundReturnStatement)statement', 1)[1].split(
+            'var TypeConversion conversion', 1)[0]
+        model = '''package probe
+class BoundExpression { public construct(visible Int id) {} }
+class BoundReturnStatement {
+    public construct(visible Int range, visible Int requiredType, visible BoundExpression? value = null) {}
+}
+class Result {
+    public add(BoundReturnStatement item) {
+        let range = item.range
+        let required = item.requiredType
+        external js { console.log("bare", #{range}, #{required}); }
+    }
+}
+'''
+        main = '''package probe
+class Main {
+    adaptText(BoundExpression value, Int required) -> BoundExpression {
+        let id = value.id
+        external js { console.log("adapt", #{id}, #{required}); }
+        return value
+    }
+    public run(BoundReturnStatement[] items, Int returnType) {
+        let result = Result()
+        for (returned in items) {
+            BRANCH
+            let id = returnedValue.id
+            external js { console.log("value", #{id}); }
+        }
+    }
+    public static main() {
+        Main().run([BoundReturnStatement(1, 0), BoundReturnStatement(2, 0, BoundExpression(7))], 9)
+    }
+}
+'''.replace('BRANCH', branch.strip())
+        GuardWrite.check(self, main, support=model, expected='bare 1 9\nadapt 7 9\nvalue 7\n')
