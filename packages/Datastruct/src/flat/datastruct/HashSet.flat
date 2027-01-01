@@ -177,7 +177,7 @@ class HashSet<T> implements List<T> {
         }
     }
 
-    override public contains(T value) => value && get(value)
+    override public contains(T value) => value != null && get(value) != null
 
     public toString() => "HashSet [#{join(", ")}]"
 
