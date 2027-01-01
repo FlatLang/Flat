@@ -60,6 +60,11 @@ class implements Iterator<Int> {
         }
     }
 
+    override public observe() -> IteratorObservation<Int>? => null {
+        if (!hasNext) return null
+        return IteratorObservation<Int>(nextPosition)
+    }
+
     visible Int current => position
     visible Int previous => prevPosition
     visible Int next => hasNext ? nextPosition : -1

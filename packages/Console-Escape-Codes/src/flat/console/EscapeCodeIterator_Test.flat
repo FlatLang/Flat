@@ -1,6 +1,28 @@
 package flat/console
 
 testable class {
+    test `observe reports pending offsets without moving the code window`() {
+        let code = EscapeCode.ESCAPE + EscapeCode.RESET
+        let cursor = EscapeCodeIterator("hey" + code)
+        let first = cursor.observe()
+        let again = cursor.observe()
+        expect(first != null && first.value == 3).toBe(true)
+        expect(again != null && again.value == 3).toBe(true)
+        expect(cursor.current).toBe(-1)
+        expect(cursor.nextCode).toBe(code)
+        expect(cursor.stepNext).toBe(3)
+        expect(cursor.observe() == null).toBe(true)
+        expect(cursor.next).toBe(-1)
+        expect(cursor.code).toBe(code)
+        cursor.reset()
+        let reset = cursor.observe()
+        expect(reset != null && reset.value == 3).toBe(true)
+        expect(cursor.current).toBe(-1)
+        let zero = EscapeCodeIterator(code).observe()
+        expect(zero != null && zero.value == 0).toBe(true)
+        expect(EscapeCodeIterator("plain").observe() == null).toBe(true)
+    }
+
     test `code windows distinguish missing positions before stepping and after reset`() {
         let first = EscapeCode.ESCAPE + EscapeCode.RESET
         let second = EscapeCode.ESCAPE + EscapeCode.DIM
