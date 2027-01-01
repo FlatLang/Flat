@@ -3,6 +3,38 @@ package flat/datastruct
 import flat/datastruct/list/NoSuchElementException
 
 testable class {
+    test `lookup distinguishes missing keys from stored zero and false`() {
+        let numbers = HashSet<Int>(1)
+        numbers.add(0)
+        let Int? zero = numbers.get(0)
+        let Int? missing = numbers.get(1)
+        expect(zero == null).toBe(false)
+        expect(zero).toBe(0)
+        expect(missing == null).toBe(true)
+        expect(numbers.contains(0)).toBe(true)
+        expect(numbers.contains(1)).toBe(false)
+
+        let flags = HashSet<Bool>(1)
+        flags.add(false)
+        let Bool? flag = flags.get(false)
+        expect(flag == null).toBe(false)
+        expect(flag).toBe(false)
+        expect(flags.get(true) == null).toBe(true)
+        expect(flags.contains(false)).toBe(true)
+    }
+
+    test `lookup returns the stored instance for an equal key`() {
+        let keys = HashSet<String>(1)
+        let stored = "key"
+        let query = "keys".substring(0, 3)
+        expect(Object.referenceEquals(stored, query)).toBe(false)
+        keys.add("other")
+        keys.add(stored)
+        let String? found = keys.get(query)
+        expect(Object.referenceEquals(stored, found)).toBe(true)
+        expect(keys.get("missing") == null).toBe(true)
+        expect(keys.count).toBe(2)
+    }
     test `sparse bucket observations do not advance or yield capacity slots`() {
         let set = HashSet<Int>(8, 2)
         let empty = set.iterator
