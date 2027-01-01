@@ -794,6 +794,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Nullability, guards and conditional values
 
+- README: Inherited nullable conditional arms
+- bind: primitive/PrimitiveClassBinder: conditional context reports the first incompatible arm
+
 - bind: primitive/PrimitiveClassBinder: required reference returns reject null at the literal
 - bind: primitive/PrimitiveClassBinder: binds null branch for nullable reference return
 - bind: primitive/PrimitiveClassPartitionBinder: required reference conditional returns reject reversed and nested null leaves
