@@ -8,6 +8,24 @@ import flat/datastruct/list/EmptyStackException
 import flat/datastruct/list/NoSuchElementException
 
 testable class {
+    test `observation follows nodes even when their data is null`() {
+        let list = LinkedList<Int?>()
+        list.add(null).add(0)
+        let cursor = list.iterator
+        let first = cursor.observe()
+        let again = cursor.observe()
+        expect(first != null && first.value == null).toBe(true)
+        expect(again != null && again.value == null).toBe(true)
+        expect(cursor.previousNode == null).toBe(true)
+        expect(cursor.stepNext == null).toBe(true)
+        let zero = cursor.observe()
+        expect(zero != null && zero.value == 0).toBe(true)
+        expect(cursor.stepNext).toBe(0)
+        expect(cursor.observe() == null).toBe(true)
+        cursor.reset()
+        expect(cursor.observe() != null).toBe(true)
+    }
+
     test `stack observations distinguish absence from zero and false`() {
         let stack = Stack<Int>()
         let Int? empty = stack.peek()

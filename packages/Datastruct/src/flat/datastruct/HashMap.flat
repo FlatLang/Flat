@@ -2,6 +2,7 @@ package flat/datastruct
 
 import flat/datastruct/list/List
 import flat/datastruct/list/Iterator
+import flat/datastruct/list/IteratorObservation
 import flat/datastruct/list/NoSuchElementException
 
 class HashMap<K, V> implements List<Pair<K, V>> {
@@ -346,6 +347,13 @@ class HashMap<K, V> implements List<Pair<K, V>> {
 
         public construct(visible HashMap<K, V> map) {
             reset()
+        }
+
+        override public observe() -> IteratorObservation<Pair<K, V>>? => null {
+            if (!hasNext) return null
+            let pair = next
+            if (pair != null) return IteratorObservation<Pair<K, V>>(pair)
+            return null
         }
 
         public reset() => this {

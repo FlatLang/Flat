@@ -6,6 +6,8 @@ testable class {
     test `lookup distinguishes missing keys from stored zero and false`() {
         let numbers = HashSet<Int>(1)
         numbers.add(0)
+        let pendingNumbers = numbers.iterator.observe()
+        expect(pendingNumbers != null && pendingNumbers.value == 0).toBe(true)
         let Int? zero = numbers.get(0)
         let Int? missing = numbers.get(1)
         expect(zero == null).toBe(false)
@@ -16,6 +18,8 @@ testable class {
 
         let flags = HashSet<Bool>(1)
         flags.add(false)
+        let pendingFlags = flags.iterator.observe()
+        expect(pendingFlags != null && pendingFlags.value == false).toBe(true)
         let Bool? flag = flags.get(false)
         expect(flag == null).toBe(false)
         expect(flag).toBe(false)
@@ -70,6 +74,10 @@ testable class {
         expect(before == null).toBe(true)
         expect(cursor.stepNext).toBe(100011)
         let Int? prior = cursor.previous
+        let pending = cursor.observe()
+        let repeated = cursor.observe()
+        expect(pending != null && pending.value == 100006).toBe(true)
+        expect(repeated != null && repeated.value == 100006).toBe(true)
         let Int? upcoming = cursor.next
         let Int? current = cursor.current
         expect(prior).toBe(100003)
@@ -80,6 +88,7 @@ testable class {
         let Int? across = cursor.previous
         expect(across).toBe(100011)
         expect(cursor.hasNext).toBe(false)
+        expect(cursor.observe() == null).toBe(true)
         threw = false
         try { cursor.stepNext }
         catch (NoSuchElementException error) { threw = true }

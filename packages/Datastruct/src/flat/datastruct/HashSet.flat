@@ -2,6 +2,7 @@ package flat/datastruct
 
 import flat/datastruct/list/List
 import flat/datastruct/list/Iterator
+import flat/datastruct/list/IteratorObservation
 import flat/datastruct/list/NoSuchElementException
 
 class HashSet<T> implements List<T> {
@@ -250,6 +251,11 @@ class HashSet<T> implements List<T> {
 
         public construct(visible HashSet<K> set) {
             reset()
+        }
+
+        override public observe() -> IteratorObservation<K>? => null {
+            if (!hasNext) return null
+            return IteratorObservation<K>(next)
         }
 
         public reset() => this {

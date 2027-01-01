@@ -1,5 +1,6 @@
 package flat/datastruct
 
+import flat/datastruct/list/IteratorObservation
 import flat/datastruct/list/NoSuchElementException
 
 testable class {
@@ -99,17 +100,24 @@ testable class {
         map.add(100011, 110)
         map.add(100006, 60)
         let cursor = map.iterator
-        checkKey(cursor.next, 100003)
-        checkKey(cursor.next, 100003)
+        let IteratorObservation<Pair<Int, Int>>? first = cursor.observe()
+        let again = cursor.observe()
+        expect(first != null && Object.referenceEquals(first.value, cursor.next)).toBe(true)
+        expect(again != null && Object.referenceEquals(again.value, cursor.next)).toBe(true)
         expect(cursor.position).toBe(0)
         expect(cursor.stepNext.key).toBe(100003)
         expect(cursor.hasPrevious).toBe(false)
         checkKey(cursor.next, 100011)
         expect(cursor.stepNext.key).toBe(100011)
         checkKey(cursor.previous, 100003)
+        let across = cursor.observe()
+        expect(across != null && Object.referenceEquals(across.value, cursor.next)).toBe(true)
         checkKey(cursor.next, 100006)
         checkKey(cursor.current, 100011)
-        expect(cursor.stepNext.key).toBe(100006)
+        let last = cursor.stepNext
+        expect(last.key).toBe(100006)
+        expect(across != null && Object.referenceEquals(across.value, last)).toBe(true)
+        expect(cursor.observe() == null).toBe(true)
         checkKey(cursor.previous, 100011)
         checkKey(cursor.previous, 100011)
         expect(cursor.next == null).toBe(true)

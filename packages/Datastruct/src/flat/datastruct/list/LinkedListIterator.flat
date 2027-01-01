@@ -1,6 +1,7 @@
 package flat/datastruct/list
 
 import flat/datastruct/list/Iterator
+import flat/datastruct/list/IteratorObservation
 import flat/datastruct/list/NoSuchElementException
 
 class LinkedListIterator<E> implements Iterator<E> {
@@ -54,6 +55,12 @@ class LinkedListIterator<E> implements Iterator<E> {
 
     public construct(private LinkedList<E> list) {
         reset()
+    }
+
+    override public observe() -> IteratorObservation<E>? => null {
+        let node = position
+        if (node != null) return IteratorObservation<E>(node.data)
+        return null
     }
 
     public reset() => this {
