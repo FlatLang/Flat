@@ -426,6 +426,48 @@ testable class {
         }
     }
 
+    async test `static calls check sibling elements against each viable canonical array slot`() {
+        let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
+            defaultSource("probe", "Base", "class Base {}"),
+            defaultSource("probe", "Leaf", "class Leaf extends Base {}"),
+            defaultSource("probe", "Sibling", "class Sibling extends Base {}"),
+            defaultSource("probe", "Types", "class Types { public static make() => Leaf() public static other() => Sibling() }"),
+            defaultSource("probe", "Checker", "class Checker { public static check(Base? receiver, Leaf[] values) -> Int => 0 public static check(Base? receiver, Base[] values, Int extra = -1) -> Int => 1 }"),
+            defaultSource("probe", "Main", "class Main { run() { let value = Checker.check(Types.make(), [Types.make(), Types.other()]); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let main = units.firstOrNull({ _.identity.name == "Main" })
+            let method = main.functionUnits().firstOrNull({ _.name == "run" })
+            let call = textCall(textLocal(method.statements().first).initializer)
+            let array = textCall(call.argumentValues()[1])
+            expect(array.semanticType.value()).toBe(call.target.parameterTypes()[1].value())
+            Object storage = array.argumentValues().first
+            let elements = ((BoundArrayExpression)storage).elementValues()
+            expect(elements.count).toBe(2)
+            for (element in elements) {
+                Object item = element
+                expect(((BoundConversionExpression)item).conversion.conversionKind).toBe("reference-upcast")
+            }
+        }
+    }
+
+    async test `later argument can select a generic fallback after sibling literal widening`() {
+        let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
+            defaultSource("probe", "Base", "class Base {}"),
+            defaultSource("probe", "Leaf", "class Leaf extends Base {}"),
+            defaultSource("probe", "Sibling", "class Sibling extends Base {}"),
+            defaultSource("probe", "Checker", "class Checker { public static check(Base[] values, Int tag) -> Int => 0 public static check<T>(T values, Bool tag) -> Bool => tag }"),
+            defaultSource("probe", "Main", "class Main { run() { let value = Checker.check([Leaf(), Sibling()], true); } }")]
+        for (index in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(index == 0 ? sources : sources.reverse()).typeUnits()
+            let main = units.firstOrNull({ _.identity.name == "Main" })
+            let method = main.functionUnits().firstOrNull({ _.name == "run" })
+            let call = textCall(textLocal(method.statements().first).initializer)
+            expect(call.semanticType.value()).toBe(SemanticTypes.boolType().value())
+            expect(call.argumentValues().first.semanticType.kind()).toBe("array")
+        }
+    }
+
     async test `structured implicit call contextualizes sibling elements in fresh canonical storage`() {
         let sources = [defaultSource("flat/datastruct/list", "Array", "class Array<E> { public construct(native_array E[] data, Int n) {} }"),
             defaultSource("probe", "SemanticType", "class SemanticType {}"),

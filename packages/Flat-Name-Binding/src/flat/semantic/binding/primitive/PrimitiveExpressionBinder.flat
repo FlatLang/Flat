@@ -270,7 +270,8 @@ class {
     public bindArray(PrimitiveArraySyntax value, SemanticType? requiredType, CallableSignature[] callables,
         TypeHierarchyComponent? hierarchy, PrimitiveResolvedDeclarationContext? context,
         bindElement(PrimitiveExpressionSyntax element, SemanticType? expected) -> BoundExpression,
-        UserClassSemanticType? receiver = null, SemanticType? fallbackElement = null) -> BoundExpression {
+        UserClassSemanticType? receiver = null, SemanticType? fallbackElement = null,
+        CallableSignature[]? staticTargets = null, Int staticSlot = -1) -> BoundExpression {
         currentHierarchy = hierarchy
         currentDeclarationContext = context
         // Context fixes storage representation before overload selection. Never
@@ -323,6 +324,18 @@ class {
                     widenArrayPrefix(literalElements, elements, descriptor, callables)
                 }
             }
+            // A first producer is not a declaration. Keep a common reference only
+            // as provisional literal storage; the call adapter still checks every
+            // formal, including later arguments, before selecting a destination.
+            if (!contextualElement && staticTargets && hierarchy && context && elementType.kind() == "user-class" &&
+                bound.semanticType.kind() == "user-class" && elementType.value() != bound.semanticType.value() &&
+                !TypeConversions.classify(bound.semanticType, elementType, hierarchy: hierarchy).applicable) {
+                let common = hierarchy.commonReference(elementType, bound.semanticType)
+                if (common && acceptsReferenceLiteral(staticTargets, staticSlot, common, hierarchy, context)) {
+                    elementType = common
+                    widenArrayPrefix(literalElements, elements, common, callables)
+                }
+            }
             // A mixed positional literal may need its agreed constructor slot.
             // Convert the bound prefix in place: never replay a producer or its
             // local declarations. Keep inferred text on the strict storage path.
@@ -351,6 +364,31 @@ class {
             return PrimitiveStringAdapter.materializeArrayLiteral(value, storage, storageType, callables, hierarchy, context, receiver)
         }
         return storage
+    }
+
+    // A slot supplies storage evidence, not a shortlist. Later arguments may
+    // still select a generic overload. Keep guarded values outside the loop.
+    acceptsReferenceLiteral(CallableSignature[] targets, Int slot, UserClassSemanticType common,
+        TypeHierarchyComponent hierarchy, PrimitiveResolvedDeclarationContext context) -> Bool {
+        for (candidate in targets) {
+            if (acceptsReferenceSlot(candidate, slot, common, hierarchy, context)) return true
+        }
+        return false
+    }
+
+    acceptsReferenceSlot(CallableSignature candidate, Int slot, UserClassSemanticType common,
+        TypeHierarchyComponent hierarchy, PrimitiveResolvedDeclarationContext context) -> Bool {
+        let parameters = candidate.parameterTypes()
+        if (slot < 0 || slot >= parameters.count) return false
+        let formal = parameters[slot]
+        let type = formal.kind() == "nullable" ? ((NullableSemanticType)formal).underlyingType : formal
+        if (type.kind() != "generic-instance") return false
+        let array = (GenericInstanceSemanticType)type
+        let types = array.typeArguments()
+        if (!context.isArrayDeclaration(array.declarationType.declarationIdentity) ||
+            types.count != 1 || types.first.kind() != "user-class") return false
+        let conversion = TypeConversions.classify(common, types.first, hierarchy: hierarchy)
+        return conversion.applicable && conversion.implicit
     }
 
     widenArrayPrefix(PrimitiveExpressionSyntax[] sources, BoundExpression[] elements,

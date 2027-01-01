@@ -59,6 +59,72 @@ class Main {
         self.check(fresh.replace('[Types.intType()]', '[Other()]'), deps,
                    error=('type.call-no-match', 5, 17, 76, 14, 38))
 
+    def test_static_mixed_reference_literal(self):
+        model = '''package probe
+class SemanticType {}
+class Primitive extends SemanticType {}
+class Builtin extends SemanticType {}
+class SemanticTypes {
+    public static intType() -> Primitive {
+        external js { console.log(1); }
+        return Primitive()
+    }
+    public static stringType() -> Builtin {
+        external js { console.log(2); }
+        return Builtin()
+    }
+}
+class CallTypeChecker {
+    public static check(Int target, SemanticType? receiver, SemanticType[] args, Int range, Int extra = -1) -> Int => args.count
+    OVERLOAD
+}
+'''
+        main = '''package probe
+class Main {
+    public static main() {
+        let result = CallTypeChecker.check(1, null, [SemanticTypes.intType(), SemanticTypes.stringType()], 3)
+        external js { console.log(#{result}); }
+    }
+}
+'''
+        narrow = 'public static check(Int target, SemanticType? receiver, Primitive[] args, Int range) -> Int => 7'
+        for other in ['', narrow, narrow.replace('Primitive[]', 'SemanticType[]').replace('Int range', 'Bool range')]:
+            self.check(main, dict(Array=ARRAY, Model=model.replace('OVERLOAD', other)), '1\n2\n2\n')
+        self.check(main.replace('], 3)', '], true)'), dict(Array=ARRAY, Model=model.replace('OVERLOAD', '')),
+                   error=('type.call-no-match', 4, 22, 113, 14, 38))
+        self.check(main.replace('SemanticTypes.stringType()', 'SemanticTypes.intType()'),
+                   dict(Array=ARRAY, Model=model.replace('OVERLOAD', narrow)), '1\n1\n7\n')
+
+        fallback = 'public static check<T>(T args, Bool range) -> Int => 9'
+        pair = model.replace('Int target, SemanticType? receiver, ', '').replace('OVERLOAD', fallback)
+        self.check(main.replace('1, null, ', '').replace('], 3)', '], true)'),
+                   dict(Array=ARRAY, Model=pair), '1\n2\n9\n')
+
+    def test_static_widen_twice_and_second_slot(self):
+        model = '''package probe
+class Root {}
+class Mid extends Root {}
+class A extends Mid {}
+class B extends Mid {}
+class C extends Root {}
+class Ops {
+    public static a() -> A { external js { console.log(1); } return A() }
+    public static b() -> B { external js { console.log(2); } return B() }
+    public static c() -> C { external js { console.log(3); } return C() }
+    public static pick(Mid[] first, Root[] second) -> Int => 7
+    public static pick(Root[] first, Mid[] second) -> Int => first.count + second.count
+}
+'''
+        main = '''package probe
+class Main {
+    public static main() {
+        let result = Ops.pick([Ops.a(), Ops.b(), Ops.c()], [Ops.b(), Ops.a()])
+        external js { console.log(#{result}); }
+    }
+}
+'''
+        self.check(main, dict(Array=ARRAY, Model=model), '1\n2\n3\n2\n1\n5\n')
+
     def test_empty(self):
         self.check(MAIN, dict(Box=BOX, Array=ARRAY), '0\n')
 
@@ -168,3 +234,39 @@ METHOD
 }
 '''
         self.check(main.replace('METHOD', method), dict(Model=model), 'false\nfalse\nfalse\nfalse\ntrue\ntrue\n')
+
+    def test_self_compile_static_target_guard(self):
+        src = (BINDING / 'PrimitiveExpressionBinder.flat').read_text()
+        start = src.index('    acceptsReferenceLiteral(CallableSignature[]')
+        helper = src[start:src.index('    acceptsReferenceSlot(', start)].replace('CallableSignature[]', 'Targets')
+        line = next(line for line in src.splitlines() if 'if (common && acceptsReferenceLiteral(' in line)
+        model = '''package probe
+class Target {}
+class Targets {
+    visible Targets iterator => this
+    visible Bool hasNext => true
+    visible Target stepNext => Target()
+}
+class UserClassSemanticType {}
+class TypeHierarchyComponent {}
+class PrimitiveResolvedDeclarationContext {}
+'''
+        main = '''package probe
+class Main {
+    acceptsReferenceSlot(Target candidate, Int slot, UserClassSemanticType common, TypeHierarchyComponent hierarchy, PrimitiveResolvedDeclarationContext context) -> Bool => true
+HELPER
+    run(Targets? staticTargets, Int staticSlot, UserClassSemanticType? common, TypeHierarchyComponent? hierarchy, PrimitiveResolvedDeclarationContext? context) -> Bool {
+        if (staticTargets && hierarchy && context) {
+LINE
+                return true
+            }
+        }
+        return false
+    }
+    public static main() {
+        let value = Main().run(Targets(), 0, UserClassSemanticType(), TypeHierarchyComponent(), PrimitiveResolvedDeclarationContext())
+        external js { console.log(#{value}); }
+    }
+}
+'''
+        self.check(main.replace('HELPER', helper).replace('LINE', line), dict(Model=model), 'true\n')

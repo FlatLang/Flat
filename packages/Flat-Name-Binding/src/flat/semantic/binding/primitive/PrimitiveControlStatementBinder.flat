@@ -1852,7 +1852,15 @@ class {
                             return currentExpressions.bindScopedExpression(syntax, receiver, fields, locals, callables,
                                 currentArrayGetter, currentArraySetter, currentTypeResolver, currentAvailableFields, currentHierarchy)
                         }
-                        let arguments = value.argumentValues().map({ classExpression(_, receiver, fields, locals, callables) })
+                        let arguments = BoundExpression[]
+                        for (argument in value.argumentValues()) {
+                            if (argument.class.isOfType(PrimitiveArraySyntax.class)) {
+                                arguments.add(PrimitiveExpressionBinder().bindArray((PrimitiveArraySyntax)argument, null,
+                                    callables, currentHierarchy, currentTypeResolver?.declarationContext,
+                                    (element, expected) => classExpression(element, receiver, fields, locals, callables, expected),
+                                    staticTargets: candidates, staticSlot: arguments.count))
+                            } else arguments.add(classExpression(argument, receiver, fields, locals, callables))
+                        }
                         let producer = PrimitiveStringAdapter.call(value.memberName, candidates, null, arguments,
                             currentTypeResolver?.declarationContext, callables, currentHierarchy,
                             callRange: value.range, sourceArguments: value.argumentValues(), sourceTextOnly: true,

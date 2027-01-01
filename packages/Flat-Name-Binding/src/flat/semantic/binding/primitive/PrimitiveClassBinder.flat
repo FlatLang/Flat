@@ -3173,7 +3173,12 @@ class {
                         }
                         let arguments = BoundExpression[]
                         for (argument in value.argumentValues()) {
-                            arguments.add(expression(argument, receiver, fields, locals))
+                            if (argument.class.isOfType(PrimitiveArraySyntax.class)) {
+                                arguments.add(PrimitiveExpressionBinder().bindArray((PrimitiveArraySyntax)argument, null,
+                                    constructors, typeHierarchy, declarationContext,
+                                    (element, expected) => expression(element, receiver, fields, locals, expected),
+                                    staticTargets: staticCandidates, staticSlot: arguments.count))
+                            } else arguments.add(expression(argument, receiver, fields, locals))
                         }
                         let producer = PrimitiveStringAdapter.call(value.memberName, staticCandidates, null,
                             arguments, declarationContext, constructors, typeHierarchy,
