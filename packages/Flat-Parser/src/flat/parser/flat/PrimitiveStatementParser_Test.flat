@@ -4,6 +4,22 @@ import flat/compiler/models
 import flat/lexer/Lexer
 
 testable class {
+    async test `inferred locals omit the type without losing native storage or initializer ranges`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inferred-local"), "one")
+        for (source in ["let item = value", "native var item = value"]) {
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let parsed = PrimitiveStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
+            let local = (PrimitiveLocalDeclarationSyntax)parsed.statements().first
+            expect(local.name).toBe("item")
+            expect(local.declaredTypeName == null).toBe(true)
+            expect(local.nativeScalarStorage).toBe(source == "native var item = value")
+            expect(local.nativeArrayStorage).toBe(false)
+            expect(local.range.startTokenIndex).toBe(20)
+            expect(local.initializer.range.startTokenIndex).toBe(local.mutable ? 24 : 23)
+        }
+    }
+
     async test `async callback locals preserve name signature and source extent`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:async-local"), "one")
         let stream = Lexer().lex("let async func() = data")
@@ -595,6 +611,11 @@ testable class {
         ], snapshot)
 
         expect(result.statements().map({ _.statementKind() })).toBe(["local-declaration"])
+        let local = (PrimitiveLocalDeclarationSyntax)result.statements().first
+        expect(local.declaredTypeName).toBe("Char[]")
+        expect(local.nativeArrayStorage).toBe(true)
+        expect(local.nativeScalarStorage).toBe(false)
+        expect(local.initializer == null).toBe(true)
     }
 
     test `parses target native expression statement`() {
