@@ -1597,6 +1597,20 @@ class {
                 overridesTraitMethod(syntax, arguments, contract, method, member))) {
                 throw Exception("Ambiguous trait default '#{member.name}' requires a class implementation")
             }
+            // A copied getter would be normalized as an override of the parent
+            // slot. Leave that slot intact and let the trait bridge forward it.
+            let scope = signatureContext
+            if (scope && syntax.parentName && implementation.propertyGetter && member.defaultValue &&
+                !syntax.fieldValues().any((field) => !field.staticField && field.name == member.name) &&
+                !syntax.constructorValues().any((ctor) => ctor.parameterValues().any((slot) =>
+                    slot.name == member.name && (slot.visibleParameter || slot.privateParameter)))) {
+                let view = PrimitiveTraitProperties.inheritedOwner(syntax, member.name, scope)
+                if (view) {
+                    let parent = scope.classFor(PrimitiveTraitProperties.owner(view).declarationIdentity)
+                    if (parent && parent.methodValues().any((method) => method.name == member.name &&
+                        method.propertyGetter && method.publicMethod && !method.staticMethod && !method.abstractMethod)) continue
+                }
+            }
             methods.add(implementation)
         }
         let parentContext = context ? context.scopeFor(contractIdentity) : null

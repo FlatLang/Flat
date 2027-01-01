@@ -53,6 +53,41 @@ REREAD = '''signatures.filter((candidate) => candidate.ownerType &&
 
 
 class ScanGuards(unittest.TestCase):
+    def test_inherited_status_snapshots(self):
+        source = PARTITION.with_name('PrimitiveClassPartitionBinder_Test.flat').read_text()
+        fixture = source.split('`applied child reads nearest inherited properties before defaults`', 1)[1]
+        block = fixture.split('.typeUnits()\n', 1)[1].split('        expect(value.expressionKind()', 1)[0]
+        symbols = fixture.split('        let completed = ', 1)[1].split('        expect(storage.', 1)[0]
+        model = FIXTURE.replace('visible Int first', 'visible BoundReturnStatement? first').replace(
+            'Statements(7)', 'Statements(BoundReturnStatement(Payload(7)))').replace(
+            'class BoundType {', '''class Payload { public construct(visible Int number) {} }
+class BoundReturnStatement { public construct(visible Payload? value) {} }
+class BoundType {
+    public fieldUnits() -> Methods => Methods(Method("completed"))''')
+        model = model.replace('-> BoundType? => test(entry) ? entry : null',
+                              '-> BoundType? => test(entry) ? entry : BoundType(Identity("Base"), entry.methods)')
+        main = '''package probe
+class Main {
+    public static scan(Units units) -> Int {
+BLOCK        let completed = SYMBOLS        return value.number
+    }
+    public static main() {
+        let result = scan(Units(BoundType(Identity("Use"), Methods(Method("status")))))
+        external js { console.log(#{result}); }
+    }
+}
+'''.replace('BLOCK', block).replace('SYMBOLS', symbols)
+        test_guard_write.GuardWrite.check(self, main, support=model, expected='7\n')
+
+        for name, error in (
+            ('status', ('type.call-no-match', "No overload of 'statements'", (10, 25, 10, 31), (95, 96))),
+            ('value', ('binding.unresolved-member', "Unknown member 'number'", (17, 16, 17, 28), (165, 168))),
+        ):
+            with self.subTest(unguarded=name):
+                unsafe = re.sub(rf'^ +if \(!{name}\) throw .*\n', '', main, flags=re.M)
+                self.assertNotEqual(unsafe, main)
+                test_guard_write.GuardWrite.check(self, unsafe, error, support=model)
+
     def test_readiness(self):
         source = PARTITION.read_text().split('let ownerIdentity = signatureContext ?')[-1]
         predicate = source.split('let candidates = ', 1)[1].split('\n            var Int argumentIndex', 1)[0]

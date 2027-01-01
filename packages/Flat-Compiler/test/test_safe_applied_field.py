@@ -1208,6 +1208,39 @@ class Main { public static main() { let Cursor<Int> cursor = Empty() } }
             self.check(source.replace('private Int stepNext => 8', declaration), model, 'type.interface-' + code,
                        (1, 84, 62, 81), line=6, message=message + " 'stepNext'")
 
+    def test_nearest_member_beside_default(self):
+        model = 'package probe\ntrait Ready<E> { visible Int ready => 0 }\n'
+        source = '''package probe
+class Root<A,B> { public construct(visible B ready) {} }
+class Mid<T> extends Root<Bool,T> { public construct(T item) => super(item) {} MID }
+class Child<T> extends Mid<T> implements Ready<T> { public construct(T item) => super(item) {} LOCAL }
+class Main {
+    public static once(Child<Int>? child) -> Child<Int>? { external { console.log('read'); } return child }
+    public static main() {
+        let child = Child<Int>(42)
+        let Int direct = child.ready
+        let Int? hit = once(child)?.ready
+        let absent = once(null)?.ready == null
+        external { console.log(#{direct}, #{hit}, #{absent}); }
+    }
+}
+'''
+        for mid, local, expected in [('', '', 42), ('visible Int ready = 7', '', 7),
+                                     ('visible Int ready => 7', '', 7),
+                                     ('visible Int ready => 7', 'override visible Int ready => 9', 9)]:
+            with self.subTest(mid=mid, local=local):
+                self.check(source.replace('MID', mid).replace('LOCAL', local), model,
+                           output=f'read\nread\n{expected} {expected} true\n')
+
+        # The inherited getter must still supply the trait call after the copy is removed.
+        via_trait = source.replace('MID', 'visible Int ready => 7').replace('LOCAL', '').replace(
+            'let Int direct = child.ready', 'let Ready<Int> view = child\n        let Int direct = view.ready')
+        self.check(via_trait, model, output='read\nread\n7 7 true\n')
+        hidden = source.replace('MID', 'private Int ready = 7').replace('LOCAL', '')
+        self.check(hidden, model, error='binding.inaccessible-field', line=9, span=(26, 37, 130, 133))
+        self.check(hidden.replace('let Int direct = child.ready', 'let Int direct = 0'), model,
+                   error='binding.inaccessible-field', line=10, span=(24, 42, 136, 142))
+
     def test_field_beside_trait_default(self):
         model = 'package probe\ntrait Ready<E> { visible Bool ready => false }\n'
         source = '''package probe

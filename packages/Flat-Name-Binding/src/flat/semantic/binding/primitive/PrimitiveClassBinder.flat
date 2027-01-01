@@ -585,8 +585,13 @@ class {
                 let site = member.range
                 if (!site) continue
                 let slot = PrimitiveTraitProperties.origin(member.name, site).value
+                // Expression defaults have instance-method signatures. Only a
+                // suppressed copy needs a bridge to the inherited getter.
+                let forwarded = member.defaultValue != null && syntax.parentName != null &&
+                    !syntax.methodValues().any((method) => method.name == member.name &&
+                        !method.staticMethod && method.parameterValues().isEmpty)
                 let signature = propertyCandidates(member.name).firstOrNull((candidate) =>
-                    candidate.identity.symbolKind == "trait-property" && candidate.identity.declaration.value == slot &&
+                    (candidate.identity.symbolKind == "trait-property" || forwarded) && candidate.identity.declaration.value == slot &&
                     matchesOwner(candidate, traitType.value()))
                 if (!signature) continue
                 if (slots.contains(slot)) throw interfaceFailure("binding.ambiguous-member",
@@ -596,7 +601,7 @@ class {
                 let localField = fields.firstOrNull((item) => item.name == member.name && !item.staticField)
                 let getter = syntax.methodValues().firstOrNull((item) => item.name == member.name &&
                     item.propertyGetter && !item.staticMethod)
-                let field = localField ?: (getter ? null : parentFields.firstOrNull((item) =>
+                let field = localField ?: (getter || forwarded ? null : parentFields.firstOrNull((item) =>
                     item.name == member.name && !item.staticField))
                 if ((field && !field.visibleField) || (!field && getter && !getter.publicMethod))
                     throw interfaceFailure("type.interface-visibility", "Missing visible property '#{member.name}'", syntax.range)
@@ -641,8 +646,9 @@ class {
     }
 
     // A copied trait default supplies the virtual slot, not a class declaration.
-    // Only a concrete read may prefer storage; keep explicit child members first.
-    inheritedStorageBeforeDefault(PrimitiveMemberAccessSyntax access, BoundExpression child,
+    // Keep explicit child members first; inheritedRead resolves the nearest
+    // field or getter once, through the applied parent chain.
+    inheritedBeforeDefault(PrimitiveMemberAccessSyntax access, BoundExpression child,
         SemanticType present) -> BoundExpression? => null {
         let scope = declarationContext
         let hierarchy = typeHierarchy
@@ -654,10 +660,13 @@ class {
         if (syntax.methodValues().any((method) => method.name == name && !method.staticMethod &&
             method.parameterValues().isEmpty) || publishedFields.any((field) => !field.staticField &&
             field.name == name && field.canonicalOwner().value == owner.declarationIdentity.value)) return null
-        if (!propertyCandidates(name).any((candidate) => matchesOwner(candidate, owner.value()))) return null
-        let declaring = PrimitiveTraitProperties.inheritedOwner(syntax, name, scope)
-        if (!declaring || !publishedFields.any((field) => !field.staticField && field.name == name &&
-            field.canonicalOwner().value == PrimitiveTraitProperties.owner(declaring).declarationIdentity.value)) return null
+        let TypeHierarchyComponent graph = hierarchy
+        if (!propertyCandidates(name).any((candidate) => {
+            let target = candidate.ownerType
+            if (!target) return false
+            return target.value() == owner.value() || target.declarationIdentity.declarationKind == "interface" &&
+                graph.distance(owner, target) > 0
+        })) return null
         return inheritedRead(syntax, name, child, access.range, scope, hierarchy, access)
     }
 
@@ -2588,8 +2597,8 @@ class {
             let ownerType = owner.semanticType.kind() == "nullable" ?
                 ((NullableSemanticType)owner.semanticType).underlyingType : owner.semanticType
             if (ownerType.kind() == "generic-instance" || ownerType.kind() == "user-class") {
-                let storage = inheritedStorageBeforeDefault(access, owner, ownerType)
-                if (storage) return storage
+                let preferred = inheritedBeforeDefault(access, owner, ownerType)
+                if (preferred) return preferred
             }
             let candidates = BoundFieldUnit[]
             candidates.addAll(fields)
@@ -4837,8 +4846,8 @@ class {
             // Prefer the nearest class implementation to a parallel trait
             // declaration, including when a generic intermediate adds depth.
             if (projectedReceiver.semanticType.kind() == "generic-instance" || projectedReceiver.semanticType.kind() == "user-class") {
-                let storage = inheritedStorageBeforeDefault(access, projectedReceiver, projectedReceiver.semanticType)
-                if (storage) return storage
+                let preferred = inheritedBeforeDefault(access, projectedReceiver, projectedReceiver.semanticType)
+                if (preferred) return preferred
                 let receiverType = PrimitiveTraitProperties.owner(projectedReceiver.semanticType)
                 let scope = declarationContext
                 let hierarchy = typeHierarchy

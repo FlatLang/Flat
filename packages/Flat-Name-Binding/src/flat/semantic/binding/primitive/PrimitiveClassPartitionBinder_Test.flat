@@ -8298,18 +8298,65 @@ testable class {
         expect(item.semanticType.value()).toNotBe(method.returnType.value())
     }
 
-    async test `applied child reads inherited field and getter through substituted parent`() {
-        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-property"), "one")
+    async test `applied child reads nearest inherited properties before defaults`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:default-shadow"), "one")
+        // Each consumeAll is bounded by one fixed literal. The interface parser and
+        // class partitioner need complete token ranges, including the closing brace.
         let traitStream = Lexer().lex("trait Ready<E> { visible Bool completed => false }")
         traitStream.emit("start")
         let ready = PrimitiveInterfaceParser().parse(traitStream.consumeAll<Token>("data"), snapshot, 500)
-        let stream = Lexer().lex("class Base<A,B> {\nvisible var B item\nvisible var Bool completed\nvisible B result => item\n}\nclass Child<T> extends Base<Bool,T> implements Ready<T> {}\nclass Use { read(Child<Int> child) -> Int { return child.item; } status(Child<Int> child) -> Bool { return child.completed; } getResult(Child<Int> child) -> Int { return child.result; } }")
+        let stream = Lexer().lex("class Base<A,B> { visible var B completed }\nclass Mid<T> extends Base<Int,T> { visible Bool completed => true }\nclass Stored<T> extends Base<Int,T> implements Ready<T> {}\nclass Computed<T> extends Mid<T> implements Ready<T> {}\nclass Use { status(Stored<Bool> child) -> Bool { return child.completed; } computed(Computed<Bool> child) -> Bool { return child.completed; } }")
         stream.emit("start")
         let classes = PrimitiveClassSyntax[]
         for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
             classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
         }
         let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes, [ready])]).typeUnits()
+        let consumer = units.firstOrNull({ _.identity.name == "Use" })
+        if (!consumer) throw Exception("Missing consumer")
+        let base = units.firstOrNull({ _.identity.name == "Base" })
+        if (!base) throw Exception("Missing base")
+        let methods = consumer.functionUnits()
+        let status = methods.firstOrNull({ _.name == "status" })
+        if (!status) throw Exception("Missing status")
+        let statement = status.statements().first
+        if (!statement) throw Exception("Missing return")
+        let returnedStatus = (BoundReturnStatement)statement
+        let value = returnedStatus.value
+        if (!value) throw Exception("Missing status value")
+        expect(value.expressionKind()).toBe("member-access")
+        let storage = (BoundMemberAccessExpression)value
+        let completed = base.fieldUnits().firstOrNull({ _.name == "completed" })
+        if (!completed) throw Exception("Missing storage")
+        expect(storage.memberIdentity.value).toBe(completed.identity.value)
+        let computed = methods.firstOrNull({ _.name == "computed" })
+        if (!computed) throw Exception("Missing computed")
+        let result = computed.statements().first
+        if (!result) throw Exception("Missing computed return")
+        let returned = (BoundReturnStatement)result
+        let expression = returned.value
+        if (!expression) throw Exception("Missing computed value")
+        let call = (BoundCallExpression)expression
+        let owner = call.target.ownerType
+        if (!owner) throw Exception("Missing getter owner")
+        expect(owner.declarationIdentity.name).toBe("Mid")
+        let childType = units.firstOrNull({ _.identity.name == "Computed" })
+        if (!childType) throw Exception("Missing child")
+        // A copied body would overwrite Mid's virtual slot even on a correctly bound call.
+        expect(childType.functionUnits().any((fn) => fn.name == "completed" &&
+            fn.identity.declarationKind == "instance-method")).toBe(false)
+    }
+
+    async test `applied child reads inherited field and getter through substituted parent`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:applied-property"), "one")
+        // The partitioner needs all three declarations from this fixed literal.
+        let stream = Lexer().lex("class Base<A,B> {\nvisible var B item\nvisible var Bool completed\nvisible B result => item\n}\nclass Child<T> extends Base<Bool,T> {}\nclass Use { read(Child<Int> child) -> Int { return child.item; } status(Child<Int> child) -> Bool { return child.completed; } getResult(Child<Int> child) -> Int { return child.result; } }")
+        stream.emit("start")
+        let classes = PrimitiveClassSyntax[]
+        for (part in FlatSourceTypePartitioner().partition(stream.consumeAll<Token>("data"), snapshot, "js")) {
+            classes.add(PrimitiveClassParser().parse(part.tokenValues(), snapshot, part.startTokenIndex))
+        }
+        let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("probe", snapshot, classes)]).typeUnits()
         let methods = units.firstOrNull({ _.identity.name == "Use" }).functionUnits()
         let read = methods.firstOrNull({ _.name == "read" }).statements().first
         let returnedItem = (BoundReturnStatement)read
@@ -8317,12 +8364,6 @@ testable class {
         let item = units.firstOrNull({ _.identity.name == "Base" }).fieldUnits().firstOrNull({ _.name == "item" })
         expect(access.memberIdentity.value).toBe(item.identity.value)
         expect(access.semanticType.value()).toBe(SemanticTypes.intType().value())
-        let status = methods.firstOrNull({ _.name == "status" }).statements().first
-        let returnedStatus = (BoundReturnStatement)status
-        expect(returnedStatus.value.expressionKind()).toBe("member-access")
-        let storage = (BoundMemberAccessExpression)returnedStatus.value
-        let completed = units.firstOrNull({ _.identity.name == "Base" }).fieldUnits().firstOrNull({ _.name == "completed" })
-        expect(storage.memberIdentity.value).toBe(completed.identity.value)
         let getResult = methods.firstOrNull({ _.name == "getResult" }).statements().first
         let returnedResult = (BoundReturnStatement)getResult
         let call = (BoundCallExpression)returnedResult.value
