@@ -36,7 +36,7 @@ testable class {
             delivered++
         })
         stream.on<EventStream>("item", {
-            expect(referenceEquals(_data, marker)).toBe(true)
+            expect(Object.referenceEquals(_data, marker)).toBe(true)
             delivered++
         })
         expect(delivered).toBe(4)
