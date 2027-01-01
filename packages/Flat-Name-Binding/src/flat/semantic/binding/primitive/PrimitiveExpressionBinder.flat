@@ -715,6 +715,11 @@ class {
         let candidates = callables.filter((candidate) => candidate.name == syntax.name &&
             (candidate.callableKind.value == "function" || candidate.callableKind.value == "static-method" ||
              candidate.callableKind.value == "constructor"))
+        // Expected arguments specialize a visible constructor, never select
+        // an otherwise hidden class with the same short name.
+        let scope = currentDeclarationContext
+        let owner = scope && requiredType && requiredType.kind() == "generic-instance" &&
+            candidates.any({ _.callableKind.value == "constructor" }) ? scope.resolve(syntax.name, syntax.range) : null
         let checks = CallCheckResult[]
         let calls = BoundCallExpression[]
         var PrimitiveExpressionDiagnostic? unresolvedType
@@ -722,6 +727,8 @@ class {
         // to infer its owner arguments. Use the substituted result slot only
         // for matching constructors; explicit type arguments bind separately.
         for (declaration in candidates) {
+            if (owner && declaration.callableKind.value == "constructor" &&
+                declaration.ownerType.declarationIdentity.value != owner.value) continue
             let candidate = PrimitiveClassBinder.contextualConstructor(declaration, requiredType)
             if (syntax.argumentValues().count > candidate.parameterTypes().count ||
                 syntax.argumentValues().count < candidate.parameterTypes().count - candidate.optionalParameterCount) continue
