@@ -74,13 +74,13 @@ def reference(root, key, value):
     if key == 'node':
         body = text[matches[0].end():].split('\n    }', 1)[0]
         if helper:
-            if not helper.isidentifier() or not re.search(rf'^ +{helper}\(', body, re.M):
+            if not helper.isidentifier() or not re.search(rf'^ +(?:let \w+ = )?{helper}\(', body, re.M):
                 raise ValueError('missing helper call')
-            declaration = re.search(rf'^    async {helper}\([^)]*\) \{{', text, re.M)
+            declaration = re.search(rf'^    async {helper}\([^)]*\)(?: -> ExecutionResponse)? \{{', text, re.M)
             if not declaration:
                 raise ValueError('missing helper declaration')
             body = text[declaration.end():].split('\n    }', 1)[0]
-        if not re.search(r'^ +(?:let \w+ = )?System\.execute\(\s*\["node",', body, re.M):
+        if not re.search(r'^ +(?:let \w+ = |return )?System\.execute\(\s*\["node",', body, re.M):
             raise ValueError('missing Node invocation')
 
 

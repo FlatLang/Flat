@@ -77,6 +77,22 @@ class InventoryTest(unittest.TestCase):
         self.node.write_text(self.node.read_text().replace('"node"', '"echo"'))
         self.assertRaises(ValueError, check, self.root, row)
 
+    def test_node_helper_returning_execution_response(self):
+        row = ROW.replace('Es6FunctionExecution:', 'Es6FunctionExecution via run:')
+        source = '''    async test `runs calls`() {
+        let response = run(script)
+    }
+    async run(File script) -> ExecutionResponse {
+        return System.execute(["node", script])
+    }'''
+        self.node.write_text(source)
+        check(self.root, row)
+        for old, new in [('= run(', '= other('), ('"node"', '"echo"'),
+                         ('return System', '// return System')]:
+            self.node.write_text(source.replace(old, new))
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                check(self.root, row)
+
     def test_new_feature_requires_mapping(self):
         with (self.root / 'README.md').open('a') as doc:
             doc.write('\n| Defaults | pending |')

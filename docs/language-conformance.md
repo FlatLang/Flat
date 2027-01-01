@@ -59,7 +59,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - emit: Es6ArtifactOutput: file only and directory only options preserve destination policy
 - emit: Es6ArtifactOutput: rejects non es6 and missing output policy
 - driver: CompilerCli: production String wrapper argv uses its selected native-string constructor
-- node: Es6HelloExecution: assembles commits and executes minimal Hello Flat artifact under Node
+- node: Es6HelloExecution via commitAndExecute: assembles commits and executes minimal Hello Flat artifact under Node
 - Open: Can an overloaded main receive the documented String array with empty and non-ASCII CLI arguments intact?
 
 ## Classes, inheritance, traits and interfaces
