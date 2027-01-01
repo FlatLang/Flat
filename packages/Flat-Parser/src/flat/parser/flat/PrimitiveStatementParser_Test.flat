@@ -6,11 +6,13 @@ import flat/lexer/Lexer
 testable class {
     async test `inferred locals omit the type without losing native storage or initializer ranges`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:inferred-local"), "one")
-        for (source in ["let item = value", "native var item = value"]) {
+        let sources = ["let item = value", "native var item = value"]
+        for (source in sources) {
             let stream = Lexer().lex(source)
             stream.emit("start")
             let parsed = PrimitiveStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
-            let local = (PrimitiveLocalDeclarationSyntax)parsed.statements().first
+            let statement = parsed.statements().first
+            let local = (PrimitiveLocalDeclarationSyntax)statement
             expect(local.name).toBe("item")
             expect(local.declaredTypeName == null).toBe(true)
             expect(local.nativeScalarStorage).toBe(source == "native var item = value")
@@ -611,7 +613,8 @@ testable class {
         ], snapshot)
 
         expect(result.statements().map({ _.statementKind() })).toBe(["local-declaration"])
-        let local = (PrimitiveLocalDeclarationSyntax)result.statements().first
+        let statement = result.statements().first
+        let local = (PrimitiveLocalDeclarationSyntax)statement
         expect(local.declaredTypeName).toBe("Char[]")
         expect(local.nativeArrayStorage).toBe(true)
         expect(local.nativeScalarStorage).toBe(false)
