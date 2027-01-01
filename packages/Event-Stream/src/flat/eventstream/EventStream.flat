@@ -42,12 +42,21 @@ class {
     public on<DataType>(String eventType, action(DataType data, EventStream stream)) => this {
         if (closed) return this
 
-        let a(Object? data, EventStream stream) = action
+        // The listener table mixes event types. Adapt only the delivered payload,
+        // not the callback type; signals still forward null through this boundary.
+        register(eventType, { deliver<DataType>(action, _data, _stream) })
+    }
 
-        eventListeners.getOrDefault(eventType, { Array() }).add(a)
+    private deliver<DataType>(action(DataType data, EventStream stream), Object? payload, EventStream source) {
+        let data = (DataType)payload
+        action(data, source)
+    }
+
+    private register(String eventType, listener(Object? data, EventStream stream)) {
+        eventListeners.getOrDefault(eventType, { Array() }).add(listener)
 
         if (backlogMissedEvents) {
-            eventBacklog.get(eventType)?.forEach({ a(_, this) })
+            eventBacklog.get(eventType)?.forEach({ listener(_, this) })
         }
     }
 
