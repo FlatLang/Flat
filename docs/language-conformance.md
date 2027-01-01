@@ -652,6 +652,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveCanonicalTextConversion: generic block callback joins early interpolation with declared String
 - bind: primitive/PrimitiveCanonicalTextConversion: expression and block callbacks construct declared String results
 - bind: primitive/PrimitiveCanonicalTextConversion: interpolated argument constructs canonical String before lazy Object upcast
+- bind: primitive/PrimitiveCanonicalTextConversion: named flag keeps canonical String construction inside the lazy Object argument
 - bind: primitive/PrimitiveCanonicalTextConversion: explicit nullable structural suffix preserves array and function return boundaries
 - bind: primitive/PrimitiveClassPartitionBinder: typed empty field arrays resolve the declared element and preserve native storage
 - bind: primitive/PrimitiveCanonicalTextConversion: declared String addition coalesces nullable canonical operands only

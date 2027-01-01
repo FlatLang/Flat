@@ -2926,9 +2926,16 @@ class {
                                 candidate.parameterTypes()[argumentIndex], hierarchy: typeHierarchy).applicable) {
                             try {
                                 let required = candidate.parameterTypes()[argumentIndex]
-                                argument = !omitted && required.kind() == "nullable" ?
-                                    PrimitiveStringAdapter.storageText(argumentSyntax, argument, required,
-                                        declarationContext, constructors, typeHierarchy) : adaptText(argument, required)
+                                // Match positional source-text adaptation without wrapping native references.
+                                if (!omitted && typeHierarchy && required.kind() == "user-class" &&
+                                    typeHierarchy.isRootClass((UserClassSemanticType)required)) {
+                                    argument = PrimitiveStringAdapter.conditionalText(argumentSyntax, argument, required,
+                                        declarationContext, constructors, typeHierarchy)
+                                } else {
+                                    argument = !omitted && required.kind() == "nullable" ?
+                                        PrimitiveStringAdapter.storageText(argumentSyntax, argument, required,
+                                            declarationContext, constructors, typeHierarchy) : adaptText(argument, required)
+                                }
                             } catch (Exception error) {
                                 complete = false
                                 break

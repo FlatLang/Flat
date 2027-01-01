@@ -1621,6 +1621,27 @@ testable class {
         expect(textCall(call.argumentValues().first).target.ownerType.value()).toBe(text.semanticType.value())
     }
 
+    async test `named flag keeps canonical String construction inside the lazy Object argument`() {
+        let sources = objectArraySources()
+        sources.add(defaultSource("app", "Sink", "class Sink { public trace(lazy Object value, Bool: enabled = true) {} }"))
+        sources.add(defaultSource("app", "Caller", "class Caller { public static run(Sink sink, Int n) { sink.trace(\"n=" + '#' + "{n}\", enabled: false); } }"))
+        for (order in 0..2) {
+            let units = PrimitiveClassPartitionBinder().bindContexts(order == 0 ? sources : sources.reverse()).typeUnits()
+            let owner = units.firstOrNull({ _.identity.name == "Caller" })
+            let method = owner.functionUnits().firstOrNull({ _.name == "run" })
+            Object statement = method.statements().first
+            Object expression = ((BoundExpressionStatement)statement).expression
+            let evaluation = (BoundEvaluationExpression)expression
+            // Only the receiver and eager flag belong in setup.
+            expect(evaluation.setup().count).toBe(2)
+            let call = textCall(evaluation.value)
+            let text = units.firstOrNull({ _.identity.name == "String" })
+            expect(call.target.lazyAt(0)).toBe(true)
+            expect(call.argumentConversions().first.conversionKind).toBe("reference-upcast")
+            expect(textCall(call.argumentValues().first).target.ownerType.value()).toBe(text.semanticType.value())
+        }
+    }
+
     async test `Object text default uses checked canonical upcast`() {
         let sources = objectArraySources()
         sources.add(defaultSource("app", "Log", "class Log { public static log(Object obj = \"\") {} }"))

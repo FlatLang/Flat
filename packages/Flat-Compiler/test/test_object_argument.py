@@ -19,7 +19,7 @@ MAIN = '''package flat
 class Main {
     public static run(Sink sink, Int n) {
         sink.trace("n=#{n}")
-        sink.trace("skipped=#{n}", false)
+        sink.trace("skipped=#{n}", enabled: false)
     }
     public static main() { run(Sink(), 42) }
 }
@@ -49,8 +49,17 @@ class ObjectArgument(unittest.TestCase):
                     report = next(json.loads(row) for row in log.splitlines()
                                   if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
                     self.assertTrue(report['complete'], report)
+                    self.assertEqual(report['diagnosticCount'], 1)
+                    self.assertTrue(report['cleanupSettled'])
+                    self.assertFalse(report['cancelled'])
                     record, = report['records']
                     self.assertEqual(record['code'], error)
+                    self.assertEqual(Path(record['source']).resolve(), src.resolve())
+                    if error == 'type.call-label-required':
+                        self.assertEqual(record['message'], "Argument requires name 'enabled'")
+                        self.assertEqual(record['range'], dict(startLine=5, startColumn=36, endLine=5,
+                                                               endColumn=41, startTokenIndex=28, endTokenIndex=29))
+                        continue
                     self.assertIn("'trace'", record['message'])
                     span = record['range']
                     self.assertEqual((span['startLine'], span['startColumn'], span['endLine'], span['endColumn']),
@@ -58,6 +67,9 @@ class ObjectArgument(unittest.TestCase):
 
     def test_lazy_interpolation(self):
         self.check()
+
+    def test_positional_enabled_requires_label(self):
+        self.check(MAIN.replace('enabled: false', 'false'), error='type.call-label-required')
 
     def test_rejections(self):
         self.check(sink=SINK.replace('class Sink', 'class Other {}\nclass Sink').replace('lazy Object', 'lazy Other'),
