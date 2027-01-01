@@ -249,6 +249,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: cyclic forwarding does not publish a concrete result to typed consumers
 - driver: CompilerPackage: full Core character bridges preserve String boxed and native storage
 - driver: Compiler: package linker executes a dotted generic call after a call with constructor defaults
+- README: Bare constructors in generic factory callbacks
+- bind: primitive/PrimitivePartitionCallbackBinder: a bare callback constructor receives the applied result before chaining
 - README: Named generic constructor arguments
 - bind: primitive/PrimitiveClassPartitionBinder: a nested receiver call reads condition capture before effects
 - bind: primitive/PrimitiveClassPartitionBinder: array argument conditions resolve members in the caller scope
