@@ -10,6 +10,7 @@ testable class {
         for (source in sources) {
             let stream = Lexer().lex(source)
             stream.emit("start")
+            // Collect only this single fixed local: a prefix cannot establish the initializer range.
             let parsed = PrimitiveStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 20)
             let statement = parsed.statements().first
             let local = (PrimitiveLocalDeclarationSyntax)statement
@@ -18,7 +19,9 @@ testable class {
             expect(local.nativeScalarStorage).toBe(source == "native var item = value")
             expect(local.nativeArrayStorage).toBe(false)
             expect(local.range.startTokenIndex).toBe(20)
-            expect(local.initializer.range.startTokenIndex).toBe(local.mutable ? 24 : 23)
+            let initializer = local.initializer
+            if (initializer == null) throw Exception("Expected an initializer for inferred local 'item'")
+            expect(initializer.range.startTokenIndex).toBe(local.mutable ? 24 : 23)
         }
     }
 
