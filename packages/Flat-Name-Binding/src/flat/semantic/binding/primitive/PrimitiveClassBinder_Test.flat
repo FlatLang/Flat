@@ -1483,6 +1483,26 @@ testable class {
         expect(rejected).toBe(true)
     }
 
+    async test `conditional context reports the first incompatible arm`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:nullable-conditional"), "one")
+        let choices = ["choose ? item : 1", "choose ? 1 : item"]
+        for (choice in choices) {
+            let source = "class Box { public read(Bool choose, Int? item) -> Int => #choice }"
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var PrimitiveContextBindingException failure
+            try { PrimitiveClassBinder().bind(syntax, snapshot) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            let diagnostic = failure.diagnostic
+            expect(diagnostic.code).toBe("type.conditional-context")
+            expect(diagnostic.range.snapshot).toBe(snapshot)
+            let start = source.indexOf(choice) + choice.indexOf("item") + 1
+            expect(diagnostic.range.start.column).toBe(start)
+            expect(diagnostic.range.end.column).toBe(start + 4)
+        }
+    }
+
     async test `conditional return context cannot authorize numeric narrowing`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:conditional-context-narrowing"), "one")
         let stream = Lexer().lex("class Box { visible Double value; public read(Bool choose) -> Int => choose ? this.value : 1 }")

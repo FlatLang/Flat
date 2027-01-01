@@ -3744,9 +3744,14 @@ class {
                 var TypeConversion falseConversion = TypeConversions.classify(
                     whenFalse.semanticType, requiredType, explicit: charContext, hierarchy: typeHierarchy
                 )
-                if (!trueConversion.applicable || (!trueConversion.implicit && !charContext) ||
-                    !falseConversion.applicable || (!falseConversion.implicit && !charContext)) {
-                    throw Exception("Reduced conditional branches require implicit conversions to context")
+                let invalidTrue = !trueConversion.applicable || (!trueConversion.implicit && !charContext)
+                if (invalidTrue || !falseConversion.applicable || (!falseConversion.implicit && !charContext)) {
+                    let range = invalidTrue ? value.whenTrue.range : value.whenFalse.range
+                    let actual = invalidTrue ? whenTrue.semanticType : whenFalse.semanticType
+                    throw PrimitiveContextBindingException(BindingDiagnostic(
+                        "type.conditional-context",
+                        "Conditional branch cannot implicitly convert '#{actual.value()}' to '#{requiredType.value()}'",
+                        SyntaxIslandIdentity(range.snapshot, "conditional", value.range.startTokenIndex), range))
                 }
                 if (trueConversion.conversionKind != "identity") {
                     whenTrue = BoundConversionExpression(
