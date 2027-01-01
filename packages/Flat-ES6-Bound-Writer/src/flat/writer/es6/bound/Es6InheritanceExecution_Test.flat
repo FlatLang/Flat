@@ -17,20 +17,23 @@ testable class {
         let binding = PrimitiveInheritanceBinder().bind(parentSyntax, childSyntax, snapshot)
         let parent = Es6UnitOrchestrator().emitType(binding.parentType, 0)
         let child = Es6UnitOrchestrator().emitType(binding.childType, 1)
-        let code = Es6FragmentAssembler(2).assemble([child.fragment, parent.fragment]).code
+        let assembly = Es6FragmentAssembler(2).assemble([child.fragment, parent.fragment])
+        let code = assembly.code
+        if (code == null) throw Exception("Failed to assemble inheritance fixture")
         let childName = Es6NameMangler.mangle(binding.childType.identity.value)
         let slot = Es6NameMangler.mangle(
             binding.parentType.functionUnits().last.dispatchIdentity
         )
         let root = File(".flat-es6-inheritance-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "inheritance.js")
-        Es6ArtifactCommitter().commit(destination, code +
-            "console.log(new " + childName + "()." + slot + "());\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("2\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "inheritance.js")
+            Es6ArtifactCommitter().commit(destination, code +
+                "console.log(new " + childName + "()." + slot + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("2\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `derived constructor forwards selected parent arguments`() {
@@ -59,27 +62,32 @@ testable class {
         let binding = PrimitiveInheritanceBinder().bind(parentSyntax, childSyntax, snapshot)
         let parent = Es6UnitOrchestrator().emitType(binding.parentType, 0)
         let child = Es6UnitOrchestrator().emitType(binding.childType, 1)
-        let code = Es6FragmentAssembler(2).assemble([child.fragment, parent.fragment]).code
+        let assembly = Es6FragmentAssembler(2).assemble([child.fragment, parent.fragment])
+        let code = assembly.code
+        if (code == null) throw Exception("Failed to assemble inheritance fixture")
         let childName = Es6NameMangler.mangle(binding.childType.identity.value)
         let slot = Es6NameMangler.mangle(
             binding.parentType.functionUnits().last.dispatchIdentity
         )
         let root = File(".flat-es6-parent-constructor-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "parent-constructor.js")
-        Es6ArtifactCommitter().commit(destination, code +
-            "console.log(new " + childName + "('forwarded')." + slot + "());\n")
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("forwarded\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "parent-constructor.js")
+            Es6ArtifactCommitter().commit(destination, code +
+                "console.log(new " + childName + "('forwarded')." + slot + "());\n")
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("forwarded\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
-    typeTokens(String name, String parent, String returned) -> Token[] {
+    typeTokens(String name, String? parent, String returned) -> Token[] {
         let values = [token("class", false), token(name, false)]
-        if (parent) values.addAll([token("extends", false), token(parent, false)])
+        if (let parentName = parent) {
+            values.addAll([token("extends", false), token(parentName, false)])
+        }
         values.addAll([
             token("{", true), token("constructor", false), token("(", true), token(")", true),
             token("{", true), token("}", true), token("value", false), token("(", true),
