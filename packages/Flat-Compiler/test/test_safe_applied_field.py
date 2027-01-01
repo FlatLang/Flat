@@ -1489,4 +1489,4 @@ class HashSet<T> {
 '''
         self.check(source, model, output='null 0 0 2 3 2 null\n')
         self.check(source.replace('let before', 'let Int before'), model,
-                   'binding.local-initializer-type', line=77, span=(5, 36, 372, 379))
+                   'binding.local-initializer-type', line=82, span=(5, 36, 402, 409))
