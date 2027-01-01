@@ -1051,6 +1051,8 @@ testable class {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:required-return"), "one")
         let stream = Lexer().lex("class Box { read(Bool ready) -> Int { if (ready) { return } return 7; } }")
         stream.emit("start")
+        // Only this fixed single-method fixture is buffered: the class parser needs the
+        // complete declaration to check the nested return against its declared result.
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         var String failure = ""
         try { PrimitiveClassBinder().bind(syntax, snapshot) }

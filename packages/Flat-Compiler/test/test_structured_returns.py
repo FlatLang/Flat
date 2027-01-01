@@ -455,3 +455,77 @@ class Main {
 }
 '''.replace('BRANCH', branch.strip())
         GuardWrite.check(self, main, support=model, expected='bare 1 9\nadapt 7 9\nvalue 7\n')
+
+    def test_external_return(self):
+        from test_array_signatures import BINDER
+        from test_guard_write import GuardWrite
+
+        # Replay the production loop with a required statement array at the recursive boundary.
+        source = BINDER.read_text().split('\n    retypeReturns(', 1)[1]
+        start = source.index('for (piece in block.segmentValues())')
+        loop = source[start:source.index('\n            } else if', start)]
+        model = '''package probe
+class BoundStatement {}
+class BoundReturnStatement extends BoundStatement { public construct(visible Int id) {} }
+class BoundExternalCodeSegment {
+    public construct(visible Int range, String text, visible BoundStatement? statement = null) {}
+}
+class Block {
+    public construct(visible BoundExternalCodeSegment[] items) {}
+    visible Int range = 17
+    visible Int target = 23
+    public nameBindingValues() -> Int => 31
+    public segmentValues() -> BoundExternalCodeSegment[] => items
+}
+class BoundExternalStatement {
+    public construct(visible Int range, visible Int target, Pieces pieces, visible Int names) {}
+}
+class Result {
+    public add(BoundExternalStatement block) {
+        external js { console.log(#{block.range}, #{block.target}, #{block.names}); }
+    }
+}
+class Typed { public construct(visible BoundStatement first) {} }
+class Pieces {
+    public add(BoundExternalCodeSegment piece) {
+        let range = piece.range
+        let item = piece.statement
+        external js { globalThis.output.push(#{piece}); }
+        if (item && item.class.isOfType(BoundReturnStatement.class)) {
+            let returned = (BoundReturnStatement)item
+            let id = returned.id
+            external js { console.log(#{range}, #{id}); }
+        }
+    }
+}
+'''
+        main = '''package probe
+class Main {
+    retypeReturns(BoundStatement[] statements, Int required) -> Typed {
+        for (item in statements) {
+            let returned = (BoundReturnStatement)item
+            return Typed(BoundReturnStatement(returned.id + required))
+        }
+        return Typed(BoundStatement())
+    }
+    public rewrite(Block block, Int returnType) {
+        let result = Result()
+        let pieces = Pieces()
+        LOOP
+    }
+    public static main() {
+        let literal = BoundExternalCodeSegment(1, "text")
+        let other = BoundExternalCodeSegment(2, "", BoundStatement())
+        let original = BoundReturnStatement(3)
+        let segment = BoundExternalCodeSegment(4, "", original)
+        external js { globalThis.output = []; }
+        Main().rewrite(Block([literal, segment, other]), 10)
+        external js {
+            const pieces = globalThis.output;
+            console.log(pieces.length, pieces[0] === #{literal}, pieces[2] === #{other},
+                pieces[1] !== #{segment}, #{original.id});
+        }
+    }
+}
+'''.replace('LOOP', loop)
+        GuardWrite.check(self, main, support=model, expected='4 13\n17 23 31\n3 true true true 3\n')

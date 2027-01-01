@@ -1830,8 +1830,9 @@ class {
                 let block = (BoundExternalStatement)statement
                 let pieces = BoundExternalCodeSegment[]
                 for (piece in block.segmentValues()) {
-                    if (piece.statement && piece.statement.class.isOfType(BoundReturnStatement.class)) {
-                        let typed = retypeReturns([piece.statement], returnType)
+                    let embedded = piece.statement
+                    if (embedded && embedded.class.isOfType(BoundReturnStatement.class)) {
+                        let typed = retypeReturns([embedded], returnType)
                         pieces.add(BoundExternalCodeSegment(piece.range, "", statement: typed.first))
                     } else pieces.add(piece)
                 }
