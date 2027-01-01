@@ -1490,16 +1490,22 @@ testable class {
             let source = "class Box { public read(Bool choose, Int? item) -> Int => #choice }"
             let stream = Lexer().lex(source)
             stream.emit("start")
+            // The class parser needs all tokens through the closing brace to bind
+            // the getter in context. Materialize only this one fixed-size class.
             let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
-            var PrimitiveContextBindingException failure
+            var PrimitiveContextBindingException? failure = null
             try { PrimitiveClassBinder().bind(syntax, snapshot) }
             catch (PrimitiveContextBindingException error) { failure = error }
-            let diagnostic = failure.diagnostic
+            let caught = failure
+            if (caught == null) throw Exception("Expected conditional conversion failure for #choice")
+            let diagnostic = caught.diagnostic
             expect(diagnostic.code).toBe("type.conditional-context")
-            expect(diagnostic.range.snapshot).toBe(snapshot)
+            let range = diagnostic.range
+            if (range == null) throw Exception("Missing conditional diagnostic range for #choice")
+            expect(range.snapshot).toBe(snapshot)
             let start = source.indexOf(choice) + choice.indexOf("item") + 1
-            expect(diagnostic.range.start.column).toBe(start)
-            expect(diagnostic.range.end.column).toBe(start + 4)
+            expect(range.start.column).toBe(start)
+            expect(range.end.column).toBe(start + 4)
         }
     }
 
