@@ -273,6 +273,47 @@ class Signal<T> {
         self.check_orders(source, signal.replace('visible native', 'native'), error='binding.inaccessible-field')
         self.check_orders(source, signal.replace('visible var Bool', 'var Bool'), error='binding.inaccessible-field')
 
+    def test_required_executor_result(self):
+        directory = CLI.parents[3] / 'Event-Stream/src/flat/eventstream'
+        tests = (directory / 'Executor_Test.flat').read_text()
+        source = '''package probe
+class ExecutorTaskResult {}
+class Exception { public construct(String message) {} }
+class Main {
+HELPER
+    public static async required(ControlledExecutor executor) -> ExecutorTaskResult {
+        return CALL
+    }
+    public static async main() {
+        let item = ExecutorTaskResult()
+        let queue = ControlledExecutor(item)
+        let result = required(queue)
+        external js { console.log(#{result} === #{item}); }
+        try {
+            required(ControlledExecutor(null))
+        } catch (Exception error) {
+            external js { console.log('absent'); }
+        }
+    }
+}
+'''
+        queue = '''package probe
+class ControlledExecutor {
+    public construct(visible ExecutorTaskResult? item) {}
+    public async runNext() -> ExecutorTaskResult? => null {
+        external js { console.log('next'); }
+        return item
+    }
+}
+'''
+        unchecked = source.replace('HELPER', '').replace('CALL', 'executor.runNext()')
+        self.check_orders(unchecked, queue, error='type.return')
+        start = tests.index('    static requireResult(')
+        helper = tests[start:tests.index('\n    }', start) + 6]
+        call = tests.split('Future.from<ExecutorTaskResult>(async { return ', 1)[1].split(' })$', 1)[0]
+        self.check_orders(source.replace('HELPER', helper).replace('CALL', call), queue,
+                          expected=['next', 'true', 'next', 'absent'])
+
     def test_executor_absence(self):
         directory = CLI.parents[3] / 'Event-Stream/src/flat/eventstream'
         pending = (directory / 'PendingExecutorTask.flat').read_text()

@@ -3,6 +3,11 @@ package flat/eventstream
 import flat/future
 
 testable class {
+    static requireResult(ExecutorTaskResult? result) -> ExecutorTaskResult {
+        if (result != null) return result
+        throw Exception("Expected a queued executor task")
+    }
+
     pending(async action()) -> PendingExecutorTask {
         let completion = Future.create<ExecutorTaskResult>()
         return PendingExecutorTask(taskAction: action, completion: completion)
@@ -23,14 +28,13 @@ testable class {
         let gate = Future.create<Bool>()
         let executor = ControlledExecutor(1)
         let completion = executor.submit({ gate.get() })$
-        let running = Future.from<ExecutorTaskResult>(async { return executor.runNext() })$
+        let running = Future.from<ExecutorTaskResult>(async { return requireResult(executor.runNext()) })$
 
         expect(executor.queuedCount).toBe(0)
         completion.cancel()
         expect(running.completed).toBe(false)
         gate.complete(true)
         let result = running.get()
-        expect(result != null).toBe(true)
         expect(result.completed).toBe(true)
         expectAsync(async { completion.get() }).toThrow(CancellationException.class)
         expect(executor.runNext() == null).toBe(true)
@@ -57,7 +61,7 @@ testable class {
         expect(executor.queuedCount).toBe(1)
         expect(completion.completed).toBe(false)
 
-        let result = executor.runNext()
+        let result = requireResult(executor.runNext())
 
         expect(started).toBe(true)
         expect(executor.queuedCount).toBe(0)
@@ -121,6 +125,24 @@ testable class {
         expect(executor.queuedCount).toBe(0)
         expect(started).toBe(false)
         expectAsync(async { completion.get() }).toThrow(CancellationException.class)
+    }
+
+    async test `cancelling the middle queued task preserves both neighbours in order`() {
+        let executor = ControlledExecutor(3)
+        let order = String[]
+        let first = executor.submit({ order.add("first") })$
+        let skipped = executor.submit({ order.add("skipped") })$
+        let last = executor.submit({ order.add("last") })$
+
+        skipped.cancel()
+        expect(executor.queuedCount).toBe(2)
+        let results = executor.runAll()
+        expect(order).toBe(["first", "last"])
+        expect(results.count).toBe(2)
+        expect(Object.referenceEquals(results[0], first.get())).toBe(true)
+        expect(Object.referenceEquals(results[1], last.get())).toBe(true)
+        expectAsync(async { skipped.get() }).toThrow(CancellationException.class)
+        expect(executor.queuedCount).toBe(0)
     }
 
     async test `parallel executor bounds active work and queues overflow`() {

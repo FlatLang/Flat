@@ -5,6 +5,11 @@ import flat/semantic/declarations
 import flat/eventstream
 
 testable class {
+    static requireResult(ExecutorTaskResult? result) -> ExecutorTaskResult {
+        if (result != null) return result
+        throw Exception("Expected a queued executor task")
+    }
+
     test `defines immutable source-ranged work for every independently bindable body kind`() {
         let fixture = BinderWorkItem_TestFixture()
         let functionOwner = fixture.declaration("function", "run", 1)
@@ -107,7 +112,7 @@ testable class {
         let unrelated = executor.submit({ unrelatedStarted = true })$
 
         expect(executor.queuedCount).toBe(1)
-        let unrelatedResult = executor.runNext()
+        let unrelatedResult = requireResult(executor.runNext())
         expect(unrelatedResult.completed).toBe(true)
         expect(unrelated.get().completed).toBe(true)
         expect(unrelatedStarted).toBe(true)
@@ -123,7 +128,7 @@ testable class {
         expect(executor.queuedCount).toBe(1)
         expect(bindingStarted).toBe(false)
 
-        let bindingResult = executor.runNext()
+        let bindingResult = requireResult(executor.runNext())
 
         expect(bindingResult.completed).toBe(true)
         expect(bindingStarted).toBe(true)

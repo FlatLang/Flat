@@ -15,6 +15,11 @@ import flat/semantic/binding/primitive/PrimitiveDefaultImport
 import flat/semantic/binding/primitive/PrimitiveFieldIdentity
 
 testable class {
+    static requireResult(ExecutorTaskResult? result) -> ExecutorTaskResult {
+        if (result != null) return result
+        throw Exception("Expected a queued executor task")
+    }
+
     test `terminal evidence serializes real reuse fields with bounded JSON escaping`() {
         let summary = CompilationSummary(3, 1, 0, false, reuse:
             CompilerReuseEvidence(true, "exact-hit", 3, 0, 0, 0, "tool\"\\\n"),
@@ -471,7 +476,7 @@ testable class {
         CompilerEngine(executor: executor, sourceCompiler: compiler,
             maxActiveSources: 8, maxQueuedSources: 1).start(
             MemoryCompilerSourceProvider(sources), sink, session)
-        let runningA = Future.from<ExecutorTaskResult>(async { return executor.runNext() })$
+        let runningA = Future.from<ExecutorTaskResult>(async { return requireResult(executor.runNext()) })$
         try {
             compiler.awaitEntered(0)
             compiler.release(1)
@@ -764,7 +769,7 @@ testable class {
             MemoryCompilerArtifactSink(), session
         )
         expect(executor.queuedCount).toBe(2)
-        let executing = Future.from<ExecutorTaskResult>(async { return executor.runNext() })$
+        let executing = Future.from<ExecutorTaskResult>(async { return requireResult(executor.runNext()) })$
         try {
             compiler.awaitEntered(0)
             expect(compiler.entered).toBe(1)
@@ -878,7 +883,7 @@ testable class {
         let started = engine.start(MemoryCompilerSourceProvider([
             CompilerSource("one", "value() -> Int { return 1; }")
         ]), sink, session)
-        let running = Future.from<ExecutorTaskResult>(async { return executor.runNext() })$
+        let running = Future.from<ExecutorTaskResult>(async { return requireResult(executor.runNext()) })$
         try {
             expect(Object.referenceEquals(started, session)).toBe(true)
             expect(session.completion.completed).toBe(false)
@@ -1023,7 +1028,7 @@ testable class {
         CompilerEngine(executor: executor).start(MemoryCompilerSourceProvider([
             CompilerSource("one", "value() -> Int { return 1; }")
         ]), sink, session)
-        let running = Future.from<ExecutorTaskResult>(async { return executor.runNext() })$
+        let running = Future.from<ExecutorTaskResult>(async { return requireResult(executor.runNext()) })$
         // Artifact delivery precedes progress. Receiving it is a controlled gate;
         // cancellation must also be safe if the progress send has not yet begun.
         expect(session.artifacts.receive().value.identity).toBe("one.js")
@@ -1058,7 +1063,7 @@ testable class {
         CompilerEngine(executor: executor).start(MemoryCompilerSourceProvider([
             CompilerSource("bad", "not valid Flat")
         ]), MemoryCompilerArtifactSink(), session)
-        let running = Future.from<ExecutorTaskResult>(async { return executor.runNext() })$
+        let running = Future.from<ExecutorTaskResult>(async { return requireResult(executor.runNext()) })$
         let received = diagnostics.receive()
         expect(received.received).toBe(true)
         expect(received.value.startsWith("Failed to compile 'bad':")).toBe(true)
@@ -1105,7 +1110,7 @@ testable class {
         CompilerEngine(executor: executor).startPackage(MemoryCompilerSourceProvider([
             CompilerSource("Box.flat", "class Box {}")
         ]), sink, "package.js", session)
-        let running = Future.from<ExecutorTaskResult>(async { return executor.runNext() })$
+        let running = Future.from<ExecutorTaskResult>(async { return requireResult(executor.runNext()) })$
         expect(session.artifacts.receive().value.identity).toBe("package.js")
         expect(progress.receive().value).toBe("Compiled package artifact package.js")
         expect(running.get().completed).toBe(true)

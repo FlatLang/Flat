@@ -5,6 +5,11 @@ import flat/semantic/declarations
 import flat/eventstream
 
 testable class {
+    static requireResult(ExecutorTaskResult? result) -> ExecutorTaskResult {
+        if (result != null) return result
+        throw Exception("Expected a queued executor task")
+    }
+
     test `binder resolves or diagnoses every reference in stable source order`() {
         let fixture = BinderWorkItem_TestFixture()
         let owner = fixture.declaration("function", "run", 20)
@@ -81,8 +86,8 @@ testable class {
         let invalid = executor.submit({ throw Exception("invalid body") })$
         let unrelated = executor.submit({ unrelatedCompleted = true })$
 
-        let invalidResult = executor.runNext()
-        let unrelatedResult = executor.runNext()
+        let invalidResult = requireResult(executor.runNext())
+        let unrelatedResult = requireResult(executor.runNext())
 
         expect(invalidResult.failed).toBe(true)
         expect(invalidResult.error.message).toBe("invalid body")
@@ -110,7 +115,7 @@ testable class {
         readyReadiness.get()
 
         expect(executor.queuedCount).toBe(1)
-        let readyResult = executor.runNext()
+        let readyResult = requireResult(executor.runNext())
         expect(readyResult.completed).toBe(true)
         expect(readyRan).toBe(true)
         expect(blockedRan).toBe(false)
@@ -122,7 +127,7 @@ testable class {
         blockedReadiness.get()
 
         expect(executor.queuedCount).toBe(1)
-        let blockedResult = executor.runNext()
+        let blockedResult = requireResult(executor.runNext())
         expect(blockedResult.completed).toBe(true)
         expect(blockedRan).toBe(true)
     }
