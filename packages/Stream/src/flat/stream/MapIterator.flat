@@ -1,15 +1,12 @@
 package flat/stream
 
 import flat/datastruct/list
+import flat/exception/UnimplementedOperationException
 
 class<In, Out> extends StreamIterator<In, Out> {
     Array<mapFunc(In) -> Out> funcs = Array()
 
-    static class Mapped<T> {
-        public construct(visible T value) {}
-    }
-
-    private var Mapped<Out>? cached
+    private var IteratorObservation<Out>? cached
     var Out? _current
     private var Bool ready = false
 
@@ -45,15 +42,23 @@ class<In, Out> extends StreamIterator<In, Out> {
             return value
         }
     }
+    override public observe() -> IteratorObservation<Out>? => null {
+        if (!hasNext) return null
+        let saved = cached
+        if (saved != null) return saved
+        let input = iterator.observe()
+        if (input == null) throw UnimplementedOperationException("Stream lookahead requires an observable iterator")
+        let mapper = funcs[0]
+        let result = IteratorObservation<Out>(apply(mapper, input.value))
+        cached = result
+        return result
+    }
+
     visible Out next {
         get {
-            if (!hasNext) return null
-            let saved = cached
-            if (saved != null) return saved.value
-            let mapper = funcs[0]
-            let value = apply(mapper, iterator.next)
-            cached = Mapped<Out>(value)
-            return value
+            let saved = observe()
+            if (saved == null) return null
+            return saved.value
         }
     }
     visible Out current {

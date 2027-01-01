@@ -3,7 +3,142 @@ package flat/stream
 import flat/datastruct
 import flat/datastruct/list
 
+import flat/exception/UnimplementedOperationException
+
 testable class {
+    class StepOnly implements Iterator<Int> {
+        visible var Int steps
+        visible Bool hasNext => steps == 0
+        visible Int stepNext {
+            get {
+                if (!hasNext) throw NoSuchElementException()
+                steps++
+                return 7
+            }
+        }
+    }
+
+    class Observed implements Iterator<Int> {
+        visible var Int reads
+        visible var Int steps
+        visible Bool hasNext => steps == 0
+        visible Int stepNext {
+            get {
+                steps++
+                return 0
+            }
+        }
+        override public observe() -> IteratorObservation<Int>? => null {
+            if (!hasNext) return null
+            reads++
+            return IteratorObservation<Int>(0)
+        }
+    }
+
+    test `typed lookahead preserves a null through every adapter without replay`() {
+        let values = [1, null, 0, 0]
+        let source = values.iterator
+        var Int peeks = 0
+        var Int maps = 0
+        var Int checks = 0
+        var Int inners = 0
+        let cursor = Stream<Int?>(source).skip(1).peek({ peeks++ }).map<Int?>({
+            maps++
+            return _x
+        }).filter({
+            checks++
+            return true
+        }).filterNot({
+            checks++
+            return false
+        }).unique().flatMap<Int?>({
+            inners++
+            let one = Array<Int?>()
+            one.add(_x)
+            return Stream<Int?>(one.iterator)
+        }).take(3).iterator
+        let a = cursor.observe()
+        expect(cursor.next).toBe(null)
+        let b = cursor.observe()
+        expect(a != null && a.value == null).toBe(true)
+        expect(b != null && b.value == null).toBe(true)
+        expect(source.position).toBe(1)
+        expect(peeks).toBe(0)
+        expect(maps).toBe(1)
+        expect(checks).toBe(2)
+        expect(inners).toBe(1)
+        expect(cursor.stepNext).toBe(null)
+        let zero = cursor.observe()
+        expect(zero != null && zero.value != null && zero.value == 0).toBe(true)
+        expect(source.position).toBe(2)
+        expect(cursor.stepNext).toBe(0)
+        expect(cursor.observe() == null).toBe(true)
+        expect(cursor.hasNext).toBe(false)
+        expect(cursor.current).toBe(0)
+        expect(peeks).toBe(3)
+        expect(maps).toBe(3)
+        expect(checks).toBe(6)
+        expect(inners).toBe(2)
+    }
+
+    test `accepted candidates share one typed read even without legacy next`() {
+        let source = Observed()
+        let cursor = Stream<Int>(source).filter({ _ == 0 }).filterNot({ _ != 0 }).unique().iterator
+        expect(cursor.hasNext).toBe(true)
+        let first = cursor.observe()
+        expect(first != null && first.value == 0).toBe(true)
+        expect(cursor.next).toBe(0)
+        expect(source.reads).toBe(1)
+        expect(source.steps).toBe(0)
+        expect(cursor.stepNext).toBe(0)
+        expect(source.steps).toBe(1)
+    }
+
+    test `unsupported lookahead never consumes a step only source`() {
+        let source = StepOnly()
+        let stream = Stream<Int>(source)
+        var Int calls = 0
+        let mapped = stream.skip(0).peek({ calls++ }).take(1).map<Int>({ _x }).iterator
+        expect(mapped.hasNext).toBe(true)
+        var Int failures = 0
+        try { mapped.observe() }
+        catch (UnimplementedOperationException error) { failures++ }
+        try { stream.filter({ true }).iterator.hasNext }
+        catch (UnimplementedOperationException error) { failures++ }
+        try { stream.filterNot({ false }).iterator.hasNext }
+        catch (UnimplementedOperationException error) { failures++ }
+        try { stream.unique().iterator.hasNext }
+        catch (UnimplementedOperationException error) { failures++ }
+        try { stream.flatMap({ stream }).iterator.hasNext }
+        catch (UnimplementedOperationException error) { failures++ }
+        expect(failures).toBe(5)
+        expect(source.steps).toBe(0)
+        expect(calls).toBe(0)
+        expect(mapped.stepNext == 7).toBe(true)
+        expect(calls).toBe(1)
+        expect(source.steps).toBe(1)
+        expect(mapped.observe() == null).toBe(true)
+    }
+
+    test `failed consuming peek drops typed reservations and retains false`() {
+        let values = [true, false]
+        var Int calls = 0
+        let cursor = values.stream().peek({ if (_x) throw Exception("peek") }).map({
+            calls++
+            return _x
+        }).filter({ true }).iterator
+        let first = cursor.observe()
+        expect(first != null && first.value == true).toBe(true)
+        var Bool failed = false
+        try { cursor.stepNext }
+        catch (Exception error) { failed = true }
+        expect(failed).toBe(true)
+        expect(cursor.current).toBe(null)
+        let second = cursor.observe()
+        expect(second != null && second.value == false).toBe(true)
+        expect(cursor.stepNext).toBe(false)
+        expect(calls).toBe(2)
+    }
     test `count consumes only remaining iterator elements once`() {
         let values = [1, 2, 3]
         let stream = Stream(values.iterator)

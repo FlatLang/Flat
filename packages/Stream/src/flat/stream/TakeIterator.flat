@@ -10,6 +10,11 @@ class<Type> extends StreamIterator<Type, Type> {
 
     override visible Bool hasNext => position < count && iterator.hasNext
     override visible Type stepNext => advance()
+    override public observe() -> IteratorObservation<Type>? => null {
+        if (position >= count) return null
+        return iterator.observe()
+    }
+
     override visible Type next => position < count ? iterator.next : null
     override visible Type current => iterator.current
 

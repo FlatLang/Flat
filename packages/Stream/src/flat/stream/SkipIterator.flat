@@ -20,6 +20,11 @@ class<Type> extends StreamIterator<Type, Type> {
         }
     }
 
+    override public observe() -> IteratorObservation<Type>? => null {
+        if (!hasNext) return null
+        return iterator.observe()
+    }
+
     visible Type next {
         get {
             if (!hasNext) return null

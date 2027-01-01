@@ -2,35 +2,46 @@ package flat/stream
 
 import flat/datastruct
 import flat/datastruct/list
+import flat/exception/UnimplementedOperationException
 
 class<Type> extends StreamIterator<Type, Type> {
     HashSet<Type> values = HashSet()
     private var Type? lastReturned
     private var Bool seenNull = false
-    private var Bool ready = false
+    private var IteratorObservation<Type>? pending
 
     public construct(Iterator<Type> iterator) => super(iterator) {
     }
 
     visible Bool hasNext {
         get {
-            while (!ready && iterator.hasNext) {
-                let candidate = iterator.next
+            while (pending == null && iterator.hasNext) {
+                let input = iterator.observe()
+                if (input == null) throw UnimplementedOperationException("Stream lookahead requires an observable iterator")
+                let candidate = input.value
+                var Bool unseen
                 if (candidate == null) {
-                    ready = !seenNull
+                    unseen = !seenNull
                 } else {
-                    ready = values.get(candidate) == null
+                    unseen = values.get(candidate) == null
                 }
-                if (!ready) iterator.stepNext
+                if (unseen) pending = input
+                else iterator.stepNext
             }
-            return ready
+            return pending != null
         }
+    }
+
+    override public observe() -> IteratorObservation<Type>? => null {
+        if (!hasNext) return null
+        return pending
     }
 
     visible Type next {
         get {
-            if (!hasNext) return null
-            return iterator.next
+            let saved = observe()
+            if (saved == null) return null
+            return saved.value
         }
     }
 
@@ -47,7 +58,7 @@ class<Type> extends StreamIterator<Type, Type> {
     private advance() -> Type {
         if (!hasNext) throw NoSuchElementException()
         // A peek callback can throw after consuming the pending input.
-        ready = false
+        pending = null
         let Type value = iterator.stepNext
         if (value == null) {
             seenNull = true

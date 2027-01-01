@@ -11,6 +11,7 @@ class<In, Out> implements Iterator<Out> {
     private exhausted() -> Out {
         throw NoSuchElementException()
     }
+    override public observe() -> IteratorObservation<Out>? => null
     override visible Out next => null
     override visible Out current => null
 }
