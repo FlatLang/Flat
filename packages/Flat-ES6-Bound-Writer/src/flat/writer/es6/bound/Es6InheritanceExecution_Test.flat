@@ -17,7 +17,7 @@ testable class {
         let binding = PrimitiveInheritanceBinder().bind(parentSyntax, childSyntax, snapshot)
         let parent = Es6UnitOrchestrator().emitType(binding.parentType, 0)
         let child = Es6UnitOrchestrator().emitType(binding.childType, 1)
-        let assembly = Es6FragmentAssembler(2).assemble([child.fragment, parent.fragment])
+        let assembly = Es6FragmentAssembler(2).assemble([child.requireFragment(), parent.requireFragment()])
         let code = assembly.code
         if (code == null) throw Exception("Failed to assemble inheritance fixture")
         let childName = Es6NameMangler.mangle(binding.childType.identity.value)
@@ -62,7 +62,7 @@ testable class {
         let binding = PrimitiveInheritanceBinder().bind(parentSyntax, childSyntax, snapshot)
         let parent = Es6UnitOrchestrator().emitType(binding.parentType, 0)
         let child = Es6UnitOrchestrator().emitType(binding.childType, 1)
-        let assembly = Es6FragmentAssembler(2).assemble([child.fragment, parent.fragment])
+        let assembly = Es6FragmentAssembler(2).assemble([child.requireFragment(), parent.requireFragment()])
         let code = assembly.code
         if (code == null) throw Exception("Failed to assemble inheritance fixture")
         let childName = Es6NameMangler.mangle(binding.childType.identity.value)
