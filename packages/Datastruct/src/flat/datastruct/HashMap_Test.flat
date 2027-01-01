@@ -100,6 +100,8 @@ testable class {
         map.add(100011, 110)
         map.add(100006, 60)
         let cursor = map.iterator
+        checkKey(cursor.next, 100003)
+        checkKey(cursor.next, 100003)
         let IteratorObservation<Pair<Int, Int>>? first = cursor.observe()
         let again = cursor.observe()
         expect(first != null && Object.referenceEquals(first.value, cursor.next)).toBe(true)
