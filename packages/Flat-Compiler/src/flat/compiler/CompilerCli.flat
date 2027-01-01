@@ -14,7 +14,29 @@ class CompilerCli {
         // Generated Node entrypoints supply user argv only, unlike the run harness API.
         let invocation = ["flatc"]
         invocation.addAll(args)
-        System.exit(run(invocation))
+        // A reader can close during compilation. Still finish publication cleanup
+        // and let the other stream deliver its terminal evidence.
+        external js {
+            let outputFailed = false;
+            const failed = () => { outputFailed = true; };
+            process.stdout.on('error', failed);
+            process.stderr.on('error', failed);
+        }
+        var Int status = run(invocation)
+        // Natural exit can be held open by unrelated handles. Queue one empty
+        // write per stream behind its final bytes before terminating the CLI.
+        external js {
+            const flush = stream => new Promise(resolve => {
+                if (stream.destroyed || !stream.writable) return resolve(false);
+                stream.write('', error => resolve(!error));
+            });
+            const stdoutDone = flush(process.stdout);
+            const stderrDone = flush(process.stderr);
+            const stdoutOK = await stdoutDone;
+            const stderrOK = await stderrDone;
+            if (outputFailed || !stdoutOK || !stderrOK) #{status} = 1;
+        }
+        System.exit(status)
     }
 
     public static async run(String[] args, CompilerInvocationObserver? observer = null,

@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -107,6 +108,114 @@ fs.renameSync = function(from, to) {
         lock.rename(self.root / 'quarantined')
         self.assertEqual(self.check_build('A')['reason'], 'output-changed')
         self.check_build('A', reused=True)
+
+
+# The child writes to real pipes. Release the reader only once JS yields after
+# queuing the terminal frame (or exits synchronously, as the old CLI did).
+DRAIN_GATE = r'''
+const fs = require('fs');
+const gate = Number(process.env.GATE_FD);
+const write = process.stdout.write.bind(process.stdout);
+let signalled = false;
+function release() {
+    if (!signalled) fs.writeSync(gate, 'R');
+    signalled = true;
+}
+process.stdout.write = function(data, ...args) {
+    if (/^\{"schema":"flat\.compiler\.(incremental|diagnostics)\.v1"/.test(String(data))) {
+        process.stdout.write = write;
+        // Natural exit alone would hang with this unrelated referenced handle.
+        setInterval(() => {}, 60000);
+        const pad = 'x'.repeat(1024 * 1024) + '\n';
+        write(pad);
+        process.stderr.write(pad + 'stderr-end\n');
+        const result = write(data, ...args);
+        process.once('exit', release);
+        setImmediate(release);
+        return result;
+    }
+    return write(data, ...args);
+};
+'''
+
+
+@unittest.skipUnless(os.name == 'posix', 'delayed readers use inherited descriptors')
+class CliDrain(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.source = self.root / 'Main.flat'
+        self.source.write_text('package app\nclass Main { public static main() {} }')
+        self.manifest = self.root / 'program.js.flat-incremental.json'
+        self.hook = self.root / 'gate.cjs'
+        self.hook.write_text(DRAIN_GATE)
+
+    def invoke(self, status, closed=None):
+        reader, writer = socket.socketpair()
+        with reader, writer:
+            reader.settimeout(60)
+            args = ['node', '--require', self.hook, CLI, self.source, '-target', 'es6',
+                    '-main', 'app/Main', '-o', 'program.js']
+            with subprocess.Popen(args, cwd=self.root, pass_fds=(writer.fileno(),),
+                                  env=dict(os.environ, GATE_FD=str(writer.fileno())),
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+                writer.close()
+                try:
+                    self.assertEqual(reader.recv(1), b'R')
+                    if closed:
+                        getattr(child, closed).close()
+                    stdout, stderr = child.communicate(timeout=60)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait()
+        self.assertEqual(child.returncode, status, (stderr or b'')[-500:])
+        self.assertFalse(Path(str(self.manifest) + '.lock').exists())
+        pad = b'x' * (1024 * 1024) + b'\n'
+        if closed != 'stderr':
+            self.assertTrue(stderr == pad + b'stderr-end\n', len(stderr))
+        if closed != 'stdout':
+            self.assertEqual(stdout.count(pad), 1)
+            return [json.loads(line) for line in stdout.splitlines() if line.startswith(b'{')]
+
+    def test_cold_then_warm(self):
+        self.manifest.write_text('{corrupt-state')
+        for warm in (False, True):
+            frames = self.invoke(0)
+            state, = [f for f in frames if f['schema'] == 'flat.compiler.incremental.v1']
+            self.assertEqual(state['reason'], 'exact-hit' if warm else 'cold')
+            self.assertIs(state['reused'], warm)
+            self.assertIs(state['manifestPublished'], not warm)
+            self.assertEqual(frames[-2], state)
+            expected = dict(schema='flat.compiler.diagnostics.v1', revision=state['inputFingerprint'],
+                            complete=True, records=[])
+            if not warm:
+                expected.update(diagnosticCount=0, cancelled=False, cleanupSettled=True, terminalFailure=None)
+            self.assertEqual([f for f in frames if f['schema'] == expected['schema']], [expected])
+            self.assertEqual(frames[-1], expected)
+            self.assertEqual(set(self.root.iterdir()), {self.source, self.hook, self.manifest, self.root / 'program.js'})
+
+    def test_failed_compile(self):
+        self.source.write_text('class Main { public static main( {')
+        frames = self.invoke(1)
+        admission, = [f for f in frames if f['schema'] == 'flat.compiler.invocation-admission.v1']
+        batch, = [f for f in frames if f['schema'] == 'flat.compiler.diagnostics.v1']
+        self.assertEqual(frames[-1], batch)
+        self.assertFalse(any(f['schema'] == 'flat.compiler.incremental.v1' for f in frames))
+        message = 'Flat source ended inside an incomplete top-level type body'
+        self.assertEqual(batch, dict(schema='flat.compiler.diagnostics.v1', revision=admission['revision'],
+            complete=True, diagnosticCount=1, cancelled=False, cleanupSettled=True,
+            terminalFailure="Failed to compile package 'program.js': " + message,
+            records=[dict(code='incomplete-type-body', message=message, source=str(self.source),
+                          range=dict(startLine=1, startColumn=12, endLine=1, endColumn=35,
+                                     startTokenIndex=2, endTokenIndex=8))]))
+        self.assertEqual(set(self.root.iterdir()), {self.source, self.hook})
+
+    def test_closed_reader_does_not_strand_other_stream(self):
+        for stream in ('stdout', 'stderr'):
+            with self.subTest(stream=stream):
+                self.invoke(1, closed=stream)
 
 
 if __name__ == '__main__':
