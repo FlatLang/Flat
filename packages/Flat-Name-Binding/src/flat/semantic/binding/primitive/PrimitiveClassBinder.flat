@@ -1902,32 +1902,34 @@ class {
         for (statement in statements) {
             if (statement.class.isOfType(BoundReturnStatement.class)) {
                 let returned = (BoundReturnStatement)statement
-                if (!returned.value) {
+                let value = returned.value
+                if (!value) {
                     if (returnType.value() != SemanticTypes.unitType().value()) {
                         throw Exception("Method '#methodName' requires a return value")
                     }
                     continue
                 }
                 var TypeConversion conversion = TypeConversions.classify(
-                    adaptText(returned.value, returnType).semanticType, returnType, hierarchy: typeHierarchy
+                    adaptText(value, returnType).semanticType, returnType, hierarchy: typeHierarchy
                 )
                 if (!conversion.applicable &&
-                    returned.value.semanticType.kind() == "null" &&
+                    value.semanticType.kind() == "null" &&
                     legacyNullReturn(returnType)) {
                     conversion = TypeConversion(
-                        returned.value.semanticType, returnType,
+                        value.semanticType, returnType,
                         "null-reference-return", true, true, false, 1
                     )
                 }
                 if (!conversion.applicable && deferredUnknown &&
-                    returned.value.semanticType.kind() == "unknown") continue
+                    value.semanticType.kind() == "unknown") continue
                 if (!conversion.applicable) {
-                    rejectReturn(methodName, returned.value, returnType)
+                    rejectReturn(methodName, value, returnType)
                 }
             } else if (statement.class.isOfType(BoundExternalStatement.class)) {
                 for (piece in ((BoundExternalStatement)statement).segmentValues()) {
-                    if (piece.statement && piece.statement.class.isOfType(BoundReturnStatement.class)) {
-                        validateReturns([piece.statement], methodName, returnType, deferredUnknown)
+                    let embedded = piece.statement
+                    if (embedded && embedded.class.isOfType(BoundReturnStatement.class)) {
+                        validateReturns([embedded], methodName, returnType, deferredUnknown)
                     }
                 }
             } else if (statement.class.isOfType(BoundIfStatement.class)) {

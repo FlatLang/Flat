@@ -529,3 +529,78 @@ class Main {
 }
 '''.replace('LOOP', loop)
         GuardWrite.check(self, main, support=model, expected='4 13\n17 23 31\n3 true true true 3\n')
+
+    def test_validate_returns(self):
+        from test_array_signatures import BINDER
+        from test_guard_write import GuardWrite
+
+        # Compile the two production guards independently so a failure in the first
+        # cannot mask the nullable element at the recursive call.
+        source = BINDER.read_text().split('\n    validateReturns(', 1)[1]
+        direct = source.split('let returned = (BoundReturnStatement)statement', 1)[1].split(
+            '} else if (statement.class.isOfType(BoundExternalStatement.class))', 1)[0]
+        embedded = source.split('for (piece in ((BoundExternalStatement)statement).segmentValues()) {', 1)[1].split(
+            '\n                }\n            } else if', 1)[0]
+        model = '''package probe
+class BoundStatement {}
+class BoundExpression { public construct(visible Int id) {} }
+class BoundReturnStatement extends BoundStatement { public construct(visible BoundExpression? value) {} }
+class Piece { public construct(visible BoundStatement? statement) {} }
+'''
+        # Keep the guard and required adapter input; the package tests own the
+        # conversion table and the diagnostic for a non-unit bare return.
+        guard, call = direct.split('var TypeConversion conversion', 1)
+        guard = guard[:guard.index('if (returnType.value()')] + 'continue\n                }'
+        adapter = call.split('adaptText(', 1)[1].split(').semanticType', 1)[0]
+        reject = call.split('rejectReturn(', 1)[1].split(')', 1)[0]
+        main = '''package probe
+class Main {
+    adaptText(BoundExpression value, Int required) -> BoundExpression {
+        let id = value.id
+        external js { console.log("adapt", #{id}); }
+        return BoundExpression(required)
+    }
+    rejectReturn(Int methodName, BoundExpression value, Int required) {
+        let id = value.id
+        external js { console.log("reject", #{methodName}, #{id}, #{required}); }
+    }
+    public run(BoundReturnStatement[] items, Int methodName, Int returnType) {
+        for (returned in items) {
+            GUARD
+            let adapted = adaptText(ADAPTER)
+            if (adapted.id == returnType) rejectReturn(REJECT)
+        }
+    }
+    public static main() {
+        Main().run([BoundReturnStatement(null), BoundReturnStatement(BoundExpression(7))], 1, 2)
+    }
+}
+'''.replace('GUARD', guard).replace('ADAPTER', adapter).replace('REJECT', reject)
+        with self.subTest(site='value'):
+            GuardWrite.check(self, main, support=model, expected='adapt 7\nreject 1 7 2\n')
+        external = '''package probe
+class Main {
+    validateReturns(BoundStatement[] items, Int methodName, Int returnType, Bool deferredUnknown) {
+        for (item in items) {
+            let returned = (BoundReturnStatement)item
+            let value = returned.value
+            if (value) {
+                let id = value.id
+                external js { console.log(#{id}, #{methodName}, #{returnType}, #{deferredUnknown}); }
+            }
+        }
+    }
+    public run(Piece[] pieces, Int methodName, Int returnType, Bool deferredUnknown) {
+        for (piece in pieces) {
+            EMBEDDED
+        }
+    }
+    public static main() {
+        let a = Piece(BoundReturnStatement(BoundExpression(7)))
+        let b = Piece(BoundReturnStatement(BoundExpression(4)))
+        Main().run([Piece(null), a, Piece(BoundStatement()), b], 1, 2, true)
+    }
+}
+'''.replace('EMBEDDED', embedded)
+        with self.subTest(site='statement'):
+            GuardWrite.check(self, external, support=model, expected='7 1 2 true\n4 1 2 true\n')
