@@ -37,12 +37,7 @@ testable class {
             outputDirectory: outputDirectory.normalizedLocation
         )
         let output = Es6ArtifactOutput.from(options)
-        Es6ArtifactCommitter().commit(output.destination, assembly.code)
-        let response = System.execute(
-            ["node", output.destination.normalizedLocation],
-            silent: true,
-            shell: false
-        )
+        let response = commitAndExecute(assembly, output.destination)
 
         expect(assembly.assembled).toBe(true)
         expect(response.exitCode).toBe(0)
@@ -50,5 +45,42 @@ testable class {
         expect(spoolDirectory.exists).toBe(false)
         expect(output.destination.exists).toBe(true)
         Es6ArtifactFiles.remove(root)
+    }
+
+    async test `empty code replaces stale output but a diagnostic cannot publish or run it`() {
+        let root = File(".flat-es6-hello-test-#{Time.currentTimeMillis}")
+        Es6ArtifactFiles.ensureDirectory(root)
+        try {
+            let destination = File(root, "hello.js")
+            let stale = "require('fs').writeFileSync(__dirname + '/ran', 'stale');"
+            Es6ArtifactFiles.write(destination, stale)
+            let diagnostic = Es6BackendDiagnostic("es6.assembly", "No code")
+            var String? failure = null
+            try {
+                commitAndExecute(Es6AssemblyResult(diagnostic: diagnostic), destination)
+            } catch (Exception error) {
+                failure = error.message
+            }
+            expect(failure).toBe("Cannot execute a failed ES6 assembly")
+            expect(Es6ArtifactFiles.read(destination)).toBe(stale)
+            expect(File(root, "ran").exists).toBe(false)
+
+            let response = commitAndExecute(Es6AssemblyResult(""), destination)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("")
+            expect(Es6ArtifactFiles.read(destination)).toBe("")
+            expect(File(root, "ran").exists).toBe(false)
+        } finally { Es6ArtifactFiles.remove(root) }
+    }
+
+    async commitAndExecute(Es6AssemblyResult assembly, File destination) -> ExecutionResponse {
+        let code = assembly.code
+        if (code == null) throw Exception("Cannot execute a failed ES6 assembly")
+        Es6ArtifactCommitter().commit(destination, code)
+        return System.execute(
+            ["node", destination.normalizedLocation],
+            silent: true,
+            shell: false
+        )
     }
 }
