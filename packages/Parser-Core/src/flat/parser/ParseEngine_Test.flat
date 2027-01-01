@@ -26,10 +26,17 @@ testable class {
     test `parse engine releases obsolete token matcher and context state after EOF`() {
         let parser = PackageParser()
         let engine = ParseEngine(parser, ParseContext())
+        expect(engine.retainedTokenCount).toBe(0)
         engine.consume(Token(value: "package", type: Token.Type.IDENTIFIER))
+        expect(engine.retainedTokenCount).toBe(1)
+        engine.consume(Token(value: " ", type: Token.Type.WS))
+        expect(engine.retainedTokenCount).toBe(1)
         engine.consume(Token(value: "flat", type: Token.Type.IDENTIFIER))
+        expect(engine.retainedTokenCount).toBe(2)
 
         let results = engine.end()
+        expect(engine.retainedTokenCount).toBe(0)
+        engine.release()
         expect(results.count).toBe(1)
         expect(engine.retainedTokenCount).toBe(0)
         expect(parser.lastMatch).toBe(null)

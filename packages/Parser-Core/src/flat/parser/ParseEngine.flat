@@ -13,7 +13,7 @@ class {
     visible var Bool trailing
     visible var Bool released
     visible Bool incomplete => !released && !invalid && context.tokens.isNotEmpty && rootParser.matcher.partial
-    visible Int retainedTokenCount => context?.tokens.count ?: 0
+    visible Int retainedTokenCount => context?.tokens?.count ?: 0
 
     public construct(
         private ParserBase rootParser,
