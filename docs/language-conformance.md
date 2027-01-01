@@ -803,6 +803,9 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 
 ## Nullability, guards and conditional values
 
+- README: Structured return values
+- bind: primitive/PrimitiveClassBinder: nested bare return still requires a value in a typed method
+- bind: primitive/PrimitiveClassBinder: nested bare return needs no conversion in a unit method
 - README: Inherited nullable conditional arms
 - bind: primitive/PrimitiveClassBinder: conditional context reports the first incompatible arm
 
