@@ -71,7 +71,9 @@ class {
     }
 
     public invalidTokensError(Token[] tokens) {
-        log.debug("Could not parse tokens [#{tokens.map({ "'#{green(_x.value)}'" }).join(", ")}]. Resetting tokens. Parser #{context.currentParser.class.name}")
+        let current = context.currentParser
+        let parser = current != null ? current : rootParser
+        log.debug("Could not parse tokens [#{tokens.map({ "'#{green(_x.value)}'" }).join(", ")}]. Resetting tokens. Parser #{parser.class.name}")
         if (tokens.isNotEmpty && tokens.first.location) {
             if (tokens.count == 1) {
                 let token = tokens.first

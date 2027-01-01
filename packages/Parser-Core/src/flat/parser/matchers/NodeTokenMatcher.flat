@@ -30,7 +30,7 @@ data class extends TokenMatcher {
             else {
                 this.context = context.copy(
                     annotations: Array(),
-                    currentBaseParser: pattern.baseParser ? context.parserStack.peek() : context.currentBaseParser
+                    currentBaseParser: pattern.baseParser ? context.currentParser : context.currentBaseParser
                 )
             }
         }

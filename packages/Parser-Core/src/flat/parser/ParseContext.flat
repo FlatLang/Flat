@@ -10,9 +10,9 @@ data class {
     static Logger log = Logger(ParseContext.class)
 
     visible Stack<ParserBase> parserStack = Stack()
-    visible var ParserBase currentParser => parserStack.peek()
-    visible var ParserBase currentParentParser => parserStack.peek(1)
-    visible var ParserBase currentBaseParser
+    visible var ParserBase? currentParser => parserStack.peek()
+    visible var ParserBase? currentParentParser => parserStack.peek(1)
+    visible var ParserBase? currentBaseParser
     visible var Token[] tokens = Token[]
     visible var AnnotationNode[] annotations = AnnotationNode[]
 
