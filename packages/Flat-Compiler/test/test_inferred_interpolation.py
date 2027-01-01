@@ -1,4 +1,5 @@
 """An earlier consumer must see the producer's inferred canonical String."""
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -40,7 +41,7 @@ class String {
 
 
 class InferredInterpolationTests(unittest.TestCase):
-    def check_owner(self, owner, failure=None):
+    def check_owner(self, owner, invalid=False):
         with tempfile.TemporaryDirectory() as tmp:
             files = []
             for name, source in [('Main', MAIN), ('Owner', owner), ('String', STRING)]:
@@ -48,24 +49,39 @@ class InferredInterpolationTests(unittest.TestCase):
                 path.write_text(source)
                 files.append(path)
             for i, inputs in enumerate((files, files[::-1])):
-                out = Path(tmp) / f'out{i}.js'
-                result = subprocess.run(['node', CLI, *inputs, '-target', 'es6', '-main', 'flat/Main', '-o', out],
-                                        cwd=tmp, capture_output=True, text=True, timeout=60)
-                log = result.stdout + result.stderr
-                if failure:
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn(failure, log)
-                    self.assertFalse(out.exists())
-                else:
-                    self.assertEqual(result.returncode, 0, log[-1200:])
-                    self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true false\n')
+                with self.subTest(first=inputs[0].name):
+                    before = set(Path(tmp).iterdir())
+                    out = Path(tmp) / f'out{i}.js'
+                    result = subprocess.run(['node', CLI, *inputs, '-target', 'es6', '-main', 'flat/Main', '-o', out],
+                                            cwd=tmp, capture_output=True, text=True, timeout=60)
+                    log = result.stdout + result.stderr
+                    if invalid:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(out.exists())
+                        self.assertEqual(set(Path(tmp).iterdir()), before)
+                        report, = (json.loads(row) for row in log.splitlines()
+                                   if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                        self.assertTrue(report['complete'], report)
+                        self.assertEqual(report['diagnosticCount'], 1)
+                        self.assertFalse(report['cancelled'])
+                        self.assertTrue(report['cleanupSettled'])
+                        record, = report['records']
+                        self.assertEqual(record['code'], 'binding.unresolved-reference')
+                        self.assertEqual(record['message'], "Unknown local 'missing'")
+                        self.assertEqual(Path(record['source']).resolve(), files[1].resolve())
+                        self.assertEqual(record['range'], dict(
+                            startLine=6, startColumn=41, endLine=6, endColumn=48,
+                            startTokenIndex=47, endTokenIndex=48))
+                    else:
+                        self.assertEqual(result.returncode, 0, log[-1200:])
+                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'true false\n')
 
     def test_inferred_and_explicit(self):
         self.check_owner(OWNER.replace('value() =>', 'value() -> String =>'))
         self.check_owner(OWNER)
 
     def test_invalid_interpolation_still_checks_the_body(self):
-        self.check_owner(OWNER.replace('identity.value', 'missing'), "Unknown interpolation root 'missing'")
+        self.check_owner(OWNER.replace('identity.value', 'missing'), invalid=True)
 
 
 if __name__ == '__main__':

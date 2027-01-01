@@ -767,6 +767,7 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitiveClassPartitionBinder: regex literal constructs the scoped Pattern with escaped text
 - bind: primitive/PrimitiveClassPartitionBinder: regex field selects the imported Pattern constructor in either order
 - bind: primitive/PrimitiveClassBinder: static interpolation retains canonical field owner
+- bind: primitive/PrimitiveClassBinder: static field reads without a receiver identify the plain or interpolated reference
 
 - ir: BoundIR: interpolation segments require exactly one payload
 - README: Escaped interpolation markers

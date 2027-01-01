@@ -2490,6 +2490,31 @@ testable class {
         expect(call.range.snapshot).toBe(snapshot)
     }
 
+    async test `static field reads without a receiver identify the plain or interpolated reference`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:missing-receiver"), "one")
+        let head = "class Color { String prefix = \"red\"; static format() => "
+        let hole = "\"" + '#' + "{prefix}!\""
+        let operands = ["prefix", hole]
+        for (operand in operands) {
+            let source = head + operand + " }"
+            let stream = Lexer().lex(source)
+            stream.emit("start")
+            let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+            var PrimitiveContextBindingException failure
+            try { PrimitiveClassBinder().bind(syntax, snapshot) }
+            catch (PrimitiveContextBindingException error) { failure = error }
+            if (!failure) throw Exception("Accepted instance field without a receiver")
+            let diagnostic = failure.diagnostic
+            expect(diagnostic.code).toBe("binding.missing-receiver")
+            expect(diagnostic.name).toBe("Static method cannot access instance field 'prefix'")
+            expect(diagnostic.range.snapshot).toBe(snapshot)
+            let column = head.count + operand.indexOf("prefix") + 1
+            expect(diagnostic.range.start.column).toBe(column)
+            expect(diagnostic.range.end.column).toBe(column + 6)
+            expect(diagnostic.range.endTokenIndex).toBe(diagnostic.range.startTokenIndex + 1)
+        }
+    }
+
     async test `static interpolation retains canonical field owner`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:color"), "one")
         let stream = Lexer().lex("class Color { static String prefix = \"red\"; static format() => \"" + '#' + "{prefix}!\" }")

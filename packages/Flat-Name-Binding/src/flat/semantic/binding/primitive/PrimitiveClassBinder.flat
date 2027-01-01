@@ -3988,7 +3988,9 @@ class {
             if (field) {
                 if (field.staticField) return BoundReferenceExpression(value.range, field.semanticType,
                     field.name, field.identity, staticOwner: field.canonicalOwner(), fieldOwnerIdentity: field.canonicalOwner())
-                if (!receiver) throw Exception("Static method cannot access instance field '#{field.name}'")
+                if (!receiver) throw PrimitiveContextBindingException(BindingDiagnostic(
+                    "binding.missing-receiver", "Static method cannot access instance field '#{field.name}'",
+                    SyntaxIslandIdentity(value.range.snapshot, "field-read", value.range.startTokenIndex), value.range))
                 return BoundMemberAccessExpression(
                     value.range, field.semanticType, receiver, field.name, field.identity
                 )

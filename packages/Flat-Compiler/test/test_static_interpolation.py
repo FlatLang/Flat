@@ -1,4 +1,5 @@
 """Static string interpolation uses the declaring field, not a receiver."""
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -31,14 +32,29 @@ class StaticInterpolation(unittest.TestCase):
             for static in (True, False):
                 color.write_text(COLOR if static else COLOR.replace('static String', 'String'))
                 for i, files in enumerate(((main, color), (color, main))):
-                    out = Path(tmp, f'{static}-{i}.js')
-                    result = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main', '-o', out],
-                                            cwd=tmp, capture_output=True, text=True, timeout=30)
-                    log = result.stdout + result.stderr
-                    if static:
-                        self.assertEqual(result.returncode, 0, log[-600:])
-                        self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'red:text local!\n')
-                    else:
-                        self.assertNotEqual(result.returncode, 0)
-                        self.assertFalse(out.exists())
-                        self.assertIn('Static method cannot interpolate instance fields', log)
+                    with self.subTest(first=files[0].name, static=static):
+                        before = set(Path(tmp).iterdir())
+                        out = Path(tmp, f'{static}-{i}.js')
+                        result = subprocess.run(['node', CLI, *files, '-target', 'es6', '-main', 'probe/Main', '-o', out],
+                                                cwd=tmp, capture_output=True, text=True, timeout=30)
+                        log = result.stdout + result.stderr
+                        if static:
+                            self.assertEqual(result.returncode, 0, log[-600:])
+                            self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10), 'red:text local!\n')
+                        else:
+                            self.assertNotEqual(result.returncode, 0)
+                            self.assertFalse(out.exists())
+                            self.assertEqual(set(Path(tmp).iterdir()), before)
+                            report, = (json.loads(row) for row in log.splitlines()
+                                       if row.startswith('{"schema":"flat.compiler.diagnostics.v1"'))
+                            self.assertTrue(report['complete'], report)
+                            self.assertEqual(report['diagnosticCount'], 1)
+                            self.assertFalse(report['cancelled'])
+                            self.assertTrue(report['cleanupSettled'])
+                            record, = report['records']
+                            self.assertEqual(record['code'], 'binding.missing-receiver')
+                            self.assertEqual(record['message'], "Static method cannot access instance field 'prefix'")
+                            self.assertEqual(Path(record['source']).resolve(), color.resolve())
+                            self.assertEqual(record['range'], dict(
+                                startLine=4, startColumn=46, endLine=4, endColumn=52,
+                                startTokenIndex=17, endTokenIndex=18))
