@@ -1905,7 +1905,10 @@ class {
                 let value = returned.value
                 if (!value) {
                     if (returnType.value() != SemanticTypes.unitType().value()) {
-                        throw Exception("Method '#methodName' requires a return value")
+                        let range = returned.range
+                        throw PrimitiveContextBindingException(BindingDiagnostic(
+                            "type.return", "Method '#methodName' requires a return value",
+                            SyntaxIslandIdentity(range.snapshot, "method-return", range.startTokenIndex), range))
                     }
                     continue
                 }

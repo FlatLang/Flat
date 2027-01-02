@@ -1060,6 +1060,22 @@ testable class {
         expect(failure.contains("Method 'read' requires a return value")).toBe(true)
     }
 
+    async test `a grouped match arm cannot return unit from an Int method`() {
+        let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:arm-return"), "one")
+        let source = "class Box { read(Int n) -> Int { match n { 1 => 2 => return } return 7 } }"
+        let stream = Lexer().lex(source)
+        stream.emit("start")
+        let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
+        var PrimitiveContextBindingException failure = null
+        try { PrimitiveClassBinder().bind(syntax, snapshot) }
+        catch (PrimitiveContextBindingException error) { failure = error }
+        if (!failure) throw Exception("Missing match return value accepted")
+        expect(failure.diagnostic.code).toBe("type.return")
+        expect(failure.diagnostic.range.snapshot).toBe(snapshot)
+        expect(failure.diagnostic.range.start.column).toBe(source.indexOf("return") + 1)
+        expect(failure.diagnostic.range.end.column).toBe(source.indexOf("return") + 7)
+    }
+
     async test `nested bare return needs no conversion in a unit method`() {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:bare-return"), "one")
         let stream = Lexer().lex("class Box { run(Bool ready) { if (ready) { return } } }")

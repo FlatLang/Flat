@@ -72,6 +72,12 @@ class {
             return result
         }
         if (startsReturnMatch()) {
+            // Only same-line `return match` owns the arms. Stop before a sibling
+            // match here, including when parseBody delegates an inline guard.
+            if (tokens[index + 1].location.lineNumber > tokens[index].endLineNumber) {
+                index++
+                return PrimitiveReturnSyntax(range(index - 1, index))
+            }
             let result = parseSwitch(true)
             if (index < tokens.count && tokens[index].value == ";") index++
             return result
