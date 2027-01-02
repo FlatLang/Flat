@@ -28,7 +28,7 @@ testable class {
             token("value", Token.Type.IDENTIFIER, 22), token("+", Token.Type.SYMBOL, 28),
             token("captured", Token.Type.IDENTIFIER, 30)
         ], snapshot)
-        let lambda = PrimitiveExpressionBinder().bind(lambdaSyntax, locals: [captured]).expression
+        let lambda = PrimitiveExpressionBinder().bind(lambdaSyntax, locals: [captured]).requireExpression()
         let targetIdentity = DeclarationIdentity(
             SyntaxIslandIdentity(snapshot, "function", 2), "function", "identity"
         )
@@ -38,9 +38,9 @@ testable class {
         )
         let reference = PrimitiveExpressionBinder().bind(
             PrimitiveFunctionReferenceSyntax(range, "identity"), callables: [target]
-        ).expression
-        let lambdaCode = Es6ExpressionOrchestrator().emit(lambda).code
-        let referenceCode = Es6ExpressionOrchestrator().emit(reference).code
+        ).requireExpression()
+        let lambdaCode = Es6ExpressionOrchestrator().emit(lambda).requireCode()
+        let referenceCode = Es6ExpressionOrchestrator().emit(reference).requireCode()
         let parameter = BoundFunctionParameter(
             "value", SymbolIdentity(targetIdentity, "parameter"), SemanticTypes.intType()
         )
@@ -49,18 +49,19 @@ testable class {
                 BoundReferenceExpression(range, SemanticTypes.intType(), "value", parameter.identity),
                 TypeConversions.classify(SemanticTypes.intType(), SemanticTypes.intType()))
         ], range, [parameter])
-        let emitted = Es6UnitOrchestrator().emitFunction(identity, 0)
+        let fragment = Es6UnitOrchestrator().emitFunction(identity, 0).requireFragment()
         let capturedName = Es6NameMangler.mangle(capturedIdentity.value)
         let root = File(".flat-es6-lambda-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "lambda.js")
-        Es6ArtifactCommitter().commit(destination, emitted.fragment.code +
-            "let " + capturedName + " = 3;\n" +
-            "console.log((" + lambdaCode + ")(4) + " + referenceCode + "(1));\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("8\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "lambda.js")
+            Es6ArtifactCommitter().commit(destination, fragment.code +
+                "let " + capturedName + " = 3;\n" +
+                "console.log((" + lambdaCode + ")(4) + " + referenceCode + "(1));\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("8\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `static method reference executes under Node`() {
@@ -87,21 +88,22 @@ testable class {
                 target.parameterTypes(), target.returnType
             ), target
         )
-        let code = Es6ExpressionOrchestrator().emit(value).code
+        let code = Es6ExpressionOrchestrator().emit(value).requireCode()
         let ownerName = Es6NameMangler.mangle(owner.declarationIdentity.value)
         let methodName = Es6NameMangler.mangle(target.identity.declaration.value)
         let root = File(".flat-es6-static-method-reference-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "static-method-reference.js")
-        Es6ArtifactCommitter().commit(destination,
-            "class " + ownerName + " { static " + methodName +
-            "(value) { return value + 1; } }\nconsole.log(" + code + "(6));\n")
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("7\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "static-method-reference.js")
+            Es6ArtifactCommitter().commit(destination,
+                "class " + ownerName + " { static " + methodName +
+                "(value) { return value + 1; } }\nconsole.log(" + code + "(6));\n")
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("7\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     token(String value, Int type, Int column) -> Token => Token(
