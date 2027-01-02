@@ -10,7 +10,7 @@ class {
     HashMap<String, Array<action(Object?, EventStream)>> eventListeners = HashMap()
     HashMap<String, Array<Object?>> eventBacklog = HashMap()
 
-    Future[] pendingFutures = Future[]
+    Future<Bool>[] pendingWaits = Future<Bool>[]
 
     visible Bool backlogEvents = true
     visible var Bool closed = false
@@ -61,8 +61,8 @@ class {
     }
 
     public close() {
-        pendingFutures.forEach({ _.cancel() })
         closed = true
+        pendingWaits.clear().forEach({ _.cancel() })
     }
 
     public async consumeAll<DataType>(String eventType, String closeEvent = "close") -> DataType[] {
@@ -80,28 +80,34 @@ class {
         return results
     }
 
+    // The latest slot wins, including a null signal. Only live waits are
+    // cancellable by close; never widen a writable Future<DataType> to Future.
     public waitFor<DataType>(String eventType) -> Future<DataType> {
-        var Future<DataType> future
-
-        future = Future.fromResolve<DataType>({
-            if (let event = eventBacklog.get(eventType)?.last) {
-                pendingFutures.remove((Future)future)
-                _resolve(event)
-            } else if (closed) {
-                pendingFutures.remove((Future)future)
-                _resolve(null)
-            } else {
-                on<DataType>(eventType, {
-                    pendingFutures.remove((Future)future)
-                    _resolve(_data)
-                })
+        let completion = Future.create<DataType>()
+        if (let events = eventBacklog.get(eventType)) {
+            if (events.count > 0) {
+                let payload = events.last
+                let data = (DataType)payload
+                completion.complete(data)
+                return completion
             }
-        })
-
-        if (!future.completed) {
-            pendingFutures.add((Future)future)
+        }
+        if (closed) {
+            completion.complete(null)
+            return completion
         }
 
-        return future
+        // Close needs only a cancellation capability, not the payload type.
+        Future<Bool> cancellation = Future.create<Bool>()
+        cancellation.onCancel({ completion.cancel() })
+        pendingWaits.add(cancellation)
+        completion.onCancel({ pendingWaits.remove(cancellation) })
+        on<DataType>(eventType, {
+            if (!completion.completed) {
+                pendingWaits.remove(cancellation)
+                completion.complete(_data)
+            }
+        })
+        return completion
     }
 }

@@ -195,6 +195,46 @@ testable class {
         expect(testyTriggered).toBe(false)
     }
 
+    async test `waitFor selects the latest slot even for a signal and survives immediate close`() {
+        let stream = EventStream(backlogMissedEvents: true)
+        stream.emit("flag", false)
+        stream.emit("number", 0)
+        stream.emit("signal", "old")
+        stream.emit("signal")
+        let flag = stream.waitFor<Bool>("flag")$
+        let number = stream.waitFor<Int>("number")$
+        let signal = stream.waitFor<Object?>("signal")$
+        stream.close()
+        expect(flag.cancelled).toBe(false)
+        expect(number.cancelled).toBe(false)
+        expect(signal.cancelled).toBe(false)
+        expect(flag.get()).toBe(false)
+        expect(number.get()).toBe(0)
+        expect(signal.get() == null).toBe(true)
+        let absent = stream.waitFor<Object?>("missing")$
+        expect(absent.completed).toBe(true)
+        expect(absent.get() == null).toBe(true)
+    }
+
+    async test `live waits settle once and cancellation belongs to the individual wait`() {
+        let stream = EventStream()
+        let marker = EventStream()
+        let first = stream.waitFor<EventStream>("item")$
+        let other = stream.waitFor<EventStream>("item")$
+        let pending = stream.waitFor<Int>("number")$
+        let signal = stream.waitFor<Object?>("done")$
+        other.cancel()
+        stream.emit("item", marker)
+        stream.emit("item", stream)
+        stream.emit("done")
+        stream.close()
+        expect(Object.referenceEquals(first.get(), marker)).toBe(true)
+        expect(signal.get() == null).toBe(true)
+        expect(other.cancelled).toBe(true)
+        expect(pending.cancelled).toBe(true)
+        expectAsync(async { pending.get() }).toThrow(CancellationException.class)
+    }
+
     async test `can waitFor an event type`() {
         let stream = EventStream()
         stream.emit("test", "hey")
