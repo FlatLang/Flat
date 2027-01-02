@@ -5014,28 +5014,27 @@ class {
                 producer.receiverConversion, true, producer.constructorSlots())
         }
         if (producer.target.callableKind.value != "static-method" || syntax.safeAccess || syntax.chainNavigation) return producer
-        return futurePayload(syntax, producer, context, callables, hierarchy, asyncScope)
+        return futurePayload(syntax.range, producer, context, callables, hierarchy, asyncScope)
     }
 
     public static implicitFutureResult(PrimitiveMemberCallSyntax syntax, BoundCallExpression producer,
         PrimitiveResolvedDeclarationContext? context, CallableSignature[] callables,
         TypeHierarchyComponent? hierarchy, Bool asyncScope) -> BoundCallExpression {
-        if (producer.target.callableKind.value != "instance-method") return producer
-        return futurePayload(syntax, producer, context, callables, hierarchy, asyncScope)
+        if (producer.target.callableKind.value != "instance-method" || syntax.suppressImplicitAwait) return producer
+        return futurePayload(syntax.range, producer, context, callables, hierarchy, asyncScope)
     }
 
     /** A Future is an object, not a promise. Select its ordinary async get on the
      * already-bound receiver, without re-evaluating the producer or its arguments. */
-    static futurePayload(PrimitiveMemberCallSyntax syntax, BoundCallExpression producer,
+    static futurePayload(SourceRange range, BoundCallExpression producer,
         PrimitiveResolvedDeclarationContext? context, CallableSignature[] callables,
         TypeHierarchyComponent? hierarchy, Bool asyncScope) -> BoundCallExpression {
-        if (!context || syntax.suppressImplicitAwait || producer.suppressAwait || producer.safeAccess ||
+        if (!context || producer.suppressAwait || producer.safeAccess ||
             producer.semanticType.kind() != "generic-instance") return producer
         let result = (GenericInstanceSemanticType)producer.semanticType
         let futures = context.candidates("flat/future/Future")
         if (futures.count != 1 || result.declarationType.declarationIdentity.value != futures.first.value ||
             producer.target.ownerType.declarationIdentity.value == futures.first.value) return producer
-        let range = syntax.range
         let candidates = appliedInstanceCandidates(result, "get", callables, hierarchy)
         let get = PrimitiveStringAdapter.call("get", candidates, producer, BoundExpression[],
             context, callables, hierarchy, callRange: range)
@@ -5974,7 +5973,7 @@ class {
         let candidates = implicitInstanceCandidates(value.typeName, receiver).filter((candidate) =>
             candidate.genericParameters().count == types.count && callbackArgumentShape(candidate, inputs))
         let checks = CallCheckResult[]
-        let calls = BoundExpression[]
+        let calls = BoundCallExpression[]
         var String failure
         for (candidate in candidates) {
             try {
@@ -6002,7 +6001,12 @@ class {
         if (!resolution.resolved) throw Exception(resolution.diagnostic.message + (failure ? ": " + failure : ""))
         var Int index
         while (index < checks.count) {
-            if (checks[index].target.identity.value == resolution.selected.identity.value) return calls[index]
+            if (checks[index].target.identity.value == resolution.selected.identity.value) {
+                // Bare generic calls are parsed as applications, but the selected
+                // instance method has the same Future contract as a qualified call.
+                return futurePayload(value.range, calls[index], declarationContext, constructors, typeHierarchy,
+                    callbackScope ? callbackScope.asyncFunction : (scopedTypeResolver && scopedTypeResolver.asyncMethod))
+            }
             index++
         }
         throw Exception("Resolved generic call has no bound invocation")

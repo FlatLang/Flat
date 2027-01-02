@@ -64,7 +64,7 @@ testable class {
         let sources = [
             "class Future<T> { public construct(visible T item) {} public async get() -> T { return item; } }",
             "class Flow<T> { public construct(visible Future<T> pending) {} public receive() -> Future<T> { return pending; } }",
-            "class Caller { public async read(Flow<Caller> flow) { let first = flow.receive(); let held = flow.receive()$; } }"
+            "class Caller { public pending<T>() -> Future<T> { return Future<T>(null); } public async read(Flow<Caller> flow) { let first = flow.receive(); let held = flow.receive()$; pending<Object?>(); } }"
         ]
         let contexts = PrimitiveSourceBindingContext[]
         for (source in sources) {
@@ -94,6 +94,13 @@ testable class {
             expect(first.semanticType.value()).toBe("class:#{caller.identity.value}")
             expect(inner.target.identity.value).toBe(held.target.identity.value)
             expect(held.target.name).toBe("receive")
+            Object signalStatement = body[2]
+            let effect = (BoundExpressionStatement)signalStatement
+            let getCall = (BoundCallExpression)effect.expression
+            let signalProducer = (BoundCallExpression)getCall.receiver
+            expect(getCall.target.name).toBe("get")
+            expect(getCall.target.asyncFunction).toBe(true)
+            expect(signalProducer.target.name).toBe("pending")
             expect(held.semanticType.kind()).toBe("generic-instance")
         }
     }

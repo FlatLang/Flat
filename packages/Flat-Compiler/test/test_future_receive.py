@@ -502,6 +502,25 @@ class Main {
                 self.check_orders(source.replace('CALLS', '\n        '.join(calls)), expected=[
                     'start', 'produce', 'start', 'finish', 'finish', 'produce', 'get', 'tick'])
 
+    def test_applied_signal_wait(self):
+        source = """package probe
+import flat/future/Future
+class Stream {
+    public waitFor<T>(String name) -> Future<T> {
+        external js { console.log('listen'); }
+        return Future<T>(null)
+    }
+    public async collect(String name) {
+        waitFor<Object?>(name)
+        external js { console.log('returned'); }
+    }
+}
+class Main { public static async main() { Stream().collect("done") } }
+"""
+        self.check_orders(source, expected=['listen', 'get', 'tick', 'returned'])
+        self.check_orders(source.replace('async collect', 'collect'), error='semantic.invalid-await')
+        self.check_orders(source.replace('waitFor<Object?>', 'waitFor'), error='type.call-no-match')
+
     def test_chain(self):
         self.check_orders()
 
