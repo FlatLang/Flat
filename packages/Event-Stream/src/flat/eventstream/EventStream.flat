@@ -10,7 +10,7 @@ class {
     HashMap<String, Array<action(Object?, EventStream)>> eventListeners = HashMap()
     HashMap<String, Array<Object?>> eventBacklog = HashMap()
 
-    Future<Bool>[] pendingWaits = Future<Bool>[]
+    Array<Future.CompletableFuture<Bool>> pendingWaits = Array()
 
     visible Bool backlogEvents = true
     visible var Bool closed = false
@@ -98,7 +98,7 @@ class {
         }
 
         // Close needs only a cancellation capability, not the payload type.
-        Future<Bool> cancellation = Future.create<Bool>()
+        let cancellation = Future.create<Bool>()
         cancellation.onCancel({ completion.cancel() })
         pendingWaits.add(cancellation)
         completion.onCancel({ pendingWaits.remove(cancellation) })
