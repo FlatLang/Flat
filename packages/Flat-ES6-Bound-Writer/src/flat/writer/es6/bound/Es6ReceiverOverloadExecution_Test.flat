@@ -25,7 +25,7 @@ testable class {
             PrimitiveSourceBindingContext("app", client, [reader], importValues: [PrimitiveBindingImport("lib/Directions", reader.range)]),
             PrimitiveSourceBindingContext("lib", library, [directions])]).typeUnits()
         var String code = ""
-        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = units.firstOrNull({ _.identity.name == "Reader" })
         let read = Es6NameMangler.mangle(owner.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
         let root = File(".flat-es6-directions-#{Time.currentTimeMillis}")
@@ -60,7 +60,7 @@ testable class {
         let read = Es6NameMangler.mangle(consumer.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
         var String code = ""
         var Int ordinal
-        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, ordinal++).fragment.code
+        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, ordinal++).requireFragment().code
         let root = File(".flat-es6-inferred-stream-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         try {
@@ -88,7 +88,7 @@ testable class {
         let read = Es6NameMangler.mangle(pipeline.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
         var String code = ""
         var Int ordinal
-        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, ordinal++).fragment.code
+        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, ordinal++).requireFragment().code
         let root = File(".flat-es6-captured-chunk-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         try {
@@ -109,7 +109,7 @@ testable class {
         let snapshot = SourceSnapshotIdentity(SourceIdentity("memory:List-shaped-margin"), "one")
         let type = PrimitiveClassBinder().bind(
             PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot).typeUnit
-        let emitted = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let emitted = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let className = Es6NameMangler.mangle(type.identity.value)
         let methodName = Es6NameMangler.mangle(type.functionUnits().firstOrNull({ _.name == "run" }).identity.value)
         let root = File(".flat-es6-margin-test-#{Time.currentTimeMillis}")
@@ -163,7 +163,7 @@ testable class {
         for (unit in units) {
             let emitted = Es6UnitOrchestrator().emitType(unit, 0)
             expect(emitted.emitted).toBe(true)
-            code += emitted.fragment.code
+            code += emitted.requireFragment().code
         }
         let traceType = units.firstOrNull({ _.identity.name == "Trace" })
         let stringType = units.firstOrNull({ _.identity.name == "String" })
@@ -200,7 +200,7 @@ testable class {
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let run = Es6NameMangler.mangle(unit.functionUnits().firstOrNull((value) => value.name == "run").identity.value)
         let field = Es6NameMangler.mangle(unit.fieldUnits().first.identity.value)
-        let code = emitted.fragment.code + "const target=new " + owner + "();console.log(" + owner + "." + run +
+        let code = emitted.requireFragment().code + "const target=new " + owner + "();console.log(" + owner + "." + run +
             "(target),target." + field + ");\n"
         let root = File(".flat-es6-integrated-compound-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
@@ -230,7 +230,7 @@ testable class {
             "class " + owner + " { constructor(payload){this.payload=payload;} " + getter + "(){calls++;return this.payload;} }\n" +
             "class ByteBox extends " + owner + " {} class IntBox extends " + owner + " {} class DoubleBox extends " + owner + " {}\n" +
             "class OverrideBox extends " + owner + " { " + getter + "(){calls++;return 42.5;} }\n" +
-            "function cast(){return " + emitted.code + ";}\n" +
+            "function cast(){return " + emitted.requireCode() + ";}\n" +
             "const valid=[new ByteBox(7),new IntBox(300),new DoubleBox(12.75),new OverrideBox(-999)," +
             "new DoubleBox(NaN),new DoubleBox(Infinity),new DoubleBox(-Infinity),new DoubleBox(-0)];\n" +
             "const expected=[7,300,12.75,42.5,NaN,Infinity,-Infinity,-0];\n" +
@@ -285,7 +285,7 @@ testable class {
         }
         let units = PrimitiveClassPartitionBinder().bindContexts(contexts).typeUnits()
         var String code = ""
-        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let stringType = units.firstOrNull({ _.identity.name == "String" })
         let caller = units.firstOrNull({ _.identity.name == "Caller" })
         let owner = Es6NameMangler.mangle(caller.identity.value)
@@ -324,7 +324,7 @@ testable class {
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let unit = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("flat", snapshot, [syntax])]).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let advance = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "advance" }).identity.value)
         let root = File(".flat-es6-static-state-#{Time.currentTimeMillis}")
@@ -354,19 +354,20 @@ testable class {
         }
         let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("flat", snapshot, syntaxes)]).typeUnits()
         var String code = ""
-        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let unit = units.last
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let run = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "run" }).identity.value)
         let absent = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "absent" }).identity.value)
         let root = File(".flat-es6-contracts-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "contracts.js")
-        Es6ArtifactCommitter().commit(destination, code + "let v = new " + owner + "(); console.log(v." + run + "(),v." + absent + "(null),v." + absent + "({}));\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("54 true false\n")
+        try {
+            let destination = File(root, "contracts.js")
+            Es6ArtifactCommitter().commit(destination, code + "let v = new " + owner + "(); console.log(v." + run + "(),v." + absent + "(null),v." + absent + "({}));\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("54 true false\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `executes owner scoped nested inference`() {
@@ -386,18 +387,19 @@ testable class {
         let context = PrimitiveSourceBindingContext("flat", snapshot, syntaxes, [contract])
         let units = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits()
         var String code = ""
-        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let unit = units.firstOrNull({ _.semanticType.declarationIdentity.name == "Concrete" })
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let method = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "nested" }).identity.value)
         let root = File(".flat-es6-nested-inference-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "nested.js")
-        Es6ArtifactCommitter().commit(destination, code + "let value = {nested:{value:0}}; console.log((new " + owner + "())." + method + "(value) === value);\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true\n")
+        try {
+            let destination = File(root, "nested.js")
+            Es6ArtifactCommitter().commit(destination, code + "let value = {nested:{value:0}}; console.log((new " + owner + "())." + method + "(value) === value);\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `executes primitive static callback dispatch`() {
@@ -413,18 +415,19 @@ testable class {
         }
         let units = PrimitiveClassPartitionBinder().bindContexts([PrimitiveSourceBindingContext("flat", snapshot, syntaxes)]).typeUnits()
         var String code = ""
-        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let unit = units.last
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let method = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "render" }).identity.value)
         let root = File(".flat-es6-primitive-static-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "primitive.js")
-        Es6ArtifactCommitter().commit(destination, code + "console.log((new " + owner + "())." + method + "(false, 'x'));\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("ok\n")
+        try {
+            let destination = File(root, "primitive.js")
+            Es6ArtifactCommitter().commit(destination, code + "console.log((new " + owner + "())." + method + "(false, 'x'));\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("ok\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `executes explicit native array contract`() {
@@ -441,15 +444,16 @@ testable class {
         let result = PrimitiveClassPartitionBinder().bind([factory, buffer], interfaceSyntaxValues: [contract], arrayDeclaration: buffer)
         let unit = result.typeUnits().firstOrNull({ _.identity.name == "Factory" })
         let method = unit.functionUnits().firstOrNull({ _.name == "read" })
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let root = File(".flat-es6-native-array-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "array.js")
-        Es6ArtifactCommitter().commit(destination, code + "console.log(" + Es6NameMangler.mangle(unit.identity.value) + "." + Es6NameMangler.mangle(method.identity.value) + "().join(','));\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("2,3\n")
+        try {
+            let destination = File(root, "array.js")
+            Es6ArtifactCommitter().commit(destination, code + "console.log(" + Es6NameMangler.mangle(unit.identity.value) + "." + Es6NameMangler.mangle(method.identity.value) + "().join(','));\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("2,3\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `executes nested continue and shared match`() {
@@ -459,17 +463,18 @@ testable class {
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let unit = PrimitiveClassPartitionBinder().bind([syntax]).typeUnits().first
         let method = unit.functionUnits().firstOrNull({ _.name == "count" })
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let root = File(".flat-es6-match-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "match.js")
-        Es6ArtifactCommitter().commit(destination, code + "console.log(" + Es6NameMangler.mangle(unit.identity.value) + "." + Es6NameMangler.mangle(method.identity.value) + "());\n")
-        let harness = File(root, "bounded.js")
-        Es6ArtifactCommitter().commit(harness, "const r = require('child_process').spawnSync(process.execPath, [process.argv[2]], {encoding:'utf8', timeout:5000}); if (r.error) { console.error(r.error.message); process.exit(1); } process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exit(r.status === null ? 1 : r.status);\n")
-        let response = System.execute(["node", harness.normalizedLocation, destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("21\n")
+        try {
+            let destination = File(root, "match.js")
+            Es6ArtifactCommitter().commit(destination, code + "console.log(" + Es6NameMangler.mangle(unit.identity.value) + "." + Es6NameMangler.mangle(method.identity.value) + "());\n")
+            let harness = File(root, "bounded.js")
+            Es6ArtifactCommitter().commit(harness, "const r = require('child_process').spawnSync(process.execPath, [process.argv[2]], {encoding:'utf8', timeout:5000}); if (r.error) { console.error(r.error.message); process.exit(1); } process.stdout.write(r.stdout); process.stderr.write(r.stderr); process.exit(r.status === null ? 1 : r.status);\n")
+            let response = System.execute(["node", harness.normalizedLocation, destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("21\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `executes generic null forwarding`() {
@@ -482,18 +487,19 @@ testable class {
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 100)
         let context = PrimitiveSourceBindingContext("flat", snapshot, [syntax], [contract])
         let unit = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let absent = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "absent" }).identity.value)
         let echo = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "echo" }).identity.value)
         let root = File(".flat-es6-null-forward-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "forward.js")
-        Es6ArtifactCommitter().commit(destination, code + "let v = new " + owner + "(); console.log(v." + absent + "(0,false) === null,v." + absent + "(0,true),v." + echo + "(7));\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true 0 7\n")
+        try {
+            let destination = File(root, "forward.js")
+            Es6ArtifactCommitter().commit(destination, code + "let v = new " + owner + "(); console.log(v." + absent + "(0,false) === null,v." + absent + "(0,true),v." + echo + "(7));\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true 0 7\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `executes specialized nullable generic return`() {
@@ -506,18 +512,19 @@ testable class {
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 100)
         let context = PrimitiveSourceBindingContext("flat", snapshot, [syntax], [contract])
         let unit = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let select = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "select" }).identity.value)
         let echo = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "echo" }).identity.value)
         let root = File(".flat-es6-generic-return-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "return.js")
-        Es6ArtifactCommitter().commit(destination, code + "let v = new " + owner + "(); console.log(v." + select + "(0,false) === null,v." + select + "(0,true),v." + echo + "(7));\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true 0 7\n")
+        try {
+            let destination = File(root, "return.js")
+            Es6ArtifactCommitter().commit(destination, code + "let v = new " + owner + "(); console.log(v." + select + "(0,false) === null,v." + select + "(0,true),v." + echo + "(7));\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true 0 7\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `executes specialized generic null predicate`() {
@@ -530,17 +537,18 @@ testable class {
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 100)
         let context = PrimitiveSourceBindingContext("flat", snapshot, [syntax], [contract])
         let unit = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let method = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "filterNull" }).identity.value)
         let root = File(".flat-es6-generic-null-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "predicate.js")
-        Es6ArtifactCommitter().commit(destination, code + "console.log((new " + owner + "())." + method + "());\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true\n")
+        try {
+            let destination = File(root, "predicate.js")
+            Es6ArtifactCommitter().commit(destination, code + "console.log((new " + owner + "())." + method + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `executes inherited mutable storage`() {
@@ -553,17 +561,18 @@ testable class {
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot, 100)
         let context = PrimitiveSourceBindingContext("flat", snapshot, [syntax], [sized])
         let unit = PrimitiveClassPartitionBinder().bindContexts([context]).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let method = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
         let root = File(".flat-es6-trait-storage-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "storage.js")
-        Es6ArtifactCommitter().commit(destination, code + "console.log((new " + owner + "())." + method + "());\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("9\n")
+        try {
+            let destination = File(root, "storage.js")
+            Es6ArtifactCommitter().commit(destination, code + "console.log((new " + owner + "())." + method + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("9\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `trailing comma array executes without an elided element`() {
@@ -572,17 +581,18 @@ testable class {
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let method = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
         let root = File(".flat-es6-array-comma-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "array.js")
-        Es6ArtifactCommitter().commit(destination, code + "console.log(" + owner + "." + method + "());\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("22\n")
+        try {
+            let destination = File(root, "array.js")
+            Es6ArtifactCommitter().commit(destination, code + "console.log(" + owner + "." + method + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("22\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `argument retains dotted result and invokes both methods once`() {
@@ -595,7 +605,7 @@ testable class {
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let run = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "run" }).identity.value)
         let root = File(".flat-es6-dotted-chain-#{Time.currentTimeMillis}")
@@ -615,18 +625,19 @@ testable class {
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let chained = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "chained" }).identity.value)
         let dotted = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "dotted" }).identity.value)
         let root = File(".flat-es6-colon-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "colon.js")
-        Es6ArtifactFiles.write(destination, code + "console.log(" + owner + "." + chained + "()," + owner + "." + dotted + "());\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("3 99\n")
+        try {
+            let destination = File(root, "colon.js")
+            Es6ArtifactFiles.write(destination, code + "console.log(" + owner + "." + chained + "()," + owner + "." + dotted + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("3 99\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `bare mapper invokes the captured receiver under Node`() {
@@ -638,7 +649,7 @@ testable class {
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let read = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
         let root = File(".flat-es6-bare-mapper-#{Time.currentTimeMillis}")
@@ -659,7 +670,7 @@ testable class {
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let run = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "run" }).identity.value)
         let root = File(".flat-es6-single-name-#{Time.currentTimeMillis}")
@@ -693,22 +704,23 @@ testable class {
         let valueResult = writer.emitType(unit, 1)
         expect(boolResult.emitted).toBe(true)
         expect(valueResult.emitted).toBe(true)
-        let code = boolResult.fragment.code + valueResult.fragment.code
+        let code = boolResult.requireFragment().code + valueResult.requireFragment().code
         let boolOwner = Es6NameMangler.mangle(boolUnit.identity.value)
         let storage = Es6NameMangler.mangle(boolUnit.fieldUnits().firstOrNull({ _.name == "value" }).identity.value)
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let method = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "run" }).identity.value)
         let root = File(".flat-es6-prefix-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "prefix.js")
-        Es6ArtifactCommitter().commit(destination, code + "(async()=>{const yes = await " + owner + "." + method +
-            "(1), no = await " + owner + "." + method + "(0); if (!(yes instanceof " + boolOwner +
-            ") || !(no instanceof " + boolOwner + ")) throw new Error('canonical Bool result'); console.log(yes." +
-            storage + ",no." + storage + ");})();\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true false\n")
+        try {
+            let destination = File(root, "prefix.js")
+            Es6ArtifactCommitter().commit(destination, code + "(async()=>{const yes = await " + owner + "." + method +
+                "(1), no = await " + owner + "." + method + "(0); if (!(yes instanceof " + boolOwner +
+                ") || !(no instanceof " + boolOwner + ")) throw new Error('canonical Bool result'); console.log(yes." +
+                storage + ",no." + storage + ");})();\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true false\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `nested multiline cast calls execute only the selected arm`() {
@@ -719,7 +731,7 @@ testable class {
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let pick = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "pick" }).identity.value)
         let root = File(".flat-es6-cast-choice-#{Time.currentTimeMillis}")
@@ -741,7 +753,7 @@ testable class {
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let read = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
         let root = File(".flat-es6-let-getter-#{Time.currentTimeMillis}")
@@ -775,7 +787,7 @@ testable class {
         let base = Es6NameMangler.mangle(units.first.identity.value)
         let child = Es6NameMangler.mangle(units.last.identity.value)
         let writer = Es6UnitOrchestrator()
-        let code = writer.emitType(units.first, 0).fragment.code + writer.emitType(units.last, 1).fragment.code
+        let code = writer.emitType(units.first, 0).requireFragment().code + writer.emitType(units.last, 1).requireFragment().code
         let root = File(".flat-es6-array-getter-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         try {
@@ -804,17 +816,18 @@ testable class {
         let units = PrimitiveClassPartitionBinder().bind(syntaxes, snapshot).typeUnits()
         var String code = ""
         var Int ordinal
-        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, ordinal++).fragment.code
+        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, ordinal++).requireFragment().code
         let slot = Es6NameMangler.mangle(units.first.functionUnits().last.dispatchIdentity)
         let derived = Es6NameMangler.mangle(units.last.identity.value)
         let root = File(".flat-es6-virtual-slot-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "slot.js")
-        Es6ArtifactCommitter().commit(destination, code + "const receiver=new " + derived + "();console.log(receiver." + slot + "());\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("3\n")
+        try {
+            let destination = File(root, "slot.js")
+            Es6ArtifactCommitter().commit(destination, code + "const receiver=new " + derived + "();console.log(receiver." + slot + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("3\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `statement callback awaits captured invocation`() {
@@ -823,18 +836,19 @@ testable class {
         stream.emit("start")
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let unit = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let owner = Es6NameMangler.mangle(unit.identity.value)
         let method = Es6NameMangler.mangle(unit.functionUnits().firstOrNull({ _.name == "run" }).identity.value)
         let root = File(".flat-es6-statement-callback-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "callback.js")
-        Es6ArtifactCommitter().commit(destination, code + "(async()=>{let calls=0;let completed=0;await " + owner + "." + method +
-            "(async value=>{calls++;await Promise.resolve();completed=value;});console.log(calls,completed);})();\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("1 1\n")
+        try {
+            let destination = File(root, "callback.js")
+            Es6ArtifactCommitter().commit(destination, code + "(async()=>{let calls=0;let completed=0;await " + owner + "." + method +
+                "(async value=>{calls++;await Promise.resolve();completed=value;});console.log(calls,completed);})();\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("1 1\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `checked cast runtime`() {
@@ -845,22 +859,23 @@ testable class {
         let operand = BoundLiteralExpression(range, parent, "null")
         let expression = BoundConversionExpression(range, child, operand,
             TypeConversion(parent, child, "checked-reference-cast", true, false, false, 20))
-        let code = Es6ExpressionEmitter().emitConversion(expression, Es6CodeResult(code: "next()")).code
+        let code = Es6ExpressionEmitter().emitConversion(expression, Es6CodeResult(code: "next()")).requireCode()
         let applied = GenericInstanceSemanticType(child, [SemanticTypes.intType()])
         let appliedCast = BoundConversionExpression(range, applied, operand,
             TypeConversion(parent, applied, "checked-reference-cast", true, false, false, 20))
-        expect(Es6ExpressionEmitter().emitConversion(appliedCast, Es6CodeResult(code: "next()")).code).toBe(code)
+        expect(Es6ExpressionEmitter().emitConversion(appliedCast, Es6CodeResult(code: "next()")).requireCode()).toBe(code)
         let name = Es6NameMangler.mangle(child.declarationIdentity.value)
         let root = File(".flat-es6-checked-cast-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "checked.js")
-        Es6ArtifactCommitter().commit(destination, "class " + name + " {}\nlet count=0; let current; function next(){count++;return current;}\n" +
-            "function cast(){return " + code + ";}\ncurrent=new " + name + "; console.log(cast()===current,count);\n" +
-            "current=null;console.log(cast()===null,count);\ncurrent={};try{cast();}catch(e){console.log(e instanceof TypeError,e.message,count);}")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        expect(response.exitCode).toBe(0)
-        expect(response.stdout.join("")).toBe("true 1\ntrue 2\ntrue Invalid checked reference cast 3\n")
+        try {
+            let destination = File(root, "checked.js")
+            Es6ArtifactCommitter().commit(destination, "class " + name + " {}\nlet count=0; let current; function next(){count++;return current;}\n" +
+                "function cast(){return " + code + ";}\ncurrent=new " + name + "; console.log(cast()===current,count);\n" +
+                "current=null;console.log(cast()===null,count);\ncurrent={};try{cast();}catch(e){console.log(e instanceof TypeError,e.message,count);}")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            expect(response.exitCode).toBe(0)
+            expect(response.stdout.join("")).toBe("true 1\ntrue 2\ntrue Invalid checked reference cast 3\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
     async test `grouped conditional field access executes under Node`() {
         let stream = Lexer().lex(
@@ -885,7 +900,7 @@ testable class {
         let type = PrimitiveClassBinder().bind(
             PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot
         ).typeUnit
-        let emitted = Es6UnitOrchestrator().emitType(type, 0)
+        let fragment = Es6UnitOrchestrator().emitType(type, 0).requireFragment()
         let className = Es6NameMangler.mangle(type.identity.value)
         let selectName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "select" }).identity.value
@@ -923,39 +938,40 @@ testable class {
         let prefixName = Es6NameMangler.mangle(type.functionUnits().firstOrNull({ _.name == "prefix" }).identity.value)
         let root = File(".flat-es6-grouped-field-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "grouped.js")
-        Es6ArtifactCommitter().commit(destination,
-            emitted.fragment.code + "const left = new " + className + "(41); const right = new " +
-                className + "(42); console.log(left." + selectName + "(true, right)); " +
-                "if (left." + prefixName + "(2) !== 32) throw new Error('prefix update value/order failed'); " +
-                "console.log(left." + selectName + "(false, right)); " +
-                "if (left." + groupedName + "(right) !== 42) throw new Error('grouped reference failed'); " +
-                "if (left." + identityName + "(right) !== right) throw new Error('grouping changed identity'); " +
-                "if (left." + nestedName + "(right) !== right) throw new Error('nested grouping changed identity'); " +
-                "if (left." + forwardName + "(right) !== 42) throw new Error('grouped arguments failed'); " +
-                "if (left." + arithmeticName + "(14) !== 42) throw new Error('grouped arithmetic failed'); " +
-                "if (!left." + compareName + "(14) || left." + compareName +
-                "(15)) throw new Error('grouped comparison failed'); " +
-                "if (left." + firstName + "([42, 99], true) !== -57 || left." + firstName +
-                "([42, 99], false) !== 57) throw new Error('conditional array index failed'); " +
-                "for (const a of [false, true]) for (const b of [false, true]) for (const c of [false, true]) { " +
-                "const expected = a ? (b ? 1 : 2) : (c ? 3 : 4); let invoked = 0; " +
-                "const callbacks = [1, 2, 3, 4].map(value => () => { " +
-                "if (value !== expected) throw new Error('unselected branch evaluated'); invoked++; return value; }); " +
-                "if (left." + branchName + "(a, b, c, ...callbacks) !== expected || invoked !== 1) " +
-                "throw new Error('nested conditional failed'); } " +
-                "const forbidden = () => { throw new Error('short circuit violated'); }; " +
-                "if (!left." + orName + "(true, forbidden) || left." + andName +
-                "(false, forbidden)) throw new Error('short circuit result failed'); " +
-                "let calls = 0; const probe = () => { calls++; return true; }; " +
-                "if (!left." + orName + "(false, probe) || !left." + andName +
-                "(true, probe) || calls !== 2) throw new Error('required callback skipped');\n")
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("41\n42\n")
+        try {
+            let destination = File(root, "grouped.js")
+            Es6ArtifactCommitter().commit(destination,
+                fragment.code + "const left = new " + className + "(41); const right = new " +
+                    className + "(42); console.log(left." + selectName + "(true, right)); " +
+                    "if (left." + prefixName + "(2) !== 32) throw new Error('prefix update value/order failed'); " +
+                    "console.log(left." + selectName + "(false, right)); " +
+                    "if (left." + groupedName + "(right) !== 42) throw new Error('grouped reference failed'); " +
+                    "if (left." + identityName + "(right) !== right) throw new Error('grouping changed identity'); " +
+                    "if (left." + nestedName + "(right) !== right) throw new Error('nested grouping changed identity'); " +
+                    "if (left." + forwardName + "(right) !== 42) throw new Error('grouped arguments failed'); " +
+                    "if (left." + arithmeticName + "(14) !== 42) throw new Error('grouped arithmetic failed'); " +
+                    "if (!left." + compareName + "(14) || left." + compareName +
+                    "(15)) throw new Error('grouped comparison failed'); " +
+                    "if (left." + firstName + "([42, 99], true) !== -57 || left." + firstName +
+                    "([42, 99], false) !== 57) throw new Error('conditional array index failed'); " +
+                    "for (const a of [false, true]) for (const b of [false, true]) for (const c of [false, true]) { " +
+                    "const expected = a ? (b ? 1 : 2) : (c ? 3 : 4); let invoked = 0; " +
+                    "const callbacks = [1, 2, 3, 4].map(value => () => { " +
+                    "if (value !== expected) throw new Error('unselected branch evaluated'); invoked++; return value; }); " +
+                    "if (left." + branchName + "(a, b, c, ...callbacks) !== expected || invoked !== 1) " +
+                    "throw new Error('nested conditional failed'); } " +
+                    "const forbidden = () => { throw new Error('short circuit violated'); }; " +
+                    "if (!left." + orName + "(true, forbidden) || left." + andName +
+                    "(false, forbidden)) throw new Error('short circuit result failed'); " +
+                    "let calls = 0; const probe = () => { calls++; return true; }; " +
+                    "if (!left." + orName + "(false, probe) || !left." + andName +
+                    "(true, probe) || calls !== 2) throw new Error('required callback skipped');\n")
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("41\n42\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `source lambda invocation captures local under Node`() {
@@ -967,7 +983,7 @@ testable class {
         let type = PrimitiveClassBinder().bind(
             PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot
         ).typeUnit
-        let emitted = Es6UnitOrchestrator().emitType(type, 0)
+        let fragment = Es6UnitOrchestrator().emitType(type, 0).requireFragment()
         let className = Es6NameMangler.mangle(type.identity.value)
         let runName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "run" }).identity.value
@@ -989,35 +1005,36 @@ testable class {
         )
         let root = File(".flat-es6-source-lambda-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "lambda.js")
-        Es6ArtifactCommitter().commit(destination,
-            emitted.fragment.code + "const value = new " + className + "(); " +
-                "if (value." + genericRunName + "(42) !== 42 || value." + genericRunName +
-                "(-7) !== -7) throw new Error('named generic lambda call failed'); " +
-                "if (value." + genericBoolRunName + "(true) !== true || value." + genericBoolRunName +
-                "(false) !== false) throw new Error('named generic Bool lambda call failed'); " +
-                "console.log(value." + runName + "(41)); console.log(value." + runName + "(0)); " +
-                "for (const invoke of [value." + orderName + ".bind(value), value." +
-                lambdaOrderName + ".bind(value), value." + mixedLambdaOrderName +
-                ".bind(value)]) { const events = []; const result = invoke" +
-                "(() => { events.push('receiver'); return value; }, " +
-                "() => { events.push('first'); return 40; }, " +
-                "() => { events.push('second'); return 2; }); " +
-                "if (result !== 42 || events.join(',') !== 'receiver,first,second') " +
-                "throw new Error('named call evaluation order failed'); " +
-                "for (let stop = 0; stop < 3; stop++) { " +
-                "const trace = []; const failure = new Error('argument failure'); let caught; " +
-                "const steps = [value, 40, 2].map((result, index) => () => { " +
-                "trace.push(index); if (index === stop) throw failure; return result; }); " +
-                "try { invoke(...steps); } catch (error) { caught = error; } " +
-                "if (caught !== failure || trace.join(',') !== [0, 1, 2].slice(0, stop + 1).join(',')) " +
-                "throw new Error('named call failure propagation failed'); } }\n")
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("42\n1\n")
+        try {
+            let destination = File(root, "lambda.js")
+            Es6ArtifactCommitter().commit(destination,
+                fragment.code + "const value = new " + className + "(); " +
+                    "if (value." + genericRunName + "(42) !== 42 || value." + genericRunName +
+                    "(-7) !== -7) throw new Error('named generic lambda call failed'); " +
+                    "if (value." + genericBoolRunName + "(true) !== true || value." + genericBoolRunName +
+                    "(false) !== false) throw new Error('named generic Bool lambda call failed'); " +
+                    "console.log(value." + runName + "(41)); console.log(value." + runName + "(0)); " +
+                    "for (const invoke of [value." + orderName + ".bind(value), value." +
+                    lambdaOrderName + ".bind(value), value." + mixedLambdaOrderName +
+                    ".bind(value)]) { const events = []; const result = invoke" +
+                    "(() => { events.push('receiver'); return value; }, " +
+                    "() => { events.push('first'); return 40; }, " +
+                    "() => { events.push('second'); return 2; }); " +
+                    "if (result !== 42 || events.join(',') !== 'receiver,first,second') " +
+                    "throw new Error('named call evaluation order failed'); " +
+                    "for (let stop = 0; stop < 3; stop++) { " +
+                    "const trace = []; const failure = new Error('argument failure'); let caught; " +
+                    "const steps = [value, 40, 2].map((result, index) => () => { " +
+                    "trace.push(index); if (index === stop) throw failure; return result; }); " +
+                    "try { invoke(...steps); } catch (error) { caught = error; } " +
+                    "if (caught !== failure || trace.join(',') !== [0, 1, 2].slice(0, stop + 1).join(',')) " +
+                    "throw new Error('named call failure propagation failed'); } }\n")
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("42\n1\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `omitted callback defaults execute in named instance calls`() {
@@ -1029,7 +1046,7 @@ testable class {
         let type = PrimitiveClassBinder().bind(
             PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot
         ).typeUnit
-        let emitted = Es6UnitOrchestrator().emitType(type, 0)
+        let fragment = Es6UnitOrchestrator().emitType(type, 0).requireFragment()
         let className = Es6NameMangler.mangle(type.identity.value)
         let namedName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "named" }).identity.value
@@ -1051,36 +1068,37 @@ testable class {
         )
         let root = File(".flat-es6-omitted-callback-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "defaults.js")
-        Es6ArtifactCommitter().commit(destination,
-            emitted.fragment.code + "const value = new " + className + "(); " +
-                "if (value." + namedName + "() !== 7) throw new Error('named default failed'); " +
-                "if (value." + omittedName + "() !== -1) throw new Error('omitted defaults failed'); " +
-                "let evaluations = 0; if (value." + dependentName +
-                "(() => { evaluations++; return 21; }) !== 42 || evaluations !== 1) " +
-                "throw new Error('dependent default repeated argument'); " +
-                "let defaults = 0; const compute = () => { defaults++; return 42; }; " +
-                "if (value." + evaluatedName + "(compute) !== 42 || defaults !== 1) " +
-                "throw new Error('default evaluation count failed'); " +
-                "if (value." + overriddenName + "(compute) !== 9 || defaults !== 1) " +
-                "throw new Error('overridden default executed'); " +
-                "const defaultFailure = new Error('default failure'); let defaultCaught; " +
-                "try { value." + evaluatedName + "(() => { throw defaultFailure; }); } " +
-                "catch (error) { defaultCaught = error; } " +
-                "if (defaultCaught !== defaultFailure) throw new Error('default failure lost'); " +
-                "const seen = []; if (value." + suppliedName + "(item => { seen.push(item); }) !== 7 " +
-                "|| seen.length !== 1 || seen[0] !== 7) throw new Error('supplied callback failed'); " +
-                "const failure = new Error('callback failure'); let caught; let calls = 0; " +
-                "try { value." + suppliedName + "(() => { calls++; throw failure; }); } " +
-                "catch (error) { caught = error; } " +
-                "if (caught !== failure || calls !== 1) throw new Error('callback failure lost'); " +
-                "console.log('ok');\n")
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("ok\n")
+        try {
+            let destination = File(root, "defaults.js")
+            Es6ArtifactCommitter().commit(destination,
+                fragment.code + "const value = new " + className + "(); " +
+                    "if (value." + namedName + "() !== 7) throw new Error('named default failed'); " +
+                    "if (value." + omittedName + "() !== -1) throw new Error('omitted defaults failed'); " +
+                    "let evaluations = 0; if (value." + dependentName +
+                    "(() => { evaluations++; return 21; }) !== 42 || evaluations !== 1) " +
+                    "throw new Error('dependent default repeated argument'); " +
+                    "let defaults = 0; const compute = () => { defaults++; return 42; }; " +
+                    "if (value." + evaluatedName + "(compute) !== 42 || defaults !== 1) " +
+                    "throw new Error('default evaluation count failed'); " +
+                    "if (value." + overriddenName + "(compute) !== 9 || defaults !== 1) " +
+                    "throw new Error('overridden default executed'); " +
+                    "const defaultFailure = new Error('default failure'); let defaultCaught; " +
+                    "try { value." + evaluatedName + "(() => { throw defaultFailure; }); } " +
+                    "catch (error) { defaultCaught = error; } " +
+                    "if (defaultCaught !== defaultFailure) throw new Error('default failure lost'); " +
+                    "const seen = []; if (value." + suppliedName + "(item => { seen.push(item); }) !== 7 " +
+                    "|| seen.length !== 1 || seen[0] !== 7) throw new Error('supplied callback failed'); " +
+                    "const failure = new Error('callback failure'); let caught; let calls = 0; " +
+                    "try { value." + suppliedName + "(() => { calls++; throw failure; }); } " +
+                    "catch (error) { caught = error; } " +
+                    "if (caught !== failure || calls !== 1) throw new Error('callback failure lost'); " +
+                    "console.log('ok');\n")
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("ok\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `direct lambda invocations execute under Node`() {
@@ -1103,18 +1121,21 @@ testable class {
         ))
         expect(syncCode.emitted).toBe(true)
         expect(asyncCode.emitted).toBe(true)
+        let synchronousCode = syncCode.requireCode()
+        let asynchronousCode = asyncCode.requireCode()
         let root = File(".flat-es6-direct-lambda-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "lambda.js")
-        Es6ArtifactCommitter().commit(destination,
-            "(async () => { console.log(" + syncCode.code + "); console.log(" + asyncCode.code +
-                "); })().catch(error => { console.error(error); process.exitCode = 1; });\n")
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("42\n42\n")
+        try {
+            let destination = File(root, "lambda.js")
+            Es6ArtifactCommitter().commit(destination,
+                "(async () => { console.log(" + synchronousCode + "); console.log(" + asynchronousCode +
+                    "); })().catch(error => { console.error(error); process.exitCode = 1; });\n")
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("42\n42\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
     async test `constructor member assignment executes under Node`() {
         let stream = Lexer().lex(
@@ -1131,21 +1152,22 @@ testable class {
         let type = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
         let className = Es6NameMangler.mangle(type.identity.value)
         let read = type.functionUnits().firstOrNull({ _.name == "read" })
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let root = File(".flat-es6-constructor-member-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "constructor-member.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "const value = new " + className + "(null);\n" +
-                "console.log(value." + Es6NameMangler.mangle(read.identity.value) + "() === null);\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "constructor-member.js")
+            Es6ArtifactCommitter().commit(
+                destination,
+                code + "const value = new " + className + "(null);\n" +
+                    "console.log(value." + Es6NameMangler.mangle(read.identity.value) + "() === null);\n"
+            )
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `constructor local call executes under Node`() {
@@ -1161,23 +1183,24 @@ testable class {
             stream.consumeAll<Token>("data"), snapshot
         )
         let type = PrimitiveClassPartitionBinder().bind([syntax], snapshot).typeUnits().first
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let read = type.functionUnits().firstOrNull({ _.name == "read" })
         let className = Es6NameMangler.mangle(type.identity.value)
         let root = File(".flat-es6-constructor-call-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "constructor-call.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "const value = new " + className + "(7);\n" +
-                "console.log(value." + Es6NameMangler.mangle(read.identity.value) + "());\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("7\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "constructor-call.js")
+            Es6ArtifactCommitter().commit(
+                destination,
+                code + "const value = new " + className + "(7);\n" +
+                    "console.log(value." + Es6NameMangler.mangle(read.identity.value) + "());\n"
+            )
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("7\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `inferred array override executes under Node`() {
@@ -1195,20 +1218,21 @@ testable class {
         let className = Es6NameMangler.mangle(type.identity.value)
         let getter = type.functionUnits().firstOrNull({ _.name == "getAt" })
         let getterName = Es6NameMangler.mangle(getter.identity.value)
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let root = File(".flat-es6-inferred-array-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "inferred-array.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "console.log(new " + className + "()." + getterName + "(0));\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("z\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "inferred-array.js")
+            Es6ArtifactCommitter().commit(
+                destination,
+                code + "console.log(new " + className + "()." + getterName + "(0));\n"
+            )
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("z\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `receiver return shorthand ignores call result`() {
@@ -1219,18 +1243,19 @@ testable class {
         let type = PrimitiveClassBinder().bind(
             PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot
         ).typeUnit
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let className = Es6NameMangler.mangle(type.identity.value)
         let chain = Es6NameMangler.mangle(type.functionUnits().firstOrNull({ _.name == "chain" }).identity.value)
         let read = Es6NameMangler.mangle(type.functionUnits().firstOrNull({ _.name == "read" }).identity.value)
         let root = File(".flat-es6-receiver-return-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "chain.js")
-        Es6ArtifactCommitter().commit(destination, code + "const value = new " + className +
-            "(); if(value." + chain + "(42)!==value || value." + read + "()!==42) throw Error('receiver return');")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        try {
+            let destination = File(root, "chain.js")
+            Es6ArtifactCommitter().commit(destination, code + "const value = new " + className +
+                "(); if(value." + chain + "(42)!==value || value." + read + "()!==42) throw Error('receiver return');")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `shorthand indexed storage setter executes`() {
@@ -1241,18 +1266,19 @@ testable class {
         let type = PrimitiveClassBinder().bind(
             PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot
         ).typeUnit
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let className = Es6NameMangler.mangle(type.identity.value)
         let getter = Es6NameMangler.mangle(type.functionUnits().firstOrNull({ _.name == "getAt" }).identity.value)
         let setter = Es6NameMangler.mangle(type.functionUnits().firstOrNull({ _.name == "setAt" }).identity.value)
         let root = File(".flat-es6-shorthand-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "setter.js")
-        Es6ArtifactCommitter().commit(destination, code + "const value = new " + className +
-            "(); value." + setter + "(0,42); if(value." + getter + "(0)!==42) throw Error('setter');")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        try {
+            let destination = File(root, "setter.js")
+            Es6ArtifactCommitter().commit(destination, code + "const value = new " + className +
+                "(); value." + setter + "(0,42); if(value." + getter + "(0)!==42) throw Error('setter');")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `external declared member executes`() {
@@ -1266,19 +1292,20 @@ testable class {
         let type = PrimitiveClassBinder().bind(
             PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot
         ).typeUnit
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let className = Es6NameMangler.mangle(type.identity.value)
         let methodName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "run" }).identity.value
         )
         let root = File(".flat-es6-external-member-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "member.js")
-        Es6ArtifactCommitter().commit(destination, code + "const value = new " + className +
-            "(); if(value." + methodName + "(value) !== 42) throw Error('member call');")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        try {
+            let destination = File(root, "member.js")
+            Es6ArtifactCommitter().commit(destination, code + "const value = new " + className +
+                "(); if(value." + methodName + "(value) !== 42) throw Error('member call');")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `method generic sized array local executes`() {
@@ -1289,19 +1316,20 @@ testable class {
         let type = PrimitiveClassBinder().bind(
             PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot
         ).typeUnit
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let className = Es6NameMangler.mangle(type.identity.value)
         let methodName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "make" }).identity.value
         )
         let root = File(".flat-es6-generic-array-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "generic.js")
-        Es6ArtifactCommitter().commit(destination, code + "const result = " + className + "." +
-            methodName + "(3); if(result.length !== 3) throw Error('array size lost');")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        try {
+            let destination = File(root, "generic.js")
+            Es6ArtifactCommitter().commit(destination, code + "const result = " + className + "." +
+                methodName + "(3); if(result.length !== 3) throw Error('array size lost');")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `external callback suppression preserves promise identity`() {
@@ -1314,22 +1342,23 @@ testable class {
         let type = PrimitiveClassBinder().bind(
             PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot
         ).typeUnit
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let className = Es6NameMangler.mangle(type.identity.value)
         let applyName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "apply" }).identity.value
         )
         let root = File(".flat-es6-unawaited-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "callback.js")
-        Es6ArtifactCommitter().commit(destination, code +
-            "const promise = Promise.resolve(42); let calls = 0; " +
-            "const result = new " + className + "()." + applyName +
-            "(value => { if(value !== 41) throw Error('argument'); calls++; return promise; }); " +
-            "if(result !== promise || calls !== 1) throw Error('promise identity');")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        try {
+            let destination = File(root, "callback.js")
+            Es6ArtifactCommitter().commit(destination, code +
+                "const promise = Promise.resolve(42); let calls = 0; " +
+                "const result = new " + className + "()." + applyName +
+                "(value => { if(value !== 41) throw Error('argument'); calls++; return promise; }); " +
+                "if(result !== promise || calls !== 1) throw Error('promise identity');")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `async callback result is resolved before arithmetic`() {
@@ -1344,7 +1373,7 @@ testable class {
         let type = PrimitiveClassBinder().bind(
             PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot), snapshot
         ).typeUnit
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let className = Es6NameMangler.mangle(type.identity.value)
         let applyName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "apply" }).identity.value
@@ -1354,44 +1383,45 @@ testable class {
         )
         let root = File(".flat-es6-async-callback-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "callback.js")
-        Es6ArtifactCommitter().commit(destination,
-            code + "(async () => { const instance = new " + className + "(); " +
-                "let release, reject; let completed = false; const seen = []; " +
-                "const firstGate = new Promise(resolve => { release = resolve; }); " +
-                "const secondGate = new Promise((resolve, fail) => { reject = fail; }); " +
-                "const first = instance." + applyName +
-                "(value => { seen.push(value); return firstGate; }); " +
-                "first.then(() => { completed = true; }); " +
-                "const second = instance." + applyName +
-                "(value => { seen.push(value); return secondGate; }); " +
-                "const failure = new Error('callback failure'); " +
-                "const observed = second.then(() => { throw new Error('expected rejection'); }, " +
-                "error => { if (error !== failure) throw new Error('lost rejection identity'); }); " +
-                "await Promise.resolve(); await Promise.resolve(); " +
-                "if (completed || seen.join(',') !== '41,41') throw new Error('gate or overlap violated'); " +
-                "reject(failure); await observed; " +
-                "if (completed) throw new Error('unrelated call completed before release'); " +
-                "release(41); console.log(await first); " +
-                "if (await instance." + finishName + "() !== 42) throw new Error('async default failed'); " +
-                "let finishRelease; let finished = false; let chunkCount; " +
-                "const finishGate = new Promise(resolve => { finishRelease = resolve; }); " +
-                "const finishing = instance." + finishName +
-                "(count => { chunkCount = count; return finishGate; }); " +
-                "finishing.then(() => { finished = true; }); " +
-                "await Promise.resolve(); await Promise.resolve(); " +
-                "if (finished || chunkCount !== 1) throw new Error('callback statement was not awaited'); " +
-                "finishRelease(); if (await finishing !== 42) throw new Error('finish result lost'); " +
-                "await instance." + finishName + "(() => Promise.reject(failure)).then(" +
-                "() => { throw new Error('statement rejection lost'); }, " +
-                "error => { if (error !== failure) throw new Error('statement rejection changed'); }); " +
-                "})().catch(error => { console.error(error); process.exitCode = 1; });\n")
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("42\n")
+        try {
+            let destination = File(root, "callback.js")
+            Es6ArtifactCommitter().commit(destination,
+                code + "(async () => { const instance = new " + className + "(); " +
+                    "let release, reject; let completed = false; const seen = []; " +
+                    "const firstGate = new Promise(resolve => { release = resolve; }); " +
+                    "const secondGate = new Promise((resolve, fail) => { reject = fail; }); " +
+                    "const first = instance." + applyName +
+                    "(value => { seen.push(value); return firstGate; }); " +
+                    "first.then(() => { completed = true; }); " +
+                    "const second = instance." + applyName +
+                    "(value => { seen.push(value); return secondGate; }); " +
+                    "const failure = new Error('callback failure'); " +
+                    "const observed = second.then(() => { throw new Error('expected rejection'); }, " +
+                    "error => { if (error !== failure) throw new Error('lost rejection identity'); }); " +
+                    "await Promise.resolve(); await Promise.resolve(); " +
+                    "if (completed || seen.join(',') !== '41,41') throw new Error('gate or overlap violated'); " +
+                    "reject(failure); await observed; " +
+                    "if (completed) throw new Error('unrelated call completed before release'); " +
+                    "release(41); console.log(await first); " +
+                    "if (await instance." + finishName + "() !== 42) throw new Error('async default failed'); " +
+                    "let finishRelease; let finished = false; let chunkCount; " +
+                    "const finishGate = new Promise(resolve => { finishRelease = resolve; }); " +
+                    "const finishing = instance." + finishName +
+                    "(count => { chunkCount = count; return finishGate; }); " +
+                    "finishing.then(() => { finished = true; }); " +
+                    "await Promise.resolve(); await Promise.resolve(); " +
+                    "if (finished || chunkCount !== 1) throw new Error('callback statement was not awaited'); " +
+                    "finishRelease(); if (await finishing !== 42) throw new Error('finish result lost'); " +
+                    "await instance." + finishName + "(() => Promise.reject(failure)).then(" +
+                    "() => { throw new Error('statement rejection lost'); }, " +
+                    "error => { if (error !== failure) throw new Error('statement rejection changed'); }); " +
+                    "})().catch(error => { console.error(error); process.exitCode = 1; });\n")
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("42\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `callable invocation with implicit field executes under Node`() {
@@ -1409,23 +1439,24 @@ testable class {
                 stream.consumeAll<Token>("data"), snapshot
             ), snapshot
         ).typeUnit
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let className = Es6NameMangler.mangle(type.identity.value)
         let applyName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "apply" }).identity.value
         )
         let root = File(".flat-es6-function-field-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "function-field.js")
-        Es6ArtifactCommitter().commit(destination,
-            code + "console.log(new " + className + "()." + applyName +
-                "((value, index) => value));\n")
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("a\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "function-field.js")
+            Es6ArtifactCommitter().commit(destination,
+                code + "console.log(new " + className + "()." + applyName +
+                    "((value, index) => value));\n")
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("a\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `declared String conditional branch reconciliation executes under Node`() {
@@ -1484,7 +1515,7 @@ testable class {
         ]).typeUnits()
         let type = units.firstOrNull({ _.identity.name == "String" })
         var String code = ""
-        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).fragment.code
+        for (unit in units) code += Es6UnitOrchestrator().emitType(unit, 0).requireFragment().code
         let className = Es6NameMangler.mangle(type.identity.value)
         let firstName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "first" }).identity.value
@@ -1494,16 +1525,17 @@ testable class {
         )
         let root = File(".flat-es6-declared-string-conditional-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "declared-string-conditional.js")
-        Es6ArtifactCommitter().commit(destination,
-            code + "console.log(new " + className + "()." + firstName + "());\n" +
-                "console.log(new " + className + "()." + secondName + "());\n")
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("A\nb\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "declared-string-conditional.js")
+            Es6ArtifactCommitter().commit(destination,
+                code + "console.log(new " + className + "()." + firstName + "());\n" +
+                    "console.log(new " + className + "()." + secondName + "());\n")
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("A\nb\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `Char conditional conversion executes under Node`() {
@@ -1522,20 +1554,21 @@ testable class {
         let firstName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "first" }).identity.value
         )
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let root = File(".flat-es6-char-conditional-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "char-conditional.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "console.log(new " + className + "()." + firstName + "());\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("a\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "char-conditional.js")
+            Es6ArtifactCommitter().commit(
+                destination,
+                code + "console.log(new " + className + "()." + firstName + "());\n"
+            )
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("a\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `receiver interpolation executes under Node`() {
@@ -1557,21 +1590,22 @@ testable class {
         let sameName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "same" }).identity.value
         )
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let root = File(".flat-es6-receiver-field-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "receiver-field.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "const value = new " + className + "();\n" +
-                "console.log(value." + sameName + "(value));\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "receiver-field.js")
+            Es6ArtifactCommitter().commit(
+                destination,
+                code + "const value = new " + className + "();\n" +
+                    "console.log(value." + sameName + "(value));\n"
+            )
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `nested owner interpolation executes under Node`() {
@@ -1602,26 +1636,27 @@ testable class {
         let types = PrimitiveClassPartitionBinder().bind(syntaxes, snapshot).typeUnits()
         let charsType = types.firstOrNull({ _.identity.name == "Chars" })
         let valueType = types.firstOrNull({ _.identity.name == "Value" })
-        let charsCode = Es6UnitOrchestrator().emitType(charsType, 0).fragment.code
-        let valueCode = Es6UnitOrchestrator().emitType(valueType, 1).fragment.code
+        let charsCode = Es6UnitOrchestrator().emitType(charsType, 0).requireFragment().code
+        let valueCode = Es6UnitOrchestrator().emitType(valueType, 1).requireFragment().code
         let valueName = Es6NameMangler.mangle(valueType.identity.value)
         let sameName = Es6NameMangler.mangle(
             valueType.functionUnits().firstOrNull({ _.name == "same" }).identity.value
         )
         let root = File(".flat-es6-nested-owner-field-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "nested-owner-field.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            charsCode + valueCode + "const value = new " + valueName + "();\n" +
-                "console.log(value." + sameName + "(value));\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "nested-owner-field.js")
+            Es6ArtifactCommitter().commit(
+                destination,
+                charsCode + valueCode + "const value = new " + valueName + "();\n" +
+                    "console.log(value." + sameName + "(value));\n"
+            )
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `overloaded calls in C style for clauses execute under Node`() {
@@ -1646,21 +1681,22 @@ testable class {
         let runName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "run" }).identity.value
         )
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let root = File(".flat-es6-for-overload-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "for-overload.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "const value = new " + className + "();\n" +
-                "console.log(value." + runName + "(value));\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("1\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "for-overload.js")
+            Es6ArtifactCommitter().commit(
+                destination,
+                code + "const value = new " + className + "();\n" +
+                    "console.log(value." + runName + "(value));\n"
+            )
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("1\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `chained declared String calls execute under Node`() {
@@ -1685,21 +1721,22 @@ testable class {
         let sanitizeName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "sanitize" }).identity.value
         )
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let root = File(".flat-es6-string-chain-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "string-chain.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "const value = new " + className + "();\n" +
-                "console.log(value." + sanitizeName + "() === value);\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "string-chain.js")
+            Es6ArtifactCommitter().commit(
+                destination,
+                code + "const value = new " + className + "();\n" +
+                    "console.log(value." + sanitizeName + "() === value);\n"
+            )
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `namespace bound declared generic array count executes under Node`() {
@@ -1722,19 +1759,20 @@ testable class {
         for (unit in units) {
             let emitted = Es6UnitOrchestrator().emitType(unit, index)
             if (!emitted.emitted) throw Exception(emitted.diagnostic.message)
-            code += emitted.fragment.code
+            code += emitted.requireFragment().code
             index++
         }
         let root = File(".flat-es6-namespace-array-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "program.js")
-        Es6ArtifactCommitter().commit(destination, code + "console.log(" +
-            Es6NameMangler.mangle(box.identity.value) + "." + Es6NameMangler.mangle(run.identity.value) + "());\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        if (response.stdout.join("") != "3\n") throw Exception("Declared array execution output: " + response.stdout.join("") + "\n" + code)
-        expect(response.stdout.join("")).toBe("3\n")
+        try {
+            let destination = File(root, "program.js")
+            Es6ArtifactCommitter().commit(destination, code + "console.log(" +
+                Es6NameMangler.mangle(box.identity.value) + "." + Es6NameMangler.mangle(run.identity.value) + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            if (response.stdout.join("") != "3\n") throw Exception("Declared array execution output: " + response.stdout.join("") + "\n" + code)
+            expect(response.stdout.join("")).toBe("3\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `logical reference guards preserve short circuit and evaluation once under Node`() {
@@ -1747,16 +1785,17 @@ testable class {
         let syntax = PrimitiveClassParser().parse(stream.consumeAll<Token>("data"), snapshot)
         let type = PrimitiveClassPartitionBinder().bind([syntax]).typeUnits().first
         let method = type.functionUnits().firstOrNull({ _.name == "run" })
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let root = File(".flat-es6-logical-guard-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "program.js")
-        Es6ArtifactCommitter().commit(destination, code + "console.log(new " +
-            Es6NameMangler.mangle(type.identity.value) + "()." + Es6NameMangler.mangle(method.identity.value) + "());\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("11\n")
+        try {
+            let destination = File(root, "program.js")
+            Es6ArtifactCommitter().commit(destination, code + "console.log(new " +
+                Es6NameMangler.mangle(type.identity.value) + "()." + Es6NameMangler.mangle(method.identity.value) + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("11\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `declared Bool wrapper execution`() {
@@ -1777,7 +1816,7 @@ testable class {
         for (unit in units) {
             let emitted = Es6UnitOrchestrator().emitType(unit, ordinal++)
             if (!emitted.emitted) throw Exception("Bool wrapper emission rejected")
-            code += emitted.fragment.code
+            code += emitted.requireFragment().code
         }
         let wrapper = units.firstOrNull({ _.identity.name == "Bool" })
         let name = Es6NameMangler.mangle(wrapper.identity.value)
@@ -1785,13 +1824,14 @@ testable class {
         let method = Es6NameMangler.mangle(wrapper.functionUnits().firstOrNull({ _.name == "equals" }).identity.value)
         let root = File(".flat-es6-bool-wrapper-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "bool.js")
-        Es6ArtifactCommitter().commit(destination, code + "const yes=new " + name + "(true);const no=new " + name + "(false);\n" +
-            "console.log(yes." + method + "(yes),yes." + method + "(no),yes." + method + "(new " + rootName + "()),yes." + method + "(null));\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true false false false\n")
+        try {
+            let destination = File(root, "bool.js")
+            Es6ArtifactCommitter().commit(destination, code + "const yes=new " + name + "(true);const no=new " + name + "(false);\n" +
+                "console.log(yes." + method + "(yes),yes." + method + "(no),yes." + method + "(new " + rootName + "()),yes." + method + "(null));\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true false false false\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `nullable Bool condition execution`() {
@@ -1809,17 +1849,18 @@ testable class {
         var BoundLocalDeclarationStatement retained
         retained = (BoundLocalDeclarationStatement)statements.first
         let method = Es6NameMangler.mangle(retained.local.symbolIdentity.value)
-        let guard = Es6ExpressionOrchestrator().emit(branch.condition).code
+        let guard = Es6ExpressionOrchestrator().emit(branch.condition).requireCode()
         let code = "function test(input){ const " + method + "=input;return " + guard + ";}\n"
         let root = File(".flat-es6-nullable-bool-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "nullable.js")
-        Es6ArtifactCommitter().commit(destination, code + "let calls=0;function next(input){calls++;return input;}\n" +
-            "for(const input of [false,true,null]) console.log(test(next(input)),calls);\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        Es6ArtifactFiles.remove(root)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("false 1\ntrue 2\nfalse 3\n")
+        try {
+            let destination = File(root, "nullable.js")
+            Es6ArtifactCommitter().commit(destination, code + "let calls=0;function next(input){calls++;return input;}\n" +
+                "for(const input of [false,true,null]) console.log(test(next(input)),calls);\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("false 1\ntrue 2\nfalse 3\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `inferred predicate call executes under Node`() {
@@ -1848,24 +1889,25 @@ testable class {
         let validateName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "validate" }).identity.value
         )
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let root = File(".flat-es6-inferred-predicate-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "inferred-predicate.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "const value = new " + className + "();\n" +
-                "console.log(value." + runName + "());\n" +
-                "console.log(value." + fallbackName + "());\n" +
-                "console.log(value." + validateName + "(0, 1, true));\n" +
-                "console.log(value." + validateName + "(0, 1, false));\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true\nfalse\nfalse\ntrue\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "inferred-predicate.js")
+            Es6ArtifactCommitter().commit(
+                destination,
+                code + "const value = new " + className + "();\n" +
+                    "console.log(value." + runName + "());\n" +
+                    "console.log(value." + fallbackName + "());\n" +
+                    "console.log(value." + validateName + "(0, 1, true));\n" +
+                    "console.log(value." + validateName + "(0, 1, false));\n"
+            )
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true\nfalse\nfalse\ntrue\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `declared reference null branch executes under Node`() {
@@ -1885,22 +1927,23 @@ testable class {
         let substringName = Es6NameMangler.mangle(
             type.functionUnits().firstOrNull({ _.name == "substring" }).identity.value
         )
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let root = File(".flat-es6-null-return-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "null-return.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "const value = new " + className + "();\n" +
-                "console.log(value." + substringName + "(true) === null);\n" +
-                "console.log(value." + substringName + "(false) === value);\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true\ntrue\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "null-return.js")
+            Es6ArtifactCommitter().commit(
+                destination,
+                code + "const value = new " + className + "();\n" +
+                    "console.log(value." + substringName + "(true) === null);\n" +
+                    "console.log(value." + substringName + "(false) === value);\n"
+            )
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true\ntrue\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `cast dispatch executes under Node`() {
@@ -1921,21 +1964,22 @@ testable class {
         let objectOverload = overloads.first
         let className = Es6NameMangler.mangle(type.identity.value)
         let objectMethod = Es6NameMangler.mangle(objectOverload.identity.value)
-        let code = Es6UnitOrchestrator().emitType(type, 0).fragment.code
+        let code = Es6UnitOrchestrator().emitType(type, 0).requireFragment().code
         let root = File(".flat-es6-receiver-overload-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "receiver-overload.js")
-        Es6ArtifactCommitter().commit(
-            destination,
-            code + "const value = new " + className + "();\n" +
-                "console.log(value." + objectMethod + "(value));\n"
-        )
-        let response = System.execute(
-            ["node", destination.normalizedLocation], silent: true, shell: false
-        )
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("true\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "receiver-overload.js")
+            Es6ArtifactCommitter().commit(
+                destination,
+                code + "const value = new " + className + "();\n" +
+                    "console.log(value." + objectMethod + "(value));\n"
+            )
+            let response = System.execute(
+                ["node", destination.normalizedLocation], silent: true, shell: false
+            )
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("true\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
 }
