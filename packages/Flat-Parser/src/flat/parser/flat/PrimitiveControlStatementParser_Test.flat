@@ -1248,17 +1248,20 @@ testable class {
         stream.emit("start")
         let body = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot, 10).statements()
         expect(body.map({ _.statementKind() })).toBe(["if", "switch", "expression"])
-        let guard = (PrimitiveIfSyntax)body.first
+        Object guardObject = body.first
+        let guard = (PrimitiveIfSyntax)guardObject
         expect(guard.thenValues().first.statementKind()).toBe("return")
         expect(guard.range.endTokenIndex).toBe(15)
-        let selection = (PrimitiveSwitchSyntax)body[1]
+        Object selectionObject = body[1]
+        let selection = (PrimitiveSwitchSyntax)selectionObject
         let cases = selection.caseValues()
         expect(selection.range.startTokenIndex).toBe(15)
         expect(cases.count).toBe(2)
         expect(cases.first.fallsThrough).toBe(true)
         expect(cases.first.statementValues().count).toBe(0)
         expect(cases.last.fallsThrough).toBe(false)
-        let arm = (PrimitiveReturnSyntax)cases.last.statementValues().first
+        Object armObject = cases.last.statementValues().first
+        let arm = (PrimitiveReturnSyntax)armObject
         expect(arm.value == null).toBe(true)
         expect(arm.range.startTokenIndex).toBe(32)
         expect(arm.range.endTokenIndex).toBe(33)
@@ -1273,9 +1276,11 @@ testable class {
         stream.emit("start")
         let body = PrimitiveControlStatementParser().parse(stream.consumeAll<Token>("data"), snapshot).statements()
         expect(body.map({ _.statementKind() })).toBe(["return", "switch"])
-        let selection = (PrimitiveSwitchSyntax)body.last
+        Object selectionObject = body.last
+        let selection = (PrimitiveSwitchSyntax)selectionObject
         for (item in selection.caseValues()) {
-            let arm = (PrimitiveReturnSyntax)item.statementValues().first
+            Object armObject = item.statementValues().first
+            let arm = (PrimitiveReturnSyntax)armObject
             expect(arm.value != null).toBe(true)
             expect(item.fallsThrough).toBe(false)
         }
