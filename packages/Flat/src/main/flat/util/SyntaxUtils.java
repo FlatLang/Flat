@@ -2316,6 +2316,11 @@ public class SyntaxUtils {
                             }
 
                             stack--;
+                        } else if (c == '?' && end > start + 1 && end + 1 < type.length()
+                            && (Character.isJavaIdentifierPart(type.charAt(end - 1))
+                                || type.charAt(end - 1) == '>')
+                            && (type.charAt(end + 1) == '>' || type.charAt(end + 1) == ',')) {
+                            // Nullable type suffix, not the start of a conditional expression.
                         } else if (c != ',') {
                             break;
                         }

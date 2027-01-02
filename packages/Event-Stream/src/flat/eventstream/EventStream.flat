@@ -74,7 +74,8 @@ class {
             results.add(_data)
         })
 
-        waitFor(closeEvent)
+        // The close signal may carry any payload or none, independently of DataType.
+        waitFor<Object?>(closeEvent)
 
         return results
     }

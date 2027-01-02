@@ -1,6 +1,48 @@
 package flat/eventstream
 
+import flat/future
+
 testable class {
+    // These finite streams exercise the existing consumeAll barrier: only the
+    // complete result can establish replay/live order and the close boundary.
+    async test `consumeAll waits for the named signal after replay and live data`() {
+        let stream = EventStream(backlogMissedEvents: true)
+        stream.emit("number", 0)
+        var returned = false
+        let pending = Future.from<Array<Int>>(async {
+            let values = stream.consumeAll<Int>("number", "done")
+            returned = true
+            return values
+        })$
+        stream.emit("close")
+        stream.emit("number", 7)
+        // Cross an async boundary so a discarded close future cannot pass
+        // merely because its continuation has not run yet.
+        let gate = Future.create<Bool>()
+        gate.complete(true)
+        gate.get()
+        expect(returned).toBe(false)
+        stream.emit("done")
+        expect(pending.get()).toBe([0, 7])
+        expect(returned).toBe(true)
+    }
+
+    async test `consumeAll keeps false separate from a heterogeneous close payload`() {
+        let stream = EventStream(backlogMissedEvents: true)
+        stream.emit("flag", false)
+        stream.emit("close", "finished")
+        expect(stream.consumeAll<Bool>("flag")).toBe([false])
+        stream.close()
+        expect(stream.consumeAll<Bool>("flag").count).toBe(0)
+    }
+
+    async test `closing during consumeAll cancels the pending wait`() {
+        let stream = EventStream()
+        let pending = Future.from<Array<Int>>(async { return stream.consumeAll<Int>("number") })$
+        stream.emit("number", 0)
+        stream.close()
+        expectAsync(async { pending.get() }).toThrow(CancellationException.class)
+    }
     test `typed listeners replay in order then receive live events in registration order`() {
         let stream = EventStream(backlogMissedEvents: true)
         let seen = Int[]
