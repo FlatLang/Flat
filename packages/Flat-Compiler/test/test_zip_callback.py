@@ -104,13 +104,14 @@ class ProjectionSnapshot(unittest.TestCase):
     def test_required_assignment(self):
         # Compile the actual admission edge, not a hand-written equivalent.
         types = CLI.parents[3] / 'Flat-Type-System/src/flat/semantic/types'
-        source = (types / 'GenericInference.flat').read_text()
+        inference = (types / 'GenericInference.flat').read_text()
+        source = inference.split('\n    static inferEvidence(', 1)[1].split('\n    }', 1)[0]
         start = source.index('var SemanticType actual = actualTypes[index]')
         edge = source[start:source.index('            if (!unify(formal, actual,', start)]
         model = '''package probe
 class SemanticType {
-    public construct(visible Int id) {}
-    public kind() -> String => "generic-instance"
+    public construct(visible Int id, visible String kindName = "generic-instance") {}
+    public kind() -> String => kindName
     visible SemanticType declarationType => this
     public value() -> Int => id
 }
@@ -122,15 +123,20 @@ class Main {
     static failed(String code, String reason, Int range) -> Int => -1
     static check(SemanticType sourceValue, SemanticType formal, Hierarchy hierarchy) -> Int {
         let range = 1
-        EDGE
-        return actual.id
+        var Int index = 0
+        while (index < 1) {
+            EDGE
+            return actual.id
+        }
+        return 0
     }
     public static main() {
         let a = SemanticType(1)
         let b = SemanticType(2)
         let missing = check(a, b, Hierarchy(null))
         let present = check(a, b, Hierarchy(b))
-        external js { console.log(#{missing}, #{present}); }
+        let skipped = check(SemanticType(3, "null"), SemanticType(4, "nullable"), Hierarchy(null))
+        external js { console.log(#{missing}, #{present}, #{skipped}); }
     }
 }
 '''.replace('EDGE', edge.replace('actualTypes[index]', 'sourceValue').replace('(GenericInstanceSemanticType)', ''))
@@ -144,7 +150,7 @@ class Main {
                     result = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main', 'probe/Main', '-o', out],
                                             cwd=tmp, capture_output=True, text=True, timeout=90)
                     self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-800:])
-                    self.assertEqual(subprocess.check_output(['node', out], cwd=tmp, text=True, timeout=10), '-1 2\n')
+                    self.assertEqual(subprocess.check_output(['node', out], cwd=tmp, text=True, timeout=10), '-1 2 0\n')
 
     def test_diamond(self):
         model = '''package probe
