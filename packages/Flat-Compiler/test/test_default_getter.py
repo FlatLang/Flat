@@ -40,6 +40,85 @@ class Test<X> {
 
 
 class DefaultGetter(unittest.TestCase):
+    def test_guarded_predicate_capture(self):
+        box = """package app
+class Box {
+    public construct(visible Int value) {}
+}
+"""
+        checks = """package app
+class Checks<T> {
+    public construct(visible T item) {}
+    public all(f(T x) -> Bool) -> Bool { return f(item); }
+}
+"""
+        direct = """package app
+class Main {
+    public static run(Box? source, predicate(Int x) -> Bool) -> Bool {
+        let checks = Checks<testFunc(Int) -> Bool>(predicate)
+        let input = source
+        if (input == null) return false
+        let ok = checks.all((check) => check(input.value))
+        return ok
+    }
+    public static main() {
+        let yes = Main.run(Box(7), (x) => x == 7)
+        let no = Main.run(Box(8), (x) => x == 7)
+        let absent = Main.run(null, (x) => true)
+        external js { console.log(#{yes}, #{no}, #{absent}); }
+    }
+}
+"""
+        snapshot = direct.replace('let ok', 'let candidate = input.value\n        let ok').replace(
+            'check(input.value)', 'check(candidate)')
+        for source, span in [
+            (direct, None), (snapshot, None),
+            (direct.replace('all((check)', 'all(f: (check)'), None),
+            (direct.replace('        let input = source', '').replace('input', 'source'), (60, 50, 65)),
+            (direct.replace('let input', 'var input'), (59, 54, 69)),
+            (direct.replace('        if (input == null) return false', ''), (59, 46, 61)),
+            (direct.replace('input.value', 'true'), (52, 54, 67)),
+            (direct.replace('input.value', ''), (48, 54, 66)),
+        ]:
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                files = [root / name for name in ('Box.flat', 'Checks.flat', 'Main.flat')]
+                for path, text in zip(files, (box, checks, source)):
+                    path.write_text(text)
+                artifacts = []
+                for order in (files, files[::-1]):
+                    for previous in ([None, b'previous\x00\xff'] if span else [None]):
+                        with tempfile.TemporaryDirectory(dir=root) as work:
+                            out = Path(work, 'out.js')
+                            if previous is not None:
+                                out.write_bytes(previous)
+                            result = subprocess.run(['node', CLI, *order, '-target', 'es6', '-main', 'app/Main', '-o', out],
+                                                    cwd=work, capture_output=True, text=True, timeout=60)
+                            log = result.stdout + result.stderr
+                            self.assertEqual(result.returncode, 1 if span else 0, log[-1000:])
+                            report, = [json.loads(line) for line in log.splitlines() if 'diagnostics.v1' in line]
+                            self.assertTrue(report['complete'])
+                            self.assertFalse(report['cancelled'])
+                            self.assertTrue(report['cleanupSettled'])
+                            self.assertEqual(report['diagnosticCount'], int(bool(span)))
+                            if not span:
+                                self.assertEqual(subprocess.check_output(['node', out], text=True, timeout=10),
+                                                 'true false false\n')
+                                artifacts.append(out.read_bytes())
+                                continue
+                            record, = report['records']
+                            self.assertEqual(record['source'], str(files[-1]))
+                            self.assertEqual(record['code'], 'type.call-no-match')
+                            self.assertIn("'all'", record['message'])
+                            end, first, last = span
+                            self.assertEqual(record['range'], dict(startLine=7, startColumn=18, endLine=7, endColumn=end,
+                                                                   startTokenIndex=first, endTokenIndex=last))
+                            self.assertEqual(list(Path(work).iterdir()), [] if previous is None else [out])
+                            if previous is not None:
+                                self.assertEqual(out.read_bytes(), previous)
+                if not span:
+                    self.assertEqual(artifacts[0], artifacts[1])
+
     def test_optional_literal_contracts(self):
         primitive = Path(__file__).resolve().parents[2] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
         for owner, method, arguments in [('PrimitiveConstructorLiteral', 'adapt', 'syntax, value, type'),

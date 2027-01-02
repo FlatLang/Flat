@@ -2459,6 +2459,11 @@ class {
         }
         if (value.class.isOfType(BoundConversionExpression.class))
             return callbackReferences(((BoundConversionExpression)value).value, identity)
+        if (value.class.isOfType(BoundFunctionInvocationExpression.class)) {
+            let invocation = (BoundFunctionInvocationExpression)value
+            return callbackReferences(invocation.functionValue, identity) ||
+                invocation.argumentValues().any({ callbackReferences(_, identity) })
+        }
         if (value.class.isOfType(BoundCallExpression.class)) {
             let call = (BoundCallExpression)value
             return (call.receiver && callbackReferences(call.receiver, identity)) ||
@@ -2814,7 +2819,7 @@ class {
                     if (callback && !copyTarget && !value.safeAccess) {
                         // Bind each lambda against this candidate before default or
                         // reorder setup; do not expose sibling argument bindings.
-                        let callbackLocals = PrimitiveNullableLocalFlow.clear(locals)
+                        let callbackLocals = PrimitiveNullableLocalFlow.afterCall(locals)
                         if (receiver) callbackLocals.add(LocalBinding("this", receiver.symbolIdentity,
                             classParameters.isNotEmpty ? GenericInstanceSemanticType(boundType, classParameters) : receiver.semanticType))
                         // Store by source index, but contextualize by the declared slot.
@@ -6261,7 +6266,8 @@ class {
                             index++
                             continue
                         }
-                        let callbackLocals = PrimitiveNullableLocalFlow.clear(locals)
+                        // A deferred read can rely on a guarded let, never on mutable storage.
+                        let callbackLocals = PrimitiveNullableLocalFlow.afterCall(locals)
                         if (receiver) callbackLocals.add(LocalBinding("this", receiver.symbolIdentity,
                             classParameters.isNotEmpty ? selfType(boundType) : receiver.semanticType))
                         // Infer the producer before checking an open result such as

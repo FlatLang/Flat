@@ -591,6 +591,8 @@ These offline checks catch README label drift, missing files, stale excerpts, me
 - bind: primitive/PrimitivePartitionCallbackBinder: statement callback waits for the inferred stream owner
 - node: Es6ReceiverOverloadExecution: inferred stream in a statement callback executes under Node
 - bind: primitive/PrimitivePartitionCallbackBinder: invalid callback fields retain the precise access range
+- README: Guarded local captures in member callbacks
+- bind: primitive/PrimitivePartitionCallbackBinder: applied predicate captures only stable guarded reads
 - node: Es6ReceiverOverloadExecution: async callback distinguishes captured and receiver fields under Node
 - node: Es6ReceiverOverloadExecution: single name arrow receives contextual input under Node
 - node: Es6LambdaExecution: capturing lambda and function reference execute under Node
