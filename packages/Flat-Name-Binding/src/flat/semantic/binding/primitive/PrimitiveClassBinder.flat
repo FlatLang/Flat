@@ -2009,7 +2009,11 @@ class {
             var SemanticType type = method ? methodTypeResolver(method).resolveParameter(value) :
                 typeOf(value.requiredTypeName(), value.nativeArrayStorage, value.nativeScalarStorage, value.range)
             requireNullableDefault(value, type)
-            if (method) type = PrimitiveStructuralTypeResolver(interfaces: interfaces).specializedParameterType(method, index, type)
+            if (method) {
+                // Capture the narrowed method before constructing the resolver.
+                let selectedMethod = method
+                type = PrimitiveStructuralTypeResolver(interfaces: interfaces).specializedParameterType(selectedMethod, index, type)
+            }
             var BoundExpression defaultValue
             let defaultSource = value.defaultValue
             // Generated data inputs inherit uninitialized field storage, not a

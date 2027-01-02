@@ -179,6 +179,43 @@ class Main {
         self.check(source.replace('Int FINISHED = 3', 'Bool FINISHED = true'),
                    ('type.primitive-conversion', 'cannot convert', (10, 13, 10, 21), (61, 62)), support=item)
 
+    def test_parameter_specialization(self):
+        binder = (Path(__file__).resolve().parents[2] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
+                  / 'PrimitiveClassBinder.flat').read_text()
+        start = binder.index('requireNullableDefault(value, type)')
+        specialization = binder[binder.index('\n', start):binder.index('var BoundExpression defaultValue', start)].strip()
+        model = '''package probe
+class Method {}
+class SemanticType { public construct(visible Int value) {} }
+class PrimitiveStructuralTypeResolver {
+    public construct(visible Int interfaces) {}
+    public specializedParameterType(Method method, Int index, SemanticType type) -> SemanticType {
+        return SemanticType(type.value + index)
+    }
+}
+'''
+        main = '''package probe
+class Main {
+    public read(Method? method = null) -> SemanticType {
+        let interfaces = 0
+        let index = 2
+        var SemanticType type = method ? SemanticType(40) : SemanticType(1)
+        BODY
+        return type
+    }
+    public static main() {
+        let owner = Main()
+        let a = owner.read(Method()).value
+        let b = owner.read().value
+        external js { console.log(#{a}, #{b}); }
+    }
+}
+'''
+        self.check(main.replace('BODY', specialization), support=model, expected='42 1\n')
+        call = 'PrimitiveStructuralTypeResolver(interfaces: interfaces).specializedParameterType(method, index, type)'
+        self.check(main.replace('BODY', 'type = ' + call),
+                   ('type.call-no-match', 'specializedParameterType', (7, 16, 7, 71), (42, 48)), support=model)
+
     def test_constructor_setup_nullable_initializer(self):
         setup = (Path(__file__).resolve().parents[2] / 'Flat-Name-Binding/src/flat/semantic/binding/primitive'
                  / 'PrimitiveConstructorSetup.flat').read_text()
