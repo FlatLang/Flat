@@ -18,12 +18,12 @@ testable class {
             BoundExternalCodeSegment(range, "", statement: raised),
             BoundExternalCodeSegment(range, "} console.log('skip'); } catch (e) { console.log(e); } }")
         ])
-        let emitted = Es6StatementOrchestrator().emit(opaque)
+        let code = Es6StatementOrchestrator().emit(opaque).requireCode()
         let root = File(".flat-es6-external-throw-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
         try {
             let destination = File(root, "throw.js")
-            Es6ArtifactCommitter().commit(destination, emitted.code)
+            Es6ArtifactCommitter().commit(destination, code)
             let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
             if (response.exitCode != 0) throw Exception(response.stderr.join(""))
             expect(response.stdout.join("")).toBe("skip\nstop\n")
@@ -51,16 +51,17 @@ testable class {
                 TypeConversions.classify(rich.semanticType, SemanticTypes.intType()))
         ], syntax.range)
         let lowered = ExternalNativeLoweringPass().lower(unit)
-        let emitted = Es6UnitOrchestrator().emitFunction(lowered, 0)
+        let fragment = Es6UnitOrchestrator().emitFunction(lowered, 0).requireFragment()
         let root = File(".flat-es6-native-test-#{Time.currentTimeMillis}")
         Es6ArtifactFiles.ensureDirectory(root)
-        let destination = File(root, "native.js")
-        Es6ArtifactCommitter().commit(destination, emitted.fragment.code +
-            "console.log(" + Es6NameMangler.mangle(identity.value) + "());\n")
-        let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
-        if (response.exitCode != 0) throw Exception(response.stderr.join(""))
-        expect(response.stdout.join("")).toBe("5\n")
-        Es6ArtifactFiles.remove(root)
+        try {
+            let destination = File(root, "native.js")
+            Es6ArtifactCommitter().commit(destination, fragment.code +
+                "console.log(" + Es6NameMangler.mangle(identity.value) + "());\n")
+            let response = System.execute(["node", destination.normalizedLocation], silent: true, shell: false)
+            if (response.exitCode != 0) throw Exception(response.stderr.join(""))
+            expect(response.stdout.join("")).toBe("5\n")
+        } finally { Es6ArtifactFiles.remove(root) }
     }
 
     async test `native storage writes parameters locals nested scopes and captures without aliases`() {
@@ -94,9 +95,10 @@ testable class {
             [BoundFunctionParameter("number", parameter.symbolIdentity, type)])
         let emitted = Es6UnitOrchestrator().emitFunction(unit, 0)
         expect(emitted.emitted).toBe(true)
-        expect(emitted.fragment.code.contains("let number =")).toBe(false)
-        expect(emitted.fragment.code.contains("var slot")).toBe(false)
-        executeStorage(emitted.fragment.code + "const events=[];const result=" +
+        let fragment = emitted.requireFragment()
+        expect(fragment.code.contains("let number =")).toBe(false)
+        expect(fragment.code.contains("var slot")).toBe(false)
+        executeStorage(fragment.code + "const events=[];const result=" +
             Es6NameMangler.mangle(identity.value) + "(3);\n" +
             "if(result!==7 || events.join(',')!=='6,42,6,5') throw new Error('same lexical storage');\nconsole.log('ok');\n")
     }
@@ -115,7 +117,7 @@ testable class {
         let emitted = Es6UnitOrchestrator().emitFunction(unit, 0)
         expect(emitted.emitted).toBe(true)
         let name = Es6NameMangler.mangle(identity.value)
-        executeStorage(emitted.fragment.code + "const events=[];if(" + name + "(1)!==2) throw new Error('return');" +
+        executeStorage(emitted.requireFragment().code + "const events=[];if(" + name + "(1)!==2) throw new Error('return');" +
             "let caught=false;try{" + name + "(-1);}catch(error){caught=error.message==='stop';}" +
             "if(!caught || events.join(',')!=='2,0') throw new Error('finally');console.log('ok');\n")
     }
@@ -132,7 +134,7 @@ testable class {
         let result = Es6UnitOrchestrator().emitFunction(unit, 0)
         if (!result.emitted) throw Exception(result.diagnostic.message)
         let name = Es6NameMangler.mangle(unit.identity.value)
-        executeStorage(result.fragment.code + "if (" + name + "(7)!==7 || " + name +
+        executeStorage(result.requireFragment().code + "if (" + name + "(7)!==7 || " + name +
             "()!==4) throw Error('default'); console.log('ok');\n")
     }
 
@@ -215,9 +217,10 @@ testable class {
         ], fixture.range(), [BoundFunctionParameter("enabled", parameter.symbolIdentity, boolType)])
         let emitted = Es6UnitOrchestrator().emitFunction(unit, 0)
         expect(emitted.emitted).toBe(true)
-        expect(emitted.fragment.code.contains("var value")).toBe(false)
+        let fragment = emitted.requireFragment()
+        expect(fragment.code.contains("var value")).toBe(false)
         let name = Es6NameMangler.mangle(identity.value)
-        executeStorage(emitted.fragment.code + "const events=[];if(" + name + "(false)!==0 || " + name +
+        executeStorage(fragment.code + "const events=[];if(" + name + "(false)!==0 || " + name +
             "(true)!==9 || events.join(',')!=='9') throw new Error('conditional storage');console.log('ok');\n")
     }
 
@@ -268,8 +271,9 @@ testable class {
         ], fixture.range(), [BoundFunctionParameter("value", outer.symbolIdentity, type, BoundLiteralExpression(fixture.range(), type, "4"), externalParameterName: true)])
         let emitted = Es6UnitOrchestrator().emitFunction(unit, 0)
         expect(emitted.emitted).toBe(true)
-        expect(emitted.fragment.code.contains("get value()")).toBe(true)
-        expect(emitted.fragment.code.contains("set value(")).toBe(true)
+        let fragment = emitted.requireFragment()
+        expect(fragment.code.contains("get value()")).toBe(true)
+        expect(fragment.code.contains("set value(")).toBe(true)
         let changed = BoundFunctionUnit(identity, "defaults", functionType, [
             nativeStorage(fixture, "value+=1;", [outer]),
             BoundLocalDeclarationStatement(fixture.range(), local, lambda, TypeConversions.classify(functionType, functionType)),
@@ -279,10 +283,10 @@ testable class {
         let changedEmission = Es6UnitOrchestrator().emitFunction(changed, 0)
         expect(changedEmission.emitted).toBe(true)
         let name = Es6NameMangler.mangle(identity.value)
-        executeStorage(emitted.fragment.code + "const events=[];const callback=" + name + "();" +
+        executeStorage(fragment.code + "const events=[];const callback=" + name + "();" +
             "if(callback()!==6 || callback()!==17 || callback(100)!==101 || events.join(',')!=='16,27,38') " +
             "throw new Error('live defaults hidden outer writes and explicit argument');console.log('ok');\n")
-        executeStorage(changedEmission.fragment.code + "const events=[];const callback=" + name + "();" +
+        executeStorage(changedEmission.requireFragment().code + "const events=[];const callback=" + name + "();" +
             "if(callback()!==21 || events.join(',')!=='31') throw new Error('live mutation after closure');console.log('ok');\n")
     }
 
@@ -322,30 +326,30 @@ testable class {
             let cast = BoundConversionExpression(range, charType, value, TypeConversions.classify(intType, charType, true))
             let emitted = emitter.emit(cast)
             expect(emitted.emitted).toBe(true)
-            code += "actual.push((" + emitted.code + ").charCodeAt(0));\n"
+            code += "actual.push((" + emitted.requireCode() + ").charCodeAt(0));\n"
         }
         let a = BoundLiteralExpression(range, charType, "'A'")
         let promoted = BoundConversionExpression(range, intType, a, TypeConversions.classify(charType, intType))
-        code += "if(" + emitter.emit(promoted).code + "!==65) throw new Error('promotion');\n"
+        code += "if(" + emitter.emit(promoted).requireCode() + "!==65) throw new Error('promotion');\n"
         let sumType = TypeOperations.binary("+", charType, intType, range).semanticType
         let sum = BoundBinaryExpression(range, sumType, "+", a, BoundLiteralExpression(range, intType, "32"))
         let lower = BoundConversionExpression(range, charType, sum, TypeConversions.classify(sumType, charType, true))
-        code += "if(" + emitter.emit(lower).code + "!=='a') throw new Error('Core lower case');\n"
+        code += "if(" + emitter.emit(lower).requireCode() + "!=='a') throw new Error('Core lower case');\n"
         let comparison = BoundBinaryExpression(range, SemanticTypes.boolType(), "==", a, BoundLiteralExpression(range, intType, "65"))
-        code += "if(!" + emitter.emit(comparison).code + ") throw new Error('numeric comparison');\n"
+        code += "if(!" + emitter.emit(comparison).requireCode() + ") throw new Error('numeric comparison');\n"
         let fraction = BoundLiteralExpression(range, SemanticTypes.doubleType(), "65.9")
         let floating = BoundConversionExpression(range, charType, fraction, TypeConversions.classify(fraction.semanticType, charType, true))
-        code += "if(" + emitter.emit(floating).code + "!=='A') throw new Error('checked fractional cast');\n"
+        code += "if(" + emitter.emit(floating).requireCode() + "!=='A') throw new Error('checked fractional cast');\n"
         let once = BoundNativeCallExpression(range, intType, "nextCode", BoundExpression[])
         let onceCast = BoundConversionExpression(range, charType, once, TypeConversions.classify(intType, charType, true))
-        code += "let calls=0;globalThis.nextCode=()=>{calls++;return 228;};if(" + emitter.emit(onceCast).code + "!=='ä'||calls!==1) throw new Error('cast once');\n"
+        code += "let calls=0;globalThis.nextCode=()=>{calls++;return 228;};if(" + emitter.emit(onceCast).requireCode() + "!=='ä'||calls!==1) throw new Error('cast once');\n"
         let intrinsic = Es6CallEmitter().emitIntrinsicMemberCall("'ß'", "toUpperCase", "")
         code += "if(" + intrinsic + "!=='S') throw new Error('case result code unit');\n"
         let local = fixture.reference("local", "character", 800, charType)
         let name = Es6NameMangler.mangle(local.symbolIdentity.value)
         let update = BoundPostfixUpdateExpression(range, charType, local, "++")
         let updated = emitter.emit(update)
-        code += "let " + name + "='a';\n" + updated.setup + "if(" + updated.code + "!=='a'||" + name + "!=='b') throw new Error('postfix storage');\n"
+        code += "let " + name + "='a';\n" + updated.setup + "if(" + updated.requireCode() + "!=='a'||" + name + "!=='b') throw new Error('postfix storage');\n"
         code += "if(JSON.stringify(actual)!==JSON.stringify(expected)) throw new Error('code units');console.log('ok');\n"
         executeStorage(code)
     }
@@ -359,7 +363,7 @@ testable class {
         var Int index
         for (source in sources) {
             let emitted = Es6ExpressionOrchestrator().emit(BoundLiteralExpression(fixture.range(), type, source))
-            code += "values.push(" + emitted.code + ");if(values[values.length-1].charCodeAt(0)!==" + codes[index] + ") throw new Error('literal');\n"
+            code += "values.push(" + emitted.requireCode() + ");if(values[values.length-1].charCodeAt(0)!==" + codes[index] + ") throw new Error('literal');\n"
             index++
         }
         code += "const text=values.join('');if(text.length!==values.length||text[1]!=='ä'||text[2].charCodeAt(0)!==0) throw new Error('native backing');\n"
